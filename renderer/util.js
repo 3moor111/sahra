@@ -23,11 +23,13 @@ function toast(msg, ms = 2600) {
   toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
 }
 
+const DEFAULT_SERVER = 'wss://sahra-rooms.onrender.com';
+
 const settings = {
   get() {
     let s = {};
     try { s = JSON.parse(localStorage.getItem('sahra.settings') || '{}'); } catch {}
-    return { name: 'Guest', server: 'ws://localhost:8787', turn: '', liveFmt: 'm3u8', ...s };
+    return { name: 'Guest', server: DEFAULT_SERVER, turn: '', liveFmt: 'm3u8', ...s };
   },
   set(patch) {
     const s = { ...this.get(), ...patch };

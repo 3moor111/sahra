@@ -437,7 +437,7 @@ const App = {
     $('#setTurn').value = s.turn;
     $('#setLiveFmt').value = s.liveFmt;
     $('#saveSettings').addEventListener('click', () => {
-      settings.set({ name: $('#setName').value.trim() || 'Guest', server: $('#setServer').value.trim() || 'ws://localhost:8787', turn: $('#setTurn').value.trim(), liveFmt: $('#setLiveFmt').value });
+      settings.set({ name: $('#setName').value.trim() || 'Guest', server: $('#setServer').value.trim() || DEFAULT_SERVER, turn: $('#setTurn').value.trim(), liveFmt: $('#setLiveFmt').value });
       toast('Saved');
     });
   },

@@ -27,7 +27,9 @@ npm start
 
 If Electron fails to start after `npm install`, run `node node_modules/electron/install.js` once (newer npm versions can block Electron's download script).
 
-For friends on other networks, deploy `server/server.js` somewhere public (Render, Railway, Fly.io or any VPS — it is a plain Node WebSocket server reading `PORT`) and set **Settings → Room server** to `wss://your-host`. If screen/IPTV relay doesn't connect between some networks, add a TURN server in Settings (format `turn:user:pass@host:3478`).
+The app connects to the hosted room server `wss://sahra-rooms.onrender.com` by default (Render free plan, Frankfurt; it sleeps when idle, so the first person to open a room may wait up to ~50 s). `npm run server` is only needed for local testing (then set Settings → Room server to `ws://localhost:8787`).
+
+To host your own, deploy `server/server.js` somewhere public (Render, Railway, Fly.io or any VPS — it is a plain Node WebSocket server reading `PORT`) and set **Settings → Room server** to `wss://your-host`. If screen/IPTV relay doesn't connect between some networks, add a TURN server in Settings (format `turn:user:pass@host:3478`).
 
 ## Build installers
 
