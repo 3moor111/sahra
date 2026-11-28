@@ -1,0 +1,10 @@
+{
+  "name": "sahra-room-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sahra watch-together room server (rooms, sync, chat, WebRTC signaling).",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.23.1" }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "sahra",
+  "productName": "Sahra",
+  "version": "0.1.0",
+  "description": "Watch together: IPTV (Xtream / M3U), YouTube, Netflix & any website, links and screen share, synced across Windows and macOS.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "server": "node server/server.js",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac"
+  },
+  "build": {
+    "appId": "app.sahra.watchtogether",
+    "productName": "Sahra",
+    "files": [
+      "main.js",
+      "preload.js",
+      "webview-preload.js",
+      "renderer/**",
+      "node_modules/hls.js/dist/hls.min.js",
+      "node_modules/mpegts.js/dist/mpegts.js",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.entertainment",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Sahra uses the microphone only if you share audio.",
+        "NSCameraUsageDescription": "Sahra does not use the camera."
+      }
+    }
+  },
+  "dependencies": {
+    "hls.js": "^1.7.4",
+    "mpegts.js": "^1.8.2",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}

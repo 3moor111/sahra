@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src * http: https: data: blob:; media-src * http: https: blob: data:; connect-src * http: https: ws: wss:; frame-src * http: https:; worker-src 'self' blob:" />
+  <title>Sahra</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand"><span class="logo">◐</span> Sahra</div>
+      <nav>
+        <button data-view="home" class="active"><i>⌂</i>Home</button>
+        <button data-view="live"><i>📡</i>Live TV</button>
+        <button data-view="movies"><i>🎬</i>Movies</button>
+        <button data-view="series"><i>📺</i>Series</button>
+        <button data-view="player"><i>▶</i>Player</button>
+        <button data-view="accounts"><i>👤</i>Playlists</button>
+        <button data-view="settings"><i>⚙</i>Settings</button>
+      </nav>
+      <button id="toggleRoom" class="room-btn">👥 Watch Together</button>
+      <div id="nowPlaying" class="now-playing hidden"></div>
+    </aside>
+
+    <!-- Main content -->
+    <main id="content">
+      <!-- HOME -->
+      <section id="view-home" class="view active">
+        <header class="home-head">
+          <div>
+            <h1 id="homeTitle">Welcome</h1>
+            <p id="homeSub" class="muted">Add an IPTV playlist, open a link, or start a room to watch together.</p>
+          </div>
+          <select id="accountSelect" title="Active playlist"></select>
+        </header>
+        <div class="tiles">
+          <button class="tile t-live" data-go="live"><span>📡</span>Live TV</button>
+          <button class="tile t-movies" data-go="movies"><span>🎬</span>Movies</button>
+          <button class="tile t-series" data-go="series"><span>📺</span>Series</button>
+          <button class="tile t-room" data-action="room"><span>👥</span>Watch Together</button>
+          <button class="tile t-link" data-action="link"><span>🔗</span>YouTube · Netflix · Link</button>
+          <button class="tile t-screen" data-action="screen"><span>🖥</span>Share Screen</button>
+          <button class="tile t-file" data-action="file"><span>📁</span>Local Video</button>
+        </div>
+        <div id="accountInfo" class="account-info"></div>
+      </section>
+
+      <!-- BROWSE (live / movies / series) -->
+      <section id="view-browse" class="view">
+        <div class="browse">
+          <div class="cats">
+            <h2 id="browseTitle">Live TV</h2>
+            <input id="catSearch" placeholder="Search categories" />
+            <ul id="catList"></ul>
+          </div>
+          <div class="items">
+            <div class="items-head">
+              <input id="itemSearch" placeholder="Search in category…" />
+              <span id="itemCount" class="muted"></span>
+            </div>
+            <div id="itemGrid" class="grid"></div>
+          </div>
+        </div>
+        <div id="seriesDetail" class="series-detail hidden"></div>
+      </section>
+
+      <!-- PLAYER -->
+      <section id="view-player" class="view">
+        <div class="player-bar">
+          <span id="playerTitle">Nothing playing</span>
+          <span id="syncBadge" class="badge hidden"></span>
+          <span class="spacer"></span>
+          <input id="webUrl" class="hidden" placeholder="URL" />
+          <button id="btnResync" class="ghost hidden" title="Jump to the room's position">⟲ Resync</button>
+          <button id="btnStop" class="ghost">■ Stop</button>
+        </div>
+        <div id="stage" class="stage"><div class="stage-empty muted">Pick something to watch.</div></div>
+      </section>
+
+      <!-- ACCOUNTS -->
+      <section id="view-accounts" class="view">
+        <h1>Playlists</h1>
+        <div id="accountList" class="account-list"></div>
+        <div class="card">
+          <div class="tabs">
+            <button class="tab active" data-tab="xtream">Xtream Codes (URL + user + pass)</button>
+            <button class="tab" data-tab="m3u">M3U URL</button>
+          </div>
+          <form id="accountForm">
+            <label>Playlist name <input name="name" placeholder="My IPTV" required /></label>
+            <div class="xtream-only">
+              <label>Server URL <input name="server" placeholder="http://example.com:8080" /></label>
+              <label>Username <input name="username" autocomplete="off" /></label>
+              <label>Password <input name="password" type="password" autocomplete="off" /></label>
+            </div>
+            <div class="m3u-only hidden">
+              <label>M3U URL <input name="m3u" placeholder="http://…/get.php?…&type=m3u_plus" /></label>
+            </div>
+            <button type="submit" class="primary">Add playlist</button>
+            <span id="accountMsg" class="muted"></span>
+          </form>
+        </div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section id="view-settings" class="view">
+        <h1>Settings</h1>
+        <div class="card">
+          <label>Your display name <input id="setName" /></label>
+          <label>Room server (WebSocket URL) <input id="setServer" placeholder="ws://localhost:8787" /></label>
+          <label>TURN server (optional, for strict networks) <input id="setTurn" placeholder="turn:user:pass@turn.example.com:3478" /></label>
+          <label>Live stream format
+            <select id="setLiveFmt"><option value="m3u8">HLS (.m3u8)</option><option value="ts">MPEG-TS (.ts)</option></select>
+          </label>
+          <button id="saveSettings" class="primary">Save</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Room panel -->
+    <aside id="roomPanel" class="room-panel hidden">
+      <div class="room-head">
+        <h2>Watch Together</h2>
+        <button id="closeRoom" class="ghost">✕</button>
+      </div>
+      <div id="roomLobby">
+        <p class="muted">Create a room and send the code to friends, or join theirs.</p>
+        <button id="btnCreate" class="primary wide">Create room</button>
+        <div class="join-row"><input id="joinCode" placeholder="Room code" maxlength="6" /><button id="btnJoin">Join</button></div>
+        <p id="roomErr" class="err"></p>
+      </div>
+      <div id="roomLive" class="hidden">
+        <div class="room-code">Room <b id="roomCode"></b> <button id="copyCode" class="ghost small">Copy</button></div>
+        <label id="guestCtlRow" class="check"><input type="checkbox" id="guestCtl" checked /> Guests can control playback</label>
+        <div class="quick">
+          <button data-action="link">🔗 Link</button>
+          <button data-action="screen">🖥 Screen</button>
+          <button data-action="file">📁 File</button>
+        </div>
+        <h3>People</h3>
+        <ul id="memberList" class="members"></ul>
+        <h3>Chat</h3>
+        <div id="chatLog" class="chat"></div>
+        <form id="chatForm" class="chat-form"><input id="chatInput" placeholder="Say something…" autocomplete="off" /><button>Send</button></form>
+        <button id="btnLeave" class="danger wide">Leave room</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Link modal -->
+  <div id="linkModal" class="modal hidden">
+    <div class="modal-box">
+      <h2>Watch a link</h2>
+      <p class="muted">YouTube, Netflix, Shahid, any website with a video, or a direct .mp4 / .m3u8 link. Everyone in the room opens it in their own app (sign in with your own account for paid services).</p>
+      <input id="linkInput" placeholder="https://…" />
+      <div class="quick">
+        <button data-url="https://www.youtube.com">YouTube</button>
+        <button data-url="https://www.netflix.com">Netflix</button>
+        <button data-url="https://shahid.mbc.net">Shahid</button>
+        <button data-url="https://www.primevideo.com">Prime Video</button>
+      </div>
+      <div class="modal-actions"><button class="ghost" data-close>Cancel</button><button id="linkGo" class="primary">Open</button></div>
+    </div>
+  </div>
+
+  <!-- Screen picker modal -->
+  <div id="screenModal" class="modal hidden">
+    <div class="modal-box wide">
+      <h2>Share your screen or a window</h2>
+      <p id="screenNote" class="muted"></p>
+      <div id="screenGrid" class="screen-grid"></div>
+      <div class="modal-actions"><button class="ghost" data-close>Cancel</button></div>
+    </div>
+  </div>
+
+  <input id="fileInput" type="file" accept="video/*,audio/*,.mkv" class="hidden" />
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="../node_modules/hls.js/dist/hls.min.js"></script>
+  <script src="../node_modules/mpegts.js/dist/mpegts.js"></script>
+  <script src="util.js"></script>
+  <script src="iptv.js"></script>
+  <script src="player.js"></script>
+  <script src="room.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
