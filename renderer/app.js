@@ -16,19 +16,36 @@ const App = {
   playIntro() {
     const intro = $('#intro');
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    intro.classList.add('play');
+    // The animation itself runs from CSS as soon as the page paints; wait for its last part.
     return new Promise((resolve) => {
       const done = () => { clearTimeout(timer); removeEventListener('keydown', done); intro.removeEventListener('click', done); resolve(); };
-      const timer = setTimeout(done, reduce ? 500 : 2300);
+      const timer = setTimeout(done, reduce ? 500 : 2400);
+      intro.querySelector('.intro-word').addEventListener('animationend', () => setTimeout(done, 250), { once: true });
       addEventListener('keydown', done, { once: true });
       intro.addEventListener('click', done, { once: true });
     });
   },
+  /** The opening logo and name glide onto the first screen's own logo and name, then hand over. */
   endIntro() {
     const intro = $('#intro');
+    const screen = $('.screen.active');
+    const pairs = [[intro.querySelector('.intro-logo'), screen?.querySelector('.big-logo, .auth-logo')], [intro.querySelector('.intro-word'), screen?.querySelector('.wordmark')]];
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     document.body.classList.add('revealing');
+    for (const [from, to] of pairs) {
+      if (!from || !to || reduce) continue;
+      const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+      if (!b.width) continue;
+      to.style.visibility = 'hidden';
+      from.style.transformOrigin = '50% 50%';
+      requestAnimationFrame(() => { from.style.transform = `translate(${b.left + b.width / 2 - (a.left + a.width / 2)}px, ${b.top + b.height / 2 - (a.top + a.height / 2)}px) scale(${b.height / a.height})`; });
+    }
     intro.classList.add('out');
-    setTimeout(() => { intro.remove(); document.body.classList.remove('revealing'); }, 700);
+    setTimeout(() => {
+      for (const [, to] of pairs) if (to) to.style.visibility = '';
+      intro.classList.add('gone');
+      setTimeout(() => { intro.remove(); document.body.classList.remove('revealing'); }, 220);
+    }, reduce ? 300 : 760);
   },
 
   /** Updates: a small card when a new version is downloading or ready, and the Settings panel. */
