@@ -136,7 +136,8 @@ const App = {
   },
 
   back() {
-    if (!$('#detail').classList.contains('hidden')) return this.closeDetail();
+    // The film/series details panel lives inside the IPTV screen: close it only when that screen is showing.
+    if (this.screen === 'iptv' && !$('#detail').classList.contains('hidden')) return this.closeDetail();
     this.go(this.stack.pop() || 'menu', { replace: true });
   },
 
