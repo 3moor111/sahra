@@ -1,7 +1,7 @@
 {
   "name": "sahra",
   "productName": "Sahra",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Watch together: IPTV (Xtream / M3U), YouTube, music with synced lyrics, video files, screen share and any website, in sync for everyone in the room.",
   "main": "main.js",
   "scripts": {
@@ -9,7 +9,8 @@
     "server": "node server/server.js",
     "dist:win": "electron-builder --win",
     "dist:mac": "electron-builder --mac",
-    "release:win": "electron-builder --win --publish always"
+    "release:win": "electron-builder --win --publish always",
+    "release:mac": "electron-builder --mac --publish always"
   },
   "build": {
     "appId": "app.sahra.watchtogether",
@@ -39,13 +40,29 @@
       "icon": "build/icon.png"
     },
     "mac": {
-      "target": "dmg",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
       "category": "public.app-category.entertainment",
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Sahra uses the microphone only if you share audio.",
         "NSCameraUsageDescription": "Sahra does not use the camera."
       },
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "artifactName": "Sahra-${version}-${arch}.${ext}"
     },
     "directories": {
       "buildResources": "build",

@@ -42,6 +42,8 @@ class VideoControls {
     this.opts = opts;
     this.host = host;
     const prefs = VP_PREFS.get();
+    this.screenEl = host.closest('#s-player');
+    this.screenEl?.classList.toggle('vfull', !!prefs.full);
     video.controls = false;
     if (typeof prefs.volume === 'number') video.volume = prefs.volume;
     if (prefs.muted) video.muted = true;
@@ -151,15 +153,20 @@ class VideoControls {
   async pip() {
     try { document.pictureInPictureElement ? await document.exitPictureInPicture() : await this.v.requestPictureInPicture(); } catch { toast('Picture in picture is not available for this video.'); }
   }
-  /** Fullscreen is the whole app window (it already starts fullscreen): the button switches it
-   * between fullscreen and a normal maximised window, like F11. */
-  async fullscreen() {
-    if (window.sahra?.fullscreen) {
-      VideoControls.windowFs = await window.sahra.fullscreen(!VideoControls.windowFs);
-      return this.render();
-    }
-    const target = this.host.closest('.player') || this.host;
-    document.fullscreenElement ? document.exitFullscreen() : target.requestFullscreen().catch(() => {});
+  /** The app window always stays fullscreen. This only changes the size of the picture:
+   * framed (with the title bar around it) or the video alone, edge to edge. Remembered. */
+  get isFull() { return !!this.screenEl?.classList.contains('vfull'); }
+  fullscreen(on = !this.isFull) {
+    this.screenEl?.classList.toggle('vfull', on);
+    VP_PREFS.set({ full: on });
+    this.render();
+  }
+  /** Replace a button's icon only when it changes: swapping it on every timeupdate removed the
+   * icon under the mouse between press and release, so clicks were lost. */
+  setIcon(b, name) {
+    if (b.dataset.icon === name) return;
+    b.dataset.icon = name;
+    b.replaceChildren(vpIcon(name));
   }
 
   bindSeek() {
@@ -291,13 +298,13 @@ class VideoControls {
     const live = this.isLive;
     this.ui.classList.toggle('is-live', live);
     this.ui.classList.toggle('paused', v.paused);
-    this.playBtn.replaceChildren(vpIcon(v.paused ? 'play' : 'pause'));
+    this.setIcon(this.playBtn, v.paused ? 'play' : 'pause');
     this.playBtn.setAttribute('aria-label', v.paused ? 'Play (Space)' : 'Pause (Space)');
-    this.volBtn.replaceChildren(vpIcon(v.muted || v.volume === 0 ? 'mute' : v.volume < 0.5 ? 'volLow' : 'vol'));
+    this.setIcon(this.volBtn, v.muted || v.volume === 0 ? 'mute' : v.volume < 0.5 ? 'volLow' : 'vol');
     this.volRange.value = v.muted ? 0 : v.volume;
     this.volRange.style.setProperty('--p', (v.muted ? 0 : v.volume) * 100 + '%');
-    const fs = window.sahra?.fullscreen ? VideoControls.windowFs : !!document.fullscreenElement;
-    this.fullBtn.replaceChildren(vpIcon(fs ? 'exitFull' : 'full'));
+    const fs = this.isFull;
+    this.setIcon(this.fullBtn, fs ? 'exitFull' : 'full');
     this.fullBtn.setAttribute('aria-label', fs ? 'Exit fullscreen (F)' : 'Fullscreen (F)');
     this.pipBtn.classList.toggle('hidden', !document.pictureInPictureEnabled || !!v.srcObject && !v.videoWidth);
     this.ccBtn.classList.toggle('hidden', !this.subTracks().length);
@@ -322,12 +329,10 @@ class VideoControls {
   destroy() {
     document.removeEventListener('keydown', this.onKey);
     document.removeEventListener('fullscreenchange', this.onFs);
+    this.screenEl?.classList.remove('vfull');
     document.removeEventListener('click', this.closeMenu);
     if (document.pictureInPictureElement === this.v) document.exitPictureInPicture().catch(() => {});
     this.ui.remove();
   }
 }
 
-VideoControls.windowFs = true;
-window.sahra?.fullscreen?.().then((v) => (VideoControls.windowFs = v));
-window.sahra?.onFullscreen?.((v) => { VideoControls.windowFs = v; Player.adapter?.controls?.render(); });

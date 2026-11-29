@@ -48,11 +48,10 @@ function createWindow() {
   win.on('focus', () => { if (win.isFullScreen()) win.moveTop(); });
   const sendFs = () => win.webContents.send('window:fs', win.isFullScreen());
   win.on('enter-full-screen', sendFs);
-  win.on('leave-full-screen', () => { if (!win.isMaximized()) win.maximize(); sendFs(); });
-  // F11 switches fullscreen on and off.
+  // Sahra always stays fullscreen (the player's fullscreen button only resizes the picture).
+  win.on('leave-full-screen', () => { if (!win.isMinimized()) setImmediate(() => win.setFullScreen(true)); sendFs(); });
   win.webContents.on('before-input-event', (e, input) => {
-    if (input.type !== 'keyDown') return;
-    if (input.key === 'F11') { e.preventDefault(); win.setFullScreen(!win.isFullScreen()); }
+    if (input.type === 'keyDown' && input.key === 'F11') e.preventDefault();
   });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -281,10 +280,13 @@ function sendUpdate(patch) {
   win?.webContents.send('update:state', updateState);
 }
 function setupUpdates() {
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
+  // A Mac app can only replace itself when it is signed by Apple; until then the Mac version
+  // says a new version is out and opens the download page.
+  const MAC = process.platform === 'darwin';
+  autoUpdater.autoDownload = !MAC;
+  autoUpdater.autoInstallOnAppQuit = !MAC;
   autoUpdater.on('checking-for-update', () => sendUpdate({ state: 'checking' }));
-  autoUpdater.on('update-available', (i) => sendUpdate({ state: 'downloading', next: i.version, percent: 0, notes: typeof i.releaseNotes === 'string' ? i.releaseNotes : '' }));
+  autoUpdater.on('update-available', (i) => MAC ? sendUpdate({ state: 'available', next: i.version }) : sendUpdate({ state: 'downloading', next: i.version, percent: 0, notes: typeof i.releaseNotes === 'string' ? i.releaseNotes : '' }));
   autoUpdater.on('update-not-available', () => sendUpdate({ state: 'latest' }));
   autoUpdater.on('download-progress', (p) => sendUpdate({ state: 'downloading', percent: Math.round(p.percent) }));
   autoUpdater.on('update-downloaded', (i) => sendUpdate({ state: 'ready', next: i.version }));
@@ -300,9 +302,12 @@ ipcMain.handle('update:check', async () => {
   try { await autoUpdater.checkForUpdates(); } catch (e) { sendUpdate({ state: 'error', error: String(e.message || e).split('\n')[0] }); }
   return updateState;
 });
-ipcMain.handle('update:install', () => { if (updateState.state === 'ready') autoUpdater.quitAndInstall(false, true); });
+ipcMain.handle('update:install', () => {
+  if (updateState.state === 'ready') autoUpdater.quitAndInstall(false, true);
+  else if (updateState.state === 'available') shell.openExternal('https://github.com/3moor111/sahra/releases/latest');
+});
 
-ipcMain.handle('window:fs', (_e, on) => { if (typeof on === 'boolean') win.setFullScreen(on); return win.isFullScreen(); });
+ipcMain.handle('window:fs', () => win.isFullScreen());
 
 // ---------- Websites: ad blocking and "video only" ----------
 // Ads and trackers are blocked in the website profile with Ghostery's open-source engine and the

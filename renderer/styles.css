@@ -154,7 +154,7 @@ main#screens { position: absolute; inset: 0; }
 .hero-logo { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 .big-logo { width: 148px; height: 148px; filter: drop-shadow(0 18px 40px rgba(224, 50, 42, 0.35)); animation: logo-in 900ms var(--ease) both; }
 @keyframes logo-in { from { opacity: 0; transform: scale(0.85) rotate(-12deg); } }
-.wordmark { display: flex; align-items: baseline; gap: 16px; font-size: 64px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
+.wordmark { display: flex; align-items: baseline; gap: 0.25em; font-size: 64px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
 .ar-word { color: var(--gold); font-weight: 500; font-size: 0.72em; letter-spacing: 0; }
 .tagline { color: var(--muted); font-size: 17px; }
 
@@ -607,8 +607,8 @@ main#screens { position: absolute; inset: 0; }
 /* Hand-off: the backdrop fades while the logo and name glide onto the screen's own logo and name. */
 .intro.out { pointer-events: none; }
 .intro.out::before, .intro.out .intro-glow { opacity: 0; transition: opacity .55s ease; }
-.intro.out .intro-logo, .intro.out .intro-word { animation: none; opacity: 1; transition: transform .7s cubic-bezier(.2, .8, .2, 1); }
-.intro.gone { opacity: 0; transition: opacity .2s; }
+.intro.out .intro-logo, .intro.out .intro-word { animation: none; opacity: 1; transition: transform .7s cubic-bezier(.2, .8, .2, 1), filter .7s ease; }
+.intro.gone { visibility: hidden; }
 .intro-glow { position: absolute; left: 50%; top: 50%; width: 520px; height: 520px; margin: -300px 0 0 -260px; border-radius: 50%; background: radial-gradient(closest-side, rgba(212, 45, 37, .32), transparent); opacity: 0; filter: blur(10px); }
 .intro-logo { width: 168px; height: 168px; overflow: visible; filter: drop-shadow(0 18px 40px rgba(224, 50, 42, .4)); }
 .intro-logo .i-moon, .intro-logo .i-teeth, .intro-logo .i-star { transform-box: view-box; }
@@ -621,7 +621,7 @@ main#screens { position: absolute; inset: 0; }
 @keyframes introMoon { from { opacity: 0; transform: rotate(-40deg) scale(.6); filter: blur(8px) drop-shadow(0 0 0 transparent); } to { opacity: 1; transform: none; } }
 @keyframes introWeave { from { transform: translateY(34px); } to { transform: none; } }
 @keyframes introStar { 0% { opacity: 0; transform: scale(0) rotate(-90deg); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
-@keyframes introWord { from { opacity: 0; transform: translateY(14px); letter-spacing: .08em; } to { opacity: 1; transform: none; letter-spacing: normal; } }
+@keyframes introWord { from { opacity: 0; transform: translateY(14px); letter-spacing: .08em; } to { opacity: 1; transform: none; letter-spacing: -0.02em; } }
 @keyframes introGlow { 0% { opacity: 0; transform: scale(.6); } 60% { opacity: 1; } 100% { opacity: .7; transform: none; } }
 body.revealing .app { animation: appReveal .55s ease both; }
 @keyframes appReveal { from { opacity: 0; } to { opacity: 1; } }
@@ -794,7 +794,7 @@ body.revealing .app { animation: appReveal .55s ease both; }
 @keyframes side-in-rtl { from { opacity: 0; transform: translateX(18px); } }
 #s-menu .hero-logo { align-items: center; gap: 12px; padding-bottom: 4px; }
 #s-menu .big-logo { width: 132px; height: 132px; animation: none; }
-#s-menu .wordmark { font-size: 52px; gap: 12px; }
+#s-menu .wordmark { font-size: 52px; gap: 0.25em; }
 .me-card { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 20px; background: rgb(var(--fg-rgb) / 0.05); border: 1px solid var(--line); text-align: start; transition: background var(--fast), transform var(--fast) var(--ease); }
 .me-card:hover { background: rgb(var(--fg-rgb) / 0.09); transform: translateY(-1px); }
 .me-card > .ic { color: var(--muted); margin-inline-start: auto; }
@@ -898,3 +898,13 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .rr-text small { font-size: 12px; color: var(--muted); }
 .rr-bar { display: block; height: 4px; border-radius: 4px; background: rgb(var(--fg-rgb) / 0.12); overflow: hidden; }
 .rr-bar i { display: block; height: 100%; background: var(--red); }
+
+/* ---------- Picture size: framed or video only (the window itself is always fullscreen) ---------- */
+.vp-btn svg, .vp-bigplay svg, .vp-live i { pointer-events: none; }
+#s-player:not(.vfull):not(.web-mode):not(.music-mode) .player { background: #0a0a0d; }
+#s-player:not(.vfull):not(.web-mode):not(.music-mode) .stage { inset: 76px 32px 32px; border-radius: 18px; overflow: hidden; background: #000; box-shadow: 0 30px 80px -30px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.06); transition: inset var(--slow) var(--ease), border-radius var(--slow) var(--ease); }
+#s-player:not(.vfull):not(.web-mode):not(.music-mode) .player-top { background: none; opacity: 1; }
+#s-player.vfull .stage { inset: 0; border-radius: 0; transition: inset var(--slow) var(--ease), border-radius var(--slow) var(--ease); }
+.app[data-screen="player"]:has(#s-player.vfull) .corner,
+.app[data-screen="player"]:has(#s-player.vfull) #roomDrawer { display: none !important; }
+@media (prefers-reduced-motion: reduce) { #s-player .stage { transition: none !important; } }

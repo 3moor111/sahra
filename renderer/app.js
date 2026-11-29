@@ -32,20 +32,33 @@ const App = {
     const pairs = [[intro.querySelector('.intro-logo'), screen?.querySelector('.big-logo, .auth-logo')], [intro.querySelector('.intro-word'), screen?.querySelector('.wordmark')]];
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     document.body.classList.add('revealing');
+    // The first screen stands still (no slide-in) so the logo lands exactly on its spot. Its entrance
+    // animations come back once it is left, so turning them back on never replays them here.
+    if (screen && !reduce) {
+      const still = [screen, ...screen.querySelectorAll('.start-side, .big-logo, .auth-logo')];
+      for (const n of still) n.style.animation = 'none';
+      const mo = new MutationObserver(() => { if (!screen.classList.contains('active')) { for (const n of still) n.style.animation = ''; mo.disconnect(); } });
+      mo.observe(screen, { attributes: true, attributeFilter: ['class'] });
+    }
     for (const [from, to] of pairs) {
       if (!from || !to || reduce) continue;
       const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
       if (!b.width) continue;
       to.style.visibility = 'hidden';
       from.style.transformOrigin = '50% 50%';
-      requestAnimationFrame(() => { from.style.transform = `translate(${b.left + b.width / 2 - (a.left + a.width / 2)}px, ${b.top + b.height / 2 - (a.top + a.height / 2)}px) scale(${b.height / a.height})`; });
+      const filter = getComputedStyle(to).filter;
+      requestAnimationFrame(() => {
+        from.style.transform = `translate(${b.left + b.width / 2 - (a.left + a.width / 2)}px, ${b.top + b.height / 2 - (a.top + a.height / 2)}px) scale(${b.height / a.height})`;
+        if (filter && filter !== 'none') from.style.filter = filter;
+      });
     }
     intro.classList.add('out');
     setTimeout(() => {
+      // Swap in one step: the real logo appears exactly where the travelling one stops.
       for (const [, to] of pairs) if (to) to.style.visibility = '';
-      intro.classList.add('gone');
-      setTimeout(() => { intro.remove(); document.body.classList.remove('revealing'); }, 220);
-    }, reduce ? 300 : 760);
+      intro.remove();
+      document.body.classList.remove('revealing');
+    }, reduce ? 300 : 780);
   },
 
   /** Updates: a small card when a new version is downloading or ready, and the Settings panel. */
@@ -58,12 +71,13 @@ const App = {
       const msg = {
         checking: t('upd.checking'), latest: t('upd.latest'), dev: t('upd.dev'),
         downloading: t('upd.downloading', { v: s.next, p: s.percent || 0 }),
-        ready: t('upd.ready', { v: s.next }), error: t('upd.error'),
+        ready: t('upd.ready', { v: s.next }), available: t('upd.available', { v: s.next }), error: t('upd.error'),
       }[s.state] || '';
       $('#updStatus').textContent = msg;
       $('#updBar').classList.toggle('hidden', s.state !== 'downloading');
       $('#updBar i').style.width = (s.percent || 0) + '%';
-      $('#updInstall').classList.toggle('hidden', s.state !== 'ready');
+      $('#updInstall').classList.toggle('hidden', s.state !== 'ready' && s.state !== 'available');
+      $('#updInstall').textContent = t(s.state === 'available' ? 'upd.download' : 'upd.restart');
       $('#updCheck').disabled = s.state === 'checking' || s.state === 'downloading';
       let card = $('#updateCard');
       if (s.state === 'ready' && !this.updateDismissed) {
@@ -173,6 +187,8 @@ const App = {
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
       if (!$('#roomDrawer').classList.contains('hidden')) return this.toggleDrawer(false);
+      // Escape first shrinks a full-size picture; only the next Escape leaves the video.
+      if (this.screen === 'player' && Player.adapter?.controls?.isFull) return Player.adapter.controls.fullscreen(false);
       if (this.screen !== 'menu' && this.screen !== 'auth') this.back();
     });
     $('#roomPill').addEventListener('click', () => this.toggleDrawer());
@@ -928,7 +944,9 @@ const App = {
       Player.adapter.view.loadURL(u);
     });
     let idle;
-    $('#s-player').addEventListener('mousemove', () => { $('.player').classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => $('.player').classList.add('idle'), 3000); });
+    const wake = () => { $('.player').classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => { if (!$('.vp-bottom:hover')) $('.player').classList.add('idle'); else wake(); }, 3000); };
+    // Capture phase, so a press on the hidden bar shows it before the click is handled.
+    for (const ev of ['mousemove', 'pointerdown']) $('#s-player').addEventListener(ev, wake, true);
     setInterval(() => {
       const show = Room.inRoom && !!Player.source;
       $('#syncBadge').classList.toggle('hidden', !show);

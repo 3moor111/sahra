@@ -23,9 +23,17 @@
 
 ## Download
 
-1. Go to **[Releases → Latest](https://github.com/3moor111/sahra/releases/latest)** and download `Sahra-Setup-x.y.z.exe`.
-2. Run it and pick where to install. Windows may show *“Windows protected your PC”* because the app isn't code-signed yet: click **More info → Run anyway**.
-3. That's the last installer you need: **Sahra updates itself** (see below).
+Go to **[Releases → Latest](https://github.com/3moor111/sahra/releases/latest)**.
+
+**Windows:** download `Sahra-Setup-x.y.z.exe` and run it. Windows may show *“Windows protected your PC”* because the app isn't code-signed yet: click **More info → Run anyway**. That's the last installer you need: **Sahra updates itself** (see below).
+
+**Mac:** download `Sahra-x.y.z-arm64.dmg` for Apple silicon (M1 and later) or `Sahra-x.y.z-x64.dmg` for Intel Macs, open it and drag Sahra to Applications. The Mac app isn't signed by Apple yet, so the first time macOS may say it *“is damaged”* or *“can't be opened”*. Open **Terminal** and run this once, then open Sahra normally:
+
+```sh
+xattr -cr /Applications/Sahra.app
+```
+
+On a Mac, new versions are downloaded from the Releases page (updating itself needs an Apple signature).
 
 ## Features
 
@@ -61,9 +69,8 @@ Tick **Watch together** on the start screen and whatever you open plays for ever
 </p>
 
 ### ▶️ A player made for evenings in
-Seek bar with time preview and buffered range, ±10 seconds, volume, speed, **subtitles**, **audio language**, **quality**, picture-in-picture and fullscreen.
-Keyboard: <kbd>Space</kbd> play/pause · <kbd>←</kbd> <kbd>→</kbd> 10 s · <kbd>↑</kbd> <kbd>↓</kbd> volume · <kbd>M</kbd> mute · <kbd>F</kbd> fullscreen · <kbd>C</kbd> subtitles.
-Films and episodes from IPTV can be **downloaded** to watch later.
+Seek bar with time preview and buffered range, ±10 seconds, volume, speed, **subtitles**, **audio language**, **quality**, picture-in-picture, and a fullscreen button that switches the picture between framed and edge to edge (the app itself always stays fullscreen).
+Keyboard: <kbd>Space</kbd> play/pause · <kbd>←</kbd> <kbd>→</kbd> 10 s · <kbd>↑</kbd> <kbd>↓</kbd> volume · <kbd>M</kbd> mute · <kbd>F</kbd> full-size picture · <kbd>C</kbd> subtitles.
 
 <p align="center">
   <img src="docs/screenshots/08-player.png" alt="Video player with the quality menu" width="900" />
@@ -78,7 +85,7 @@ Sign in with **Google** or a username. See which friends are online and what the
 </p>
 
 ### 🌙 Made for Arabic and English
-Full Arabic interface with right-to-left layout, the Readex Pro typeface, a Sadu-woven crescent logo and an opening animation. The app starts fullscreen (<kbd>F11</kbd> to toggle).
+Full Arabic interface with right-to-left layout, the Readex Pro typeface, a Sadu-woven crescent logo and an opening animation. The app always runs fullscreen.
 
 <p align="center">
   <img src="docs/screenshots/00-opening.jpg" alt="Opening animation" width="900" />
@@ -109,11 +116,12 @@ npm start
 | `npm run dist:win` | Build the Windows installer into `dist/`. |
 | `npm run release:win` | Build and publish a GitHub release (needs `GH_TOKEN`). Installed apps pick it up automatically. |
 | `npm run dist:mac` | Build the macOS app (on a Mac). |
+| Push a tag `vX.Y.Z` | GitHub builds Windows **and** Mac and publishes both to the release (`.github/workflows/release.yml`). |
 
 **Publishing an update:** raise `version` in `package.json`, then run `npm run release:win`. The release must include `latest.yml`, the installer and its `.blockmap`; electron-builder uploads all three.
 
 ```
-main.js              Window, IPTV API, encrypted logins, downloads, updates, Google sign-in
+main.js              Window, IPTV API, encrypted logins, ad blocking, updates, Google sign-in
 preload.js           Safe bridge to the interface
 webview-preload.js   Syncs the video on websites (YouTube, Shahid…)
 renderer/            Interface: app.js, player.js, vplayer.js, music.js, room.js, account.js, iptv.js
