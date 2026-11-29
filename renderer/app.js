@@ -363,6 +363,7 @@ const App = {
 
   setTab(tab) {
     this.tab = tab;
+    $('#tvSearch').placeholder = t({ live: 'search.live', movies: 'search.movies', series: 'search.series' }[tab] || 'search.all');
     this.tvRendered = true;
     $$('#tvTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     $('#tvBody').scrollTop = 0;
@@ -491,16 +492,40 @@ const App = {
   },
 
   historyRow(history) {
-    const strip = el('div', { class: 'strip' }, history.map((h, i) => {
-      const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
-      return el('button', { class: 'channel-card', type: 'button', style: `--i:${i}`, onclick: () => this.resume(h) },
-        el('div', { class: 'channel-img' }, h.source?.image
-          ? el('img', { class: 'cover', src: h.source.image, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(el('span', { class: 'ph' }, shortLabel(h.title))) })
-          : el('span', { class: 'ph' }, shortLabel(h.title)),
-          pct ? el('i', { style: `position:absolute;inset:auto 0 0 0;height:4px;background:linear-gradient(90deg,var(--red) ${pct}%,rgba(255,255,255,.2) ${pct}%)` }) : null),
-        el('span', { class: 'channel-name' }, h.title));
-    }));
+    const strip = el('div', { class: 'strip' }, history.map((h, i) => this.historyCard(h, i)));
     return el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, t('history.title'))), strip);
+  },
+
+  historyCard(h, i) {
+    const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
+    return el('button', { class: 'channel-card', type: 'button', style: `--i:${i}`, onclick: () => this.resume(h) },
+      el('div', { class: 'channel-img' }, h.source?.image
+        ? el('img', { class: 'cover', src: h.source.image, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(el('span', { class: 'ph' }, shortLabel(h.title))) })
+        : el('span', { class: 'ph' }, shortLabel(h.title)),
+        pct ? el('i', { style: `position:absolute;inset:auto 0 0 0;height:4px;background:linear-gradient(90deg,var(--red) ${pct}%,rgba(255,255,255,.2) ${pct}%)` }) : null),
+      el('span', { class: 'channel-name' }, h.title));
+  },
+
+  /** Films (or series episodes) from this playlist that were started and not finished. */
+  continueItems(kind) {
+    if (!this.iptv) return [];
+    const host = hostOf(this.iptv.acc.server || '');
+    const type = kind === 'series' ? 'episode' : 'movies';
+    return Account.history.filter((h) => h.kind === 'iptv' && h.source?.host === host && h.source?.streamType === type && !(h.duration && h.position / h.duration > 0.95));
+  },
+
+  // ---------- My list (per playlist, on this computer) ----------
+  myListKey() { return 'sahra.mylist.' + (this.iptv?.acc?.id || 'none'); },
+  myList() { try { return JSON.parse(localStorage.getItem(this.myListKey()) || '[]'); } catch { return []; } },
+  inMyList(item) { return this.myList().some((x) => x.kind === item.kind && x.id === item.id); },
+  toggleMyList(item) {
+    const list = this.myList();
+    const i = list.findIndex((x) => x.kind === item.kind && x.id === item.id);
+    if (i >= 0) list.splice(i, 1);
+    else list.unshift({ kind: item.kind, id: item.id, name: item.name, logo: item.logo, ext: item.ext, url: item.url, raw: { rating: item.raw?.rating } });
+    try { localStorage.setItem(this.myListKey(), JSON.stringify(list.slice(0, 500))); } catch {}
+    toast(i >= 0 ? t('ml.removed') : t('ml.added'));
+    return i < 0;
   },
 
   tile(item, i) {
@@ -521,6 +546,7 @@ const App = {
 
   async renderBrowse(kind, catId) {
     this.tab = kind;
+    $('#tvSearch').placeholder = t({ live: 'search.live', movies: 'search.movies', series: 'search.series' }[kind] || 'search.all');
     $$('#tvTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === kind));
     const body = $('#tvBody');
     body.className = 'tv-body browse-mode';
@@ -536,14 +562,30 @@ const App = {
     try { cats = await this.iptv.categories(kind); } catch (e) { body.append(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); return; }
     const open = async (id) => {
       $$('.chip', chips).forEach((c) => c.classList.toggle('active', c.dataset.id === id));
-      const old = body.querySelector('.grid, .skel-row');
+      const old = body.querySelector('.grid, .skel-row, .empty');
       old && old.replaceWith(this.skeletonRow(kind));
+      if (id === '__cw' || id === '__ml') {
+        const mine = id === '__cw' ? this.continueItems(kind) : this.myList().filter((x) => x.kind === kind);
+        count.textContent = t('browse.titles', { n: mine.length });
+        const g = mine.length
+          ? el('div', { class: 'grid' + (id === '__cw' ? ' channels' : '') }, mine.map((x, i) => (id === '__cw' ? this.historyCard(x, i) : this.tile(x, i))))
+          : el('div', { class: 'empty' }, t(id === '__cw' ? 'browse.cwEmpty' : 'browse.mlEmpty'));
+        body.querySelector('.skel-row')?.replaceWith(g);
+        return;
+      }
       const items = await this.iptv.items(kind, id).catch(() => []);
       count.textContent = t(kind === 'live' ? 'browse.channels' : 'browse.titles', { n: items.length }) + (items.length > GRID_MAX ? ' · ' + t('browse.showing', { n: GRID_MAX }) : '');
       const g = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') }, items.slice(0, GRID_MAX).map((it, i) => this.tile(it, i)));
       body.querySelector('.skel-row')?.replaceWith(g);
     };
+    if (kind === 'movies' || kind === 'series') {
+      chips.append(
+        el('button', { class: 'chip chip-mine', type: 'button', 'data-id': '__cw', onclick: () => open('__cw') }, t('browse.continue')),
+        el('button', { class: 'chip chip-mine', type: 'button', 'data-id': '__ml', onclick: () => open('__ml') }, t('browse.mylist')),
+        el('span', { class: 'chip-sep', 'aria-hidden': 'true' }));
+    }
     for (const c of cats) chips.append(el('button', { class: 'chip', type: 'button', 'data-id': c.id, onclick: () => open(c.id) }, c.name));
+    if (!catId && (kind === 'movies' || kind === 'series')) catId = this.continueItems(kind).length ? '__cw' : this.myList().some((x) => x.kind === kind) ? '__ml' : null;
     if (!catId) catId = ((await this.goodCategories(kind, 1))[0]?.cat || cats[1] || cats[0]).id;
     open(catId);
     setTimeout(() => chips.querySelector('.chip.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }), 50);
@@ -556,7 +598,8 @@ const App = {
     body.append(el('div', { class: 'browse-head' }, el('h2', {}, `“${q}”`)), this.skeletonRow('movies'));
     const ql = q.toLowerCase();
     const out = [];
-    for (const kind of ['live', 'movies', 'series']) {
+    const kinds = ['live', 'movies', 'series'].includes(this.tab) ? [this.tab] : ['live', 'movies', 'series'];
+    for (const kind of kinds) {
       const all = await this.iptv.items(kind, 'all').catch(() => []);
       const hits = all.filter((i) => (i.name || '').toLowerCase().includes(ql)).slice(0, 40);
       if (hits.length) out.push(this.row(`${t('nav.' + kind)} · ${hits.length}`, hits, kind, () => this.renderBrowse(kind)));
@@ -598,9 +641,18 @@ const App = {
           info.plot || info.description ? el('p', { class: 'detail-plot' }, info.plot || info.description) : null,
           el('div', { class: 'detail-actions' },
             el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => { const it = playItem || firstEp(); it && this.playIptv(it); } }, icon('i-play'), isSeries ? 'Play episode 1' : 'Play'),
-            Room.inRoom ? null : el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => { if (await this.ensureRoom()) { const it = playItem || firstEp(); it && this.playIptv(it); } } }, icon('i-users'), 'Watch together'))),
+            Room.inRoom ? null : el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => { if (await this.ensureRoom()) { const it = playItem || firstEp(); it && this.playIptv(it); } } }, icon('i-users'), 'Watch together'),
+            this.myListButton(item))),
         isSeries ? this.episodePanel(item, info, seasons) : el('aside', { class: 'side-panel side-movie glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
           el('p', { class: 'muted small' }, 'Plays from your IPTV playlist. In a room, family without the playlist get your picture streamed to them.')))));
+  },
+
+  myListButton(item) {
+    const b = el('button', { class: 'btn btn-glass btn-lg mylist-btn', type: 'button' });
+    const paint = (on) => { b.classList.toggle('on', on); b.replaceChildren(on ? vpIcon('check') : icon('i-plus'), t(on ? 'ml.inList' : 'ml.add')); b.setAttribute('aria-pressed', String(on)); };
+    paint(this.inMyList(item));
+    b.addEventListener('click', () => paint(this.toggleMyList(item)));
+    return b;
   },
 
   closeDetail() { $('#detail').classList.add('hidden'); $('#detail').innerHTML = ''; },
