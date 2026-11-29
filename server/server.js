@@ -7,7 +7,29 @@ const crypto = require('crypto');
 const PORT = process.env.PORT || 8787;
 const rooms = new Map(); // code -> { code, hostId, members: Map(id -> {ws,name}), source, state }
 
+// Public pages: Google's sign-in screen links to the home page and privacy policy.
+const PAGE = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+<style>body{margin:0;background:#0b0b0e;color:#f3efe8;font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:680px;margin:0 auto;padding:56px 20px}h1{font-size:40px;margin:0 0 4px}h2{font-size:20px;margin:32px 0 8px}p,li{color:#cfc9c0}a{color:#e8b931}.ar{font-size:28px;color:#d42d25}</style>
+<main>${body}<p style="margin-top:48px"><a href="/">Home</a> · <a href="/privacy">Privacy policy</a></p></main></html>`;
+const HOME = PAGE('Sahra', `<h1>Sahra</h1><div class="ar" lang="ar">سهرة</div>
+<p>Sahra is a desktop app for Windows and Mac for watching together with family and friends: your IPTV playlist, YouTube, video files, a shared screen or any website link, with playback kept in sync for everyone in the room.</p>
+<p>Sign in with a username or with your Google account to see which friends are online, invite them to a room and keep your watch history.</p>`);
+const PRIVACY = PAGE('Sahra privacy policy', `<h1>Privacy policy</h1><p>Last updated 29 November 2026</p>
+<h2>What we keep</h2><ul>
+<li><b>Your account:</b> a username, the name you show to others and a colour. If you sign in with Google we receive your name and email address from Google, only to create and sign in to your account.</li>
+<li><b>Friends and presence:</b> your friend list, and whether you are online and in a room, so friends can see it.</li>
+<li><b>Watch history:</b> titles you played, so you can continue where you stopped.</li></ul>
+<h2>What stays on your computer</h2><p>IPTV playlist addresses, usernames and passwords are stored only on your device, encrypted by your operating system, and are never sent to us.</p>
+<h2>Rooms</h2><p>When you watch together, the room server passes playback commands, chat messages and connection details between the people in the room. Rooms are not stored after everyone leaves.</p>
+<h2>Sharing</h2><p>We do not sell your data or share it with advertisers. Account data is stored with our database provider, Supabase.</p>
+<h2>Deleting your data</h2><p>You can ask us to delete your account and everything linked to it at any time through the support email shown on Google's sign-in screen for Sahra.</p>`);
+
 const server = http.createServer((req, res) => {
+  const path = (req.url || '/').split('?')[0];
+  if (path === '/' || path === '/privacy') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end(path === '/' ? HOME : PRIVACY);
+  }
   res.writeHead(200, { 'content-type': 'text/plain' });
   res.end(`WatchTogether server OK - ${rooms.size} room(s)\n`);
 });
