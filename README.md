@@ -35,6 +35,8 @@ xattr -cr /Applications/Sahra.app
 
 On a Mac, new versions are downloaded from the Releases page (updating itself needs an Apple signature).
 
+**Android (phones, tablets and Android TV):** download `Sahra-x.y.z-android.apk` on the device (or copy it over) and open it. Android asks once to allow installing apps from that source. One app adapts to each device: touch controls and landscape video on phones, the desktop layout on tablets, and remote control (D-pad) navigation with a large layout on TV. Sahra checks GitHub for new versions and installs them after you approve.
+
 ## Features
 
 ### 🎬 One app for every way you watch
@@ -117,6 +119,7 @@ npm start
 | `npm run release:win` | Build and publish a GitHub release (needs `GH_TOKEN`). Installed apps pick it up automatically. |
 | `npm run dist:mac` | Build the macOS app (on a Mac). |
 | Push a tag `vX.Y.Z` | GitHub builds Windows **and** Mac and publishes both to the release (`.github/workflows/release.yml`). |
+| `node mobile/build-web.js` then `npx cap sync android` | Prepare the Android app from `renderer/` (Capacitor). Build in `android/` with `gradlew assembleRelease`; the signing key is read from `~/.sahra/keystore.properties` (never committed). |
 
 **Publishing an update:** raise `version` in `package.json`, then run `npm run release:win`. The release must include `latest.yml`, the installer and its `.blockmap`; electron-builder uploads all three.
 
@@ -125,8 +128,10 @@ main.js              Window, IPTV API, encrypted logins, ad blocking, updates, G
 preload.js           Safe bridge to the interface
 webview-preload.js   Syncs the video on websites (YouTube, Shahid…)
 renderer/            Interface: app.js, player.js, vplayer.js, music.js, room.js, account.js, iptv.js
+mobile/              Android: android.js (bridge instead of preload.js, TV remote, touch), android.css, webview-inject.js
+android/             Android project: media proxy for IPTV, native website views, screen capture, updates
 server/server.js     Room server (rooms, sync, chat, WebRTC signaling) + public pages
 supabase/schema.sql  Accounts, friends and history tables with row-level security
 ```
 
-Built with Electron, hls.js, mpegts.js and Supabase.
+Built with Electron, Capacitor (Android), hls.js, mpegts.js and Supabase.

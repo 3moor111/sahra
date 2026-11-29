@@ -1,0 +1,17 @@
+{
+  "appId": "app.sahra.watchtogether",
+  "appName": "Sahra",
+  "webDir": "mobile/www",
+  "server": {
+    "androidScheme": "http",
+    "hostname": "localhost"
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#121216",
+    "webContentsDebuggingEnabled": true
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": false }
+  }
+}

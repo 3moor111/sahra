@@ -822,7 +822,9 @@ const App = {
     const platform = await window.sahra.platform();
     $('#screenNote').textContent = platform === 'win32'
       ? 'Your computer sound is shared too. Netflix and other protected video shows black when screen-shared; use the Netflix card instead.'
-      : 'macOS asks for Screen Recording permission the first time. Computer sound is not shared on macOS.';
+      : platform === 'android'
+        ? 'Android asks before sharing your screen. Sound is shared from apps that allow it; protected apps like Netflix show black.'
+        : 'macOS asks for Screen Recording permission the first time. Computer sound is not shared on macOS.';
     const sources = await window.sahra.screenSources();
     grid.innerHTML = '';
     sources.forEach((s, i) => grid.append(el('button', { type: 'button', style: `--i:${i}`, onclick: () => this.startScreen(s) }, el('img', { src: s.thumb, alt: '' }), el('span', {}, s.name))));

@@ -97,6 +97,13 @@
     "ws": "^8.23.1"
   },
   "devDependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/preferences": "^8.0.1",
+    "@capacitor/screen-orientation": "^8.0.2",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0"
   },

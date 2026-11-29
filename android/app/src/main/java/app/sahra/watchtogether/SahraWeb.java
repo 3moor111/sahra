@@ -1,0 +1,263 @@
+package app.sahra.watchtogether;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Message;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import org.json.JSONArray;
+
+import java.io.ByteArrayInputStream;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+/**
+ * Websites (YouTube, Netflix, any link) and YouTube's embedded player for Music, shown in native
+ * Android WebViews laid over Sahra's page where the page's <webview> element sits. This stands in for
+ * Electron's <webview>: the same sync script runs inside each site and talks to Sahra.
+ */
+@CapacitorPlugin(name = "SahraWeb")
+public class SahraWeb extends Plugin {
+    private final Map<String, Site> views = new HashMap<>();
+    private FrameLayout layer;
+
+    // A small built-in list of ad and tracking servers (the desktop app uses the full EasyList engine).
+    private static final Pattern ADS = Pattern.compile("(^|\\.)(doubleclick\\.net|googlesyndication\\.com|googleadservices\\.com|adservice\\.google\\.com|"
+        + "google-analytics\\.com|googletagservices\\.com|adnxs\\.com|adsrvr\\.org|amazon-adsystem\\.com|taboola\\.com|outbrain\\.com|criteo\\.com|criteo\\.net|"
+        + "popads\\.net|popcash\\.net|propellerads\\.com|adsterra\\.com|exoclick\\.com|juicyads\\.com|trafficjunky\\.net|onclickads\\.net|clickadu\\.com|"
+        + "hilltopads\\.net|a-ads\\.com|mgid\\.com|revcontent\\.com|zedo\\.com|pubmatic\\.com|rubiconproject\\.com|openx\\.net|smartadserver\\.com|"
+        + "scorecardresearch\\.com|quantserve\\.com|moatads\\.com|adform\\.net|yieldmo\\.com|media\\.net|bidswitch\\.net|casalemedia\\.com|"
+        + "sharethrough\\.com|teads\\.tv|33across\\.com|adcash\\.com|admaven\\.com|realsrv\\.com|tsyndicate\\.com|whos\\.amung\\.us)$");
+    private static final Pattern AUTH = Pattern.compile("(^|\\.)(accounts\\.google\\.com|accounts\\.youtube\\.com|appleid\\.apple\\.com|facebook\\.com|login\\.live\\.com)$");
+
+    private String script;
+
+    @Override
+    public void load() {
+        try (java.io.InputStream in = getContext().getAssets().open("public/webview-inject.js")) {
+            script = new String(in.readAllBytes(), "UTF-8");
+        } catch (Exception e) { script = ""; }
+    }
+
+    private FrameLayout layer() {
+        if (layer == null) {
+            ViewGroup root = getActivity().findViewById(android.R.id.content);
+            layer = new FrameLayout(getContext());
+            root.addView(layer, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        return layer;
+    }
+
+    private void emit(String id, String type, JSObject extra) {
+        JSObject e = extra == null ? new JSObject() : extra;
+        e.put("id", id);
+        e.put("type", type);
+        notifyListeners("event", e);
+    }
+
+    private static String site(String host) {
+        if (host == null) return "";
+        String[] p = host.split("\\.");
+        return p.length < 2 ? host : p[p.length - 2] + "." + p[p.length - 1];
+    }
+
+    /** One website view. Back goes back inside the site first, then to Sahra. */
+    class Site extends WebView {
+        final String id;
+        String url = "";
+        Site(Context c, String id) { super(c); this.id = id; }
+
+        @Override
+        public boolean dispatchKeyEvent(KeyEvent ev) {
+            if (ev.getKeyCode() == KeyEvent.KEYCODE_BACK && canGoBack()) {
+                if (ev.getAction() == KeyEvent.ACTION_UP) goBack();
+                return true;
+            }
+            return super.dispatchKeyEvent(ev);
+        }
+    }
+
+    class Host {
+        final String id;
+        Host(String id) { this.id = id; }
+        @JavascriptInterface
+        public void post(String channel, String json) {
+            JSObject x = new JSObject();
+            x.put("channel", channel);
+            try { x.put("args", new JSONArray("[" + json + "]")); } catch (Exception e) { x.put("args", new JSONArray()); }
+            emit(id, "ipc-message", x);
+        }
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    @PluginMethod
+    public void create(PluginCall call) {
+        String id = call.getString("id"), url = call.getString("url", "about:blank"), referer = call.getString("referer");
+        getActivity().runOnUiThread(() -> {
+            Site w = new Site(getContext(), id);
+            WebSettings s = w.getSettings();
+            s.setJavaScriptEnabled(true);
+            s.setDomStorageEnabled(true);
+            s.setMediaPlaybackRequiresUserGesture(false);
+            s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+            s.setSupportMultipleWindows(true);
+            s.setJavaScriptCanOpenWindowsAutomatically(false);
+            s.setLoadWithOverviewMode(true);
+            s.setUseWideViewPort(true);
+            s.setTextZoom(100);
+            CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
+            w.setBackgroundColor(0xFF000000);
+            w.addJavascriptInterface(new Host(id), "SahraHost");
+            boolean early = !script.isEmpty() && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
+            if (early) WebViewCompat.addDocumentStartJavaScript(w, script, Collections.singleton("*"));
+            w.setWebViewClient(new WebViewClient() {
+                @Override public void onPageStarted(WebView v, String u, Bitmap f) {
+                    w.url = u;
+                    JSObject x = new JSObject(); x.put("url", u); emit(id, "did-navigate", x);
+                }
+                @Override public void onPageFinished(WebView v, String u) {
+                    w.url = u;
+                    if (!early && !script.isEmpty()) v.evaluateJavascript(script, null);
+                    emit(id, "dom-ready", null);
+                }
+                @Override public void doUpdateVisitedHistory(WebView v, String u, boolean reload) {
+                    if (u == null || u.equals(w.url)) return;
+                    w.url = u;
+                    JSObject x = new JSObject(); x.put("url", u); x.put("isMainFrame", true); emit(id, "did-navigate-in-page", x);
+                }
+                @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                    String h = r.getUrl().getHost();
+                    if (h != null && ADS.matcher(h).find()) return new WebResourceResponse("text/plain", "utf-8", 204, "No Content", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
+                    return null;
+                }
+                @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                    String sch = r.getUrl().getScheme();
+                    return sch != null && !sch.startsWith("http") && !sch.equals("about") && !sch.equals("data") && !sch.equals("blob"); // app links (intent:, market:) stay out
+                }
+            });
+            w.setWebChromeClient(new WebChromeClient() {
+                // Pop-ups: a sign-in window or a page of the same site opens in the same view; ads are dropped.
+                @Override public boolean onCreateWindow(WebView v, boolean dialog, boolean user, Message msg) {
+                    WebView probe = new WebView(getContext());
+                    probe.setWebViewClient(new WebViewClient() {
+                        @Override public boolean shouldOverrideUrlLoading(WebView p, WebResourceRequest r) {
+                            Uri to = r.getUrl();
+                            Uri from = Uri.parse(w.url == null ? "" : w.url);
+                            if (site(to.getHost()).equals(site(from.getHost())) || (to.getHost() != null && AUTH.matcher(to.getHost()).find())) w.loadUrl(to.toString());
+                            p.destroy();
+                            return true;
+                        }
+                    });
+                    ((WebView.WebViewTransport) msg.obj).setWebView(probe);
+                    msg.sendToTarget();
+                    return true;
+                }
+            });
+            w.setVisibility(View.INVISIBLE);
+            layer().addView(w, new FrameLayout.LayoutParams(1, 1));
+            views.put(id, w);
+            if (referer != null && !referer.isEmpty()) {
+                Map<String, String> h = new HashMap<>();
+                h.put("Referer", referer);
+                w.loadUrl(url, h);
+            } else w.loadUrl(url);
+            call.resolve();
+        });
+    }
+
+    /** Where the page's element is (CSS pixels of Sahra's page) and whether it shows. */
+    @PluginMethod
+    public void setBounds(PluginCall call) {
+        String id = call.getString("id");
+        double x = call.getDouble("x", 0d), y = call.getDouble("y", 0d), wd = call.getDouble("w", 0d), ht = call.getDouble("h", 0d);
+        boolean visible = Boolean.TRUE.equals(call.getBoolean("visible", false));
+        boolean focus = Boolean.TRUE.equals(call.getBoolean("focus", false));
+        getActivity().runOnUiThread(() -> {
+            Site w = views.get(id);
+            if (w == null) { call.resolve(); return; }
+            WebView page = getBridge().getWebView();
+            int[] a = new int[2], b = new int[2];
+            page.getLocationInWindow(a);
+            layer().getLocationInWindow(b);
+            float d = getContext().getResources().getDisplayMetrics().density;
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) w.getLayoutParams();
+            lp.width = Math.max(1, (int) Math.round(wd * d));
+            lp.height = Math.max(1, (int) Math.round(ht * d));
+            lp.leftMargin = (int) Math.round(x * d) + a[0] - b[0];
+            lp.topMargin = (int) Math.round(y * d) + a[1] - b[1];
+            w.setLayoutParams(lp);
+            boolean show = visible && wd > 2 && ht > 2;
+            w.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
+            if (show && focus && !w.hasFocus()) w.requestFocus();
+            if (!show && w.hasFocus()) page.requestFocus();
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void loadURL(PluginCall call) {
+        String id = call.getString("id"), url = call.getString("url", "");
+        getActivity().runOnUiThread(() -> { Site w = views.get(id); if (w != null) w.loadUrl(url); call.resolve(); });
+    }
+
+    @PluginMethod
+    public void executeJavaScript(PluginCall call) {
+        String id = call.getString("id"), code = call.getString("code", "");
+        getActivity().runOnUiThread(() -> {
+            Site w = views.get(id);
+            if (w == null) { call.reject("gone"); return; }
+            w.evaluateJavascript(code, (res) -> { JSObject r = new JSObject(); r.put("json", res); call.resolve(r); });
+        });
+    }
+
+    /** Like Electron's webview.send(channel, ...args): delivered to the sync script inside the site. */
+    @PluginMethod
+    public void send(PluginCall call) {
+        String id = call.getString("id"), channel = call.getString("channel", "");
+        JSONArray args = call.getArray("args", new com.getcapacitor.JSArray());
+        // Like ipcRenderer.on(channel, (event, ...args)): each argument passed separately.
+        String js = "window.__sahraRecv && window.__sahraRecv.apply(null, [" + org.json.JSONObject.quote(channel) + "].concat(" + args.toString() + "))";
+        getActivity().runOnUiThread(() -> { Site w = views.get(id); if (w != null) w.evaluateJavascript(js, null); call.resolve(); });
+    }
+
+    @PluginMethod
+    public void destroy(PluginCall call) {
+        String id = call.getString("id");
+        getActivity().runOnUiThread(() -> {
+            Site w = views.remove(id);
+            if (w != null) {
+                if (w.hasFocus()) getBridge().getWebView().requestFocus();
+                layer().removeView(w);
+                w.stopLoading();
+                w.loadUrl("about:blank");
+                w.destroy();
+            }
+            CookieManager.getInstance().flush();
+            call.resolve();
+        });
+    }
+}

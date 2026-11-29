@@ -770,6 +770,7 @@ body.revealing .app { animation: appReveal .55s ease both; }
   --line: rgba(255, 255, 255, 0.08); --line-2: rgba(255, 255, 255, 0.16);
   --text: #f4eee4; --muted: #aaa39b; --muted-2: #8f8982;
   --fg-rgb: 255 255 255; --bg-rgb: 18 18 22; --gold-ink: #e8b931;
+  --glass: rgb(var(--bg-rgb) / 0.72); /* worked out again here, or panels keep the light theme's glass */
   color: var(--text);
 }
 :root[data-theme="light"] .ar-word { color: var(--gold-ink); }

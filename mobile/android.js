@@ -1,0 +1,468 @@
+/* Sahra on Android (phones, tablets and Android TV).
+ * Loaded before the app's own scripts. It provides window.sahra (what Electron's preload gives the
+ * desktop app), a <webview> stand-in backed by native Android web views, the Back button, the TV
+ * remote (D-pad) and touch behaviour for the player. The desktop app never loads this file. */
+(() => {
+  if (!/SahraAndroid/.test(navigator.userAgent)) return;
+  const TV = /SahraTV/.test(navigator.userAgent);
+  const root = document.documentElement;
+  root.classList.add('android', TV ? 'tv' : 'touch');
+  const P = () => (window.Capacitor && window.Capacitor.Plugins) || {};
+  const GH = 'https://api.github.com/repos/3moor111/sahra/releases/latest';
+  const AUTH_REDIRECT = 'app.sahra.watchtogether://auth/callback';
+  const VERSION = window.SAHRA_VERSION || '0.0.0';
+  const isPhone = () => Math.min(screen.width, screen.height) < 600;
+  // The app's objects are declared with const in its own scripts, so they are not on window.
+  // eslint-disable-next-line no-undef
+  const thePlayer = () => (typeof Player !== 'undefined' ? Player : null);
+
+  const withTimeout = async (ms, fn) => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), ms);
+    try { return await fn(ctrl.signal); } finally { clearTimeout(t); }
+  };
+  // Requests to IPTV servers go through Android natively (see MediaProxy.java), so plain fetch works.
+  const fetchText = (url, ms = 20000) => withTimeout(ms, async (signal) => {
+    const res = await fetch(url, { signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.text();
+  });
+  // Services that check the page's origin (YouTube Music, LRCLIB) are asked natively.
+  const nativeHttp = async (opts) => {
+    const r = await P().CapacitorHttp.request({ connectTimeout: 20000, readTimeout: 20000, ...opts });
+    if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
+    return typeof r.data === 'string' ? (() => { try { return JSON.parse(r.data); } catch { return r.data; } })() : r.data;
+  };
+
+  // ---------- Updates: new APKs come from the GitHub release ----------
+  const upd = { state: 'idle', version: VERSION };
+  const updListeners = [];
+  const setUpd = (patch) => { Object.assign(upd, patch); updListeners.forEach((fn) => fn({ ...upd })); };
+  const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  let updAsset = null;
+  async function checkUpdate() {
+    if (upd.state === 'downloading' || upd.state === 'ready') return { ...upd };
+    setUpd({ state: 'checking' });
+    try {
+      const rel = await withTimeout(20000, (signal) => fetch(GH, { signal }).then((r) => r.json()));
+      const next = String(rel.tag_name || '').replace(/^v/, '');
+      updAsset = (rel.assets || []).find((a) => /\.apk$/i.test(a.name));
+      if (!next || !newer(next, VERSION) || !updAsset) setUpd({ state: 'latest' });
+      else {
+        setUpd({ state: 'downloading', next, percent: 0 });
+        await P().SahraNative.downloadUpdate({ url: updAsset.browser_download_url });
+      }
+    } catch (e) { setUpd({ state: 'error', error: String(e.message || e) }); }
+    return { ...upd };
+  }
+
+  // ---------- Google sign-in: the person's browser, then back to Sahra through a link ----------
+  let authWait = null;
+  function onAppUrl({ url }) {
+    if (!url || !url.startsWith(AUTH_REDIRECT) || !authWait) return;
+    const u = new URL(url.replace(/^[^:]+:\/\//, 'https://x/'));
+    const code = u.searchParams.get('code'), err = u.searchParams.get('error_description') || u.searchParams.get('error');
+    const w = authWait; authWait = null;
+    P().Browser?.close?.().catch(() => {});
+    code ? w.resolve(code) : w.reject(new Error(err || 'Sign-in was cancelled.'));
+  }
+
+  window.sahra = {
+    xtream: async ({ server, username, password, action, params }) => {
+      const u = new URL(server.replace(/\/+$/, '') + '/player_api.php');
+      u.searchParams.set('username', username);
+      u.searchParams.set('password', password);
+      if (action) u.searchParams.set('action', action);
+      for (const [k, v] of Object.entries(params || {})) u.searchParams.set(k, v);
+      const whole = /^get_(vod_streams|series|live_streams)$/.test(action || '') && !(params && params.category_id);
+      const text = await fetchText(u.toString(), whole ? 120000 : 20000);
+      try { return JSON.parse(text); } catch { throw new Error('Server did not return JSON — check the URL.'); }
+    },
+    fetchText: (url) => fetchText(url, 60000),
+    ytm: async (endpoint, body, hl, gl) => {
+      if (!/^(browse|search|next)$/.test(endpoint)) throw new Error('Unsupported YouTube Music request');
+      return nativeHttp({
+        url: `https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://music.youtube.com', Referer: 'https://music.youtube.com/' },
+        data: { context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20251110.01.00', hl: hl || 'en', gl: gl || 'US' } }, ...body },
+      });
+    },
+    lyrics: async ({ title, artist, album, duration }) => {
+      const q = new URLSearchParams({ track_name: title || '', artist_name: artist || '' });
+      if (album) q.set('album_name', album);
+      if (duration) q.set('duration', String(Math.round(duration)));
+      const get = (url) => nativeHttp({ url, method: 'GET', headers: { 'User-Agent': 'Sahra (https://github.com/3moor111/sahra)' } }).catch(() => null);
+      let hit = await get('https://lrclib.net/api/get?' + q);
+      if (!hit || (!hit.syncedLyrics && !hit.plainLyrics)) {
+        const list = await get('https://lrclib.net/api/search?' + new URLSearchParams({ track_name: title || '', artist_name: artist || '' }));
+        hit = (Array.isArray(list) ? list : []).find((x) => x.syncedLyrics) || (Array.isArray(list) ? list[0] : null) || null;
+      }
+      return hit ? { synced: hit.syncedLyrics || '', plain: hit.plainLyrics || '' } : null;
+    },
+    // Saved IPTV logins stay on this device, in Sahra's private storage.
+    loadAccounts: async () => { try { const { value } = await P().Preferences.get({ key: 'accounts' }); return value ? JSON.parse(value) : []; } catch { return []; } },
+    saveAccounts: async (list) => { await P().Preferences.set({ key: 'accounts', value: JSON.stringify(list || []) }); return true; },
+    screenSources: async () => (TV ? [] : [{ id: 'screen', name: 'Your screen', thumb: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" rx="14" fill="#1d1d24"/><rect x="118" y="34" width="84" height="112" rx="12" fill="none" stroke="#e8b931" stroke-width="6"/><circle cx="160" cy="132" r="5" fill="#e8b931"/></svg>') }]),
+    selectScreen: async () => true,
+    googleAuth: (url) => new Promise((resolve, reject) => {
+      if (!/^https:\/\//.test(url)) return reject(new Error('Bad sign-in address'));
+      authWait = { resolve, reject };
+      const open = P().Browser ? P().Browser.open({ url }) : P().SahraNative.openExternal({ url });
+      Promise.resolve(open).catch(() => { authWait = null; reject(new Error(TV ? 'Google sign-in needs a browser. Sign in with a Sahra username instead.' : 'Could not open the browser.')); });
+      setTimeout(() => { if (authWait) { authWait = null; reject(new Error('Sign-in timed out. Try again.')); } }, 5 * 60 * 1000);
+    }),
+    authRedirect: async () => AUTH_REDIRECT,
+    updates: {
+      get: async () => ({ ...upd }),
+      check: checkUpdate,
+      install: async () => { if (upd.state === 'ready') await P().SahraNative.installUpdate(); },
+      on: (fn) => updListeners.push(fn),
+    },
+    fullscreen: async () => true,
+    onFullscreen: () => {},
+    onMediaFound: () => {},
+    mediaPrepare: (info) => P().SahraNative.mediaPrepare(info),
+    openExternal: (url) => P().SahraNative.openExternal({ url }),
+    platform: async () => 'android',
+  };
+
+  // ---------- Screen sharing (phones and tablets): Android's capture, painted on a canvas and sent as a stream ----------
+  if (!TV && navigator.mediaDevices) {
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      const S = P().SahraScreen;
+      const info = await S.start({ maxSize: 1280, fps: 12, quality: 65, audio: true });
+      const canvas = document.createElement('canvas');
+      canvas.width = info.width; canvas.height = info.height;
+      const g = canvas.getContext('2d');
+      g.fillStyle = '#000'; g.fillRect(0, 0, canvas.width, canvas.height);
+      const stream = canvas.captureStream(15);
+      const subs = [];
+      let busy = false, ended = false, ac = null;
+      subs.push(await S.addListener('frame', async ({ data }) => {
+        if (busy || ended) return; // drop a frame rather than fall behind
+        busy = true;
+        try {
+          const bin = atob(data), bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+          g.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+          bmp.close();
+        } catch {}
+        busy = false;
+      }));
+      if (info.audio) {
+        ac = new AudioContext({ sampleRate: info.sampleRate || 48000 });
+        const dest = ac.createMediaStreamDestination();
+        let at = 0;
+        subs.push(await S.addListener('audio', ({ pcm }) => {
+          if (ended) return;
+          const bin = atob(pcm), n = bin.length >> 2;
+          const buf = ac.createBuffer(2, n, ac.sampleRate), L = buf.getChannelData(0), R = buf.getChannelData(1);
+          for (let i = 0, o = 0; i < n; i++, o += 4) {
+            let l = bin.charCodeAt(o) | (bin.charCodeAt(o + 1) << 8), r = bin.charCodeAt(o + 2) | (bin.charCodeAt(o + 3) << 8);
+            if (l > 32767) l -= 65536; if (r > 32767) r -= 65536;
+            L[i] = l / 32768; R[i] = r / 32768;
+          }
+          const src = ac.createBufferSource();
+          src.buffer = buf; src.connect(dest);
+          at = Math.max(at, ac.currentTime + 0.06);
+          src.start(at); at += buf.duration;
+        }));
+        for (const t of dest.stream.getAudioTracks()) stream.addTrack(t);
+      }
+      const tracks = stream.getTracks();
+      const end = () => {
+        if (ended) return;
+        ended = true;
+        subs.forEach((s) => s.remove());
+        S.stop().catch(() => {});
+        ac?.close().catch(() => {});
+        for (const t of tracks) { t._stop(); t.dispatchEvent(new Event('ended')); }
+      };
+      for (const t of tracks) { t._stop = t.stop.bind(t); t.stop = end; }
+      subs.push(await S.addListener('stopped', end)); // stopped from Android's notification or the cast icon
+      return stream;
+    };
+  }
+
+  // ---------- <webview>: a native Android web view laid over the page where the element sits ----------
+  const views = new Map();
+  let seq = 0;
+  class SahraWebview extends HTMLElement {
+    constructor() { super(); this._id = 'w' + (++seq) + '_' + Date.now().toString(36); this._url = ''; }
+    connectedCallback() {
+      if (this._made) return;
+      this._made = true;
+      views.set(this._id, this);
+      this._url = this.getAttribute('src') || 'about:blank';
+      P().SahraWeb.create({ id: this._id, url: this._url, referer: this.getAttribute('httpreferrer') || undefined }).then(() => { this._key = ''; place(); });
+    }
+    disconnectedCallback() {
+      queueMicrotask(() => {
+        if (this.isConnected || !this._made) return;
+        this._made = false;
+        views.delete(this._id);
+        P().SahraWeb.destroy({ id: this._id });
+      });
+    }
+    loadURL(url) { this._url = url; return P().SahraWeb.loadURL({ id: this._id, url }); }
+    getURL() { return this._url; }
+    getWebContentsId() { return this._id; }
+    async executeJavaScript(code) { const r = await P().SahraWeb.executeJavaScript({ id: this._id, code: String(code) }); try { return JSON.parse(r.json); } catch { return r.json; } }
+    send(channel, ...args) { P().SahraWeb.send({ id: this._id, channel, args }); }
+  }
+  customElements.define('sahra-webview', SahraWebview);
+  const create = document.createElement.bind(document);
+  document.createElement = (tag, opts) => create(String(tag).toLowerCase() === 'webview' ? 'sahra-webview' : tag, opts);
+
+  // Keep each native view on top of its element: position, size, and hidden when the element is.
+  function place() {
+    for (const v of views.values()) {
+      const r = v.getBoundingClientRect();
+      let shown = v.isConnected && r.width > 2 && r.height > 2 && v.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true });
+      // The room panel opens over the video: let it show.
+      const drawer = document.getElementById('roomDrawer');
+      if (shown && drawer && !drawer.classList.contains('hidden') && drawer.checkVisibility()) shown = false;
+      const focus = TV && shown && !!v.closest('#s-player.web-mode');
+      const key = [r.left, r.top, r.width, r.height, shown, focus].map((n) => (typeof n === 'number' ? Math.round(n) : n)).join(',');
+      if (key === v._key) continue;
+      v._key = key;
+      P().SahraWeb.setBounds({ id: v._id, x: r.left, y: r.top, w: r.width, h: r.height, visible: shown, focus });
+    }
+  }
+  setInterval(place, 150);
+  addEventListener('resize', place);
+
+  // ---------- Native events ----------
+  function hookNative() {
+    const p = P();
+    if (!p.SahraWeb || hookNative.done) return;
+    hookNative.done = true;
+    p.SahraWeb.addListener('event', (d) => {
+      const v = views.get(d.id);
+      if (!v) return;
+      if (d.url) v._url = d.url;
+      const ev = new Event(d.type);
+      Object.assign(ev, { channel: d.channel, args: d.args || [], url: d.url, isMainFrame: d.isMainFrame !== false });
+      v.dispatchEvent(ev);
+    });
+    p.SahraNative?.addListener('update', (s) => {
+      if (s.state === 'downloading') setUpd({ state: 'downloading', percent: s.percent });
+      else if (s.state === 'ready') setUpd({ state: 'ready' });
+      else if (s.state === 'error') setUpd({ state: 'error', error: s.error });
+    });
+    p.App?.addListener('appUrlOpen', onAppUrl);
+    // Back (phone gesture or the remote's Back): the same as Escape in the desktop app; on the start screen, leave.
+    p.App?.addListener('backButton', () => {
+      const screenName = document.getElementById('app')?.dataset.screen;
+      const drawerOpen = !document.getElementById('roomDrawer')?.classList.contains('hidden');
+      const openMenu = document.querySelector('.vp-pop:not(.hidden)');
+      if (openMenu) return openMenu.classList.add('hidden');
+      if (!drawerOpen && (screenName === 'menu' || screenName === 'auth')) return p.SahraNative.minimize();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    setTimeout(checkUpdate, 8000);
+    setInterval(checkUpdate, 6 * 3600 * 1000);
+  }
+  hookNative();
+  addEventListener('DOMContentLoaded', hookNative);
+
+  // ---------- Words for a phone, tablet or TV instead of a computer ----------
+  addEventListener('DOMContentLoaded', () => {
+    // eslint-disable-next-line no-undef
+    const dict = typeof I18N !== 'undefined' ? I18N : null;
+    if (!dict) return;
+    dict.en = dict.en || {};
+    Object.assign(dict.en, { 'card.file': 'From this device', 'card.screen': 'Your screen, with sound' });
+    Object.assign(dict.ar || (dict.ar = {}), { 'card.file': 'من هذا الجهاز', 'card.screen': 'شاشتك مع الصوت' });
+    for (const n of document.querySelectorAll('[data-i18n="card.file"], [data-i18n="card.screen"]')) {
+      n.textContent = (dict[document.documentElement.lang] || dict.en)[n.dataset.i18n] || dict.en[n.dataset.i18n];
+    }
+  });
+
+  // ---------- Player: keep the screen on, and landscape on phones while a video plays ----------
+  let lastScreen = '';
+  function onScreen() {
+    const screenName = document.getElementById('app')?.dataset.screen || '';
+    if (screenName === lastScreen) return;
+    lastScreen = screenName;
+    const inPlayer = screenName === 'player';
+    P().SahraNative?.keepAwake({ on: inPlayer });
+    if (!TV && isPhone()) {
+      const kind = thePlayer()?.kind;
+      if (inPlayer && kind && kind !== 'music' && kind !== 'web' && kind !== 'preview') P().ScreenOrientation?.lock({ orientation: 'landscape' }).catch(() => {});
+      else P().ScreenOrientation?.unlock().catch(() => {});
+    }
+  }
+  addEventListener('DOMContentLoaded', () => {
+    const app = document.getElementById('app');
+    if (app) new MutationObserver(onScreen).observe(app, { attributes: true, attributeFilter: ['data-screen'] });
+  });
+
+  // ---------- Touch: tap shows or hides the controls, double tap on a side skips 10 seconds ----------
+  if (!TV) {
+    let lastTap = { t: 0, side: '' }, single = null, ptr = '', idleAtDown = false;
+    // Runs before the app's own listener wakes the controls, so it sees whether they were hidden.
+    addEventListener('pointerdown', (e) => { ptr = e.pointerType; idleAtDown = !!document.querySelector('.player.idle'); }, true);
+    const onSurface = (e) => ptr !== 'mouse' && e.target.closest?.('.vp') && !e.target.closest('.vp-bottom, .vp-bigplay, .vp-pop, button, input, .player-top');
+    addEventListener('dblclick', (e) => { if (onSurface(e)) { e.stopPropagation(); e.preventDefault(); } }, true);
+    addEventListener('click', (e) => {
+      if (!onSurface(e)) return;
+      e.stopPropagation(); e.preventDefault();
+      const player = document.querySelector('.player');
+      const vp = e.target.closest('.vp');
+      const x = e.clientX / innerWidth, side = x < 0.35 ? 'back' : x > 0.65 ? 'fwd' : 'mid';
+      const now = Date.now();
+      if (side !== 'mid' && lastTap.side === side && now - lastTap.t < 320) {
+        clearTimeout(single);
+        const c = thePlayer()?.adapter?.controls;
+        c?.skip?.(side === 'back' ? -10 : 10);
+        vp.dataset.skip = side; setTimeout(() => delete vp.dataset.skip, 450);
+        lastTap = { t: now, side };
+        return;
+      }
+      lastTap = { t: now, side };
+      clearTimeout(single);
+      const wasIdle = idleAtDown;
+      single = setTimeout(() => {
+        if (wasIdle) player.dispatchEvent(new Event('mousemove')); // the app's wake already showed them; keep the timer fresh
+        else player.classList.add('idle');
+      }, side === 'mid' ? 0 : 230);
+    }, true);
+  }
+
+  // ---------- TV remote: arrows move between things on screen, OK presses, the player gets its own keys ----------
+  if (TV) {
+    const FOCUSABLE = 'button:not([disabled]), a[href], input:not([type=hidden]):not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"]), label.tick, label.switch';
+    const activeScreen = () => document.querySelector('.screen.active');
+    const visible = (n) => n.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true }) && n.getClientRects().length;
+    function candidates() {
+      const scope = [];
+      const drawer = document.getElementById('roomDrawer');
+      const pop = document.querySelector('.vp-pop:not(.hidden)');
+      const modal = document.querySelector('.modal:not(.hidden), dialog[open], #detail:not(.hidden)');
+      if (pop) scope.push(pop);
+      else if (drawer && !drawer.classList.contains('hidden')) scope.push(drawer);
+      else if (modal) scope.push(modal);
+      else { const s = activeScreen(); if (s) scope.push(s); for (const id of ['updateCard', 'nowPlaying', 'roomPill', 'profileBtn']) { const n = document.getElementById(id); if (n) scope.push(n); } }
+      const out = [];
+      for (const s of scope) {
+        if (s.matches(FOCUSABLE)) out.push(s);
+        out.push(...s.querySelectorAll(FOCUSABLE));
+      }
+      return out.filter((n) => {
+        if (n.matches('input[type=checkbox], input[type=radio]') && n.closest('label')) return false; // the label stands for it
+        if (n.closest('.player.idle .vp-bottom')) return false;
+        return visible(n);
+      });
+    }
+    function move(dir) {
+      const list = candidates();
+      const cur = document.activeElement && document.activeElement !== document.body && list.includes(document.activeElement) ? document.activeElement : null;
+      if (!cur) { const first = list.find((n) => n.matches('.card, .channel-card, .tile, button.btn-primary')) || list[0]; return first && focus(first); }
+      const a = cur.getBoundingClientRect();
+      const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+      let best = null, bestScore = Infinity;
+      for (const n of list) {
+        if (n === cur || cur.contains(n) || n.contains(cur)) continue;
+        const b = n.getBoundingClientRect();
+        const bx = b.left + b.width / 2, by = b.top + b.height / 2;
+        // Compare centres with some slack: a focused card is drawn a little raised and larger.
+        const dx = bx - ax, dy = by - ay;
+        // Left and right stay on the same row.
+        if ((dir === 'left' || dir === 'right') && (b.bottom <= a.top + 2 || b.top >= a.bottom - 2)) continue;
+        let main, cross;
+        if (dir === 'right') { if (dx <= a.width * 0.3) continue; main = Math.max(0, b.left - a.right); cross = Math.abs(dy); }
+        else if (dir === 'left') { if (dx >= -a.width * 0.3) continue; main = Math.max(0, a.left - b.right); cross = Math.abs(dy); }
+        else if (dir === 'down') { if (dy <= a.height * 0.3) continue; main = Math.max(0, b.top - a.bottom); cross = Math.abs(dx); }
+        else { if (dy >= -a.height * 0.3) continue; main = Math.max(0, a.top - b.bottom); cross = Math.abs(dx); }
+        const score = main + cross * 2.5;
+        if (score < bestScore) { bestScore = score; best = n; }
+      }
+      if (best) focus(best);
+      else if (dir === 'up' || dir === 'down') {
+        // Nothing further that way: scroll the screen so more comes into view.
+        const sc = activeScreen(); sc && sc.scrollBy({ top: dir === 'down' ? 300 : -300, behavior: 'smooth' });
+      }
+    }
+    // Text boxes are only highlighted while passing over them (read-only, so the TV keyboard stays
+    // closed and the arrows keep moving); OK opens the keyboard to type.
+    const isText = (n) => n && (n.tagName === 'TEXTAREA' || (n.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|file)$/.test(n.type)));
+    function focus(n) {
+      if (isText(n) && !n.readOnly) { n.readOnly = true; n.dataset.tvLocked = '1'; }
+      n.focus({ preventScroll: true });
+      n.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+      // A row that scrolls sideways: keep the focused item well inside.
+      const row = n.closest('.cw-row, .rail, .row-scroll, .channel-row');
+      if (row) n.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+    }
+    const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+    addEventListener('focusout', (e) => { const n = e.target; if (isText(n) && n.dataset.tvLocked) { n.readOnly = false; delete n.dataset.tvLocked; } }, true);
+    addEventListener('keydown', (e) => {
+      const screenName = document.getElementById('app')?.dataset.screen;
+      const ae = document.activeElement;
+      const typing = ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit)$/.test(ae.type)));
+      const c = thePlayer()?.adapter?.controls;
+      const player = document.querySelector('.player');
+      // Media keys on the remote.
+      if (c && screenName === 'player') {
+        if (e.key === 'MediaPlayPause' || e.keyCode === 85) { e.preventDefault(); c.toggle?.(true); return; }
+        if (e.key === 'MediaPlay' || e.keyCode === 126) { e.preventDefault(); c.v?.play?.(); return; }
+        if (e.key === 'MediaPause' || e.keyCode === 127) { e.preventDefault(); c.v?.pause?.(); return; }
+        if (e.key === 'MediaFastForward' || e.keyCode === 90) { e.preventDefault(); c.skip?.(30); return; }
+        if (e.key === 'MediaRewind' || e.keyCode === 89) { e.preventDefault(); c.skip?.(-30); return; }
+      }
+      // Video player with the controls hidden: left/right skip, OK plays or pauses, up/down bring the controls.
+      if (screenName === 'player' && c && player && (player.classList.contains('idle') || !ae || ae === document.body || !ae.closest('.player'))) {
+        const k = e.key;
+        if (k === 'Enter' || k === ' ') { e.preventDefault(); e.stopImmediatePropagation(); c.toggle?.(true); player.dispatchEvent(new Event('mousemove')); return; }
+        if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); e.stopImmediatePropagation(); if (!c.v || Number.isFinite(c.v.duration)) c.skip?.(k === 'ArrowLeft' ? -10 : 10); player.dispatchEvent(new Event('mousemove')); return; }
+        if (k === 'ArrowUp' || k === 'ArrowDown') {
+          e.preventDefault(); e.stopImmediatePropagation();
+          player.dispatchEvent(new Event('mousemove'));
+          const play = player.querySelector('.vp-bottom .vp-btn');
+          if (play) focus(play);
+          return;
+        }
+      }
+      if (screenName === 'player') player?.dispatchEvent(new Event('mousemove')); // any key keeps the controls up
+      const dir = DIRS[e.key];
+      if (!dir) {
+        if ((e.key === 'Enter') && ae && ae.matches('label.tick, label.switch')) { e.preventDefault(); ae.click(); }
+        if (e.key === 'Enter' && ae && ae.dataset.tvLocked) { // open the keyboard
+          e.preventDefault();
+          ae.readOnly = false; delete ae.dataset.tvLocked;
+          ae.blur(); ae.focus(); ae.click();
+        }
+        return;
+      }
+      if (typing && !ae.readOnly && (dir === 'left' || dir === 'right')) return; // moving the cursor while typing
+      if (ae && ae.type === 'range' && (dir === 'left' || dir === 'right')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      move(dir);
+    }, true);
+    // A new screen: select its first card or button, so the first press of the remote does something.
+    addEventListener('DOMContentLoaded', () => {
+      const app = document.getElementById('app');
+      if (!app) return;
+      new MutationObserver(() => setTimeout(() => {
+        if (app.dataset.screen === 'player') return;
+        const ae = document.activeElement;
+        if (ae && ae !== document.body && ae.closest('.screen.active')) return;
+        const list = candidates();
+        const first = list.find((n) => n.matches('.card, .channel-card, .poster, .cw-card, .tile')) || list.find((n) => n.matches('.btn-primary')) || list[0];
+        if (first) focus(first);
+      }, 350)).observe(app, { attributes: true, attributeFilter: ['data-screen'] });
+    });
+    // When the player's controls hide, let go of the focused button so the arrows skip again.
+    setInterval(() => {
+      const ae = document.activeElement;
+      if (ae && ae.closest && ae.closest('.player.idle .vp-bottom')) ae.blur();
+    }, 400);
+    addEventListener('DOMContentLoaded', () => {
+      for (const l of document.querySelectorAll('label.tick, label.switch')) l.tabIndex = 0;
+      new MutationObserver(() => { for (const l of document.querySelectorAll('label.tick:not([tabindex]), label.switch:not([tabindex])')) l.tabIndex = 0; }).observe(document.body, { childList: true, subtree: true });
+    });
+  }
+})();
