@@ -110,6 +110,48 @@ const YouTube = {
       return this.withDurations(out);
     });
   },
+  // ---------- Your music (for the Music screen), from the same sign-in ----------
+  songFrom(v) { return { kind: 'song', videoId: v.videoId, title: v.title, artist: (v.channel || '').replace(/ - Topic$/, ''), album: '', duration: v.duration, art: v.thumb }; },
+  /** Songs you liked (in YouTube Music or YouTube): liked videos in the Music category. */
+  likedSongs() {
+    return this.cached('likedSongs', 20 * 60000, async () => {
+      const out = [];
+      let page = '';
+      for (let i = 0; i < 4 && out.length < 60; i++) {
+        const r = await this.api('videos', { part: 'snippet,contentDetails', myRating: 'like', maxResults: 50, ...(page ? { pageToken: page } : {}) });
+        for (const it of r.items || []) if (it.snippet?.categoryId === '10') { const v = this.fromItem(it); if (v) out.push(this.songFrom(v)); }
+        page = r.nextPageToken;
+        if (!page) break;
+      }
+      return out;
+    });
+  },
+  /** Artists you follow: subscriptions to music channels (an artist's "Topic" channel or one with music uploads). */
+  artists() {
+    return this.cached('artists', 60 * 60000, async () => {
+      const subs = [];
+      let page = '';
+      for (let i = 0; i < 4; i++) {
+        const r = await this.api('subscriptions', { part: 'snippet', mine: 'true', maxResults: 50, order: 'relevance', ...(page ? { pageToken: page } : {}) });
+        subs.push(...(r.items || []));
+        page = r.nextPageToken;
+        if (!page) break;
+      }
+      const ids = subs.map((s) => s.snippet?.resourceId?.channelId).filter(Boolean);
+      const music = new Set();
+      for (let i = 0; i < ids.length; i += 50) {
+        const r = await this.api('channels', { part: 'topicDetails', id: ids.slice(i, i + 50).join(','), maxResults: 50 }).catch(() => null);
+        for (const c of r?.items || []) if ((c.topicDetails?.topicCategories || []).some((u) => /\/wiki\/(Music|.*_music|Hip_hop|Rhythm_and_blues|Rock_music|Pop_music|Electronic_music|Jazz|Reggae|Soul_music|Country_music|Classical_music)/i.test(u))) music.add(c.id);
+      }
+      return subs.filter((s) => music.has(s.snippet?.resourceId?.channelId) || / - Topic$/.test(s.snippet?.title || '')).slice(0, 30).map((s) => ({
+        kind: 'card', title: (s.snippet.title || '').replace(/ - Topic$/, ''), subtitle: t('music.artist'), art: this.thumb(s.snippet), browseId: s.snippet.resourceId.channelId, round: true,
+      }));
+    });
+  },
+  musicPlaylists() {
+    return this.playlists().then((list) => list.map((p) => ({ kind: 'card', title: p.title, subtitle: t('yt.videos', { n: p.count }), art: p.thumb, playlistId: p.id })));
+  },
+
   /** Search through YouTube's own web API: no account and no quota needed. */
   async search(q) {
     const data = await window.sahra.ytWeb('search', { query: q, params: 'EgIQAQ%3D%3D' }, this.lang());

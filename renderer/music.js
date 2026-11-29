@@ -154,8 +154,30 @@ const Music = {
     if ($('#musicSearch').value.trim().length >= 2) return;
     body.innerHTML = '';
     const rows = el('div', { class: 'rows', style: 'margin-top:0' });
-    for (const s of shelves) rows.append(this.shelf(s.title, s.items));
     body.append(rows);
+    // Your own music first (liked songs, playlists, artists you follow), when YouTube is connected.
+    const mine = el('div', { class: 'music-mine' });
+    rows.append(mine);
+    this.renderMine(mine);
+    for (const s of shelves) rows.append(this.shelf(s.title, s.items));
+  },
+
+  async renderMine(box) {
+    const st = await YouTube.loadStatus();
+    this.renderSignIn();
+    if (!st.signedIn) return;
+    const [liked, lists, artists] = await Promise.all([YouTube.likedSongs().catch(() => []), YouTube.musicPlaylists().catch(() => []), YouTube.artists().catch(() => [])]);
+    if (!box.isConnected) return;
+    if (liked.length) box.append(this.shelf(t('music.likedSongs'), liked));
+    if (lists.length) box.append(this.shelf(t('music.yourPlaylists'), lists));
+    if (artists.length) box.append(this.shelf(t('music.yourArtists'), artists));
+  },
+
+  renderSignIn() {
+    const b = $('#musicSignIn');
+    if (!b) return;
+    const st = YouTube.status;
+    b.classList.toggle('hidden', st.signedIn || !YouTube.ready);
   },
 
   shelf(title, items) {
@@ -173,7 +195,7 @@ const Music = {
     const songs = list.filter((x) => x.kind === 'song');
     const open = () => (it.kind === 'song' ? this.play(songs, songs.indexOf(it)) : this.openCollection(it));
     return el('button', { class: 'music-card', type: 'button', style: `--i:${i}`, title: it.title, onclick: open },
-      el('div', { class: 'music-art', style: it.art ? `background-image:url("${it.art.replace(/"/g, '%22')}")` : '' },
+      el('div', { class: 'music-art' + (it.round ? ' round' : ''), style: it.art ? `background-image:url("${it.art.replace(/"/g, '%22')}")` : '' },
         el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
       el('span', { class: 'music-title' }, it.title),
       el('span', { class: 'music-sub' }, it.kind === 'song' ? it.artist : it.subtitle));
@@ -243,9 +265,10 @@ const Music = {
 
   jump(i) { if (App.canStart()) { this.index = i; this.start(); } },
 
-  /** Sign in once in the YouTube Music page itself (Premium = no ads, your library). */
-  signIn() {
-    Player.load('web', { kind: 'web', url: 'https://music.youtube.com', title: 'Sign in' }, { url: 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F' });
-    toast('Sign in with your Google account to get your own music and no ads. Press Back when you are done.', 6000);
+  /** The same Google sign-in as the YouTube screen: one sign-in brings your liked songs, playlists and artists. */
+  async signIn() {
+    await YouTube.signIn();
+    this.rendered = false;
+    this.renderHome();
   },
 };
