@@ -2,25 +2,25 @@
 version: 1
 slug: "renderer-index-html"
 primary_target: "renderer/index.html"
-related_targets: ["renderer/styles.css"]
+related_targets: ["renderer/styles.css","renderer/app.js"]
 ---
 
 ## Scope
-The whole Sahra desktop renderer (Electron): Home, Live TV / Movies / Series browser, Player, Playlists, Settings, the Watch Together room panel and modals. Visitor mode: Operate. Audience: Arabic-speaking families watching together in the evening, often on a TV across a dim room. Arabic + English, RTL-ready.
+The whole Sahra desktop renderer (Electron): start screen, IPTV (home, Live TV, Movies, Series, detail), link, file, screen share, room join, player with the watch-party card, playlists, profile and settings. Visitor mode: Operate (start screen leans Experience). Audience: Arabic-speaking families watching together in the evening, often on a TV. Arabic + English, RTL-ready.
 
 ## Direction contract
-THESIS: A calm, familiar streaming app where everything social (who is here, sync events, chat) is carried by one Sadu-woven band; it refuses the big-hero-banner-over-poster-rows arrangement of the category.
+THESIS: One modern dark streaming app where every source (IPTV, YouTube, Netflix, files, screen, links) starts from one big-logo start screen, and "Watch together" is a tick that turns any of them into a shared room; it refuses a sidebar-and-list utility layout.
 
-OWN-WORLD: Charcoal ground (#121214, raised #1C1C20, rail #0C0C0E), wool-white type (#EFE7DA), Sadu madder red (#B3261E) as the one committed accent, dye gold (#C9A227) for sync and live states; section line colours Live = madder red, Movies = dye gold, Series = henna green (#6F9A6B). Readex Pro for Arabic and Latin. Soft 10-14px radii, pill chips, drawn 1.75px-stroke icons, woven diamonds for people. The weave appears only in the logo, the band, member diamonds and loading.
+OWN-WORLD: Near-black ground (#0b0b0e, raised #141418/#1d1d23), warm white type (#f4eee4), the logo's red (#e0322a) as the accent, gold (#e8b931) for live, sync and ratings; frosted glass panels; 12-24px radii; Readex Pro for Arabic and Latin; full-colour option tiles (each card owns a gradient: IPTV red, YouTube red, Netflix crimson, file violet, screen green, link gold); the half-woven crescent logo.
 
-STORY: The visitor sees their playlist status and the room at once, picks a section, a category and a channel or film in two clicks, starts or joins a room, and watches everyone appear as diamonds woven into the band; chat and sync events stay one glance away.
+STORY: The visitor sees the logo, ticks Watch together if family is joining, picks a card, and is watching within two clicks; inside IPTV they browse a featured banner and rows like a streaming service, open a detail page with cast and episodes, and press Play; the party card shows the code, people, chat and reactions.
 
-FIRST VIEWPORT: Left rail (232px): logo, nav with section colour ticks, room button at the foot. Top bar: search and room status pill. A 12px woven band spans under the top bar. Main: category column (272px) beside the channel/poster grid. Right: room panel (320px, collapsible) with code, woven member diamonds, chat. Primary action: Watch Together / Start room.
+FIRST VIEWPORT: Start screen: 148px crescent logo centred top-third, "Sahra سهرة" wordmark 64px, greeting; below it the Watch together tick bar; below that six 168px option cards in one row; online friends strip at the bottom; profile avatar top-right. Primary action: an option card.
 
-FORM: Grounded direction "Sadu Band", position 1 of the safer-register lineup (user-picked). seed:742c5f795ec83c63
+FORM: pinned by the user: "a modern look with big logo in the middle with the options cards as youtube, video file, netflix, IPTV as pretty icons that represent every option; inside the IPTV screen use dx.bi (notdxbi/dxbi-stremio) as the reference pattern"; "make the watch together a tick option which can be enabled with all others". seed: none (pinned)
 
-SIGNATURE INTERACTION: The band is alive: a shuttle diamond travels along it when someone plays, pauses or seeks; a member's diamond weaves in when they join; while loading, the weave advances like a loom.
+SIGNATURE INTERACTION: Picking a card: the other cards shrink away and the chosen one carries into its screen; with the tick on, a room is created first and the party card slides in. Emoji reactions float up over the video.
 
-MOTION GRAMMAR: 120ms feedback, 220ms state, 360ms panels/views, cubic-bezier(0.16,1,0.3,1); exits faster than entrances; stagger only for grids, capped at 240ms; reduced-motion keeps colour/opacity changes and drops travel.
+MOTION GRAMMAR: 140ms feedback, 240ms state, 420ms screens and panels, cubic-bezier(0.16,1,0.3,1); staggered card entrance on start (120-370ms), row tiles stagger capped at 300ms; hero backdrop slow settle; reduced-motion removes travel and keeps state changes.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
