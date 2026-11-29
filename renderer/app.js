@@ -31,6 +31,40 @@ const App = {
     setTimeout(() => { intro.remove(); document.body.classList.remove('revealing'); }, 700);
   },
 
+  /** Updates: a small card when a new version is downloading or ready, and the Settings panel. */
+  bindUpdates() {
+    const U = window.sahra.updates;
+    if (!U) return;
+    const render = (s) => {
+      this.update = s;
+      $('#updVersion').textContent = `Sahra ${s.version}`;
+      const msg = {
+        checking: t('upd.checking'), latest: t('upd.latest'), dev: t('upd.dev'),
+        downloading: t('upd.downloading', { v: s.next, p: s.percent || 0 }),
+        ready: t('upd.ready', { v: s.next }), error: t('upd.error'),
+      }[s.state] || '';
+      $('#updStatus').textContent = msg;
+      $('#updBar').classList.toggle('hidden', s.state !== 'downloading');
+      $('#updBar i').style.width = (s.percent || 0) + '%';
+      $('#updInstall').classList.toggle('hidden', s.state !== 'ready');
+      $('#updCheck').disabled = s.state === 'checking' || s.state === 'downloading';
+      let card = $('#updateCard');
+      if (s.state === 'ready' && !this.updateDismissed) {
+        if (!card) {
+          card = el('div', { id: 'updateCard', class: 'update-card glass', role: 'status' },
+            el('div', { class: 'update-text' }, el('b', {}, t('upd.cardTitle')), el('span', { class: 'muted' }, t('upd.cardSub', { v: s.next }))),
+            el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => U.install() }, t('upd.restartNow')),
+            el('button', { class: 'vp-btn', type: 'button', 'aria-label': t('upd.later'), title: t('upd.later'), onclick: () => { this.updateDismissed = true; card.remove(); } }, icon('i-x')));
+          document.body.append(card);
+        }
+      } else if (card && s.state !== 'ready') card.remove();
+    };
+    U.on(render);
+    U.get().then(render);
+    $('#updCheck').addEventListener('click', () => U.check().then(render));
+    $('#updInstall').addEventListener('click', () => U.install());
+  },
+
   async init() {
     const introDone = this.playIntro();
     applyI18n();
@@ -48,6 +82,7 @@ const App = {
     this.bindPlayer();
     this.bindPlaylists();
     this.bindSettings();
+    this.bindUpdates();
     Player.onLocal = (ev, st) => Room.onLocal(ev, st);
     Player.onNavigate = (url) => this.onWebNavigate(url);
     Account.on(() => this.refresh());

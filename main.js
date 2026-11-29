@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, session, desktopCapturer, safeStorage, shel
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+const { autoUpdater } = require('electron-updater');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // Separate profile for testing (keeps the everyday sign-in and history untouched).
@@ -94,6 +95,7 @@ app.whenReady().then(() => {
   });
 
   hookDownloads(session.defaultSession);
+  setupUpdates();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
@@ -250,6 +252,36 @@ function hookDownloads(ses) {
     item.once('done', (_ev, state) => { downloads.delete(id); send(state); });
   });
 }
+
+// ---------- Updates ----------
+// New versions are published as GitHub releases. The app checks at start and every 6 hours,
+// downloads in the background, and installs when the person chooses "Restart now" (or on quit).
+let updateState = { state: 'idle', version: app.getVersion() };
+function sendUpdate(patch) {
+  updateState = { ...updateState, ...patch };
+  win?.webContents.send('update:state', updateState);
+}
+function setupUpdates() {
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('checking-for-update', () => sendUpdate({ state: 'checking' }));
+  autoUpdater.on('update-available', (i) => sendUpdate({ state: 'downloading', next: i.version, percent: 0, notes: typeof i.releaseNotes === 'string' ? i.releaseNotes : '' }));
+  autoUpdater.on('update-not-available', () => sendUpdate({ state: 'latest' }));
+  autoUpdater.on('download-progress', (p) => sendUpdate({ state: 'downloading', percent: Math.round(p.percent) }));
+  autoUpdater.on('update-downloaded', (i) => sendUpdate({ state: 'ready', next: i.version }));
+  autoUpdater.on('error', (e) => sendUpdate({ state: 'error', error: String(e && e.message || e).split('\n')[0] }));
+  if (!app.isPackaged) return; // running from source: nothing to update
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  setTimeout(check, 8000);
+  setInterval(check, 6 * 3600 * 1000);
+}
+ipcMain.handle('update:get', () => updateState);
+ipcMain.handle('update:check', async () => {
+  if (!app.isPackaged) { sendUpdate({ state: 'dev' }); return updateState; }
+  try { await autoUpdater.checkForUpdates(); } catch (e) { sendUpdate({ state: 'error', error: String(e.message || e).split('\n')[0] }); }
+  return updateState;
+});
+ipcMain.handle('update:install', () => { if (updateState.state === 'ready') autoUpdater.quitAndInstall(false, true); });
 
 ipcMain.handle('open-external', (_e, url) => { if (/^https?:/.test(url)) shell.openExternal(url); });
 ipcMain.handle('platform', () => process.platform);

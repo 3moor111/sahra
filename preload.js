@@ -15,6 +15,12 @@ contextBridge.exposeInMainWorld('sahra', {
   downloadCancel: (id) => ipcRenderer.invoke('download:cancel', id),
   showFile: (p) => ipcRenderer.invoke('download:show', p),
   onDownload: (fn) => ipcRenderer.on('download:progress', (_e, d) => fn(d)),
+  updates: {
+    get: () => ipcRenderer.invoke('update:get'),
+    check: () => ipcRenderer.invoke('update:check'),
+    install: () => ipcRenderer.invoke('update:install'),
+    on: (fn) => ipcRenderer.on('update:state', (_e, s) => fn(s)),
+  },
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   platform: () => ipcRenderer.invoke('platform'),
 });

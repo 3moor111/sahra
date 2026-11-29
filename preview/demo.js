@@ -95,7 +95,7 @@
   Object.assign(Account, {
     async init() {
       this.user = { id: 'me' };
-      this.profile = { id: 'me', username: 'shahd', display_name: 'Shahd', color: '#E0322A' };
+      this.profile = { id: 'me', username: 'sara', display_name: 'Sara', color: '#E0322A' };
       this.friends = FRIENDS.map((f) => ({ ...f }));
       this.online = new Map([['u1', { room: '' }], ['u2', { room: '' }], ['u3', { room: 'H4LQ2P' }]]);
       const m = all(vod), s = all(series);
@@ -127,7 +127,7 @@
     close() { this.readyState = 3; clearTimeout(this.t1); clearTimeout(this.t2); clearTimeout(this.t3); clearTimeout(this.t4); }
     send(raw) {
       const m = JSON.parse(raw);
-      const meMember = { id: this.me, name: m.name || 'Shahd', color: m.color || '#E0322A', host: true };
+      const meMember = { id: this.me, name: m.name || 'Sara', color: m.color || '#E0322A', host: true };
       if (m.type === 'create' || m.type === 'join') {
         this.members = [meMember];
         this.emit({ type: 'joined', code: m.type === 'create' ? 'K7M2QX' : (m.code || 'H4LQ2P'), you: this.me, hostId: this.me, members: this.members, source: null, state: null, guestControl: true });
@@ -136,7 +136,7 @@
         this.t2 = setTimeout(() => { join('m', 'Mama', '#3CCF7A'); this.emit({ type: 'chat', from: 'o', name: 'Omar', text: 'وصلت 👋' }); }, 3600);
         this.t3 = setTimeout(() => this.emit({ type: 'chat', from: 'm', name: 'Mama', text: 'Pick something we all like' }), 5200);
         this.t4 = setTimeout(() => { join('l', 'Lina', '#5B8DEF'); this.emit({ type: 'chat', from: 'l', name: 'Lina', text: '❤️' }); }, 7000);
-      } else if (m.type === 'chat') this.emit({ type: 'chat', from: this.me, name: 'Shahd', text: m.text });
+      } else if (m.type === 'chat') this.emit({ type: 'chat', from: this.me, name: 'Sara', text: m.text });
       else if (m.type === 'sync' && m.action !== 'heartbeat') setTimeout(() => this.emit({ type: 'chat', from: 'o', name: 'Omar', text: m.paused ? 'ok paused' : 'yalla' }), 1200);
     }
   }

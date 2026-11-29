@@ -709,3 +709,12 @@ body.revealing .app { animation: appReveal .7s cubic-bezier(.2, .8, .2, 1) both;
 
 
 
+
+/* ---------- Updates ---------- */
+.update-line { margin: 0 0 10px; font-size: 15px; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.update-bar { height: 6px; border-radius: 6px; background: rgba(255,255,255,.12); overflow: hidden; margin-bottom: 12px; }
+.update-bar i { display: block; height: 100%; width: 0; background: var(--gold); transition: width .4s; }
+.update-card { position: fixed; z-index: 70; inset-inline-start: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 12px 12px 12px 18px; border-radius: 18px; box-shadow: var(--shadow); animation: vpMenu var(--mid) var(--ease); }
+[dir="rtl"] .update-card { transform: translateX(50%); }
+.update-text { display: grid; gap: 2px; font-size: 14px; }
+.update-text .muted { font-size: 13px; }

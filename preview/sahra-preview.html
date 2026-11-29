@@ -478,7 +478,7 @@ main#screens { position: absolute; inset: 0; }
 [dir="rtl"] .chips-wrap .cat-chips { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - 48px), transparent); }
 .channel-img .ph { font-size: 20px; }
 /* Leave room in the IPTV bar for the corner pills while in a room; the now-playing pill hides there */
-.app.in-room .tv-nav { padding-inline-end: 280px; }
+.app.in-room .tv-nav { padding-inline-end: calc(var(--corner-w, 60px) + 32px); }
 .app[data-screen="iptv"] #nowPlaying { display: none !important; }
 .tr-label, .room-pill, .status-pill, .friends-strip .f { unicode-bidi: plaintext; }
 .count { text-align: start; }
@@ -588,6 +588,141 @@ main#screens { position: absolute; inset: 0; }
 
 .cards:has(> .card.hidden) { grid-template-columns: repeat(5, minmax(0, 168px)); }
 
+/* Google sign-in */
+.auth-quick { width: 100%; display: grid; gap: 4px; }
+.auth-quick .form-msg:empty { display: none; }
+.auth { padding-block: 40px; gap: 16px; }
+.auth .auth-logo { margin-bottom: -4px; }
+.btn-google { background: #fff; color: #1f1f1f; border: 0; gap: 12px; font-weight: 600; }
+.btn-google:hover:not(:disabled) { background: #f1f1f1; }
+.btn-google:disabled { opacity: .7; }
+.g-mark { width: 20px; height: 20px; flex: none; }
+.auth-or { width: 100%; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--line, rgba(255,255,255,.12)); }
+
+/* ---------- Opening animation ---------- */
+.intro { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: 22px; background: var(--bg); transition: opacity .6s ease, visibility .6s; }
+.intro.out { opacity: 0; visibility: hidden; pointer-events: none; }
+.intro-glow { position: absolute; left: 50%; top: 50%; width: 520px; height: 520px; margin: -300px 0 0 -260px; border-radius: 50%; background: radial-gradient(closest-side, rgba(212, 45, 37, .32), transparent); opacity: 0; filter: blur(10px); }
+.intro-logo { width: 168px; height: 168px; overflow: visible; filter: drop-shadow(0 18px 40px rgba(224, 50, 42, .4)); }
+.intro-logo .i-moon, .intro-logo .i-teeth, .intro-logo .i-star { transform-box: view-box; }
+.intro-word { font-size: 64px; opacity: 0; }
+.intro.play .intro-glow { animation: introGlow 1.6s .1s ease-out forwards; }
+.intro.play .intro-logo { animation: introMoon 1.1s cubic-bezier(.2, .8, .2, 1) both; transform-origin: 50% 50%; }
+.intro.play .i-teeth { animation: introWeave .9s .55s cubic-bezier(.3, .9, .3, 1) both; }
+.intro.play .i-star { transform-origin: 47px 20.5px; animation: introStar .7s 1.15s cubic-bezier(.3, 1.6, .5, 1) both; }
+.intro.play .intro-word { animation: introWord .8s 1.35s cubic-bezier(.2, .8, .2, 1) forwards; }
+.intro.out .intro-logo { animation: none; transform: scale(.82); transition: transform .6s cubic-bezier(.4, 0, .2, 1); }
+@keyframes introMoon { from { opacity: 0; transform: rotate(-40deg) scale(.6); filter: blur(8px) drop-shadow(0 0 0 transparent); } to { opacity: 1; transform: none; } }
+@keyframes introWeave { from { transform: translateY(34px); } to { transform: none; } }
+@keyframes introStar { 0% { opacity: 0; transform: scale(0) rotate(-90deg); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes introWord { from { opacity: 0; transform: translateY(14px); letter-spacing: .08em; } to { opacity: 1; transform: none; letter-spacing: normal; } }
+@keyframes introGlow { 0% { opacity: 0; transform: scale(.6); } 60% { opacity: 1; } 100% { opacity: .7; transform: none; } }
+body.revealing .app { animation: appReveal .7s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes appReveal { from { opacity: 0; transform: scale(.985); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .intro.play .intro-logo, .intro.play .i-teeth, .intro.play .i-star, .intro.play .intro-glow { animation: none; }
+  .intro.play .intro-word { animation: none; opacity: 1; }
+  body.revealing .app { animation: none; }
+}
+
+/* ---------- Top bars never sit under the corner ---------- */
+.tv-nav { padding-inline-end: calc(var(--corner-w, 60px) + 32px); }
+.app[data-screen="player"] #profileBtn, .app[data-screen="player"] #nowPlaying { display: none !important; }
+.player-top { padding-inline-end: calc(var(--corner-w, 0px) + 32px); }
+/* Websites get their own row: the bar sits above the page instead of over it */
+#s-player.web-mode .stage { top: 64px; }
+#s-player.web-mode .player-top { height: 64px; padding-block: 0; background: var(--bg); border-bottom: 1px solid var(--line); opacity: 1 !important; }
+#s-player.web-mode #playerTitle { max-width: 22%; }
+#s-player.web-mode #webUrl { flex: 1; max-width: 560px; }
+
+/* ---------- Video player ---------- */
+.vp { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; cursor: default; }
+.player.idle .vp { cursor: none; }
+.vp-bottom { position: absolute; inset-inline: 0; bottom: 0; padding: 60px 28px 18px; background: linear-gradient(transparent, rgba(0,0,0,.55) 45%, rgba(0,0,0,.85)); transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease); }
+.player.idle .vp:not(.paused):not(.scrubbing) .vp-bottom { opacity: 0; transform: translateY(12px); pointer-events: none; }
+.vp-row { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.vp-spacer { flex: 1; }
+.vp-btn { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: #fff; transition: background var(--fast), transform var(--fast) var(--ease); }
+.vp-btn:hover { background: rgba(255,255,255,.12); }
+.vp-btn:active { transform: scale(.92); }
+.vp-btn .ic { width: 24px; height: 24px; stroke-width: 1.9; }
+.vp-row > .vp-btn:first-child .ic { width: 28px; height: 28px; }
+.vp-dl { color: var(--gold); }
+.vp-time { font-size: 15px; font-weight: 500; color: rgba(255,255,255,.9); margin-inline-start: 10px; letter-spacing: .01em; }
+.vp-volwrap { display: flex; align-items: center; }
+.vp-vol { width: 0; opacity: 0; transition: width var(--mid) var(--ease), opacity var(--mid); -webkit-appearance: none; appearance: none; height: 4px; border-radius: 4px; background: linear-gradient(to right, #fff var(--p, 100%), rgba(255,255,255,.28) var(--p, 100%)); cursor: pointer; }
+[dir="rtl"] .vp-vol { background: linear-gradient(to left, #fff var(--p, 100%), rgba(255,255,255,.28) var(--p, 100%)); }
+.vp-volwrap:hover .vp-vol, .vp-vol:focus-visible { width: 96px; opacity: 1; margin-inline: 4px 8px; }
+.vp-vol::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+/* seek bar */
+.vp-bar { position: relative; height: 18px; display: flex; align-items: center; cursor: pointer; touch-action: none; }
+.vp-track { position: relative; width: 100%; height: 4px; border-radius: 4px; background: rgba(255,255,255,.22); overflow: hidden; transition: height var(--fast) var(--ease); }
+.vp-bar:hover .vp-track, .scrubbing .vp-track { height: 7px; }
+.vp-buf, .vp-fill { position: absolute; inset-block: 0; inset-inline-start: 0; }
+.vp-buf { background: rgba(255,255,255,.32); }
+.vp-fill { background: var(--red); }
+.vp-knob { position: absolute; top: 50%; width: 16px; height: 16px; margin-inline-start: -8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(212,45,37,.35); transform: translateY(-50%) scale(0); transition: transform var(--fast) var(--ease); pointer-events: none; }
+.vp-bar:hover .vp-knob, .scrubbing .vp-knob { transform: translateY(-50%) scale(1); }
+.vp-tip { position: absolute; bottom: 24px; transform: translateX(-50%); padding: 4px 9px; border-radius: 8px; background: rgba(15,15,18,.92); font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity var(--fast); white-space: nowrap; }
+.vp-bar:hover .vp-tip { opacity: 1; }
+.is-live .vp-bar, .is-live .vp-row > .vp-btn:nth-child(2), .is-live .vp-row > .vp-btn:nth-child(3) { display: none; }
+.vp-live { display: none; align-items: center; gap: 7px; height: 30px; padding: 0 12px; margin-inline-start: 8px; border-radius: 999px; font-size: 13px; font-weight: 700; letter-spacing: .06em; background: rgba(255,255,255,.1); }
+.vp-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 3px rgba(212,45,37,.3); }
+.vp-live.behind i { background: var(--muted); box-shadow: none; }
+.is-live .vp-live { display: inline-flex; }
+/* centre */
+.vp-bigplay { width: 88px; height: 88px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(212,45,37,.92); box-shadow: 0 18px 50px -10px rgba(212,45,37,.6); opacity: 0; transform: scale(.85); pointer-events: none; transition: opacity var(--mid), transform var(--mid) var(--ease); }
+.vp-bigplay .ic { width: 40px; height: 40px; margin-inline-start: 4px; }
+.vp.paused:not(.buffering) .vp-bigplay { opacity: 1; transform: none; pointer-events: auto; }
+.vp-bigplay:hover { transform: scale(1.06) !important; }
+.vp-flash { position: absolute; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,.5); color: #fff; opacity: 0; pointer-events: none; }
+.vp-flash .ic { width: 34px; height: 34px; }
+.vp-flash.go { animation: vpFlash .6s var(--ease); }
+@keyframes vpFlash { 0% { opacity: .95; transform: scale(.7); } 100% { opacity: 0; transform: scale(1.25); } }
+.vp-spinner { position: absolute; width: 56px; height: 56px; border-radius: 50%; border: 4px solid rgba(255,255,255,.18); border-top-color: #fff; opacity: 0; transition: opacity var(--mid); animation: vpSpin .9s linear infinite; pointer-events: none; }
+.vp.buffering .vp-spinner { opacity: 1; transition-delay: .25s; }
+@keyframes vpSpin { to { transform: rotate(360deg); } }
+/* menus */
+.vp-menu { position: absolute; bottom: 92px; inset-inline-end: 24px; min-width: 250px; max-height: 60vh; overflow: auto; padding: 8px; border-radius: 16px; background: rgba(22,22,28,.94); backdrop-filter: blur(20px); border: 1px solid var(--line-2); box-shadow: var(--shadow); animation: vpMenu var(--mid) var(--ease); z-index: 3; }
+@keyframes vpMenu { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+.vp-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px 10px; font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.vp-backbtn { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; transform: scaleX(-1); }
+[dir="rtl"] .vp-backbtn { transform: none; }
+.vp-backbtn:hover { background: rgba(255,255,255,.1); }
+.vp-item { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 10px; font-size: 15px; text-align: start; }
+.vp-item:hover { background: rgba(255,255,255,.08); }
+.vp-item.on { color: #fff; font-weight: 600; }
+.vp-check { width: 20px; display: grid; place-items: center; color: var(--red); }
+.vp-check .ic { width: 18px; height: 18px; stroke-width: 2.4; }
+.vp-sub { margin-inline-start: auto; color: var(--muted); font-size: 14px; }
+.vp-nav > .ic { width: 16px; height: 16px; color: var(--muted); }
+[dir="rtl"] .vp-nav > .ic { transform: scaleX(-1); }
+.vp-empty { padding: 10px; color: var(--muted); font-size: 14px; }
+.stage video::cue { background: rgba(0,0,0,.6); font-family: var(--font); font-size: 1.15em; }
+/* downloads */
+.downloads { position: fixed; z-index: 60; inset-inline-end: 20px; bottom: 20px; display: grid; gap: 10px; width: 320px; }
+.dl-card { padding: 14px 16px; border-radius: 16px; display: grid; gap: 8px; animation: vpMenu var(--mid) var(--ease); }
+.dl-top { display: flex; align-items: center; gap: 8px; }
+.dl-name { flex: 1; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-x { width: 30px; height: 30px; }
+.dl-x .ic { width: 16px; height: 16px; }
+.dl-bar { height: 6px; border-radius: 6px; background: rgba(255,255,255,.12); overflow: hidden; }
+.dl-bar i { display: block; height: 100%; background: var(--gold); transition: width .4s; }
+.app[data-screen="player"] ~ .downloads { bottom: 110px; }
+
+
+
+
+/* ---------- Updates ---------- */
+.update-line { margin: 0 0 10px; font-size: 15px; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.update-bar { height: 6px; border-radius: 6px; background: rgba(255,255,255,.12); overflow: hidden; margin-bottom: 12px; }
+.update-bar i { display: block; height: 100%; width: 0; background: var(--gold); transition: width .4s; }
+.update-card { position: fixed; z-index: 70; inset-inline-start: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 12px 12px 12px 18px; border-radius: 18px; box-shadow: var(--shadow); animation: vpMenu var(--mid) var(--ease); }
+[dir="rtl"] .update-card { transform: translateX(50%); }
+.update-text { display: grid; gap: 2px; font-size: 14px; }
+.update-text .muted { font-size: 13px; }
+
 /* preview frame */
 .app { height: 100%; }
 .preview-tag { height: 28px; padding: 0 10px; border-radius: 999px; border: 1px dashed var(--line-2); color: var(--wool-3); font-size: 12px; display: inline-flex; align-items: center; }
@@ -634,6 +769,17 @@ main#screens { position: absolute; inset: 0; }
     </defs>
   </svg>
 
+  <div class="intro" id="intro" aria-hidden="true">
+    <div class="intro-glow"></div>
+    <svg class="intro-logo" viewBox="0 0 64 64">
+      <g clip-path="url(#moonClip)">
+        <rect class="i-moon" width="64" height="64" fill="#E0322A"/>
+        <g class="i-teeth"><rect y="30" width="64" height="34" fill="url(#teethPat)"/></g>
+      </g>
+      <path class="i-star" d="M47 16 51.5 20.5 47 25 42.5 20.5z" fill="#E8B931"/>
+    </svg>
+    <h1 class="wordmark intro-word"><span>Sahra</span><span lang="ar" class="ar-word">سهرة</span></h1>
+  </div>
   <div class="app" id="app" data-screen="menu">
     <!-- Simple header for single-purpose screens -->
     <header class="head">
@@ -657,6 +803,11 @@ main#screens { position: absolute; inset: 0; }
           <svg class="auth-logo" aria-hidden="true"><use href="#logo"/></svg>
           <h2 class="wordmark"><span>Sahra</span><span lang="ar" class="ar-word">سهرة</span></h2>
           <p class="muted" data-i18n="auth.lede">Watch together with family and friends, wherever they are.</p>
+          <div class="auth-quick">
+            <button id="authGoogle" class="btn btn-google btn-block btn-lg" type="button"><svg class="g-mark" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg><span data-i18n="auth.google">Continue with Google</span></button>
+            <p id="authGoogleMsg" class="form-msg" role="alert"></p>
+          </div>
+          <div class="auth-or"><span data-i18n="auth.or">or use a username</span></div>
           <div class="seg" role="tablist">
             <button class="tab active" data-auth="signin" type="button" data-i18n="auth.signin">Sign in</button>
             <button class="tab" data-auth="signup" type="button" data-i18n="auth.signup">Create account</button>
@@ -698,7 +849,7 @@ main#screens { position: absolute; inset: 0; }
             <button class="card" data-pick="iptv" style="--c1:#E0322A;--c2:#7A1410" type="button" role="listitem"><span class="card-art"><svg><use href="#o-iptv"/></svg></span><b>IPTV</b><small data-i18n="card.iptv">Live TV, movies, series</small></button>
             <button class="card" data-pick="youtube" style="--c1:#FF3B30;--c2:#8E0F0A" type="button" role="listitem"><span class="card-art"><svg><use href="#o-youtube"/></svg></span><b>YouTube</b><small data-i18n="card.youtube">Videos and live streams</small></button>
             <!-- Music: hidden until playback works; code in music.js and MusicAdapter -->
-            <button class="card hidden" data-pick="music" style="--c1:#FF4E45;--c2:#8E1B16" type="button" role="listitem"><span class="card-art"><svg><use href="#o-music"/></svg></span><b data-i18n="card.musicT">Music</b><small data-i18n="card.music">Songs, lyrics, listen together</small></button>
+            <button class="card" data-pick="music" style="--c1:#FF4E45;--c2:#8E1B16" type="button" role="listitem"><span class="card-art"><svg><use href="#o-music"/></svg></span><b data-i18n="card.musicT">Music</b><small data-i18n="card.music">Songs, lyrics, listen together</small></button>
             <button class="card" data-pick="file" style="--c1:#8B5CF6;--c2:#3B1C8C" type="button" role="listitem"><span class="card-art"><svg><use href="#o-file"/></svg></span><b data-i18n="card.fileT">Video file</b><small data-i18n="card.file">From your computer</small></button>
             <button class="card" data-pick="screen" style="--c1:#14B88F;--c2:#06503D" type="button" role="listitem"><span class="card-art"><svg><use href="#o-screen"/></svg></span><b data-i18n="card.screenT">Share screen</b><small data-i18n="card.screen">Any window, with sound</small></button>
             <button class="card" data-pick="link" style="--c1:#E8B931;--c2:#7A5A08" type="button" role="listitem"><span class="card-art"><svg><use href="#o-link"/></svg></span><b data-i18n="card.linkT">Any link</b><small data-i18n="card.link">Shahid, Prime, any site</small></button>
@@ -807,7 +958,6 @@ main#screens { position: absolute; inset: 0; }
             <span class="spacer"></span>
             <span id="syncBadge" class="status-pill hidden"><i class="dot"></i><span></span></span>
             <button id="btnResync" class="btn btn-glass btn-sm hidden" type="button"><svg class="ic"><use href="#i-sync"/></svg><span data-i18n="player.resync">Resync</span></button>
-            <button id="btnStop" class="btn btn-glass btn-sm" type="button"><svg class="ic"><use href="#i-stop"/></svg><span data-i18n="player.stop">Stop</span></button>
           </div>
           <div class="reactions-layer" id="reactionsLayer" aria-hidden="true"></div>
         </div>
@@ -870,6 +1020,15 @@ main#screens { position: absolute; inset: 0; }
                 </div>
               </details>
               <div class="form-actions"><button id="saveSettings" class="btn btn-primary" type="button" data-i18n="set.save">Save</button></div>
+            </section>
+            <section class="panel glass update-panel">
+              <div class="side-head"><h3 data-i18n="upd.title">Updates</h3></div>
+              <p class="update-line"><b id="updVersion">Sahra</b> <span id="updStatus" class="muted"></span></p>
+              <div class="update-bar hidden" id="updBar"><i></i></div>
+              <div class="form-actions">
+                <button id="updCheck" class="btn" type="button" data-i18n="upd.check">Check for updates</button>
+                <button id="updInstall" class="btn btn-primary hidden" type="button" data-i18n="upd.restart">Restart to update</button>
+              </div>
             </section>
           </div>
         </div>
@@ -1015,7 +1174,7 @@ const I18N = {
     'greet.morning': 'صباح الخير', 'greet.afternoon': 'مساء الخير', 'greet.evening': 'سهرة سعيدة', 'greet.night': 'سهرة سعيدة',
     'auth.lede': 'شاهدوا معاً مع العائلة والأصدقاء أينما كانوا.', 'auth.signin': 'تسجيل الدخول', 'auth.signup': 'إنشاء حساب',
     'auth.username': 'اسم المستخدم', 'auth.display': 'الاسم الظاهر للآخرين', 'auth.password': 'كلمة المرور',
-    'auth.offline': 'المتابعة بدون حساب', 'auth.signout': 'تسجيل الخروج',
+    'auth.offline': 'المتابعة بدون حساب', 'auth.google': 'المتابعة باستخدام Google', 'auth.or': 'أو باسم مستخدم', 'auth.googleWait': 'أكمل تسجيل الدخول في المتصفح…', 'upd.title': 'التحديثات', 'upd.check': 'البحث عن تحديثات', 'upd.restart': 'أعد التشغيل للتحديث', 'upd.checking': 'نبحث عن تحديثات…', 'upd.latest': 'لديك أحدث إصدار.', 'upd.dev': 'التحديثات تعمل في التطبيق المثبّت.', 'upd.downloading': 'نحمّل الإصدار {v}… {p}٪', 'upd.ready': 'الإصدار {v} جاهز.', 'upd.error': 'تعذّر البحث عن تحديثات. حاول لاحقاً.', 'upd.cardTitle': 'إصدار جديد من سهرة جاهز', 'upd.cardSub': 'يُثبَّت الإصدار {v} عند إعادة التشغيل.', 'upd.restartNow': 'أعد التشغيل الآن', 'upd.later': 'لاحقاً', 'music.unavailable': 'لا يمكن تشغيل هذه الأغنية هنا. ننتقل إلى التالية.', 'auth.signout': 'تسجيل الخروج',
     'opt.iptv': 'IPTV', 'opt.iptvSub': 'قنوات مباشرة وأفلام ومسلسلات من قائمتك',
     'opt.link': 'يوتيوب ونتفليكس والروابط', 'opt.linkSub': 'كل شخص يفتحه بحسابه',
     'opt.screen': 'شارك شاشتك', 'opt.screenSub': 'نافذة أو الشاشة كاملة مع الصوت',
@@ -1049,7 +1208,11 @@ const I18N = {
   en: {
     'greet.morning': 'Good morning', 'greet.afternoon': 'Good afternoon', 'greet.evening': 'Good evening', 'greet.night': 'Good evening',
     'acc.unlimited': 'Unlimited', 'room.inRoom': 'Room {code} · {n}',
-    'ytmrs.install': 'Install ytm-rs', 'ytmrs.open': 'Open ytm-rs',
+    'auth.googleWait': 'Finish signing in in your browser…',
+    'upd.checking': 'Checking for updates…', 'upd.latest': 'You have the latest version.', 'upd.dev': 'Updates work in the installed app.',
+    'upd.downloading': 'Downloading version {v}… {p}%', 'upd.ready': 'Version {v} is ready.', 'upd.error': 'Could not check for updates. Try again later.',
+    'upd.cardTitle': 'A new version of Sahra is ready', 'upd.cardSub': 'Version {v} installs when you restart.', 'upd.restartNow': 'Restart now', 'upd.later': 'Later',
+    'music.unavailable': "This song can't play here. Skipping to the next one.",
     'browse.channels': '{n} channels', 'browse.titles': '{n} titles', 'browse.showing': 'showing {n}',
     'tg.newRoom': 'A new room starts when you pick something', 'friends.online': 'Online now:',
     'nav.live': 'Live TV', 'nav.movies': 'Movies', 'nav.series': 'Series', 'history.title': 'Continue watching',
@@ -1084,6 +1247,7 @@ function applyI18n() {
     n.placeholder = lang === 'ar' && I18N.ar[k] ? I18N.ar[k] : EN_FROM_HTML['ph:' + k];
   }
 }
+
 
 </script>
 <script>
@@ -1220,6 +1384,332 @@ class IPTV {
 
 </script>
 <script>
+/* Sahra's own video controls, drawn over a <video>: seek bar with buffered range and hover time,
+ * ±10 s, volume, speed, subtitles, audio language, quality, picture-in-picture, fullscreen,
+ * download, keyboard shortcuts. Used for IPTV, video links, files and room streams. */
+
+const VP_ICONS = {
+  play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/>',
+  pause: '<rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/>',
+  back10: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4 4v4.5h4.5"/><text x="12.2" y="15.6" font-size="7.2" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">10</text>',
+  fwd10: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M20 4v4.5h-4.5"/><text x="11.8" y="15.6" font-size="7.2" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">10</text>',
+  vol: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  volLow: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6"/>',
+  mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+  cc: '<rect x="3" y="5.5" width="18" height="13" rx="3"/><path d="M10.5 10.2a2.3 2.3 0 1 0 0 3.6M17 10.2a2.3 2.3 0 1 0 0 3.6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  pip: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><rect x="12" y="11.5" width="7" height="5.5" rx="1.2" fill="currentColor" stroke="none"/>',
+  full: '<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/>',
+  exitFull: '<path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20"/>',
+  download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+};
+function vpIcon(name, cls = 'ic') {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('class', cls);
+  s.innerHTML = VP_ICONS[name];
+  return s;
+}
+
+const VP_PREFS = {
+  get() { try { return JSON.parse(localStorage.getItem('sahra.vp') || '{}'); } catch { return {}; } },
+  set(p) { try { localStorage.setItem('sahra.vp', JSON.stringify({ ...this.get(), ...p })); } catch {} },
+};
+
+class VideoControls {
+  /**
+   * @param host     element that holds the video (fullscreen target is the whole player)
+   * @param video    the <video>
+   * @param opts     { live, hls, download: () => void, canSeek }
+   */
+  constructor(host, video, opts = {}) {
+    this.v = video;
+    this.opts = opts;
+    this.host = host;
+    const prefs = VP_PREFS.get();
+    video.controls = false;
+    if (typeof prefs.volume === 'number') video.volume = prefs.volume;
+    if (prefs.muted) video.muted = true;
+
+    const btn = (name, label, onclick, extra = '') => {
+      const b = el('button', { class: 'vp-btn ' + extra, type: 'button', 'aria-label': label, title: label, onclick: (e) => { e.stopPropagation(); onclick(e); } });
+      b.append(vpIcon(name));
+      return b;
+    };
+
+    // Centre: buffering ring and the play/pause flash
+    this.spinner = el('div', { class: 'vp-spinner', 'aria-hidden': 'true' });
+    this.flash = el('div', { class: 'vp-flash', 'aria-hidden': 'true' });
+    this.bigPlay = el('button', { class: 'vp-bigplay', type: 'button', 'aria-label': 'Play', onclick: (e) => { e.stopPropagation(); this.toggle(); } }, vpIcon('play'));
+
+    // Seek bar
+    this.buf = el('div', { class: 'vp-buf' });
+    this.fill = el('div', { class: 'vp-fill' });
+    this.knob = el('div', { class: 'vp-knob' });
+    this.tip = el('div', { class: 'vp-tip num' });
+    this.bar = el('div', { class: 'vp-bar', role: 'slider', tabindex: '0', 'aria-label': 'Seek' }, el('div', { class: 'vp-track' }, this.buf, this.fill), this.knob, this.tip);
+
+    // Buttons
+    this.playBtn = btn('play', 'Play (Space)', () => this.toggle());
+    this.backBtn = btn('back10', 'Back 10 seconds (←)', () => this.skip(-10));
+    this.fwdBtn = btn('fwd10', 'Forward 10 seconds (→)', () => this.skip(10));
+    this.volBtn = btn('vol', 'Mute (M)', () => this.setMuted(!this.v.muted));
+    this.volRange = el('input', { class: 'vp-vol', type: 'range', min: 0, max: 1, step: 0.02, 'aria-label': 'Volume' });
+    this.volRange.addEventListener('input', () => { this.v.volume = +this.volRange.value; this.setMuted(+this.volRange.value === 0); });
+    this.volRange.addEventListener('click', (e) => e.stopPropagation());
+    this.time = el('span', { class: 'vp-time num' });
+    this.liveBadge = el('button', { class: 'vp-live', type: 'button', onclick: (e) => { e.stopPropagation(); this.goLive(); } }, el('i'), 'LIVE');
+    this.ccBtn = btn('cc', 'Subtitles (C)', (e) => this.menu('cc', e.currentTarget));
+    this.gearBtn = btn('gear', 'Settings', (e) => this.menu('settings', e.currentTarget));
+    this.pipBtn = btn('pip', 'Picture in picture', () => this.pip());
+    this.fullBtn = btn('full', 'Fullscreen (F)', () => this.fullscreen());
+    this.dlBtn = opts.download ? btn('download', 'Download', () => opts.download(), 'vp-dl') : null;
+    this.pop = el('div', { class: 'vp-menu hidden', role: 'menu' });
+    this.pop.addEventListener('click', (e) => e.stopPropagation());
+
+    const live = () => this.isLive;
+    this.ui = el('div', { class: 'vp' + (live() ? ' is-live' : '') },
+      this.spinner, this.flash, this.bigPlay,
+      el('div', { class: 'vp-bottom' },
+        this.bar,
+        el('div', { class: 'vp-row' },
+          this.playBtn, this.backBtn, this.fwdBtn,
+          el('div', { class: 'vp-volwrap' }, this.volBtn, this.volRange),
+          this.time, this.liveBadge,
+          el('span', { class: 'vp-spacer' }),
+          this.dlBtn, this.ccBtn, this.gearBtn, this.pipBtn, this.fullBtn)),
+      this.pop);
+    host.append(this.ui);
+
+    // Click the picture: play/pause. Double-click: fullscreen.
+    let clickTimer;
+    this.ui.addEventListener('click', (e) => {
+      if (e.target !== this.ui) return;
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => this.toggle(true), 220);
+    });
+    this.ui.addEventListener('dblclick', (e) => { if (e.target === this.ui) { clearTimeout(clickTimer); this.fullscreen(); } });
+    document.addEventListener('click', this.closeMenu = () => this.pop.classList.add('hidden'));
+
+    this.bindSeek();
+    const sync = () => this.render();
+    for (const ev of ['play', 'pause', 'timeupdate', 'durationchange', 'progress', 'volumechange', 'ratechange', 'loadedmetadata', 'seeked'])
+      video.addEventListener(ev, sync);
+    video.addEventListener('waiting', () => this.ui.classList.add('buffering'));
+    for (const ev of ['playing', 'canplay', 'seeked', 'pause']) video.addEventListener(ev, () => this.ui.classList.remove('buffering'));
+    video.addEventListener('loadstart', () => this.ui.classList.add('buffering'));
+    document.addEventListener('fullscreenchange', this.onFs = () => this.render());
+    document.addEventListener('keydown', this.onKey = (e) => this.key(e));
+    video.addEventListener('enterpictureinpicture', sync);
+    video.addEventListener('leavepictureinpicture', sync);
+    if (opts.hls) opts.hls.on(Hls.Events.MANIFEST_PARSED, sync);
+    this.ui.classList.add('buffering');
+    if (typeof prefs.rate === 'number' && !live()) video.playbackRate = prefs.rate;
+    this.render();
+  }
+
+  get isLive() { return !!this.opts.live || (this.v.readyState > 0 && !Number.isFinite(this.v.duration)); }
+  get canSeek() { return this.opts.canSeek !== false && !this.isLive; }
+
+  toggle(flash) {
+    if (this.v.paused) this.v.play().catch(() => {}); else this.v.pause();
+    if (flash) this.showFlash(this.v.paused ? 'pause' : 'play');
+  }
+  showFlash(name) {
+    this.flash.replaceChildren(vpIcon(name));
+    this.flash.classList.remove('go'); void this.flash.offsetWidth; this.flash.classList.add('go');
+  }
+  skip(s) {
+    if (!this.canSeek) return;
+    this.v.currentTime = Math.max(0, Math.min((this.v.duration || 0) - 0.5, this.v.currentTime + s));
+    this.showFlash(s < 0 ? 'back10' : 'fwd10');
+  }
+  setMuted(m) {
+    this.v.muted = m;
+    if (!m && this.v.volume === 0) this.v.volume = 0.5;
+    VP_PREFS.set({ muted: m, volume: this.v.volume });
+  }
+  goLive() {
+    const r = this.v.seekable;
+    if (r && r.length) this.v.currentTime = r.end(r.length - 1) - 1;
+    this.v.play().catch(() => {});
+  }
+  async pip() {
+    try { document.pictureInPictureElement ? await document.exitPictureInPicture() : await this.v.requestPictureInPicture(); } catch { toast('Picture in picture is not available for this video.'); }
+  }
+  fullscreen() {
+    const target = this.host.closest('.player') || this.host;
+    document.fullscreenElement ? document.exitFullscreen() : target.requestFullscreen().catch(() => {});
+  }
+
+  bindSeek() {
+    const pos = (e) => { const r = this.bar.getBoundingClientRect(); const x = Math.min(Math.max(e.clientX - r.left, 0), r.width); return { frac: r.width ? x / r.width : 0, x }; };
+    const isRtl = () => getComputedStyle(this.bar).direction === 'rtl';
+    const frac = (e) => { const p = pos(e); return { ...p, frac: isRtl() ? 1 - p.frac : p.frac }; };
+    this.bar.addEventListener('mousemove', (e) => {
+      if (!this.canSeek || !this.v.duration) return;
+      const p = frac(e);
+      this.tip.textContent = fmtTime(p.frac * this.v.duration);
+      this.tip.style.left = pos(e).x + 'px';
+    });
+    this.bar.addEventListener('pointerdown', (e) => {
+      if (!this.canSeek || !this.v.duration) return;
+      e.stopPropagation();
+      this.bar.setPointerCapture(e.pointerId);
+      this.scrub = true;
+      this.ui.classList.add('scrubbing');
+      const move = (ev) => { this.scrubFrac = frac(ev).frac; this.render(); };
+      const up = (ev) => {
+        this.bar.removeEventListener('pointermove', move);
+        this.bar.removeEventListener('pointerup', up);
+        this.scrub = false;
+        this.ui.classList.remove('scrubbing');
+        this.v.currentTime = frac(ev).frac * this.v.duration;
+      };
+      move(e);
+      this.bar.addEventListener('pointermove', move);
+      this.bar.addEventListener('pointerup', up);
+    });
+    this.bar.addEventListener('click', (e) => e.stopPropagation());
+    this.bar.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); this.skip((e.key === 'ArrowRight') !== (getComputedStyle(this.bar).direction === 'rtl') ? 5 : -5); }
+    });
+  }
+
+  key(e) {
+    if (!this.ui.isConnected || App.screen !== 'player') return;
+    if (e.target.closest && e.target.closest('input, textarea, [contenteditable], .drawer')) return;
+    const k = e.key.toLowerCase();
+    const map = {
+      ' ': () => this.toggle(true), k: () => this.toggle(true),
+      arrowleft: () => this.skip(-10), j: () => this.skip(-10),
+      arrowright: () => this.skip(10), l: () => this.skip(10),
+      arrowup: () => { this.v.volume = Math.min(1, this.v.volume + 0.05); this.setMuted(false); },
+      arrowdown: () => { this.v.volume = Math.max(0, this.v.volume - 0.05); VP_PREFS.set({ volume: this.v.volume }); },
+      m: () => this.setMuted(!this.v.muted), f: () => this.fullscreen(), c: () => this.toggleSubs(),
+    };
+    if (!map[k] || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    map[k]();
+    this.host.closest('.player')?.dispatchEvent(new Event('mousemove'));
+  }
+
+  // ---------- Subtitles, audio, quality, speed ----------
+  subTracks() {
+    const h = this.opts.hls;
+    if (h && h.subtitleTracks && h.subtitleTracks.length) return h.subtitleTracks.map((t, i) => ({ id: i, label: t.name || t.lang || `Track ${i + 1}`, on: h.subtitleTrack === i && h.subtitleDisplay !== false }));
+    return [...this.v.textTracks].filter((t) => /subtitles|captions/.test(t.kind)).map((t, i) => ({ id: i, label: t.label || t.language || `Track ${i + 1}`, on: t.mode === 'showing' }));
+  }
+  setSub(id) {
+    const h = this.opts.hls;
+    if (h && h.subtitleTracks && h.subtitleTracks.length) { h.subtitleTrack = id; h.subtitleDisplay = id >= 0; }
+    else [...this.v.textTracks].filter((t) => /subtitles|captions/.test(t.kind)).forEach((t, i) => (t.mode = i === id ? 'showing' : 'disabled'));
+    if (id >= 0) VP_PREFS.set({ subLang: this.subTracks()[id]?.label }); else VP_PREFS.set({ subLang: null });
+  }
+  toggleSubs() {
+    const tr = this.subTracks();
+    if (!tr.length) return toast('This video has no subtitles.');
+    const on = tr.findIndex((t) => t.on);
+    this.setSub(on >= 0 ? -1 : 0);
+    toast(on >= 0 ? 'Subtitles off' : `Subtitles: ${tr[0].label}`);
+  }
+  audioTracks() {
+    const h = this.opts.hls;
+    if (h && h.audioTracks && h.audioTracks.length > 1) return h.audioTracks.map((t, i) => ({ id: i, label: t.name || t.lang || `Audio ${i + 1}`, on: h.audioTrack === i }));
+    const a = this.v.audioTracks;
+    if (a && a.length > 1) return [...a].map((t, i) => ({ id: i, label: t.label || t.language || `Audio ${i + 1}`, on: t.enabled }));
+    return [];
+  }
+  setAudio(id) {
+    const h = this.opts.hls;
+    if (h && h.audioTracks && h.audioTracks.length > 1) h.audioTrack = id;
+    else if (this.v.audioTracks) [...this.v.audioTracks].forEach((t, i) => (t.enabled = i === id));
+  }
+  levels() {
+    const h = this.opts.hls;
+    if (!h || !h.levels || h.levels.length < 2) return [];
+    return [{ id: -1, label: 'Auto', on: h.autoLevelEnabled }, ...h.levels.map((l, i) => ({ id: i, label: l.height ? `${l.height}p` : `${Math.round(l.bitrate / 1000)} kbps`, on: !h.autoLevelEnabled && h.currentLevel === i })).reverse()];
+  }
+
+  menu(kind, anchor) {
+    if (!this.pop.classList.contains('hidden') && this.pop.dataset.kind === kind) return this.pop.classList.add('hidden');
+    this.pop.dataset.kind = kind;
+    const item = (label, on, fn, sub) => el('button', { class: 'vp-item' + (on ? ' on' : ''), type: 'button', role: 'menuitemradio', 'aria-checked': on ? 'true' : 'false', onclick: fn },
+      el('span', { class: 'vp-check' }, on ? vpIcon('check') : null), el('span', {}, label), sub ? el('span', { class: 'vp-sub' }, sub) : null);
+    const list = (title, items, back) => {
+      const head = el('div', { class: 'vp-head' }, back ? el('button', { class: 'vp-backbtn', type: 'button', 'aria-label': 'Back', onclick: back }, vpIcon('chevron')) : null, title);
+      this.pop.replaceChildren(head, ...items);
+    };
+    const render = {
+      cc: () => {
+        const tr = this.subTracks();
+        if (!tr.length) return list('Subtitles', [el('p', { class: 'vp-empty' }, 'This video has no subtitles.')]);
+        list('Subtitles', [item('Off', !tr.some((t) => t.on), () => { this.setSub(-1); render.cc(); }), ...tr.map((t) => item(t.label, t.on, () => { this.setSub(t.id); render.cc(); }))]);
+      },
+      settings: () => {
+        const rate = this.v.playbackRate;
+        const lv = this.levels(), au = this.audioTracks();
+        const rows = [];
+        if (!this.isLive) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.speed() }, el('span', { class: 'vp-check' }), el('span', {}, 'Speed'), el('span', { class: 'vp-sub' }, rate === 1 ? 'Normal' : `${rate}×`), vpIcon('chevron')));
+        if (lv.length) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.quality() }, el('span', { class: 'vp-check' }), el('span', {}, 'Quality'), el('span', { class: 'vp-sub' }, (lv.find((l) => l.on) || lv[0]).label), vpIcon('chevron')));
+        if (au.length) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.audio() }, el('span', { class: 'vp-check' }), el('span', {}, 'Audio'), el('span', { class: 'vp-sub' }, (au.find((a) => a.on) || au[0]).label), vpIcon('chevron')));
+        if (!rows.length) rows.push(el('p', { class: 'vp-empty' }, 'Nothing to change for this stream.'));
+        list('Settings', rows);
+      },
+      speed: () => list('Speed', [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((r) => item(r === 1 ? 'Normal' : `${r}×`, this.v.playbackRate === r, () => { this.v.playbackRate = r; VP_PREFS.set({ rate: r }); render.speed(); })), () => render.settings()),
+      quality: () => list('Quality', this.levels().map((l) => item(l.label, l.on, () => { this.opts.hls.currentLevel = l.id; setTimeout(render.quality, 50); })), () => render.settings()),
+      audio: () => list('Audio', this.audioTracks().map((a) => item(a.label, a.on, () => { this.setAudio(a.id); setTimeout(render.audio, 50); })), () => render.settings()),
+    };
+    render[kind]();
+    this.pop.classList.remove('hidden');
+    const r = anchor.getBoundingClientRect(), hr = this.ui.getBoundingClientRect();
+    this.pop.style.insetInlineEnd = Math.max(12, hr.right - r.right - 40) + 'px';
+  }
+
+  render() {
+    const v = this.v;
+    const live = this.isLive;
+    this.ui.classList.toggle('is-live', live);
+    this.ui.classList.toggle('paused', v.paused);
+    this.playBtn.replaceChildren(vpIcon(v.paused ? 'play' : 'pause'));
+    this.playBtn.setAttribute('aria-label', v.paused ? 'Play (Space)' : 'Pause (Space)');
+    this.volBtn.replaceChildren(vpIcon(v.muted || v.volume === 0 ? 'mute' : v.volume < 0.5 ? 'volLow' : 'vol'));
+    this.volRange.value = v.muted ? 0 : v.volume;
+    this.volRange.style.setProperty('--p', (v.muted ? 0 : v.volume) * 100 + '%');
+    this.fullBtn.replaceChildren(vpIcon(document.fullscreenElement ? 'exitFull' : 'full'));
+    this.pipBtn.classList.toggle('hidden', !document.pictureInPictureEnabled || !!v.srcObject && !v.videoWidth);
+    this.ccBtn.classList.toggle('hidden', !this.subTracks().length);
+    const d = v.duration;
+    if (!live && Number.isFinite(d) && d > 0) {
+      const t = this.scrub ? this.scrubFrac * d : v.currentTime;
+      const p = (t / d) * 100;
+      this.fill.style.width = p + '%';
+      this.knob.style.insetInlineStart = p + '%';
+      let b = 0;
+      for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 1) b = Math.max(b, v.buffered.end(i));
+      this.buf.style.width = (b / d) * 100 + '%';
+      this.time.textContent = `${fmtTime(t)} / ${fmtTime(d)}`;
+    } else {
+      this.time.textContent = '';
+    }
+    const r = v.seekable;
+    const behind = live && r && r.length && r.end(r.length - 1) - v.currentTime > 8;
+    this.liveBadge.classList.toggle('behind', !!behind);
+  }
+
+  destroy() {
+    document.removeEventListener('keydown', this.onKey);
+    document.removeEventListener('fullscreenchange', this.onFs);
+    document.removeEventListener('click', this.closeMenu);
+    if (document.pictureInPictureElement === this.v) document.exitPictureInPicture().catch(() => {});
+    this.ui.remove();
+  }
+}
+
+</script>
+<script>
 /* Player adapters. Each one exposes the same small interface so the room can sync it:
  *   apply({ action, time, paused })   – do what the room says
  *   state()  → { time, paused, rate, live }
@@ -1229,11 +1719,11 @@ class IPTV {
 
 class MediaAdapter {
   // Direct media: IPTV streams (.m3u8 / .ts), .mp4 links, local files.
-  constructor(stage, { url, file, live }) {
+  constructor(stage, { url, file, live, title }) {
     this.live = !!live;
     this.suppressUntil = 0;
     this.onLocal = () => {};
-    const v = (this.video = el('video', { controls: true, autoplay: true, playsinline: true }));
+    const v = (this.video = el('video', { autoplay: true, playsinline: true }));
     v.crossOrigin = 'anonymous'; // lets us captureStream() for relay (CORS headers are added in main.js)
     stage.append(v);
 
@@ -1260,6 +1750,12 @@ class MediaAdapter {
     }
     v.addEventListener('error', () => {
       if (!this.hls && !this.mpegts) toast('This video format could not be played.');
+    });
+    // Films and episodes from a link can be saved for later; live channels cannot.
+    const canDownload = !live && !file && /^https?:\/\//i.test(url || '') && !/\.m3u8(\?|$)/i.test(url);
+    this.controls = new VideoControls(stage, v, {
+      live, hls: this.hls,
+      download: canDownload ? () => Downloads.start(url, title) : null,
     });
     // A channel that never sends video: say so instead of leaving a black screen.
     this.stallTimer = setTimeout(() => {
@@ -1297,6 +1793,7 @@ class MediaAdapter {
 
   destroy() {
     clearTimeout(this.stallTimer);
+    this.controls?.destroy();
     this.hls?.destroy();
     this.mpegts?.destroy();
     this.video.pause();
@@ -1314,7 +1811,7 @@ class WebAdapter {
     this.onNavigate = () => {};
     this.ready = false;
     this.last = { time: 0, paused: true, rate: 1, live: false };
-    const w = (this.view = el('webview', { src: url, allowpopups: true }));
+    const w = (this.view = el('webview', { src: url, allowpopups: true, partition: 'persist:web' }));
     stage.append(w);
 
     w.addEventListener('dom-ready', () => (this.ready = true));
@@ -1362,9 +1859,10 @@ class StreamAdapter {
   // Shows a live WebRTC stream from another member (screen share or relayed video).
   constructor(stage, { waitingText }) {
     this.onLocal = () => {};
-    this.video = el('video', { autoplay: true, playsinline: true, controls: true });
+    this.video = el('video', { autoplay: true, playsinline: true });
     this.msg = el('div', { class: 'overlay-msg' }, waitingText || 'Waiting for the stream…');
     stage.append(this.video, this.msg);
+    this.controls = new VideoControls(stage, this.video, { live: true, canSeek: false });
   }
   setStream(stream) {
     this.video.srcObject = stream;
@@ -1373,7 +1871,7 @@ class StreamAdapter {
   }
   state() { return { time: 0, paused: false, live: true }; }
   apply() {}
-  destroy() { this.video.srcObject = null; this.video.remove(); this.msg.remove(); }
+  destroy() { this.controls?.destroy(); this.video.srcObject = null; this.video.remove(); this.msg.remove(); }
 }
 
 class LocalPreviewAdapter extends StreamAdapter {
@@ -1387,32 +1885,35 @@ class LocalPreviewAdapter extends StreamAdapter {
   destroy() { this.stream.getTracks().forEach((t) => t.stop()); super.destroy(); }
 }
 
-/* ---------- YouTube Music "Now playing" ----------
- * Sahra draws the screen (art, lyrics, queue, controls); the song itself plays in the real
- * YouTube Music player, a webview kept out of sight (or shown with "Video"). */
+/* ---------- Music "Now playing" ----------
+ * Sahra draws the screen (art, lyrics, queue, controls); the song plays in YouTube's official
+ * embedded player, a webview kept out of sight (or shown with "Video"). */
+const EMBED_REFERRER = 'https://sahra-rooms.onrender.com/';
 class WebviewEngine {
   constructor(host, videoId) {
     this.listeners = {};
     this.ready = false;
-    // YouTube Music only serves its player to browsers it recognises: present as plain Chrome.
-    const major = (navigator.userAgent.match(/Chrome\/(\d+)/) || [])[1] || '140';
-    const os = navigator.platform.startsWith('Mac') ? 'Macintosh; Intel Mac OS X 10_15_7' : 'Windows NT 10.0; Win64; x64';
-    const ua = `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
-    this.view = el('webview', { class: 'np-web', src: `https://music.youtube.com/watch?v=${videoId}`, allowpopups: true, useragent: ua });
-    host.append(this.view);
     this.wantPlay = true;
+    const q = new URLSearchParams({ autoplay: '1', playsinline: '1', rel: '0', modestbranding: '1', enablejsapi: '1', origin: EMBED_REFERRER.replace(/\/$/, '') });
+    // The embed needs to know which site it is on; a desktop app has none, so name Sahra's own page.
+    this.view = el('webview', { class: 'np-web', partition: 'persist:web', src: `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${q}`, httpreferrer: EMBED_REFERRER });
+    host.append(this.view);
     this.view.addEventListener('dom-ready', () => (this.ready = true));
     this.view.addEventListener('ipc-message', (e) => {
       const d = e.args[0] || {};
-      // The page loads the song paused: start it once its player is found.
-      if (d.event === 'attached' && this.wantPlay) { this.wantPlay = false; this.send({ action: 'state', paused: false }); }
+      if (d.event === 'attached') {
+        this.attached = true;
+        if (this.wantPlay) { this.wantPlay = false; this.send({ action: 'state', paused: false }); }
+      }
       this.emit(e.channel === 'wt-state' ? 'state' : 'video', d);
     });
+    // Some songs are not allowed outside YouTube: if nothing plays, say so and move on.
+    this.watchdog = setTimeout(() => { if (!this.attached) this.emit('video', { event: 'unavailable' }); }, 12000);
   }
   on(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
   emit(ev, d) { (this.listeners[ev] || []).forEach((fn) => fn(d)); }
   send(cmd) { if (this.ready) this.view.send('wt-cmd', cmd); }
-  destroy() { this.view.remove(); }
+  destroy() { clearTimeout(this.watchdog); this.view.remove(); }
 }
 
 class MusicAdapter {
@@ -1455,6 +1956,7 @@ class MusicAdapter {
     this.engine.on('video', (d) => {
       this.update(d);
       if (d.event === 'ended') return Music.next();
+      if (d.event === 'unavailable') { toast(t('music.unavailable')); return Music.next(); }
       // Ignore YouTube Music's own autoplay while the song loads, or a joining guest would rewind everyone.
       if (['play', 'pause', 'seek'].includes(d.event) && Date.now() - this.born > 4000) this.onLocal(d.event, this.state());
     });
@@ -1574,6 +2076,7 @@ const Player = {
     const stage = $('#stage');
     stage.innerHTML = '';
     const map = { media: MediaAdapter, web: WebAdapter, stream: StreamAdapter, preview: LocalPreviewAdapter, music: MusicAdapter };
+    if (kind === 'media' && opts) opts.title = opts.title || source.title;
     this.adapter = kind === 'preview' ? new LocalPreviewAdapter(stage, opts) : new map[kind](stage, opts);
     this.kind = kind;
     this.source = source;
@@ -1582,6 +2085,7 @@ const Player = {
 
     $('#playerTitle').textContent = source.title || 'Playing';
     $('#s-player').classList.toggle('music-mode', kind === 'music');
+    $('#s-player').classList.toggle('web-mode', kind === 'web');
     $('#webUrl').classList.toggle('hidden', kind !== 'web');
     if (kind === 'web') $('#webUrl').value = opts.url;
     const np = $('#nowPlaying');
@@ -1605,6 +2109,45 @@ const Player = {
     }
   },
 };
+
+/* Downloads of films and episodes. Saving and progress happen in the main process; this shows
+ * a small card with the progress and a "Show in folder" button when it finishes. */
+const Downloads = {
+  items: new Map(),
+  async start(url, title) {
+    const ext = ((url.split('?')[0].match(/\.([a-z0-9]{2,4})$/i) || [])[1] || 'mp4').toLowerCase();
+    const name = String(title || 'video').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + '.' + ext;
+    const res = await window.sahra.download(url, name);
+    if (!res || res.canceled) return;
+    this.items.set(res.id, { name, received: 0, total: 0, state: 'progressing' });
+    toast(`Downloading “${name}”…`);
+    this.render();
+  },
+  update(d) {
+    const it = this.items.get(d.id);
+    if (!it) return;
+    Object.assign(it, d);
+    if (d.state === 'completed') toast(`Saved “${it.name}”.`);
+    if (d.state === 'interrupted' || d.state === 'cancelled') toast(`Download stopped: ${it.name}`);
+    this.render();
+  },
+  render() {
+    let box = $('#downloads');
+    if (!box) { box = el('div', { id: 'downloads', class: 'downloads' }); document.body.append(box); }
+    box.replaceChildren(...[...this.items].map(([id, it]) => {
+      const pct = it.total ? Math.round((it.received / it.total) * 100) : 0;
+      const done = it.state === 'completed';
+      return el('div', { class: 'dl-card glass' + (done ? ' done' : '') },
+        el('div', { class: 'dl-top' }, el('b', { class: 'dl-name' }, it.name),
+          el('button', { class: 'vp-btn dl-x', type: 'button', 'aria-label': done ? 'Dismiss' : 'Cancel download', onclick: () => { if (!done && it.state === 'progressing') window.sahra.downloadCancel(id); this.items.delete(id); this.render(); } }, icon('i-x'))),
+        done ? el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => window.sahra.showFile(it.path) }, 'Show in folder')
+          : el('div', { class: 'dl-bar' }, el('i', { style: `width:${pct}%` })),
+        done ? null : el('small', { class: 'muted num' }, it.state === 'progressing' ? (it.total ? `${pct}% · ${fmtBytes(it.received)} of ${fmtBytes(it.total)}` : fmtBytes(it.received)) : 'Stopped'));
+    }));
+  },
+};
+function fmtBytes(n) { return n > 1e9 ? (n / 1e9).toFixed(2) + ' GB' : (n / 1e6).toFixed(0) + ' MB'; }
+window.sahra?.onDownload?.((d) => Downloads.update(d));
 
 </script>
 <script>
@@ -1977,7 +2520,7 @@ const Account = {
   async init() {
     if (!this.configured) { this.local = true; this.loadLocalHistory(); return 'local'; }
     this.sb = window.supabase.createClient(SAHRA_CONFIG.supabaseUrl, SAHRA_CONFIG.supabaseAnonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, storageKey: 'sahra.auth' },
+      auth: { persistSession: true, autoRefreshToken: true, storageKey: 'sahra.auth', flowType: 'pkce', detectSessionInUrl: false },
     });
     const { data } = await this.sb.auth.getSession();
     if (data.session) { await this.afterSignIn(data.session.user); return 'signed-in'; }
@@ -2006,6 +2549,19 @@ const Account = {
     await this.afterSignIn(data.user);
   },
 
+  async signInWithGoogle() {
+    const redirectTo = await window.sahra.authRedirect();
+    const { data, error } = await this.sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
+    });
+    if (error) throw new Error(this.friendlyError(error));
+    const code = await window.sahra.googleAuth(data.url);
+    const res = await this.sb.auth.exchangeCodeForSession(code);
+    if (res.error) throw new Error(this.friendlyError(res.error));
+    await this.afterSignIn(res.data.session.user);
+  },
+
   friendlyError(e) {
     const m = String(e.message || e);
     if (/invalid login/i.test(m)) return 'Wrong username or password.';
@@ -2032,7 +2588,7 @@ const Account = {
     this.local = false;
     localStorage.removeItem('sahra.local');
     const { data: p } = await this.sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
-    this.profile = p || { id: user.id, username: user.user_metadata?.username, display_name: user.user_metadata?.display_name, color: USER_COLORS[0] };
+    this.profile = p || { id: user.id, username: user.user_metadata?.username, display_name: user.user_metadata?.display_name || user.user_metadata?.full_name, color: USER_COLORS[0] };
     settings.set({ name: this.profile.display_name || this.profile.username, color: this.profile.color || settings.get().color });
     await Promise.all([this.loadFriends(), this.loadHistory()]);
     this.listen();
@@ -2515,7 +3071,7 @@ const Music = {
   Object.assign(Account, {
     async init() {
       this.user = { id: 'me' };
-      this.profile = { id: 'me', username: 'shahd', display_name: 'Shahd', color: '#E0322A' };
+      this.profile = { id: 'me', username: 'sara', display_name: 'Sara', color: '#E0322A' };
       this.friends = FRIENDS.map((f) => ({ ...f }));
       this.online = new Map([['u1', { room: '' }], ['u2', { room: '' }], ['u3', { room: 'H4LQ2P' }]]);
       const m = all(vod), s = all(series);
@@ -2547,7 +3103,7 @@ const Music = {
     close() { this.readyState = 3; clearTimeout(this.t1); clearTimeout(this.t2); clearTimeout(this.t3); clearTimeout(this.t4); }
     send(raw) {
       const m = JSON.parse(raw);
-      const meMember = { id: this.me, name: m.name || 'Shahd', color: m.color || '#E0322A', host: true };
+      const meMember = { id: this.me, name: m.name || 'Sara', color: m.color || '#E0322A', host: true };
       if (m.type === 'create' || m.type === 'join') {
         this.members = [meMember];
         this.emit({ type: 'joined', code: m.type === 'create' ? 'K7M2QX' : (m.code || 'H4LQ2P'), you: this.me, hostId: this.me, members: this.members, source: null, state: null, guestControl: true });
@@ -2556,7 +3112,7 @@ const Music = {
         this.t2 = setTimeout(() => { join('m', 'Mama', '#3CCF7A'); this.emit({ type: 'chat', from: 'o', name: 'Omar', text: 'وصلت 👋' }); }, 3600);
         this.t3 = setTimeout(() => this.emit({ type: 'chat', from: 'm', name: 'Mama', text: 'Pick something we all like' }), 5200);
         this.t4 = setTimeout(() => { join('l', 'Lina', '#5B8DEF'); this.emit({ type: 'chat', from: 'l', name: 'Lina', text: '❤️' }); }, 7000);
-      } else if (m.type === 'chat') this.emit({ type: 'chat', from: this.me, name: 'Shahd', text: m.text });
+      } else if (m.type === 'chat') this.emit({ type: 'chat', from: this.me, name: 'Sara', text: m.text });
       else if (m.type === 'sync' && m.action !== 'heartbeat') setTimeout(() => this.emit({ type: 'chat', from: 'o', name: 'Omar', text: m.paused ? 'ok paused' : 'yalla' }), 1200);
     }
   }
@@ -2618,10 +3174,67 @@ const App = {
   stack: [],
   tab: 'home',
 
+  /** Opening: the crescent turns in, the Sadu band weaves up, the star lights, the name appears.
+   * Any key or click skips it. */
+  playIntro() {
+    const intro = $('#intro');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    intro.classList.add('play');
+    return new Promise((resolve) => {
+      const done = () => { clearTimeout(timer); removeEventListener('keydown', done); intro.removeEventListener('click', done); resolve(); };
+      const timer = setTimeout(done, reduce ? 500 : 2300);
+      addEventListener('keydown', done, { once: true });
+      intro.addEventListener('click', done, { once: true });
+    });
+  },
+  endIntro() {
+    const intro = $('#intro');
+    document.body.classList.add('revealing');
+    intro.classList.add('out');
+    setTimeout(() => { intro.remove(); document.body.classList.remove('revealing'); }, 700);
+  },
+
+  /** Updates: a small card when a new version is downloading or ready, and the Settings panel. */
+  bindUpdates() {
+    const U = window.sahra.updates;
+    if (!U) return;
+    const render = (s) => {
+      this.update = s;
+      $('#updVersion').textContent = `Sahra ${s.version}`;
+      const msg = {
+        checking: t('upd.checking'), latest: t('upd.latest'), dev: t('upd.dev'),
+        downloading: t('upd.downloading', { v: s.next, p: s.percent || 0 }),
+        ready: t('upd.ready', { v: s.next }), error: t('upd.error'),
+      }[s.state] || '';
+      $('#updStatus').textContent = msg;
+      $('#updBar').classList.toggle('hidden', s.state !== 'downloading');
+      $('#updBar i').style.width = (s.percent || 0) + '%';
+      $('#updInstall').classList.toggle('hidden', s.state !== 'ready');
+      $('#updCheck').disabled = s.state === 'checking' || s.state === 'downloading';
+      let card = $('#updateCard');
+      if (s.state === 'ready' && !this.updateDismissed) {
+        if (!card) {
+          card = el('div', { id: 'updateCard', class: 'update-card glass', role: 'status' },
+            el('div', { class: 'update-text' }, el('b', {}, t('upd.cardTitle')), el('span', { class: 'muted' }, t('upd.cardSub', { v: s.next }))),
+            el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => U.install() }, t('upd.restartNow')),
+            el('button', { class: 'vp-btn', type: 'button', 'aria-label': t('upd.later'), title: t('upd.later'), onclick: () => { this.updateDismissed = true; card.remove(); } }, icon('i-x')));
+          document.body.append(card);
+        }
+      } else if (card && s.state !== 'ready') card.remove();
+    };
+    U.on(render);
+    U.get().then(render);
+    $('#updCheck').addEventListener('click', () => U.check().then(render));
+    $('#updInstall').addEventListener('click', () => U.install());
+  },
+
   async init() {
+    const introDone = this.playIntro();
     applyI18n();
     this.accounts = (await window.sahra.loadAccounts()) || [];
     this.bindShell();
+    const corner = $('.corner');
+    new ResizeObserver(() => document.documentElement.style.setProperty('--corner-w', corner.offsetWidth + 'px')).observe(corner);
     this.bindStart();
     this.bindAuth();
     this.bindIptv();
@@ -2632,6 +3245,7 @@ const App = {
     this.bindPlayer();
     this.bindPlaylists();
     this.bindSettings();
+    this.bindUpdates();
     Player.onLocal = (ev, st) => Room.onLocal(ev, st);
     Player.onNavigate = (url) => this.onWebNavigate(url);
     Account.on(() => this.refresh());
@@ -2639,7 +3253,9 @@ const App = {
     RoomUI.render();
     let state = 'local';
     try { state = await Account.init(); } catch (e) { console.warn('Accounts unavailable', e); }
+    await introDone;
     this.go(state === 'signed-out' ? 'auth' : 'menu', { replace: true });
+    this.endIntro();
     setInterval(() => this.saveProgress(), 15000);
   },
 
@@ -2689,7 +3305,7 @@ const App = {
 
   bindShell() {
     $('#btnBack').addEventListener('click', () => this.back());
-    $('#playerBack').addEventListener('click', () => this.back());
+    $('#playerBack').addEventListener('click', () => (Player.kind === 'music' ? this.back() : this.stop()));
     document.addEventListener('click', (e) => {
       const g = e.target.closest('[data-go]');
       if (g) this.go(g.dataset.go);
@@ -2846,6 +3462,19 @@ const App = {
         msg.textContent = '';
         this.go('menu', { replace: true });
       } catch (err) { msg.className = 'form-msg err'; msg.textContent = err.message; } finally { $('#authSubmit').disabled = false; }
+    });
+    $('#authGoogle').addEventListener('click', async () => {
+      const msg = $('#authGoogleMsg');
+      if (!Account.configured) { msg.className = 'form-msg err'; msg.textContent = 'Online accounts are not set up yet. Continue without an account for now.'; return; }
+      const btn = $('#authGoogle');
+      btn.disabled = true;
+      msg.className = 'form-msg';
+      msg.textContent = t('auth.googleWait');
+      try {
+        await Account.signInWithGoogle();
+        msg.textContent = '';
+        this.go('menu', { replace: true });
+      } catch (err) { msg.className = 'form-msg err'; msg.textContent = err.message; } finally { btn.disabled = false; }
     });
     $('#authOffline').addEventListener('click', () => { Account.useLocal(); this.go('menu', { replace: true }); });
   },
@@ -3173,7 +3802,6 @@ const App = {
   playIptv(item) {
     const url = this.iptv.streamUrl(item);
     const source = { ...this.iptv.roomSource(item), relay: 'ondemand', image: item.logo || undefined };
-    this.closeDetail();
     this.startPlayback('media', source, { url, live: item.kind === 'live' });
   },
 
@@ -3235,7 +3863,7 @@ const App = {
     this.saveProgress();
     Player.stop();
     if (Room.inRoom && Room.canControl && Room.isOwner) { Room.source = null; Room.stopBroadcast(); Room.send({ type: 'source', source: null }); }
-    this.back();
+    if (this.screen === 'player') this.go(this.stack.pop() || 'menu', { replace: true });
   },
 
   // ---------- What the room tells us to play ----------
@@ -3315,7 +3943,6 @@ const App = {
 
   // ---------- Player ----------
   bindPlayer() {
-    $('#btnStop').addEventListener('click', () => this.stop());
     $('#btnResync').addEventListener('click', () => Room.resync());
     $('#webUrl').addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || Player.kind !== 'web') return;

@@ -1,61 +1,124 @@
-# Sahra — watch together (Windows & macOS)
+<p align="center">
+  <img src="build/icon-256.png" width="120" alt="Sahra logo" />
+</p>
 
-An IPTV-Smarters-style player with a built-in **watch party**:
+<h1 align="center">Sahra · سهرة</h1>
 
-| Source | How the room watches it |
+<p align="center">
+  <b>Watch together with family and friends, wherever they are.</b><br/>
+  IPTV, YouTube, music, video files, screen share and any website, in sync for everyone in the room.
+</p>
+
+<p align="center">
+  <a href="https://github.com/3moor111/sahra/releases/latest"><img alt="Download for Windows" src="https://img.shields.io/github/v/release/3moor111/sahra?label=Download%20for%20Windows&style=for-the-badge&color=d42d25"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/Windows%20%7C%20macOS-1d1d23?style=for-the-badge">
+  <img alt="Languages" src="https://img.shields.io/badge/English%20%7C%20العربية-1d1d23?style=for-the-badge">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/01-start.png" alt="Sahra start screen" width="900" />
+</p>
+
+---
+
+## Download
+
+1. Go to **[Releases → Latest](https://github.com/3moor111/sahra/releases/latest)** and download `Sahra-Setup-x.y.z.exe`.
+2. Run it and pick where to install. Windows may show *“Windows protected your PC”* because the app isn't code-signed yet: click **More info → Run anyway**.
+3. That's the last installer you need: **Sahra updates itself** (see below).
+
+## Features
+
+### 🎬 One app for every way you watch
+| | |
 |---|---|
-| **IPTV — Xtream Codes** (server URL + username + password) | Live TV / Movies / Series browser like Smarters. Friends with their own login on the same server play it directly; everyone else gets the host's player streamed to them over WebRTC. **Your IPTV password is never sent to the room.** |
-| **IPTV — M3U URL** | Same browser, grouped by `group-title`; streamed to guests. |
-| **YouTube, Netflix, Shahid, any website** | Everyone opens the page in the app (each person uses their own account). Play / pause / seek are synced, and when the person who opened it moves to another video, everyone follows. |
-| **Direct link** (.mp4 / .m3u8 / .ts) | Everyone plays the link; synced. |
-| **Screen / window share** | Streamed to the room (with system audio on Windows). |
-| **Local video file** | Streamed to the room. |
+| **IPTV** | Xtream Codes (server + username + password) or an M3U link. Live TV, Movies and Series with categories, search, posters, ratings, cast and seasons. Logins are stored **encrypted on your computer** and never sent to a room. |
+| **YouTube** | The real YouTube site inside the app, with your own account. |
+| **Music** | Search songs and artists, quick picks and mixes, a full *Now playing* screen with **synced lyrics** (Arabic too) and *Up next*. |
+| **Video file** | Any file from your computer. |
+| **Share screen** | Any window or the whole screen, with sound on Windows. |
+| **Any link** | Shahid, Prime Video or any site, or a direct `.mp4` / `.m3u8` / `.ts` link. |
 
-Rooms include chat, a 6-letter join code, a host who can turn off guest control, automatic host hand-off and drift correction (the host's position is broadcast every 2 seconds).
+<p align="center">
+  <img src="docs/screenshots/04-movies.png" alt="Movies" width="49%" />
+  <img src="docs/screenshots/05-details.png" alt="Film details" width="49%" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/06-live-tv.png" alt="Live TV" width="49%" />
+  <img src="docs/screenshots/09-websites.png" alt="Websites inside Sahra" width="49%" />
+</p>
 
-## Run it
+### 👨‍👩‍👧 Watch together
+Tick **Watch together** on the start screen and whatever you open plays for everyone in your room.
+
+- A 6-letter room code to share, or invite friends who are online with one click.
+- Play, pause and seek stay **in sync** for everyone, with automatic drift correction.
+- Friends without your IPTV subscription still watch: your picture is **streamed to them** (WebRTC).
+- Room chat and reactions; the host can hand over control.
+
+<p align="center">
+  <img src="docs/screenshots/02-watch-together.png" alt="Watch together" width="900" />
+</p>
+
+### ▶️ A player made for evenings in
+Seek bar with time preview and buffered range, ±10 seconds, volume, speed, **subtitles**, **audio language**, **quality**, picture-in-picture and fullscreen.
+Keyboard: <kbd>Space</kbd> play/pause · <kbd>←</kbd> <kbd>→</kbd> 10 s · <kbd>↑</kbd> <kbd>↓</kbd> volume · <kbd>M</kbd> mute · <kbd>F</kbd> fullscreen · <kbd>C</kbd> subtitles.
+Films and episodes from IPTV can be **downloaded** to watch later.
+
+<p align="center">
+  <img src="docs/screenshots/08-player.png" alt="Video player with the quality menu" width="900" />
+  <br/><sub>Sample: <i>Big Buck Bunny</i> © Blender Foundation (CC BY 3.0)</sub>
+</p>
+
+### 👤 Accounts and friends
+Sign in with **Google** or a username. See which friends are online and what they're watching, accept requests, join their room, and pick up where you stopped with **Continue watching**.
+
+<p align="center">
+  <img src="docs/screenshots/07-profile-friends.png" alt="Profile and friends" width="900" />
+</p>
+
+### 🌙 Made for Arabic and English
+Full Arabic interface with right-to-left layout, the Readex Pro typeface, a Sadu-woven crescent logo and an opening animation. The app starts fullscreen (<kbd>F11</kbd> to toggle).
+
+<p align="center">
+  <img src="docs/screenshots/00-opening.jpg" alt="Opening animation" width="900" />
+</p>
+
+### 🔄 Updates inside the app
+Sahra checks for a new version when it starts and every few hours, downloads it in the background and shows **“A new version of Sahra is ready · Restart now”**. You can also check any time in **Settings → Updates**. No new installer needed.
+
+---
+
+## Privacy
+- IPTV addresses, usernames and passwords stay on your computer, encrypted by Windows (DPAPI) or macOS (Keychain). Rooms never receive them.
+- Accounts, friends and watch history are stored in Supabase, protected by row-level security.
+- Full policy: <https://sahra-rooms.onrender.com/privacy>
+
+## For developers
 
 ```powershell
 npm install
 ```
 ```powershell
-npm run server
-```
-```powershell
 npm start
 ```
 
-If Electron fails to start after `npm install`, run `node node_modules/electron/install.js` once (newer npm versions can block Electron's download script).
+| Command | What it does |
+|---|---|
+| `npm run server` | Room server on `ws://localhost:8787` (set it in **Settings → Advanced**). The app uses `wss://sahra-rooms.onrender.com` by default. |
+| `npm run dist:win` | Build the Windows installer into `dist/`. |
+| `npm run release:win` | Build and publish a GitHub release (needs `GH_TOKEN`). Installed apps pick it up automatically. |
+| `npm run dist:mac` | Build the macOS app (on a Mac). |
 
-The app connects to the hosted room server `wss://sahra-rooms.onrender.com` by default (Render free plan, Frankfurt; it sleeps when idle, so the first person to open a room may wait up to ~50 s). `npm run server` is only needed for local testing (then set Settings → Room server to `ws://localhost:8787`).
-
-To host your own, deploy `server/server.js` somewhere public (Render, Railway, Fly.io or any VPS — it is a plain Node WebSocket server reading `PORT`) and set **Settings → Room server** to `wss://your-host`. If screen/IPTV relay doesn't connect between some networks, add a TURN server in Settings (format `turn:user:pass@host:3478`).
-
-## Build installers
-
-```powershell
-npm run dist:win
-```
-The macOS `.dmg` has to be built on a Mac (`npm run dist:mac`). To distribute it outside your own machine it also needs an Apple Developer ID for signing and notarization.
-
-## Netflix and other DRM services
-
-Regular Electron doesn't include Widevine, so Netflix, Prime Video and Shahid won't play their videos yet (YouTube works). To enable them:
-
-1. In `package.json`, replace `electron` with castLabs' Widevine build: `"electron": "github:castlabs/electron-releases#v45.0.0+wvcus"` (choose the tag that matches).
-2. Get the app VMP-signed through castLabs' free EVS service for production builds.
-
-The Netflix seek code is already in `renderer/player.js`. DRM video also appears **black when screen-shared**; this is the operating system's protection, so use the Link mode for those services.
-
-## Project layout
+**Publishing an update:** raise `version` in `package.json`, then run `npm run release:win`. The release must include `latest.yml`, the installer and its `.blockmap`; electron-builder uploads all three.
 
 ```
-main.js              Electron main: window, Xtream API calls, encrypted account storage, screen capture
-preload.js           Safe bridge to the renderer
-webview-preload.js   Injected into websites: finds the <video>, reports and applies play/pause/seek
-renderer/            UI (index.html, styles.css), iptv.js, player.js, room.js, app.js
-server/server.js     Room server: rooms, sync, chat, WebRTC signaling
+main.js              Window, IPTV API, encrypted logins, downloads, updates, Google sign-in
+preload.js           Safe bridge to the interface
+webview-preload.js   Syncs the video on websites (YouTube, Shahid…)
+renderer/            Interface: app.js, player.js, vplayer.js, music.js, room.js, account.js, iptv.js
+server/server.js     Room server (rooms, sync, chat, WebRTC signaling) + public pages
+supabase/schema.sql  Accounts, friends and history tables with row-level security
 ```
 
-## Ideas for next steps
-EPG (TV guide) for live channels · favorites and continue-watching · voice chat · reactions · auto-update.
+Built with Electron, hls.js, mpegts.js and Supabase.
