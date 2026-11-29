@@ -23,10 +23,19 @@
       "node_modules/@supabase/supabase-js/dist/umd/supabase.js",
       "node_modules/@fontsource/readex-pro/*.css",
       "node_modules/@fontsource/readex-pro/files/*-normal.woff2",
-      "package.json"
+      "package.json",
+      "build/icon.png"
     ],
     "win": {
-      "target": "nsis"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
     },
     "mac": {
       "target": "dmg",
@@ -34,7 +43,22 @@
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Sahra uses the microphone only if you share audio.",
         "NSCameraUsageDescription": "Sahra does not use the camera."
-      }
+      },
+      "icon": "build/icon.png"
+    },
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "icon": "build/icon.png",
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Sahra",
+      "artifactName": "Sahra-Setup-${version}.exe"
     }
   },
   "dependencies": {
