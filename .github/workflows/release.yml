@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           v="v$(node -p "require('./package.json').version")"
-          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --title "Sahra ${v#v}" --notes "Windows: Sahra-Setup-${v#v}.exe · Mac: the .dmg for your Mac (arm64 = Apple silicon, x64 = Intel)." --target "$GITHUB_SHA"
+          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --title "Sahra ${v#v}" --notes "Windows: Sahra-Setup-${v#v}.exe · Mac: the .dmg for your Mac (arm64 = Apple silicon, x64 = Intel) · Android (phones, tablets, TV): Sahra-${v#v}-android.apk." --target "$GITHUB_SHA"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -32,6 +32,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # YouTube sign-in clients (kept out of the code): written from the SAHRA_OAUTH_JS repository secret.
+      - name: Google sign-in config
+        shell: bash
+        run: printf '%s\n' "$SAHRA_OAUTH_JS" > renderer/oauth.js
+        env:
+          SAHRA_OAUTH_JS: ${{ secrets.SAHRA_OAUTH_JS }}
       - run: npx electron-builder --win --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -46,6 +52,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # YouTube sign-in clients (kept out of the code): written from the SAHRA_OAUTH_JS repository secret.
+      - name: Google sign-in config
+        shell: bash
+        run: printf '%s\n' "$SAHRA_OAUTH_JS" > renderer/oauth.js
+        env:
+          SAHRA_OAUTH_JS: ${{ secrets.SAHRA_OAUTH_JS }}
       - run: npx electron-builder --mac --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

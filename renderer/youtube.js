@@ -149,7 +149,7 @@ const YouTube = {
     });
   },
   musicPlaylists() {
-    return this.playlists().then((list) => list.map((p) => ({ kind: 'card', title: p.title, subtitle: t('yt.videos', { n: p.count }), art: p.thumb, playlistId: p.id })));
+    return this.playlists().then((list) => list.map((p) => ({ kind: 'card', title: p.title, subtitle: t('yt.videos', { n: p.count }), art: p.thumb, playlistId: p.id, mine: true })));
   },
 
   /** Search through YouTube's own web API: no account and no quota needed. */

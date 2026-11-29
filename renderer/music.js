@@ -205,7 +205,9 @@ const Music = {
     toast('Loading…', 1500);
     let songs = [];
     try {
-      songs = it.playlistId || it.videoId ? await YTM.queue({ videoId: it.videoId, playlistId: it.playlistId }) : await YTM.tracks(it.browseId);
+      // Your own playlists are often private: read them through your YouTube sign-in.
+      if (it.mine) songs = (await YouTube.playlistVideos(it.playlistId)).map((v) => YouTube.songFrom(v));
+      else songs = it.playlistId || it.videoId ? await YTM.queue({ videoId: it.videoId, playlistId: it.playlistId }) : await YTM.tracks(it.browseId);
     } catch (e) { return toast('Could not open this playlist.'); }
     if (!songs.length) return toast('Nothing playable here.');
     this.play(songs, 0, { keep: true });
