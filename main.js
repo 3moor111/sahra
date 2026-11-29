@@ -317,6 +317,15 @@ async function setupAdblock(ses) {
   const cache = path.join(app.getPath('userData'), 'adblock.bin');
   try {
     const blocker = await ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, { path: cache, read: fs.promises.readFile, write: fs.promises.writeFile });
+    // Sign-in pages stay exactly as their sites made them: no blocked requests, no injected scripts or
+    // styles. Google refuses to sign in ("This browser or app may not be secure") on a page that was altered.
+    const SIGN_IN = /^(accounts\.google\.[a-z.]+|accounts\.youtube\.com|myaccount\.google\.com|appleid\.apple\.com|login\.live\.com|login\.microsoftonline\.com)$/;
+    const pageHost = (wcId) => { try { return hostOf(require('electron').webContents.fromId(wcId)?.getURL() || ''); } catch { return ''; } };
+    const onSignIn = (d) => SIGN_IN.test(hostOf(d.url)) || (d.webContentsId && SIGN_IN.test(pageHost(d.webContentsId))) || SIGN_IN.test(hostOf(d.referrer || ''));
+    const { onBeforeRequest, onHeadersReceived, onInjectCosmeticFilters } = blocker;
+    blocker.onBeforeRequest = (d, cb) => (onSignIn(d) ? cb({}) : onBeforeRequest(d, cb));
+    blocker.onHeadersReceived = (d, cb) => (onSignIn(d) ? cb({}) : onHeadersReceived(d, cb));
+    blocker.onInjectCosmeticFilters = (e, url, msg) => (SIGN_IN.test(hostOf(url)) ? undefined : onInjectCosmeticFilters(e, url, msg));
     blocker.enableBlockingInSession(ses);
   } catch (e) { console.warn('Ad blocking unavailable:', e.message); }
 }
