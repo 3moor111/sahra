@@ -185,6 +185,7 @@ const Account = {
   keyFor(source) {
     if (source.kind === 'iptv') return `iptv:${source.host || ''}:${source.streamType}:${source.streamId || source.title}`;
     if (source.kind === 'web' || source.kind === 'media') return `${source.kind}:${source.url}`;
+    if (source.kind === 'music') return `music:${source.videoId}`;
     return null; // screen shares and local files are not resumable
   },
 

@@ -156,7 +156,7 @@ const Room = {
   },
 
   heartbeat() {
-    if (!this.inRoom || !this.isHost || !Player.adapter || !['media', 'web'].includes(Player.kind)) return;
+    if (!this.inRoom || !this.isHost || !Player.adapter || !['media', 'web', 'music'].includes(Player.kind)) return;
     const st = Player.adapter.state();
     this.send({ type: 'sync', action: 'heartbeat', paused: st.paused, time: st.time, rate: st.rate });
   },
@@ -168,7 +168,7 @@ const Room = {
 
   applyState(state, isHeartbeat) {
     const a = Player.adapter;
-    if (!a || !['media', 'web'].includes(Player.kind)) return;
+    if (!a || !['media', 'web', 'music'].includes(Player.kind)) return;
     const cur = a.state();
     const target = this.expectedTime(state);
     const drift = Math.abs(cur.time - target);

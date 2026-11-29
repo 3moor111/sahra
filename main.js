@@ -116,6 +116,45 @@ ipcMain.handle('xtream', async (_e, { server, username, password, action, params
 
 ipcMain.handle('fetch-text', (_e, url) => fetchText(url, 60000));
 
+// YouTube Music catalogue (home shelves, search, queues) through the web client's API.
+// Only metadata comes from here; songs play in the real YouTube Music player (a webview),
+// so each person listens with their own account and YouTube's own player.
+const YTM_CLIENT = { clientName: 'WEB_REMIX', clientVersion: '1.20251110.01.00', hl: 'en', gl: 'US' };
+ipcMain.handle('ytm', async (_e, { endpoint, body, hl, gl }) => {
+  if (!/^(browse|search|next)$/.test(endpoint)) throw new Error('Unsupported YouTube Music request');
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const res = await fetch(`https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json', Origin: 'https://music.youtube.com', Referer: 'https://music.youtube.com/', 'User-Agent': chromeUA() },
+      body: JSON.stringify({ context: { client: { ...YTM_CLIENT, hl: hl || YTM_CLIENT.hl, gl: gl || YTM_CLIENT.gl } }, ...body }),
+    });
+    if (!res.ok) throw new Error(`YouTube Music answered ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(t);
+  }
+});
+
+// Synced lyrics from LRCLIB (free, public lyrics database).
+ipcMain.handle('lyrics', async (_e, { title, artist, album, duration }) => {
+  const q = new URLSearchParams({ track_name: title || '', artist_name: artist || '' });
+  if (album) q.set('album_name', album);
+  if (duration) q.set('duration', String(Math.round(duration)));
+  const get = async (url) => {
+    const res = await fetch(url, { headers: { 'User-Agent': 'Sahra (https://github.com/3moor111/sahra)' } });
+    return res.ok ? res.json() : null;
+  };
+  let hit = await get('https://lrclib.net/api/get?' + q).catch(() => null);
+  if (!hit || (!hit.syncedLyrics && !hit.plainLyrics)) {
+    const list = await get('https://lrclib.net/api/search?' + new URLSearchParams({ track_name: title || '', artist_name: artist || '' })).catch(() => null);
+    hit = (list || []).find((x) => x.syncedLyrics) || (list || [])[0] || null;
+  }
+  return hit ? { synced: hit.syncedLyrics || '', plain: hit.plainLyrics || '' } : null;
+});
+
 // Saved accounts, encrypted with the OS keychain (DPAPI on Windows, Keychain on macOS).
 ipcMain.handle('accounts:load', () => {
   try {

@@ -134,6 +134,7 @@ const I18N = {
     'card.iptv': 'بث مباشر وأفلام ومسلسلات', 'card.youtube': 'فيديوهات وبث مباشر', 'card.netflix': 'بحسابك الخاص', 'card.fileT': 'ملف فيديو', 'card.file': 'من جهازك', 'card.screenT': 'مشاركة الشاشة', 'card.screen': 'أي نافذة مع الصوت', 'card.linkT': 'أي رابط', 'card.link': 'شاهد، برايم، أي موقع',
     'browse.channels': '{n} قناة', 'browse.titles': '{n} عنوان', 'browse.showing': 'يُعرض {n}',
     'tv.home': 'الرئيسية', 'tv.search': 'بحث', 'party.title': 'سهرة جماعية', 'party.codeLabel': 'رمز الغرفة', 'party.people': 'الحضور', 'party.chat': 'الدردشة', 'common.copy': 'نسخ', 'nav.playlists': 'قوائم IPTV',
+    'card.music': 'أغانٍ وكلمات متزامنة', 'card.musicT': 'يوتيوب ميوزك', 'screen.music': 'يوتيوب ميوزك', 'music.search': 'ابحث عن أغنية أو فنان', 'music.signin': 'تسجيل الدخول',
     'screen.iptv': 'IPTV', 'screen.link': 'الروابط', 'screen.screen': 'مشاركة الشاشة', 'screen.file': 'ملف فيديو', 'screen.together': 'شاهدوا معاً', 'screen.player': 'قيد التشغيل', 'screen.playlists': 'قوائم التشغيل', 'screen.settings': 'الإعدادات',
   },
   en: {
@@ -146,7 +147,7 @@ const I18N = {
     'friend.invite': 'Invite', 'friend.join': 'Join', 'friend.accept': 'Accept', 'friend.pending': 'Waiting for them',
     'friends.none': 'No friends yet. Add family by their Sahra username above.', 'friends.signin': 'Sign in to see which friends are online.',
     'history.none': 'What you watch shows up here so you can pick it up later.',
-    'screen.iptv': 'IPTV', 'screen.link': 'Links', 'screen.screen': 'Share screen', 'screen.file': 'Video file', 'screen.together': 'Watch together', 'screen.player': 'Now playing', 'screen.playlists': 'Playlists', 'screen.settings': 'Settings',
+    'screen.iptv': 'IPTV', 'screen.music': 'YouTube Music', 'screen.link': 'Links', 'screen.screen': 'Share screen', 'screen.file': 'Video file', 'screen.together': 'Watch together', 'screen.player': 'Now playing', 'screen.playlists': 'Playlists', 'screen.settings': 'Settings',
   },
 };
 

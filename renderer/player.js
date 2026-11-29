@@ -165,6 +165,171 @@ class LocalPreviewAdapter extends StreamAdapter {
   destroy() { this.stream.getTracks().forEach((t) => t.stop()); super.destroy(); }
 }
 
+/* ---------- YouTube Music "Now playing" ----------
+ * Sahra draws the screen (art, lyrics, queue, controls); the song itself plays in the real
+ * YouTube Music player, a webview kept out of sight (or shown with "Video"). */
+class WebviewEngine {
+  constructor(host, videoId) {
+    this.listeners = {};
+    this.ready = false;
+    this.view = el('webview', { class: 'np-web', src: `https://music.youtube.com/watch?v=${videoId}`, allowpopups: true });
+    host.append(this.view);
+    this.view.addEventListener('dom-ready', () => (this.ready = true));
+    this.view.addEventListener('ipc-message', (e) => this.emit(e.channel === 'wt-state' ? 'state' : 'video', e.args[0] || {}));
+  }
+  on(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
+  emit(ev, d) { (this.listeners[ev] || []).forEach((fn) => fn(d)); }
+  send(cmd) { if (this.ready) this.view.send('wt-cmd', cmd); }
+  destroy() { this.view.remove(); }
+}
+
+class MusicAdapter {
+  constructor(stage, { source }) {
+    this.src = source;
+    this.born = Date.now();
+    this.onLocal = () => {};
+    this.last = { time: 0, paused: true, rate: 1, live: false, duration: toSeconds(source.duration) };
+    this.lines = [];
+    this.tab = 'lyrics';
+    const art = (source.art || '').replace(/"/g, '%22');
+    this.root = el('div', { class: 'np-music' });
+    this.bg = el('div', { class: 'np-bg', style: art ? `background-image:url("${art}")` : '' });
+    this.cover = el('div', { class: 'np-cover', style: art ? `background-image:url("${art}")` : '' });
+    this.playBtn = el('button', { class: 'np-play', type: 'button', 'aria-label': 'Play or pause', onclick: () => this.toggle() }, icon('i-play'));
+    this.seek = el('input', { class: 'np-seek', type: 'range', min: 0, max: 1000, value: 0, 'aria-label': 'Position' });
+    this.tCur = el('span', { class: 'num' }, '0:00');
+    this.tDur = el('span', { class: 'num' }, source.duration || '');
+    this.panel = el('div', { class: 'np-panel' });
+    this.tabs = el('div', { class: 'seg' },
+      el('button', { class: 'tab active', type: 'button', 'data-t': 'lyrics', onclick: () => this.showTab('lyrics') }, 'Lyrics'),
+      el('button', { class: 'tab', type: 'button', 'data-t': 'queue', onclick: () => this.showTab('queue') }, 'Up next'));
+    const videoBtn = el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => { this.root.classList.toggle('show-video'); videoBtn.classList.toggle('on'); } }, 'Video');
+    this.root.append(this.bg,
+      el('div', { class: 'np-main' },
+        el('div', { class: 'np-left' },
+          el('div', { class: 'np-media' }, this.cover),
+          el('div', { class: 'np-meta' }, el('h2', { class: 'np-song' }, source.title), el('p', { class: 'np-artist' }, [source.artist, source.album].filter(Boolean).join(' · '))),
+          el('div', { class: 'np-time' }, this.tCur, this.seek, this.tDur),
+          el('div', { class: 'np-controls' },
+            el('button', { class: 'np-skip', type: 'button', 'aria-label': 'Previous', onclick: () => Music.prev() }, icon('i-prev')),
+            this.playBtn,
+            el('button', { class: 'np-skip', type: 'button', 'aria-label': 'Next', onclick: () => Music.next() }, icon('i-next')),
+            videoBtn)),
+        el('div', { class: 'np-right glass' }, this.tabs, this.panel)));
+    stage.append(this.root);
+
+    this.engine = window.SAHRA_PREVIEW ? new PreviewEngine(this.last.duration) : new WebviewEngine(this.root.querySelector('.np-media'), source.videoId);
+    this.engine.on('state', (d) => this.update(d));
+    this.engine.on('video', (d) => {
+      this.update(d);
+      if (d.event === 'ended') return Music.next();
+      // Ignore YouTube Music's own autoplay while the song loads, or a joining guest would rewind everyone.
+      if (['play', 'pause', 'seek'].includes(d.event) && Date.now() - this.born > 4000) this.onLocal(d.event, this.state());
+    });
+    this.seek.addEventListener('input', () => { this.scrubbing = true; this.tCur.textContent = fmtTime(this.seek.value / 1000 * this.last.duration); });
+    this.seek.addEventListener('change', () => { this.scrubbing = false; this.seekTo(this.seek.value / 1000 * this.last.duration); });
+    this.loadLyrics();
+    this.renderQueue();
+  }
+
+  update(d) {
+    this.last = { ...this.last, ...d, duration: Number.isFinite(d.duration) && d.duration > 0 ? d.duration : this.last.duration };
+    this.playBtn.replaceChildren(icon(this.last.paused ? 'i-play' : 'i-pause'));
+    this.root.classList.toggle('paused', this.last.paused);
+    if (!this.scrubbing && this.last.duration) {
+      this.seek.value = Math.round((this.last.time / this.last.duration) * 1000);
+      this.tCur.textContent = fmtTime(this.last.time);
+      this.tDur.textContent = fmtTime(this.last.duration);
+    }
+    this.highlight();
+  }
+
+  // Our own buttons: the page script mutes its echo for 700ms, so report to the room here.
+  toggle() {
+    const paused = !this.last.paused;
+    this.engine.send({ action: 'state', paused });
+    this.last.paused = paused;
+    this.onLocal(paused ? 'pause' : 'play', this.state());
+    this.update({});
+  }
+  seekTo(time) {
+    this.engine.send({ action: 'seek', time, paused: this.last.paused });
+    this.last.time = time;
+    this.onLocal('seek', this.state());
+    this.update({});
+  }
+
+  state() { return { time: this.last.time, paused: this.last.paused, rate: 1, live: false }; }
+
+  async apply(cmd) {
+    const needSeek = cmd.time !== undefined && Math.abs(this.last.time - cmd.time) > 1;
+    this.engine.send({ action: needSeek ? 'seek' : 'state', time: cmd.time, paused: cmd.paused });
+    if (needSeek) this.last.time = cmd.time;
+    if (cmd.paused !== undefined) this.last.paused = cmd.paused;
+    this.update({});
+  }
+
+  showTab(t) {
+    this.tab = t;
+    $$('.tab', this.tabs).forEach((b) => b.classList.toggle('active', b.dataset.t === t));
+    t === 'lyrics' ? this.renderLyrics() : this.renderQueue();
+  }
+
+  async loadLyrics() {
+    this.panel.replaceChildren(el('p', { class: 'np-note' }, 'Looking for lyrics…'));
+    const ly = await YTM.lyrics(this.src);
+    if (!this.root.isConnected) return;
+    this.lyrics = ly;
+    this.lines = (ly && ly.lines.filter((l) => l.line)) || [];
+    if (this.tab === 'lyrics') this.renderLyrics();
+  }
+
+  renderLyrics() {
+    if (this.tab !== 'lyrics') return;
+    if (!this.lyrics) return this.panel.replaceChildren(el('p', { class: 'np-note' }, this.lyrics === null ? 'No lyrics found for this song.' : 'Looking for lyrics…'));
+    if (!this.lines.length) return this.panel.replaceChildren(el('div', { class: 'np-plain' }, this.lyrics.plain || 'No lyrics found for this song.'));
+    this.lineEls = this.lines.map((l, i) => el('p', { class: 'lyric', onclick: () => this.seekTo(l.t) }, l.line));
+    this.panel.replaceChildren(el('div', { class: 'lyrics' }, this.lineEls));
+    this.cur = -1;
+    this.highlight();
+  }
+
+  highlight() {
+    if (!this.lineEls || this.tab !== 'lyrics') return;
+    const t = this.last.time + 0.3;
+    let i = -1;
+    for (let k = 0; k < this.lines.length && this.lines[k].t <= t; k++) i = k;
+    if (i === this.cur) return;
+    this.lineEls[this.cur]?.classList.remove('now');
+    this.cur = i;
+    const elx = this.lineEls[i];
+    if (elx) { elx.classList.add('now'); elx.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+  }
+
+  renderQueue() {
+    if (this.tab !== 'queue') return;
+    const leading = !Room.inRoom || Room.isOwner || Room.source?.kind !== 'music';
+    if (!leading) return this.panel.replaceChildren(el('p', { class: 'np-note' }, `${Room.nameOf(Room.source?.ownerId)} is choosing the music. You'll hear each song as it starts.`));
+    const items = Music.queue.map((s, i) => Music.songRow(s, i, () => Music.jump(i), i === Music.index));
+    this.panel.replaceChildren(items.length ? el('ol', { class: 'song-list compact' }, items) : el('p', { class: 'np-note' }, 'Nothing queued.'));
+    this.panel.querySelector('.song-row.active')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  destroy() { this.engine.destroy(); this.root.remove(); }
+}
+
+/** Preview build only: a clock in place of the YouTube Music webview. */
+class PreviewEngine {
+  constructor(duration) {
+    this.listeners = {}; this.t = 0; this.paused = false; this.d = duration || 210;
+    this.timer = setInterval(() => { if (!this.paused) this.t += 0.25; if (this.t >= this.d) { this.t = this.d; this.emit('video', { event: 'ended', time: this.t, paused: true }); clearInterval(this.timer); } else this.emit('state', { time: this.t, paused: this.paused, duration: this.d }); }, 250);
+  }
+  on(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
+  emit(ev, d) { (this.listeners[ev] || []).forEach((fn) => fn(d)); }
+  send(cmd) { if (cmd.time !== undefined && cmd.action === 'seek') this.t = cmd.time; if (cmd.paused !== undefined) this.paused = cmd.paused; }
+  destroy() { clearInterval(this.timer); }
+}
+
 /* Owns the stage and the current adapter. */
 const Player = {
   adapter: null,
@@ -176,7 +341,7 @@ const Player = {
     this.stop(true);
     const stage = $('#stage');
     stage.innerHTML = '';
-    const map = { media: MediaAdapter, web: WebAdapter, stream: StreamAdapter, preview: LocalPreviewAdapter };
+    const map = { media: MediaAdapter, web: WebAdapter, stream: StreamAdapter, preview: LocalPreviewAdapter, music: MusicAdapter };
     this.adapter = kind === 'preview' ? new LocalPreviewAdapter(stage, opts) : new map[kind](stage, opts);
     this.kind = kind;
     this.source = source;
@@ -184,6 +349,7 @@ const Player = {
     if (kind === 'web') this.adapter.onNavigate = (url) => { $('#webUrl').value = url; this.onNavigate(url); };
 
     $('#playerTitle').textContent = source.title || 'Playing';
+    $('#s-player').classList.toggle('music-mode', kind === 'music');
     $('#webUrl').classList.toggle('hidden', kind !== 'web');
     if (kind === 'web') $('#webUrl').value = opts.url;
     const np = $('#nowPlaying');

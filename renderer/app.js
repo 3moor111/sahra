@@ -2,7 +2,7 @@
  * a streaming-app style IPTV screen (hero, rows, detail pages), and the other option screens. */
 const MEDIA_EXT = /\.(mp4|m4v|webm|mkv|mov|m3u8|ts|mp3|aac)(\?|$)/i;
 const GRID_MAX = 300;
-const TITLES = { link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
+const TITLES = { music: 'screen.music', link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
 
 const App = {
   accounts: [],
@@ -18,6 +18,7 @@ const App = {
     this.bindStart();
     this.bindAuth();
     this.bindIptv();
+    Music.bind();
     this.bindLink();
     this.bindFile();
     this.bindTogether();
@@ -65,6 +66,7 @@ const App = {
   onEnter(name) {
     if (name === 'menu') this.renderMenu();
     if (name === 'iptv' && !this.tvRendered) this.setTab(this.tab);
+    if (name === 'music') Music.enter();
     if (name === 'screen') this.loadScreenSources();
     if (name === 'playlists') this.renderAccounts();
     if (name === 'settings') this.renderSettings();
@@ -154,7 +156,7 @@ const App = {
     $('.cards').classList.add('leaving');
     await new Promise((r) => setTimeout(r, 160));
     if (option === 'youtube') return this.openLink('https://www.youtube.com');
-    if (option === 'netflix') return this.openLink('https://www.netflix.com');
+    if (option === 'music') return this.go('music');
     this.go(option);
   },
 
@@ -201,11 +203,12 @@ const App = {
       const url = IPTV.resolveForGuest(s, this.accounts);
       if (!url) return toast('Add the playlist this came from to play it again.');
       this.startPlayback('media', s, { url, live: s.live }, !s.live && h.position > 5 ? h.position : 0);
-    } else if (s.url) this.openLink(s.url);
+    } else if (s.kind === 'music') Music.play([{ ...s }], 0);
+    else if (s.url) this.openLink(s.url);
   },
 
   saveProgress() {
-    if (!Player.source || !['media', 'web'].includes(Player.kind) || !Player.adapter) return;
+    if (!Player.source || !['media', 'web', 'music'].includes(Player.kind) || !Player.adapter) return;
     const st = Player.adapter.state();
     if (st.paused && st.time === 0) return;
     Account.saveProgress(Player.source, st.time, Player.adapter.video ? Player.adapter.video.duration : NaN).catch(() => {});
@@ -251,7 +254,7 @@ const App = {
     if (!acc) { this.iptv = null; return; }
     localStorage.setItem('sahra.active', acc.id);
     this.iptv = new IPTV(acc);
-    this.iptv.login().then((r) => (this.accInfo = r)).catch((e) => (this.accInfo = { error: e.message }));
+    this.iptv.login().then((r) => { this.accInfo = r; this.loadStartBackdrop(); }).catch((e) => (this.accInfo = { error: e.message }));
     if (this.screen === 'iptv') this.setTab(this.tab);
   },
 
@@ -321,6 +324,21 @@ const App = {
       } catch (e) { s.row.replaceWith(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); }
     }
     if (!featured) this.renderHero(hero, null);
+  },
+
+  /** Start screen backdrop: a film from the playlist, blurred like the IPTV banner. */
+  async loadStartBackdrop() {
+    try {
+      const found = (await this.goodCategories('movies', 1))[0];
+      const pool = (found?.items || []).filter((i) => i.logo).slice(0, 12);
+      if (!pool.length) return;
+      const it = pool[Math.floor(Math.random() * pool.length)];
+      const info = await this.iptv.vodInfo(it.id).catch(() => ({}));
+      const img = (Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path) || it.logo;
+      const bg = $('#startBg');
+      bg.style.setProperty('--bg-img', `url("${img.replace(/"/g, '%22')}")`);
+      bg.classList.add('has-img');
+    } catch { /* plain background is fine */ }
   },
 
   /** Providers often put announcement categories (offers, contact us) first; skip ones with few items. */
@@ -621,6 +639,7 @@ const App = {
         else Player.load('web', src, { url: src.url });
         break;
       case 'media': Player.load('media', src, { url: src.url, live: src.live }); break;
+      case 'music': Player.load('music', src, { source: src }); break;
       case 'screen':
       case 'file': Player.load('stream', src, { waitingText: `Connecting to ${Room.nameOf(src.ownerId)}'s stream…` }); break;
       case 'iptv': {
@@ -702,7 +721,7 @@ const App = {
     setInterval(() => {
       const show = Room.inRoom && !!Player.source;
       $('#syncBadge').classList.toggle('hidden', !show);
-      $('#btnResync').classList.toggle('hidden', !show || !['media', 'web'].includes(Player.kind) || Room.isHost);
+      $('#btnResync').classList.toggle('hidden', !show || !['media', 'web', 'music'].includes(Player.kind) || Room.isHost);
       if (show) $('#syncBadge').lastChild.textContent = `In sync · ${Room.members.length}`;
     }, 1000);
   },

@@ -19,6 +19,7 @@ function report(event) {
     paused: video.paused,
     rate: video.playbackRate,
     live: !Number.isFinite(video.duration),
+    duration: video.duration,
   });
 }
 
@@ -26,6 +27,7 @@ const handlers = {
   play: () => report('play'),
   pause: () => report('pause'),
   seeked: () => report('seek'),
+  ended: () => ipcRenderer.sendToHost('wt-video', { event: 'ended', time: video.currentTime, paused: true }),
 };
 
 function attach(v) {
@@ -41,8 +43,8 @@ setInterval(() => attach(pickVideo()), 1000);
 
 // Periodic state so the app can send heartbeats / correct drift.
 setInterval(() => {
-  if (video) ipcRenderer.sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate });
-}, 1000);
+  if (video) ipcRenderer.sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration });
+}, 500);
 
 ipcRenderer.on('wt-cmd', async (_e, cmd) => {
   if (!video) return;

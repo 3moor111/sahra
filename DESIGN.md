@@ -22,8 +22,6 @@ colors:
   tile-iptv-deep: "#7A1410"
   tile-youtube: "#FF3B30"
   tile-youtube-deep: "#8E0F0A"
-  tile-netflix: "#E50914"
-  tile-netflix-deep: "#3A0306"
   tile-file: "#8B5CF6"
   tile-file-deep: "#3B1C8C"
   tile-screen: "#14B88F"
@@ -195,7 +193,7 @@ A dark, warm palette: tonal near-blacks, a warm white, one ember red for action 
 
 **The One Ember Rule.** Ember red is the action and the brand. One red primary action per form or panel; Play over imagery is white, and secondary actions are glass or raised neutral.
 
-**The Tiles Own Their Colour Rule.** Saturated hues other than red and gold appear only as a source's option-tile gradient (and that source's own screen). Rows, panels and navigation stay neutral so provider artwork supplies the colour.
+**The Tiles Own Their Colour Rule.** Saturated hues other than red and gold appear only on a source's option tile: at rest as the colour of its line glyph inside a neutral glass square, on hover or pick as the full two-stop gradient behind a white glyph (and on that source's own screen). Option cards use the same frosted glass as IPTV panels, and the start screen sits on a blurred, dimmed film backdrop from the playlist, like the IPTV banner. Rows, panels and navigation stay neutral so provider artwork supplies the colour.
 
 ## Typography
 
@@ -311,7 +309,7 @@ A 340px smoked-glass card (22px radius, float shadow) top-end over the player: h
 - **Do** scrim imagery into the night ground with directional gradients that mirror in RTL.
 
 ### Don't:
-- **Don't** adopt any streaming brand's identity (wordmark styling, signature red bars, layout trademarks); Netflix and YouTube appear only as their own option tiles.
+- **Don't** adopt any streaming brand's identity (wordmark styling, signature red bars, layout trademarks); YouTube appears only as its own option tile; Netflix is not offered on the start screen.
 - **Don't** fall back to a sidebar-and-list utility layout for browsing; sources start from the option cards and IPTV browses as hero plus rows.
 - **Don't** use gold or tile colours as decoration on headings, rows or panels.
 - **Don't** uppercase or letter-space Arabic text.

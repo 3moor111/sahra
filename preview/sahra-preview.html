@@ -121,7 +121,7 @@ main#screens { position: absolute; inset: 0; }
 @keyframes screen-in { from { opacity: 0; transform: scale(0.985); } }
 .head { position: absolute; z-index: 20; top: 0; inset-inline: 0; height: 68px; display: flex; align-items: center; gap: 12px; padding: 0 20px; pointer-events: none; -webkit-app-region: drag; }
 .head > * { pointer-events: auto; -webkit-app-region: no-drag; }
-.app[data-screen="menu"] .head, .app[data-screen="auth"] .head, .app[data-screen="iptv"] .head, .app[data-screen="player"] .head { display: none; }
+.app[data-screen="menu"] .head, .app[data-screen="auth"] .head, .app[data-screen="iptv"] .head, .app[data-screen="music"] .head, .app[data-screen="player"] .head { display: none; }
 .head-logo { width: 28px; height: 28px; }
 #screenTitle { font-size: 18px; font-weight: 600; }
 .back { width: 40px; height: 40px; border-radius: 12px; display: inline-grid; place-items: center; color: var(--text); background: rgba(255, 255, 255, 0.06); transition: background var(--fast); }
@@ -419,6 +419,7 @@ main#screens { position: absolute; inset: 0; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1180px) { .cards { grid-template-columns: repeat(3, minmax(0, 180px)); } }
+.cards:has(> .card:nth-child(5):last-child), .cards:has(> .card.hidden) { grid-template-columns: repeat(5, minmax(0, 168px)); }
 @media (max-width: 900px) {
   .detail-inner { grid-template-columns: 1fr; overflow: auto; }
   .side-panel { min-height: 420px; }
@@ -484,6 +485,100 @@ main#screens { position: absolute; inset: 0; }
 .count { text-align: start; }
 .channel-img img.cover { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; }
 
+/* ===== Coherence pass: the start screen shares the IPTV look ===== */
+/* Backdrop: a film from your playlist, blurred and dimmed like the IPTV banner */
+.start-bg { position: absolute; inset: 0; pointer-events: none; overflow: hidden; background: radial-gradient(900px 520px at 50% 0%, rgba(255,255,255,0.05), transparent 70%); }
+.start-bg::before { content: ""; position: absolute; inset: -60px; background: var(--bg-img, none) center 30% / cover no-repeat; filter: blur(42px) saturate(1.1) brightness(0.42); transform: scale(1.1); opacity: 0; transition: opacity 1.2s ease; }
+.start-bg.has-img::before { opacity: 1; }
+.start-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, var(--bg) 4%, rgba(11,11,14,0.55) 45%, rgba(11,11,14,0.75) 100%); }
+.glow, .glow-gold, .glow-violet { background: radial-gradient(900px 520px at 50% 0%, rgba(255,255,255,0.05), transparent 70%); }
+.big-logo { filter: drop-shadow(0 18px 40px rgba(0,0,0,0.6)); }
+/* Cards: the same frosted glass as IPTV panels; colour lives in the glyph until hover */
+.card { background: var(--glass); backdrop-filter: blur(22px) saturate(1.3); border-color: var(--line); }
+.card::before { display: none; }
+.card:hover { border-color: rgba(255,255,255,0.22); }
+.card-art { width: 80px; height: 80px; border-radius: 22px; background: rgba(255,255,255,0.06); color: var(--c1); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08); transition: transform var(--slow) var(--ease), background var(--mid), color var(--mid); }
+.card-art svg { width: 44px; height: 44px; }
+.card:hover .card-art, .card.picked .card-art, .card:focus-visible .card-art { background: linear-gradient(145deg, var(--c1), var(--c2)); color: #fff; transform: scale(1.06); box-shadow: 0 12px 24px -10px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.25); }
+.card small { font-size: 13px; }
+.card.picked { border-color: rgba(255,255,255,0.3); }
+.stage-art { color: #fff; }
+.stage-art svg { width: 52px; height: 52px; }
+@media (max-height: 820px) { .card-art { width: 64px; height: 64px; border-radius: 18px; } .card-art svg { width: 36px; height: 36px; } }
+
+/* ===== YouTube Music ===== */
+.tv-brand { display: inline-flex; align-items: center; gap: 10px; font-size: 17px; }
+.tv-brand-ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: rgba(255,255,255,0.06); color: var(--c1); }
+.tv-brand-ic svg { width: 20px; height: 20px; }
+#s-music { overflow: hidden; }
+#s-music .tv-body { padding-top: 88px; }
+.music-card { width: 180px; display: flex; flex-direction: column; gap: 6px; text-align: start; animation: item-in 480ms var(--ease) backwards; animation-delay: calc(min(var(--i, 0), 10) * 30ms); }
+.music-art { position: relative; aspect-ratio: 1; border-radius: 14px; background: var(--bg-3) center / cover no-repeat; overflow: hidden; transition: transform var(--mid) var(--ease), box-shadow var(--mid); }
+.music-card:hover .music-art { transform: scale(1.04); box-shadow: 0 18px 40px -14px rgba(0,0,0,0.9); }
+.music-card:hover .poster-play { opacity: 1; }
+.music-card:hover .poster-play span { transform: none; }
+.music-title { font-weight: 500; font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; unicode-bidi: plaintext; }
+.music-sub { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+.song-list { list-style: none; margin: 0; padding: 0 48px; display: flex; flex-direction: column; gap: 2px; }
+.song-list.compact { padding: 0; }
+.song-row { width: 100%; display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 8px 10px; border-radius: 12px; text-align: start; transition: background var(--fast); animation: item-in 380ms var(--ease) backwards; animation-delay: calc(min(var(--i, 0), 12) * 20ms); }
+.song-row:hover, .song-row.active { background: rgba(255,255,255,0.07); }
+.song-row.active b { color: var(--gold); }
+.song-art { position: relative; width: 52px; height: 52px; border-radius: 8px; background: var(--bg-3) center / cover; overflow: hidden; }
+.song-art .poster-play span { width: 28px; height: 28px; }
+.song-art .poster-play .ic { width: 14px; height: 14px; }
+.song-row:hover .poster-play { opacity: 1; }
+.song-row:hover .poster-play span { transform: none; }
+.song-text { display: flex; flex-direction: column; min-width: 0; }
+.song-text b { font-weight: 500; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; text-align: start; }
+.song-text small { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; text-align: start; }
+.song-dur { color: var(--muted); font-size: 13px; }
+
+/* Now playing (music) */
+#s-player.music-mode .player-top { background: none; }
+#s-player.music-mode #playerTitle { visibility: hidden; }
+.np-music { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
+.np-bg { position: absolute; inset: -80px; background: center / cover no-repeat; filter: blur(60px) saturate(1.4) brightness(0.5); animation: np-drift 24s ease-in-out infinite alternate; }
+.np-music.paused .np-bg { animation-play-state: paused; }
+@keyframes np-drift { from { transform: scale(1.15) rotate(0deg); } to { transform: scale(1.35) rotate(8deg); } }
+.np-music::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(11,11,14,0.85), rgba(11,11,14,0.35)); pointer-events: none; }
+.np-main { position: relative; z-index: 1; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 480px); gap: 48px; padding: 84px 48px 40px; align-items: center; }
+.np-left { display: flex; flex-direction: column; align-items: center; gap: 18px; min-width: 0; }
+.np-media { position: relative; width: min(46vh, 420px); aspect-ratio: 1; }
+.np-cover { position: absolute; inset: 0; border-radius: 18px; background: var(--bg-3) center / cover; box-shadow: 0 30px 60px -20px rgba(0,0,0,0.8); transition: transform var(--slow) var(--ease), opacity var(--mid); }
+.np-music.paused .np-cover { transform: scale(0.95); }
+/* The YouTube Music player stays out of sight unless "Video" is on */
+.np-web { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 18px; opacity: 0; pointer-events: none; background: #000; }
+.np-music.show-video .np-web { opacity: 1; pointer-events: auto; }
+.np-music.show-video .np-cover { opacity: 0; }
+.np-music.show-video .np-media { width: min(70vh, 720px); aspect-ratio: 16 / 9; }
+.btn.on { background: rgba(255,255,255,0.9); color: #111; }
+.np-meta { text-align: center; max-width: 520px; }
+.np-song { font-size: clamp(22px, 2.4vw, 32px); font-weight: 700; line-height: 1.2; unicode-bidi: plaintext; }
+.np-artist { color: #dcd6cd; margin-top: 4px; unicode-bidi: plaintext; }
+.np-time { width: min(100%, 460px); display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; font-size: 13px; color: var(--muted); }
+.np-seek { -webkit-appearance: none; appearance: none; height: 4px; border-radius: 4px; background: rgba(255,255,255,0.2); outline: none; accent-color: var(--text); cursor: pointer; }
+.np-seek::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--text); box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
+.np-controls { display: flex; align-items: center; gap: 18px; }
+.np-play { width: 64px; height: 64px; border-radius: 50%; background: #fff; color: #111; display: grid; place-items: center; transition: transform var(--fast) var(--ease); }
+.np-play .ic { width: 26px; height: 26px; fill: currentColor; }
+.np-play:hover { transform: scale(1.06); }
+.np-play:active { transform: scale(0.95); }
+.np-skip { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--text); background: rgba(255,255,255,0.08); }
+.np-skip:hover { background: rgba(255,255,255,0.16); }
+.np-skip .ic { width: 20px; height: 20px; }
+.np-right { align-self: stretch; min-height: 0; border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.np-panel { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.np-note { color: var(--muted); padding: 24px 8px; text-align: center; }
+.np-plain { white-space: pre-wrap; line-height: 1.8; color: #dcd6cd; unicode-bidi: plaintext; padding: 8px; }
+.lyrics { display: flex; flex-direction: column; gap: 6px; padding: 40% 8px; }
+.lyric { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.35; color: rgba(244,238,228,0.38); cursor: pointer; transition: color var(--mid), transform var(--mid) var(--ease); transform-origin: left center; unicode-bidi: plaintext; text-align: start; }
+[dir="rtl"] .lyric { transform-origin: right center; }
+.lyric:hover { color: rgba(244,238,228,0.7); }
+.lyric.now { color: var(--text); transform: scale(1.04); }
+@media (max-width: 900px) { .np-main { grid-template-columns: 1fr; overflow: auto; } .np-right { min-height: 360px; } .song-list { padding: 0 16px; } }
+@media (prefers-reduced-motion: reduce) { .np-bg { animation: none; } }
+
 /* preview frame */
 .app { height: 100%; }
 .preview-tag { height: 28px; padding: 0 10px; border-radius: 999px; border: 1px dashed var(--line-2); color: var(--wool-3); font-size: 12px; display: inline-flex; align-items: center; }
@@ -495,14 +590,17 @@ main#screens { position: absolute; inset: 0; }
       <pattern id="teethPat" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#E0322A"/><path d="M0 10 5 5 10 10z" fill="#F4EEE4"/></pattern>
       <symbol id="logo" viewBox="0 0 64 64"><g clip-path="url(#moonClip)"><rect width="64" height="64" fill="#E0322A"/><rect y="30" width="64" height="34" fill="url(#teethPat)"/></g><path d="M47 16 51.5 20.5 47 25 42.5 20.5z" fill="#E8B931"/></symbol>
 
-      <!-- Option illustrations (64px, full colour) -->
-      <symbol id="o-iptv" viewBox="0 0 64 64"><path d="M22 10l10 9 10-9" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><rect x="6" y="19" width="52" height="36" rx="9" fill="#fff"/><rect x="11" y="24" width="42" height="26" rx="5" fill="#B4231C"/><circle cx="18" cy="31" r="3" fill="#fff"/><path d="M24 31h22M18 39h28M18 44h18" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".75"/></symbol>
-      <symbol id="o-youtube" viewBox="0 0 64 64"><rect x="5" y="14" width="54" height="36" rx="11" fill="#fff"/><path d="M27 23.5v17l14.5-8.5z" fill="#E1251B"/></symbol>
-      <symbol id="o-netflix" viewBox="0 0 64 64"><path d="M18 9h9l10 28V9h9v46c-3-.4-6-.6-9-.6L27 27v27.6c-3 .2-6 .6-9 1.1z" fill="#fff"/></symbol>
-      <symbol id="o-file" viewBox="0 0 64 64"><rect x="8" y="22" width="48" height="32" rx="5" fill="#fff"/><path d="M8 13l45-7 2 11-45 7z" fill="#fff" opacity=".9"/><path d="M17 11.6l5 9.6M30 9.6l5 9.6M43 7.6l5 9.6" stroke="#6D3FD6" stroke-width="3"/><path d="M27 31v14l12-7z" fill="#6D3FD6"/></symbol>
-      <symbol id="o-screen" viewBox="0 0 64 64"><rect x="6" y="10" width="52" height="34" rx="6" fill="#fff"/><path d="M24 54h16M32 44v10" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M19 37a13 13 0 0 1 13-13M19 30a6 6 0 0 1 6-6" fill="none" stroke="#0E8A6B" stroke-width="3.5" stroke-linecap="round"/><circle cx="20" cy="37" r="2.5" fill="#0E8A6B"/></symbol>
-      <symbol id="o-link" viewBox="0 0 64 64"><path d="M28 36a10 10 0 0 0 14 0l8-8a10 10 0 0 0-14-14l-3 3" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/><path d="M36 28a10 10 0 0 0-14 0l-8 8a10 10 0 0 0 14 14l3-3" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/></symbol>
-      <symbol id="o-together" viewBox="0 0 64 64"><circle cx="22" cy="24" r="9" fill="#fff"/><circle cx="43" cy="24" r="9" fill="#fff" opacity=".75"/><path d="M6 52c1-10 8-16 16-16s15 6 16 16zM30 52c1-10 6-16 13-16s13 6 14 16z" fill="#fff"/></symbol>
+      <!-- Option glyphs: one line style (64 grid, 4.5 stroke, round), coloured by the card -->
+      <symbol id="o-iptv" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="19" width="48" height="34" rx="8"/><path d="M23 9l9 10 9-10"/><path d="M20 30h24M20 39h16"/></symbol>
+      <symbol id="o-youtube" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="15" width="50" height="34" rx="11"/><path d="M28 25v14l11-7z" fill="currentColor"/></symbol>
+      <symbol id="o-music" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="24"/><circle cx="32" cy="32" r="13"/><path d="M29 26.5v11l8.5-5.5z" fill="currentColor"/></symbol>
+      <symbol id="o-file" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="24" width="46" height="30" rx="6"/><path d="M9 17l44-7 1.5 9-44 7z"/><path d="M28 32v14l11-7z" fill="currentColor"/></symbol>
+      <symbol id="o-screen" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="10" width="50" height="34" rx="6"/><path d="M24 54h16M32 44v10"/><path d="M19 36a12 12 0 0 1 12-12M19 29a5 5 0 0 1 5-5"/></symbol>
+      <symbol id="o-link" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path d="M28 36a10 10 0 0 0 14 0l8-8a10 10 0 0 0-14-14l-3 3"/><path d="M36 28a10 10 0 0 0-14 0l-8 8a10 10 0 0 0 14 14l3-3"/></symbol>
+      <symbol id="o-together" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="23" cy="24" r="8"/><circle cx="44" cy="26" r="6"/><path d="M8 52a15 15 0 0 1 30 0M38 46a11 11 0 0 1 18 6"/></symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14" /><path d="M19 5v14L8 12z" fill="currentColor"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14" /><path d="M5 5v14l11-7z" fill="currentColor"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/></symbol>
 
       <!-- UI icons -->
       <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/></symbol>
@@ -567,7 +665,7 @@ main#screens { position: absolute; inset: 0; }
 
       <!-- ============ START ============ -->
       <section class="screen" id="s-menu">
-        <div class="glow" aria-hidden="true"></div>
+        <div class="start-bg" id="startBg" aria-hidden="true"></div>
         <div class="start">
           <div class="hero-logo">
             <svg class="big-logo" aria-hidden="true"><use href="#logo"/></svg>
@@ -590,7 +688,8 @@ main#screens { position: absolute; inset: 0; }
           <div class="cards" role="list">
             <button class="card" data-pick="iptv" style="--c1:#E0322A;--c2:#7A1410" type="button" role="listitem"><span class="card-art"><svg><use href="#o-iptv"/></svg></span><b>IPTV</b><small data-i18n="card.iptv">Live TV, movies, series</small></button>
             <button class="card" data-pick="youtube" style="--c1:#FF3B30;--c2:#8E0F0A" type="button" role="listitem"><span class="card-art"><svg><use href="#o-youtube"/></svg></span><b>YouTube</b><small data-i18n="card.youtube">Videos and live streams</small></button>
-            <button class="card" data-pick="netflix" style="--c1:#E50914;--c2:#3A0306" type="button" role="listitem"><span class="card-art"><svg><use href="#o-netflix"/></svg></span><b>Netflix</b><small data-i18n="card.netflix">With your own account</small></button>
+            <!-- YouTube Music: parked until playback works (YouTube Music rejects the built-in browser); code in music.js -->
+            <button class="card hidden" data-pick="music" style="--c1:#FF4E45;--c2:#8E1B16" type="button" role="listitem"><span class="card-art"><svg><use href="#o-music"/></svg></span><b data-i18n="card.musicT">YouTube Music</b><small data-i18n="card.music">Songs with synced lyrics</small></button>
             <button class="card" data-pick="file" style="--c1:#8B5CF6;--c2:#3B1C8C" type="button" role="listitem"><span class="card-art"><svg><use href="#o-file"/></svg></span><b data-i18n="card.fileT">Video file</b><small data-i18n="card.file">From your computer</small></button>
             <button class="card" data-pick="screen" style="--c1:#14B88F;--c2:#06503D" type="button" role="listitem"><span class="card-art"><svg><use href="#o-screen"/></svg></span><b data-i18n="card.screenT">Share screen</b><small data-i18n="card.screen">Any window, with sound</small></button>
             <button class="card" data-pick="link" style="--c1:#E8B931;--c2:#7A5A08" type="button" role="listitem"><span class="card-art"><svg><use href="#o-link"/></svg></span><b data-i18n="card.linkT">Any link</b><small data-i18n="card.link">Shahid, Prime, any site</small></button>
@@ -618,6 +717,17 @@ main#screens { position: absolute; inset: 0; }
         </header>
         <div class="tv-body" id="tvBody"></div>
         <div class="detail hidden" id="detail"></div>
+      </section>
+
+      <!-- ============ YOUTUBE MUSIC ============ -->
+      <section class="screen" id="s-music">
+        <header class="tv-nav">
+          <button class="back" data-home type="button" aria-label="Back to start"><svg class="ic"><use href="#i-back"/></svg></button>
+          <span class="tv-brand"><span class="tv-brand-ic" style="--c1:#FF4E45"><svg><use href="#o-music"/></svg></span><b data-i18n="screen.music">YouTube Music</b></span>
+          <label class="tv-search"><svg class="ic"><use href="#i-search"/></svg><input id="musicSearch" type="search" placeholder="Search songs or artists" data-i18n-ph="music.search" autocomplete="off" /></label>
+          <button id="musicSignIn" class="btn btn-ghost btn-sm" type="button" data-i18n="music.signin">Sign in</button>
+        </header>
+        <div class="tv-body browse-mode" id="musicBody"></div>
       </section>
 
       <!-- ============ LINK ============ -->
@@ -923,6 +1033,7 @@ const I18N = {
     'card.iptv': 'بث مباشر وأفلام ومسلسلات', 'card.youtube': 'فيديوهات وبث مباشر', 'card.netflix': 'بحسابك الخاص', 'card.fileT': 'ملف فيديو', 'card.file': 'من جهازك', 'card.screenT': 'مشاركة الشاشة', 'card.screen': 'أي نافذة مع الصوت', 'card.linkT': 'أي رابط', 'card.link': 'شاهد، برايم، أي موقع',
     'browse.channels': '{n} قناة', 'browse.titles': '{n} عنوان', 'browse.showing': 'يُعرض {n}',
     'tv.home': 'الرئيسية', 'tv.search': 'بحث', 'party.title': 'سهرة جماعية', 'party.codeLabel': 'رمز الغرفة', 'party.people': 'الحضور', 'party.chat': 'الدردشة', 'common.copy': 'نسخ', 'nav.playlists': 'قوائم IPTV',
+    'card.music': 'أغانٍ وكلمات متزامنة', 'card.musicT': 'يوتيوب ميوزك', 'screen.music': 'يوتيوب ميوزك', 'music.search': 'ابحث عن أغنية أو فنان', 'music.signin': 'تسجيل الدخول',
     'screen.iptv': 'IPTV', 'screen.link': 'الروابط', 'screen.screen': 'مشاركة الشاشة', 'screen.file': 'ملف فيديو', 'screen.together': 'شاهدوا معاً', 'screen.player': 'قيد التشغيل', 'screen.playlists': 'قوائم التشغيل', 'screen.settings': 'الإعدادات',
   },
   en: {
@@ -935,7 +1046,7 @@ const I18N = {
     'friend.invite': 'Invite', 'friend.join': 'Join', 'friend.accept': 'Accept', 'friend.pending': 'Waiting for them',
     'friends.none': 'No friends yet. Add family by their Sahra username above.', 'friends.signin': 'Sign in to see which friends are online.',
     'history.none': 'What you watch shows up here so you can pick it up later.',
-    'screen.iptv': 'IPTV', 'screen.link': 'Links', 'screen.screen': 'Share screen', 'screen.file': 'Video file', 'screen.together': 'Watch together', 'screen.player': 'Now playing', 'screen.playlists': 'Playlists', 'screen.settings': 'Settings',
+    'screen.iptv': 'IPTV', 'screen.music': 'YouTube Music', 'screen.link': 'Links', 'screen.screen': 'Share screen', 'screen.file': 'Video file', 'screen.together': 'Watch together', 'screen.player': 'Now playing', 'screen.playlists': 'Playlists', 'screen.settings': 'Settings',
   },
 };
 
@@ -1265,6 +1376,171 @@ class LocalPreviewAdapter extends StreamAdapter {
   destroy() { this.stream.getTracks().forEach((t) => t.stop()); super.destroy(); }
 }
 
+/* ---------- YouTube Music "Now playing" ----------
+ * Sahra draws the screen (art, lyrics, queue, controls); the song itself plays in the real
+ * YouTube Music player, a webview kept out of sight (or shown with "Video"). */
+class WebviewEngine {
+  constructor(host, videoId) {
+    this.listeners = {};
+    this.ready = false;
+    this.view = el('webview', { class: 'np-web', src: `https://music.youtube.com/watch?v=${videoId}`, allowpopups: true });
+    host.append(this.view);
+    this.view.addEventListener('dom-ready', () => (this.ready = true));
+    this.view.addEventListener('ipc-message', (e) => this.emit(e.channel === 'wt-state' ? 'state' : 'video', e.args[0] || {}));
+  }
+  on(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
+  emit(ev, d) { (this.listeners[ev] || []).forEach((fn) => fn(d)); }
+  send(cmd) { if (this.ready) this.view.send('wt-cmd', cmd); }
+  destroy() { this.view.remove(); }
+}
+
+class MusicAdapter {
+  constructor(stage, { source }) {
+    this.src = source;
+    this.born = Date.now();
+    this.onLocal = () => {};
+    this.last = { time: 0, paused: true, rate: 1, live: false, duration: toSeconds(source.duration) };
+    this.lines = [];
+    this.tab = 'lyrics';
+    const art = (source.art || '').replace(/"/g, '%22');
+    this.root = el('div', { class: 'np-music' });
+    this.bg = el('div', { class: 'np-bg', style: art ? `background-image:url("${art}")` : '' });
+    this.cover = el('div', { class: 'np-cover', style: art ? `background-image:url("${art}")` : '' });
+    this.playBtn = el('button', { class: 'np-play', type: 'button', 'aria-label': 'Play or pause', onclick: () => this.toggle() }, icon('i-play'));
+    this.seek = el('input', { class: 'np-seek', type: 'range', min: 0, max: 1000, value: 0, 'aria-label': 'Position' });
+    this.tCur = el('span', { class: 'num' }, '0:00');
+    this.tDur = el('span', { class: 'num' }, source.duration || '');
+    this.panel = el('div', { class: 'np-panel' });
+    this.tabs = el('div', { class: 'seg' },
+      el('button', { class: 'tab active', type: 'button', 'data-t': 'lyrics', onclick: () => this.showTab('lyrics') }, 'Lyrics'),
+      el('button', { class: 'tab', type: 'button', 'data-t': 'queue', onclick: () => this.showTab('queue') }, 'Up next'));
+    const videoBtn = el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => { this.root.classList.toggle('show-video'); videoBtn.classList.toggle('on'); } }, 'Video');
+    this.root.append(this.bg,
+      el('div', { class: 'np-main' },
+        el('div', { class: 'np-left' },
+          el('div', { class: 'np-media' }, this.cover),
+          el('div', { class: 'np-meta' }, el('h2', { class: 'np-song' }, source.title), el('p', { class: 'np-artist' }, [source.artist, source.album].filter(Boolean).join(' · '))),
+          el('div', { class: 'np-time' }, this.tCur, this.seek, this.tDur),
+          el('div', { class: 'np-controls' },
+            el('button', { class: 'np-skip', type: 'button', 'aria-label': 'Previous', onclick: () => Music.prev() }, icon('i-prev')),
+            this.playBtn,
+            el('button', { class: 'np-skip', type: 'button', 'aria-label': 'Next', onclick: () => Music.next() }, icon('i-next')),
+            videoBtn)),
+        el('div', { class: 'np-right glass' }, this.tabs, this.panel)));
+    stage.append(this.root);
+
+    this.engine = window.SAHRA_PREVIEW ? new PreviewEngine(this.last.duration) : new WebviewEngine(this.root.querySelector('.np-media'), source.videoId);
+    this.engine.on('state', (d) => this.update(d));
+    this.engine.on('video', (d) => {
+      this.update(d);
+      if (d.event === 'ended') return Music.next();
+      // Ignore YouTube Music's own autoplay while the song loads, or a joining guest would rewind everyone.
+      if (['play', 'pause', 'seek'].includes(d.event) && Date.now() - this.born > 4000) this.onLocal(d.event, this.state());
+    });
+    this.seek.addEventListener('input', () => { this.scrubbing = true; this.tCur.textContent = fmtTime(this.seek.value / 1000 * this.last.duration); });
+    this.seek.addEventListener('change', () => { this.scrubbing = false; this.seekTo(this.seek.value / 1000 * this.last.duration); });
+    this.loadLyrics();
+    this.renderQueue();
+  }
+
+  update(d) {
+    this.last = { ...this.last, ...d, duration: Number.isFinite(d.duration) && d.duration > 0 ? d.duration : this.last.duration };
+    this.playBtn.replaceChildren(icon(this.last.paused ? 'i-play' : 'i-pause'));
+    this.root.classList.toggle('paused', this.last.paused);
+    if (!this.scrubbing && this.last.duration) {
+      this.seek.value = Math.round((this.last.time / this.last.duration) * 1000);
+      this.tCur.textContent = fmtTime(this.last.time);
+      this.tDur.textContent = fmtTime(this.last.duration);
+    }
+    this.highlight();
+  }
+
+  // Our own buttons: the page script mutes its echo for 700ms, so report to the room here.
+  toggle() {
+    const paused = !this.last.paused;
+    this.engine.send({ action: 'state', paused });
+    this.last.paused = paused;
+    this.onLocal(paused ? 'pause' : 'play', this.state());
+    this.update({});
+  }
+  seekTo(time) {
+    this.engine.send({ action: 'seek', time, paused: this.last.paused });
+    this.last.time = time;
+    this.onLocal('seek', this.state());
+    this.update({});
+  }
+
+  state() { return { time: this.last.time, paused: this.last.paused, rate: 1, live: false }; }
+
+  async apply(cmd) {
+    const needSeek = cmd.time !== undefined && Math.abs(this.last.time - cmd.time) > 1;
+    this.engine.send({ action: needSeek ? 'seek' : 'state', time: cmd.time, paused: cmd.paused });
+    if (needSeek) this.last.time = cmd.time;
+    if (cmd.paused !== undefined) this.last.paused = cmd.paused;
+    this.update({});
+  }
+
+  showTab(t) {
+    this.tab = t;
+    $$('.tab', this.tabs).forEach((b) => b.classList.toggle('active', b.dataset.t === t));
+    t === 'lyrics' ? this.renderLyrics() : this.renderQueue();
+  }
+
+  async loadLyrics() {
+    this.panel.replaceChildren(el('p', { class: 'np-note' }, 'Looking for lyrics…'));
+    const ly = await YTM.lyrics(this.src);
+    if (!this.root.isConnected) return;
+    this.lyrics = ly;
+    this.lines = (ly && ly.lines.filter((l) => l.line)) || [];
+    if (this.tab === 'lyrics') this.renderLyrics();
+  }
+
+  renderLyrics() {
+    if (this.tab !== 'lyrics') return;
+    if (!this.lyrics) return this.panel.replaceChildren(el('p', { class: 'np-note' }, this.lyrics === null ? 'No lyrics found for this song.' : 'Looking for lyrics…'));
+    if (!this.lines.length) return this.panel.replaceChildren(el('div', { class: 'np-plain' }, this.lyrics.plain || 'No lyrics found for this song.'));
+    this.lineEls = this.lines.map((l, i) => el('p', { class: 'lyric', onclick: () => this.seekTo(l.t) }, l.line));
+    this.panel.replaceChildren(el('div', { class: 'lyrics' }, this.lineEls));
+    this.cur = -1;
+    this.highlight();
+  }
+
+  highlight() {
+    if (!this.lineEls || this.tab !== 'lyrics') return;
+    const t = this.last.time + 0.3;
+    let i = -1;
+    for (let k = 0; k < this.lines.length && this.lines[k].t <= t; k++) i = k;
+    if (i === this.cur) return;
+    this.lineEls[this.cur]?.classList.remove('now');
+    this.cur = i;
+    const elx = this.lineEls[i];
+    if (elx) { elx.classList.add('now'); elx.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+  }
+
+  renderQueue() {
+    if (this.tab !== 'queue') return;
+    const leading = !Room.inRoom || Room.isOwner || Room.source?.kind !== 'music';
+    if (!leading) return this.panel.replaceChildren(el('p', { class: 'np-note' }, `${Room.nameOf(Room.source?.ownerId)} is choosing the music. You'll hear each song as it starts.`));
+    const items = Music.queue.map((s, i) => Music.songRow(s, i, () => Music.jump(i), i === Music.index));
+    this.panel.replaceChildren(items.length ? el('ol', { class: 'song-list compact' }, items) : el('p', { class: 'np-note' }, 'Nothing queued.'));
+    this.panel.querySelector('.song-row.active')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  destroy() { this.engine.destroy(); this.root.remove(); }
+}
+
+/** Preview build only: a clock in place of the YouTube Music webview. */
+class PreviewEngine {
+  constructor(duration) {
+    this.listeners = {}; this.t = 0; this.paused = false; this.d = duration || 210;
+    this.timer = setInterval(() => { if (!this.paused) this.t += 0.25; if (this.t >= this.d) { this.t = this.d; this.emit('video', { event: 'ended', time: this.t, paused: true }); clearInterval(this.timer); } else this.emit('state', { time: this.t, paused: this.paused, duration: this.d }); }, 250);
+  }
+  on(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
+  emit(ev, d) { (this.listeners[ev] || []).forEach((fn) => fn(d)); }
+  send(cmd) { if (cmd.time !== undefined && cmd.action === 'seek') this.t = cmd.time; if (cmd.paused !== undefined) this.paused = cmd.paused; }
+  destroy() { clearInterval(this.timer); }
+}
+
 /* Owns the stage and the current adapter. */
 const Player = {
   adapter: null,
@@ -1276,7 +1552,7 @@ const Player = {
     this.stop(true);
     const stage = $('#stage');
     stage.innerHTML = '';
-    const map = { media: MediaAdapter, web: WebAdapter, stream: StreamAdapter, preview: LocalPreviewAdapter };
+    const map = { media: MediaAdapter, web: WebAdapter, stream: StreamAdapter, preview: LocalPreviewAdapter, music: MusicAdapter };
     this.adapter = kind === 'preview' ? new LocalPreviewAdapter(stage, opts) : new map[kind](stage, opts);
     this.kind = kind;
     this.source = source;
@@ -1284,6 +1560,7 @@ const Player = {
     if (kind === 'web') this.adapter.onNavigate = (url) => { $('#webUrl').value = url; this.onNavigate(url); };
 
     $('#playerTitle').textContent = source.title || 'Playing';
+    $('#s-player').classList.toggle('music-mode', kind === 'music');
     $('#webUrl').classList.toggle('hidden', kind !== 'web');
     if (kind === 'web') $('#webUrl').value = opts.url;
     const np = $('#nowPlaying');
@@ -1468,7 +1745,7 @@ const Room = {
   },
 
   heartbeat() {
-    if (!this.inRoom || !this.isHost || !Player.adapter || !['media', 'web'].includes(Player.kind)) return;
+    if (!this.inRoom || !this.isHost || !Player.adapter || !['media', 'web', 'music'].includes(Player.kind)) return;
     const st = Player.adapter.state();
     this.send({ type: 'sync', action: 'heartbeat', paused: st.paused, time: st.time, rate: st.rate });
   },
@@ -1480,7 +1757,7 @@ const Room = {
 
   applyState(state, isHeartbeat) {
     const a = Player.adapter;
-    if (!a || !['media', 'web'].includes(Player.kind)) return;
+    if (!a || !['media', 'web', 'music'].includes(Player.kind)) return;
     const cur = a.state();
     const target = this.expectedTime(state);
     const drift = Math.abs(cur.time - target);
@@ -1838,6 +2115,7 @@ const Account = {
   keyFor(source) {
     if (source.kind === 'iptv') return `iptv:${source.host || ''}:${source.streamType}:${source.streamId || source.title}`;
     if (source.kind === 'web' || source.kind === 'media') return `${source.kind}:${source.url}`;
+    if (source.kind === 'music') return `music:${source.videoId}`;
     return null; // screen shares and local files are not resumable
   },
 
@@ -1860,6 +2138,260 @@ const Account = {
       try { localStorage.setItem('sahra.history', JSON.stringify(this.history)); } catch {}
     }
     this.emit();
+  },
+};
+
+</script>
+<script>
+/* YouTube Music: catalogue (home shelves, search, radio queues) and synced lyrics.
+ * Approach borrowed from ytm-rs: talk to YouTube Music's own web API for metadata and draw
+ * everything in Sahra's style. Unlike ytm-rs, audio is not pulled out of YouTube: songs play in
+ * the real YouTube Music player (a hidden webview), so each person uses their own account. */
+const SONGS_FILTER = 'EgWKAQIIAWoMEA4QChADEAQQCRAF';
+
+const YTM = {
+  cache: new Map(),
+
+  call(endpoint, body) {
+    const lang = settings.get().lang === 'ar' ? 'ar' : 'en';
+    return window.sahra.ytm(endpoint, body, lang);
+  },
+
+  /** Every value stored under `key` anywhere in a YouTube response. */
+  collect(o, key, out = []) {
+    if (o && typeof o === 'object') {
+      if (o[key]) out.push(o[key]);
+      for (const v of Object.values(o)) this.collect(v, key, out);
+    }
+    return out;
+  },
+  first(o, key) { return this.collect(o, key)[0]; },
+  text(runs) { return (runs || []).map((r) => r.text).join(''); },
+
+  art(o, size = 544) {
+    const list = this.collect(o, 'thumbnails')[0] || [];
+    const url = (list[list.length - 1] || {}).url || '';
+    return url.replace(/=w\d+-h\d+/, `=w${size}-h${size}`).replace(/\/(hq|mq|sd)default\.jpg/, '/hqdefault.jpg');
+  },
+
+  /** A song row (search results, song shelves, album tracks). */
+  fromListItem(r) {
+    const cols = (r.flexColumns || []).map((c) => c.musicResponsiveListItemFlexColumnRenderer?.text?.runs || []);
+    const videoId = r.playlistItemData?.videoId || this.first(r.overlay || r, 'videoId') || this.first(cols[0], 'videoId');
+    if (!videoId) return null;
+    const sub = cols.slice(1).flat();
+    const parts = this.text(sub).split(' • ').map((s) => s.trim()).filter(Boolean);
+    const duration = this.text(r.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text?.runs) || parts.find((p) => /^\d+:\d\d(:\d\d)?$/.test(p)) || '';
+    const rest = parts.filter((p) => p !== duration && !/^(Song|Video|أغنية|فيديو)$/i.test(p) && !/plays|views|مشاهدة|تشغيل/i.test(p));
+    return { videoId, title: cols[0]?.[0]?.text || '', artist: rest[0] || '', album: rest[1] || '', duration, art: this.art(r.thumbnail || r) };
+  },
+
+  /** A square card (albums, playlists, mixes, singles). */
+  fromTwoRow(r) {
+    const nav = r.navigationEndpoint || {};
+    const play = this.first(r.thumbnailOverlay || {}, 'watchPlaylistEndpoint') || this.first(r.thumbnailOverlay || {}, 'watchEndpoint') || nav.watchEndpoint || {};
+    return {
+      title: this.text(r.title?.runs),
+      subtitle: this.text(r.subtitle?.runs),
+      art: this.art(r.thumbnailRenderer || r),
+      videoId: nav.watchEndpoint?.videoId || play.videoId || null,
+      playlistId: play.playlistId || nav.watchEndpoint?.playlistId || null,
+      browseId: nav.browseEndpoint?.browseId || null,
+    };
+  },
+
+  async home() {
+    if (this.cache.has('home')) return this.cache.get('home');
+    const data = await this.call('browse', { browseId: 'FEmusic_home' });
+    const shelves = this.collect(data, 'musicCarouselShelfRenderer').map((s) => ({
+      title: this.text(s.header?.musicCarouselShelfBasicHeaderRenderer?.title?.runs),
+      items: (s.contents || []).map((c) => (c.musicTwoRowItemRenderer ? { kind: 'card', ...this.fromTwoRow(c.musicTwoRowItemRenderer) } : c.musicResponsiveListItemRenderer ? { kind: 'song', ...this.fromListItem(c.musicResponsiveListItemRenderer) } : null)).filter((x) => x && (x.videoId || x.playlistId || x.browseId)),
+    })).filter((s) => s.items.length);
+    this.cache.set('home', shelves);
+    return shelves;
+  },
+
+  async search(q) {
+    const data = await this.call('search', { query: q, params: SONGS_FILTER });
+    return this.collect(data, 'musicResponsiveListItemRenderer').map((r) => this.fromListItem(r)).filter(Boolean);
+  },
+
+  /** "Up next": a song's radio, or a playlist / album / mix as a queue. */
+  async queue({ videoId, playlistId }) {
+    const body = { isAudioOnly: true };
+    if (videoId) body.videoId = videoId;
+    body.playlistId = playlistId || (videoId ? 'RDAMVM' + videoId : undefined);
+    const data = await this.call('next', body);
+    return this.collect(data, 'playlistPanelVideoRenderer').map((v) => ({
+      videoId: v.videoId,
+      title: this.text(v.title?.runs),
+      artist: this.text(v.shortBylineText?.runs) || this.text(v.longBylineText?.runs).split(' • ')[0],
+      duration: this.text(v.lengthText?.runs),
+      art: this.art(v.thumbnail || v),
+    })).filter((v) => v.videoId);
+  },
+
+  /** Album or playlist page → its songs. */
+  async tracks(browseId) {
+    const data = await this.call('browse', { browseId });
+    const art = this.art(this.first(data, 'musicResponsiveHeaderRenderer') || this.first(data, 'musicDetailHeaderRenderer') || data);
+    return this.collect(data, 'musicResponsiveListItemRenderer').map((r) => this.fromListItem(r)).filter(Boolean).map((s) => ({ ...s, art: s.art || art }));
+  },
+
+  /** LRC → [{ t: seconds, line }]. */
+  parseLrc(lrc) {
+    const out = [];
+    for (const raw of String(lrc || '').split(/\r?\n/)) {
+      const stamps = [...raw.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
+      const line = raw.replace(/\[[^\]]*\]/g, '').trim();
+      for (const m of stamps) out.push({ t: Number(m[1]) * 60 + Number(m[2]), line });
+    }
+    return out.sort((a, b) => a.t - b.t);
+  },
+
+  async lyrics(track) {
+    const key = 'ly:' + track.videoId;
+    if (!this.cache.has(key)) {
+      const secs = toSeconds(track.duration);
+      this.cache.set(key, window.sahra.lyrics({ title: track.title, artist: track.artist, album: track.album, duration: secs }).then((r) => (r ? { lines: this.parseLrc(r.synced), plain: r.plain } : null)).catch(() => null));
+    }
+    return this.cache.get(key);
+  },
+};
+
+function toSeconds(d) {
+  if (typeof d === 'number') return d;
+  const p = String(d || '').split(':').map(Number);
+  return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 60 + p[1] : 0;
+}
+
+/* ---------- The YouTube Music screen and queue ---------- */
+const Music = {
+  queue: [],
+  index: -1,
+  rendered: false,
+
+  get current() { return this.queue[this.index] || null; },
+
+  bind() {
+    let timer;
+    $('#musicSearch').addEventListener('input', (e) => {
+      clearTimeout(timer);
+      const q = e.target.value.trim();
+      timer = setTimeout(() => (q.length >= 2 ? this.search(q) : this.renderHome()), 350);
+    });
+    $('#musicSignIn').addEventListener('click', () => this.signIn());
+  },
+
+  enter() { if (!this.rendered) this.renderHome(); },
+
+  skeleton(n = 8) {
+    return el('div', { class: 'skel-row' }, Array.from({ length: n }, () => el('div', { class: 'skel', style: 'width:180px;height:230px' })));
+  },
+
+  async renderHome() {
+    this.rendered = true;
+    const body = $('#musicBody');
+    body.innerHTML = '';
+    body.append(this.skeleton());
+    let shelves;
+    try { shelves = await YTM.home(); } catch (e) { body.innerHTML = ''; body.append(el('div', { class: 'empty' }, 'YouTube Music is not answering right now. Check your connection and try again.')); return; }
+    if ($('#musicSearch').value.trim().length >= 2) return;
+    body.innerHTML = '';
+    const rows = el('div', { class: 'rows', style: 'margin-top:0' });
+    for (const s of shelves) rows.append(this.shelf(s.title, s.items));
+    body.append(rows);
+  },
+
+  shelf(title, items) {
+    const strip = el('div', { class: 'strip' }, items.map((it, i) => this.card(it, i, items)));
+    const scroll = (d) => strip.scrollBy({ left: (document.dir === 'rtl' ? -d : d) * strip.clientWidth * 0.85, behavior: 'smooth' });
+    return el('section', { class: 'row' },
+      el('div', { class: 'row-head' }, el('h3', {}, title),
+        el('div', { class: 'row-nav' },
+          el('button', { type: 'button', 'aria-label': 'Scroll back', onclick: () => scroll(-1) }, icon('i-back')),
+          el('button', { type: 'button', 'aria-label': 'Scroll forward', onclick: () => scroll(1) }, icon('i-chevron')))),
+      strip);
+  },
+
+  card(it, i, list) {
+    const songs = list.filter((x) => x.kind === 'song');
+    const open = () => (it.kind === 'song' ? this.play(songs, songs.indexOf(it)) : this.openCollection(it));
+    return el('button', { class: 'music-card', type: 'button', style: `--i:${i}`, title: it.title, onclick: open },
+      el('div', { class: 'music-art', style: it.art ? `background-image:url("${it.art.replace(/"/g, '%22')}")` : '' },
+        el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
+      el('span', { class: 'music-title' }, it.title),
+      el('span', { class: 'music-sub' }, it.kind === 'song' ? it.artist : it.subtitle));
+  },
+
+  async openCollection(it) {
+    toast('Loading…', 1500);
+    let songs = [];
+    try {
+      songs = it.playlistId || it.videoId ? await YTM.queue({ videoId: it.videoId, playlistId: it.playlistId }) : await YTM.tracks(it.browseId);
+    } catch (e) { return toast('Could not open this on YouTube Music.'); }
+    if (!songs.length) return toast('Nothing playable here.');
+    this.play(songs, 0, { keep: true });
+  },
+
+  async search(q) {
+    const body = $('#musicBody');
+    body.innerHTML = '';
+    body.append(this.skeleton(6));
+    let songs = [];
+    try { songs = await YTM.search(q); } catch (e) { songs = []; }
+    if ($('#musicSearch').value.trim() !== q) return;
+    body.innerHTML = '';
+    if (!songs.length) return body.append(el('div', { class: 'empty' }, `No songs found for “${q}”.`));
+    body.append(el('div', { class: 'browse-head' }, el('h2', {}, `“${q}”`)),
+      el('ol', { class: 'song-list' }, songs.map((s, i) => this.songRow(s, i, () => this.play(songs, i)))));
+  },
+
+  songRow(s, i, onclick, active) {
+    return el('li', {}, el('button', { class: 'song-row' + (active ? ' active' : ''), type: 'button', style: `--i:${i}`, onclick },
+      el('span', { class: 'song-art', style: s.art ? `background-image:url("${s.art.replace(/"/g, '%22')}")` : '' }, el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
+      el('span', { class: 'song-text' }, el('b', {}, s.title), el('small', {}, [s.artist, s.album].filter(Boolean).join(' · '))),
+      el('span', { class: 'song-dur num' }, s.duration || '')));
+  },
+
+  /** Play songs[i]; with one song, the rest of the queue comes from its radio. */
+  async play(songs, i, { keep } = {}) {
+    if (!App.canStart()) return;
+    this.queue = songs.slice();
+    this.index = Math.max(0, i);
+    this.start();
+    if (!keep && this.queue.length - this.index < 5) {
+      const radio = await YTM.queue({ videoId: this.current.videoId }).catch(() => []);
+      const have = new Set(this.queue.map((s) => s.videoId));
+      this.queue.push(...radio.filter((s) => !have.has(s.videoId)));
+      Player.adapter?.renderQueue?.();
+    }
+  },
+
+  start() {
+    const t = this.current;
+    if (!t) return;
+    const source = { kind: 'music', videoId: t.videoId, title: t.title, artist: t.artist, album: t.album, art: t.art, duration: t.duration };
+    App.startPlayback('music', source, { source });
+  },
+
+  next() {
+    if (Room.inRoom && !Room.isOwner && Room.source?.kind === 'music') return; // the person who picked the music leads the queue
+    if (this.index + 1 < this.queue.length) { this.index++; this.start(); }
+    else if (this.current) this.play([this.current], 0).then(() => { if (this.queue.length > 1) { this.index = 1; this.start(); } });
+  },
+
+  prev() {
+    if (Player.adapter?.state().time > 4) return Player.adapter.seekTo(0);
+    if (this.index > 0) { this.index--; this.start(); }
+  },
+
+  jump(i) { if (App.canStart()) { this.index = i; this.start(); } },
+
+  /** Sign in once in the YouTube Music page itself (Premium = no ads, your library). */
+  signIn() {
+    Player.load('web', { kind: 'web', url: 'https://music.youtube.com', title: 'YouTube Music sign-in' }, { url: 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F' });
+    toast('Sign in to YouTube Music here. Press Back when you are done.', 6000);
   },
 };
 
@@ -2049,13 +2581,37 @@ const Account = {
   navigator.mediaDevices && (navigator.mediaDevices.getDisplayMedia = async () => ({ getVideoTracks: () => [{ addEventListener() {} }], getTracks: () => [] }));
 })();
 
+/* ---------- Preview: sample YouTube Music data ---------- */
+(function () {
+  window.SAHRA_PREVIEW = true;
+  const svgUrl = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  const cols = [['#7a2e8a', '#e0563c'], ['#1f5f8b', '#46c2b0'], ['#8a5a1f', '#e8b931'], ['#2a2a6e', '#d35d9c'], ['#1e6b46', '#c3e05a'], ['#6e2a2a', '#f08a5d']];
+  const cover = (t, i) => { const [a, b] = cols[i % cols.length]; return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="400" height="400" fill="url(#g)"/><circle cx="${120 + (i * 53) % 160}" cy="${130 + (i * 31) % 120}" r="${70 + (i % 3) * 25}" fill="#fff" opacity=".12"/></svg>`); };
+  const S = (title, artist, album, d, i) => ({ kind: 'song', videoId: 'demo' + i, title, artist, album, duration: d, art: cover(title, i) });
+  const songs = [
+    S('Evening Lights', 'Layla Haddad', 'Rooftop Sessions', '3:41', 0), S('Ya Habibi Taala', 'Omar Saleh', 'Old City', '4:05', 1),
+    S('Desert Rain', 'Rana Aziz', 'Sand & Sea', '3:18', 2), S('Amman Nights', 'Karim Nasser', 'Amman Nights', '3:52', 3),
+    S('Qahwa Song', 'Nadia Farouk', 'Mornings', '2:58', 4), S('Kalam El Leil', 'Yousef Amin', 'Kalam', '4:22', 5),
+    S('Saffron Street', 'Huda Karim', 'Saffron', '3:33', 6), S('Light On The Sea', 'Samir Khoury', 'Coast', '3:07', 7),
+  ];
+  const cards = ['Arabic Hits', 'Chill Evening', 'Family Classics', 'Road Trip', 'Ramadan Nights', 'Oud & Strings'].map((t, i) => ({ kind: 'card', title: t, subtitle: 'Playlist · Sample', art: cover(t, i + 2), playlistId: 'PLdemo' + i }));
+  YTM.home = async () => [{ title: 'Quick picks', items: songs }, { title: 'Mixed for the evening', items: cards }];
+  YTM.search = async (q) => songs.filter((s) => (s.title + s.artist).toLowerCase().includes(q.toLowerCase())).concat(songs).slice(0, 8);
+  YTM.queue = async () => songs.slice().reverse();
+  YTM.tracks = async () => songs;
+  YTM.lyrics = async () => ({ plain: '', lines: [
+    [0, 'Sample lyrics for the preview'], [4, 'The evening lights come on'], [8, 'Everyone is here tonight'], [12, 'Same song, same moment'],
+    [16, 'From Amman to Cairo'], [20, 'The room is full of voices'], [24, 'One more song, then sleep'], [28, 'Real lyrics come from LRCLIB'], [32, 'and move with the music'],
+  ].map(([t, line]) => ({ t, line })) });
+})();
+
 </script>
 <script>
 /* App shell: start screen (big logo + option cards + "Watch together" tick),
  * a streaming-app style IPTV screen (hero, rows, detail pages), and the other option screens. */
 const MEDIA_EXT = /\.(mp4|m4v|webm|mkv|mov|m3u8|ts|mp3|aac)(\?|$)/i;
 const GRID_MAX = 300;
-const TITLES = { link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
+const TITLES = { music: 'screen.music', link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
 
 const App = {
   accounts: [],
@@ -2071,6 +2627,7 @@ const App = {
     this.bindStart();
     this.bindAuth();
     this.bindIptv();
+    Music.bind();
     this.bindLink();
     this.bindFile();
     this.bindTogether();
@@ -2118,6 +2675,7 @@ const App = {
   onEnter(name) {
     if (name === 'menu') this.renderMenu();
     if (name === 'iptv' && !this.tvRendered) this.setTab(this.tab);
+    if (name === 'music') Music.enter();
     if (name === 'screen') this.loadScreenSources();
     if (name === 'playlists') this.renderAccounts();
     if (name === 'settings') this.renderSettings();
@@ -2207,7 +2765,7 @@ const App = {
     $('.cards').classList.add('leaving');
     await new Promise((r) => setTimeout(r, 160));
     if (option === 'youtube') return this.openLink('https://www.youtube.com');
-    if (option === 'netflix') return this.openLink('https://www.netflix.com');
+    if (option === 'music') return this.go('music');
     this.go(option);
   },
 
@@ -2254,11 +2812,12 @@ const App = {
       const url = IPTV.resolveForGuest(s, this.accounts);
       if (!url) return toast('Add the playlist this came from to play it again.');
       this.startPlayback('media', s, { url, live: s.live }, !s.live && h.position > 5 ? h.position : 0);
-    } else if (s.url) this.openLink(s.url);
+    } else if (s.kind === 'music') Music.play([{ ...s }], 0);
+    else if (s.url) this.openLink(s.url);
   },
 
   saveProgress() {
-    if (!Player.source || !['media', 'web'].includes(Player.kind) || !Player.adapter) return;
+    if (!Player.source || !['media', 'web', 'music'].includes(Player.kind) || !Player.adapter) return;
     const st = Player.adapter.state();
     if (st.paused && st.time === 0) return;
     Account.saveProgress(Player.source, st.time, Player.adapter.video ? Player.adapter.video.duration : NaN).catch(() => {});
@@ -2304,7 +2863,7 @@ const App = {
     if (!acc) { this.iptv = null; return; }
     localStorage.setItem('sahra.active', acc.id);
     this.iptv = new IPTV(acc);
-    this.iptv.login().then((r) => (this.accInfo = r)).catch((e) => (this.accInfo = { error: e.message }));
+    this.iptv.login().then((r) => { this.accInfo = r; this.loadStartBackdrop(); }).catch((e) => (this.accInfo = { error: e.message }));
     if (this.screen === 'iptv') this.setTab(this.tab);
   },
 
@@ -2374,6 +2933,21 @@ const App = {
       } catch (e) { s.row.replaceWith(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); }
     }
     if (!featured) this.renderHero(hero, null);
+  },
+
+  /** Start screen backdrop: a film from the playlist, blurred like the IPTV banner. */
+  async loadStartBackdrop() {
+    try {
+      const found = (await this.goodCategories('movies', 1))[0];
+      const pool = (found?.items || []).filter((i) => i.logo).slice(0, 12);
+      if (!pool.length) return;
+      const it = pool[Math.floor(Math.random() * pool.length)];
+      const info = await this.iptv.vodInfo(it.id).catch(() => ({}));
+      const img = (Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path) || it.logo;
+      const bg = $('#startBg');
+      bg.style.setProperty('--bg-img', `url("${img.replace(/"/g, '%22')}")`);
+      bg.classList.add('has-img');
+    } catch { /* plain background is fine */ }
   },
 
   /** Providers often put announcement categories (offers, contact us) first; skip ones with few items. */
@@ -2674,6 +3248,7 @@ const App = {
         else Player.load('web', src, { url: src.url });
         break;
       case 'media': Player.load('media', src, { url: src.url, live: src.live }); break;
+      case 'music': Player.load('music', src, { source: src }); break;
       case 'screen':
       case 'file': Player.load('stream', src, { waitingText: `Connecting to ${Room.nameOf(src.ownerId)}'s stream…` }); break;
       case 'iptv': {
@@ -2755,7 +3330,7 @@ const App = {
     setInterval(() => {
       const show = Room.inRoom && !!Player.source;
       $('#syncBadge').classList.toggle('hidden', !show);
-      $('#btnResync').classList.toggle('hidden', !show || !['media', 'web'].includes(Player.kind) || Room.isHost);
+      $('#btnResync').classList.toggle('hidden', !show || !['media', 'web', 'music'].includes(Player.kind) || Room.isHost);
       if (show) $('#syncBadge').lastChild.textContent = `In sync · ${Room.members.length}`;
     }, 1000);
   },
