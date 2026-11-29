@@ -145,7 +145,9 @@ const App = {
       $$('.card.picked').forEach((c) => c.classList.remove('picked'));
       this.onEnter(name);
     };
-    if (this.screen && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // The player opens and closes with a straight cut, like other players: during an animated change the
+    // whole page takes the mouse, so the player could not see it moving.
+    if (this.screen && name !== 'player' && this.screen !== 'player' && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const vt = document.startViewTransition(swap);
       vt.ready.catch(() => {});
       vt.finished.catch(() => {});
@@ -947,8 +949,9 @@ const App = {
     });
     let idle;
     const wake = () => { $('.player').classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => { if (!$('.vp-bottom:hover')) $('.player').classList.add('idle'); else wake(); }, 3000); };
-    // Capture phase, so a press on the hidden bar shows it before the click is handled.
-    for (const ev of ['mousemove', 'pointerdown']) $('#s-player').addEventListener(ev, wake, true);
+    // Listen on the whole window, in the capture phase: a press on the hidden bar shows it before the click
+    // is handled, and movement still counts when something else is on top (a screen animation, an overlay).
+    for (const ev of ['mousemove', 'pointermove', 'pointerdown', 'wheel']) window.addEventListener(ev, () => { if (this.screen === 'player') wake(); }, { capture: true, passive: true });
     setInterval(() => {
       const show = Room.inRoom && !!Player.source;
       $('#syncBadge').classList.toggle('hidden', !show);
