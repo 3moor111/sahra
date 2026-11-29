@@ -11,7 +11,19 @@ permissions:
   contents: write
 
 jobs:
+  # Make the release once, first, so the two builds upload into it instead of each creating one.
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          v="v$(node -p "require('./package.json').version")"
+          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --title "Sahra ${v#v}" --notes "Windows: Sahra-Setup-${v#v}.exe · Mac: the .dmg for your Mac (arm64 = Apple silicon, x64 = Intel)." --target "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   windows:
+    needs: release
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

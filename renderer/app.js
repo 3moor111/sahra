@@ -276,8 +276,7 @@ const App = {
 
   renderMenu() {
     $('#greeting').textContent = t(greetingKey());
-    $('#menuName').textContent = Account.me.name;
-    $('#menuAvatar').replaceChildren(avatar({ name: Account.me.name, color: Account.me.color }, 'avatar-md'));
+    $('#menuName').textContent = (settings.get().lang === 'ar' ? '، ' : ', ') + Account.me.name;
     this.renderTogetherBar();
     this.renderCorner();
     this.renderSideRecent();
@@ -298,19 +297,22 @@ const App = {
     for (const f of incoming) strip.append(el('button', { class: 'f', type: 'button', onclick: () => Account.acceptFriend(f.id) }, avatar({ name: f.display_name, color: f.color }, 'avatar-sm'), `${f.display_name} · ${t('friend.accept')}`));
   },
 
-  /** Start screen: the last few things watched or listened to, one click to carry on. */
+  /** Start screen: a "Continue watching" row, like the streaming apps, one click to carry on. */
   renderSideRecent() {
     const box = $('#sideRecent');
     const seen = new Set();
-    const items = (Account.history || []).filter((h) => h.title && !(h.duration && h.position / h.duration > 0.95) && !seen.has(h.title) && seen.add(h.title)).slice(0, 4);
+    const items = (Account.history || []).filter((h) => h.title && !(h.duration && h.position / h.duration > 0.95) && !seen.has(h.title) && seen.add(h.title)).slice(0, 8);
     if (!items.length) return box.replaceChildren();
-    box.replaceChildren(el('h3', {}, t('browse.continue')), ...items.map((h) => {
+    box.replaceChildren(el('h3', {}, t('browse.continue')), el('div', { class: 'cw-row' }, items.map((h, i) => {
       const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
       const img = h.source?.image || h.source?.art || '';
-      return el('button', { class: 'recent-row', type: 'button', title: h.title, onclick: () => this.resume(h) },
-        el('span', { class: 'rr-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' }, img ? null : shortLabel(h.title)),
-        el('span', { class: 'rr-text' }, el('b', {}, h.title), pct ? el('i', { class: 'rr-bar' }, el('i', { style: `width:${pct}%` })) : el('small', {}, t(h.kind === 'music' ? 'card.musicT' : 'history.title'))));
-    }));
+      return el('button', { class: 'cw-card', type: 'button', title: h.title, style: `--i:${i}`, onclick: () => this.resume(h) },
+        el('span', { class: 'cw-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' },
+          img ? null : el('span', { class: 'ph' }, shortLabel(h.title)),
+          el('span', { class: 'cw-play', 'aria-hidden': 'true' }, icon('i-play')),
+          pct ? el('i', { class: 'cw-bar' }, el('i', { style: `width:${pct}%` })) : null),
+        el('span', { class: 'cw-text' }, el('b', {}, h.title), el('small', {}, { iptv: 'IPTV', youtube: 'YouTube', music: t('card.musicT'), web: t('card.linkT') }[h.kind] || t('card.fileT'))));
+    })));
   },
 
   resume(h) {
