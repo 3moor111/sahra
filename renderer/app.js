@@ -36,6 +36,8 @@ const App = {
     applyI18n();
     this.accounts = (await window.sahra.loadAccounts()) || [];
     this.bindShell();
+    const corner = $('.corner');
+    new ResizeObserver(() => document.documentElement.style.setProperty('--corner-w', corner.offsetWidth + 'px')).observe(corner);
     this.bindStart();
     this.bindAuth();
     this.bindIptv();
@@ -105,7 +107,7 @@ const App = {
 
   bindShell() {
     $('#btnBack').addEventListener('click', () => this.back());
-    $('#playerBack').addEventListener('click', () => this.back());
+    $('#playerBack').addEventListener('click', () => (Player.kind === 'music' ? this.back() : this.stop()));
     document.addEventListener('click', (e) => {
       const g = e.target.closest('[data-go]');
       if (g) this.go(g.dataset.go);
@@ -464,6 +466,58 @@ const App = {
       el('span', { class: 'poster-name' }, item.name));
   },
 
+  /** "Trending" for Movies or Series: this week's Top 10, worldwide or in Egypt, matched to the playlist. */
+  trendingRow(kind) {
+    const region = () => localStorage.getItem('sahra.trendRegion') || 'EG';
+    const strip = el('div', { class: 'strip trend-strip' });
+    const note = el('span', { class: 'trend-note muted' });
+    const seg = el('div', { class: 'seg seg-sm', role: 'tablist', 'aria-label': 'Trending where' },
+      [['global', 'trend.global'], ['EG', 'trend.egypt']].map(([r, k]) => el('button', { class: 'tab' + (region() === r ? ' active' : ''), type: 'button', role: 'tab', 'data-r': r, onclick: () => { localStorage.setItem('sahra.trendRegion', r); $$('.tab', seg).forEach((b) => b.classList.toggle('active', b.dataset.r === r)); load(); } }, t(k))));
+    const scroll = (dir) => strip.scrollBy({ left: (document.dir === 'rtl' ? -dir : dir) * strip.clientWidth * 0.85, behavior: 'smooth' });
+    const section = el('section', { class: 'row trend-row' },
+      el('div', { class: 'row-head' }, el('h3', {}, t('trend.title')), seg, note,
+        el('div', { class: 'row-nav' },
+          el('button', { type: 'button', 'aria-label': 'Scroll back', onclick: () => scroll(-1) }, icon('i-back')),
+          el('button', { type: 'button', 'aria-label': 'Scroll forward', onclick: () => scroll(1) }, icon('i-chevron')))),
+      strip);
+    const load = async () => {
+      const r = region();
+      strip.replaceChildren(...Array.from({ length: 8 }, () => el('div', { class: 'skel', style: 'width:168px;height:252px;flex:none' })));
+      note.textContent = r === 'EG' ? t('trend.loadingEg') : '';
+      let data;
+      try { data = await window.sahra.trending(r); } catch (e) { strip.replaceChildren(el('p', { class: 'muted' }, t('trend.error'))); note.textContent = ''; return; }
+      if (region() !== r || !section.isConnected) return;
+      const titles = data[kind] || [];
+      const all = await this.iptv.items(kind, 'all').catch(() => []);
+      const index = new Map();
+      for (const it of all) { const k = normTitle(it.name); if (k && !index.has(k)) index.set(k, it); }
+      const find = (title) => {
+        const k = normTitle(title);
+        if (index.has(k)) return index.get(k);
+        if (k.length < 4) return null;
+        for (const [key, it] of index) if (key.startsWith(k + ' ') || key === k) return it;
+        return null;
+      };
+      note.textContent = data.week ? t('trend.week', { d: new Date(data.week + 'T00:00:00').toLocaleDateString(settings.get().lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short' }) }) : '';
+      strip.replaceChildren(...titles.map((title, i) => {
+        const it = find(title);
+        const rank = el('span', { class: 'trend-rank num' }, String(i + 1));
+        if (it) {
+          const card = this.tile(it, i);
+          card.classList.add('trend-card');
+          card.prepend(rank);
+          return card;
+        }
+        return el('button', { class: 'poster-card trend-card missing', type: 'button', title: t('trend.notIn'), style: `--i:${i}`, onclick: () => { $('#tvSearch').value = title; this.search(title); } },
+          rank, el('div', { class: 'poster-img' }, el('span', { class: 'trend-title' }, title), el('small', {}, t('trend.notIn'))),
+          el('span', { class: 'poster-name' }, title));
+      }));
+      if (!titles.length) strip.replaceChildren(el('p', { class: 'muted' }, t('trend.error')));
+    };
+    load();
+    return section;
+  },
+
   async renderBrowse(kind, catId) {
     this.tab = kind;
     $$('#tvTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === kind));
@@ -475,7 +529,8 @@ const App = {
     const count = el('span', { class: 'count' });
     const grid = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') });
     const nudge = (d) => chips.scrollBy({ left: (document.dir === 'rtl' ? -d : d) * chips.clientWidth * 0.7, behavior: 'smooth' });
-    body.append(el('div', { class: 'browse-head' }, el('h2', {}, t('nav.' + kind)), el('div', { class: 'chips-wrap' }, chips, el('div', { class: 'row-nav' }, el('button', { type: 'button', 'aria-label': 'Previous categories', onclick: () => nudge(-1) }, icon('i-back')), el('button', { type: 'button', 'aria-label': 'More categories', onclick: () => nudge(1) }, icon('i-chevron')))), count), grid);
+    const trend = kind === 'movies' || kind === 'series' ? this.trendingRow(kind) : null;
+    body.append(el('div', { class: 'browse-head' }, el('h2', {}, t('nav.' + kind)), trend, el('div', { class: 'chips-wrap' }, chips, el('div', { class: 'row-nav' }, el('button', { type: 'button', 'aria-label': 'Previous categories', onclick: () => nudge(-1) }, icon('i-back')), el('button', { type: 'button', 'aria-label': 'More categories', onclick: () => nudge(1) }, icon('i-chevron')))), count), grid);
     grid.replaceWith(this.skeletonRow(kind));
     let cats;
     try { cats = await this.iptv.categories(kind); } catch (e) { body.append(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); return; }
@@ -602,7 +657,6 @@ const App = {
   playIptv(item) {
     const url = this.iptv.streamUrl(item);
     const source = { ...this.iptv.roomSource(item), relay: 'ondemand', image: item.logo || undefined };
-    this.closeDetail();
     this.startPlayback('media', source, { url, live: item.kind === 'live' });
   },
 
@@ -664,7 +718,7 @@ const App = {
     this.saveProgress();
     Player.stop();
     if (Room.inRoom && Room.canControl && Room.isOwner) { Room.source = null; Room.stopBroadcast(); Room.send({ type: 'source', source: null }); }
-    this.back();
+    if (this.screen === 'player') this.go(this.stack.pop() || 'menu', { replace: true });
   },
 
   // ---------- What the room tells us to play ----------
@@ -744,7 +798,6 @@ const App = {
 
   // ---------- Player ----------
   bindPlayer() {
-    $('#btnStop').addEventListener('click', () => this.stop());
     $('#btnResync').addEventListener('click', () => Room.resync());
     $('#webUrl').addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || Player.kind !== 'web') return;

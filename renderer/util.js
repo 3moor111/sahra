@@ -106,7 +106,7 @@ const I18N = {
     'greet.morning': 'صباح الخير', 'greet.afternoon': 'مساء الخير', 'greet.evening': 'سهرة سعيدة', 'greet.night': 'سهرة سعيدة',
     'auth.lede': 'شاهدوا معاً مع العائلة والأصدقاء أينما كانوا.', 'auth.signin': 'تسجيل الدخول', 'auth.signup': 'إنشاء حساب',
     'auth.username': 'اسم المستخدم', 'auth.display': 'الاسم الظاهر للآخرين', 'auth.password': 'كلمة المرور',
-    'auth.offline': 'المتابعة بدون حساب', 'auth.google': 'المتابعة باستخدام Google', 'auth.or': 'أو باسم مستخدم', 'auth.googleWait': 'أكمل تسجيل الدخول في المتصفح…', 'music.unavailable': 'لا يمكن تشغيل هذه الأغنية هنا. ننتقل إلى التالية.', 'auth.signout': 'تسجيل الخروج',
+    'auth.offline': 'المتابعة بدون حساب', 'auth.google': 'المتابعة باستخدام Google', 'auth.or': 'أو باسم مستخدم', 'auth.googleWait': 'أكمل تسجيل الدخول في المتصفح…', 'trend.title': 'الأكثر رواجاً', 'trend.global': 'عالمياً', 'trend.egypt': 'في مصر', 'trend.week': 'أسبوع {d}', 'trend.notIn': 'غير موجود في قائمتك · ابحث', 'trend.error': 'القائمة غير متاحة الآن.', 'trend.loadingEg': 'نجلب قائمة هذا الأسبوع…', 'music.unavailable': 'لا يمكن تشغيل هذه الأغنية هنا. ننتقل إلى التالية.', 'auth.signout': 'تسجيل الخروج',
     'opt.iptv': 'IPTV', 'opt.iptvSub': 'قنوات مباشرة وأفلام ومسلسلات من قائمتك',
     'opt.link': 'يوتيوب ونتفليكس والروابط', 'opt.linkSub': 'كل شخص يفتحه بحسابه',
     'opt.screen': 'شارك شاشتك', 'opt.screenSub': 'نافذة أو الشاشة كاملة مع الصوت',
@@ -141,6 +141,7 @@ const I18N = {
     'greet.morning': 'Good morning', 'greet.afternoon': 'Good afternoon', 'greet.evening': 'Good evening', 'greet.night': 'Good evening',
     'acc.unlimited': 'Unlimited', 'room.inRoom': 'Room {code} · {n}',
     'auth.googleWait': 'Finish signing in in your browser…',
+    'trend.title': 'Trending', 'trend.global': 'Globally', 'trend.egypt': 'In Egypt', 'trend.week': 'Week of {d}', 'trend.notIn': 'Not in your playlist · search', 'trend.error': 'Trending is not available right now.', 'trend.loadingEg': 'Getting this week’s list…',
     'music.unavailable': "This song can't play here. Skipping to the next one.",
     'browse.channels': '{n} channels', 'browse.titles': '{n} titles', 'browse.showing': 'showing {n}',
     'tg.newRoom': 'A new room starts when you pick something', 'friends.online': 'Online now:',
@@ -175,4 +176,14 @@ function applyI18n() {
     if (!(('ph:' + k) in EN_FROM_HTML)) EN_FROM_HTML['ph:' + k] = n.placeholder;
     n.placeholder = lang === 'ar' && I18N.ar[k] ? I18N.ar[k] : EN_FROM_HTML['ph:' + k];
   }
+}
+
+/** Loose title key: drops provider tags, years, quality marks and punctuation. */
+function normTitle(name) {
+  return String(name || '').toLowerCase()
+    .replace(/^\s*(\[[^\]]*\]|\|[^|]*\||[a-z]{2,3}\s*[-:|]\s+)/, '')
+    .replace(/\((19|20)\d\d\)|\b(19|20)\d\d\b/g, ' ')
+    .replace(/\b(4k|uhd|fhd|hd|sd|1080p|720p|multi|sub|dub|vip|netflix)\b/g, ' ')
+    .replace(/:\s*(season|limited series|part)\b.*$/, '')
+    .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/^the /, '').trim();
 }

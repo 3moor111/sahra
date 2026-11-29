@@ -11,6 +11,11 @@ contextBridge.exposeInMainWorld('sahra', {
   selectScreen: (id) => ipcRenderer.invoke('screen:select', id),
   googleAuth: (url) => ipcRenderer.invoke('auth:google', url),
   authRedirect: () => ipcRenderer.invoke('auth:redirect'),
+  download: (url, name) => ipcRenderer.invoke('download:start', { url, name }),
+  downloadCancel: (id) => ipcRenderer.invoke('download:cancel', id),
+  showFile: (p) => ipcRenderer.invoke('download:show', p),
+  onDownload: (fn) => ipcRenderer.on('download:progress', (_e, d) => fn(d)),
+  trending: (region) => ipcRenderer.invoke('trending', region),
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   platform: () => ipcRenderer.invoke('platform'),
 });

@@ -1,0 +1,323 @@
+/* Sahra's own video controls, drawn over a <video>: seek bar with buffered range and hover time,
+ * ±10 s, volume, speed, subtitles, audio language, quality, picture-in-picture, fullscreen,
+ * download, keyboard shortcuts. Used for IPTV, video links, files and room streams. */
+
+const VP_ICONS = {
+  play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/>',
+  pause: '<rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/>',
+  back10: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4 4v4.5h4.5"/><text x="12.2" y="15.6" font-size="7.2" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">10</text>',
+  fwd10: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M20 4v4.5h-4.5"/><text x="11.8" y="15.6" font-size="7.2" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">10</text>',
+  vol: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  volLow: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6"/>',
+  mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+  cc: '<rect x="3" y="5.5" width="18" height="13" rx="3"/><path d="M10.5 10.2a2.3 2.3 0 1 0 0 3.6M17 10.2a2.3 2.3 0 1 0 0 3.6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  pip: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><rect x="12" y="11.5" width="7" height="5.5" rx="1.2" fill="currentColor" stroke="none"/>',
+  full: '<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/>',
+  exitFull: '<path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20"/>',
+  download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+};
+function vpIcon(name, cls = 'ic') {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('class', cls);
+  s.innerHTML = VP_ICONS[name];
+  return s;
+}
+
+const VP_PREFS = {
+  get() { try { return JSON.parse(localStorage.getItem('sahra.vp') || '{}'); } catch { return {}; } },
+  set(p) { try { localStorage.setItem('sahra.vp', JSON.stringify({ ...this.get(), ...p })); } catch {} },
+};
+
+class VideoControls {
+  /**
+   * @param host     element that holds the video (fullscreen target is the whole player)
+   * @param video    the <video>
+   * @param opts     { live, hls, download: () => void, canSeek }
+   */
+  constructor(host, video, opts = {}) {
+    this.v = video;
+    this.opts = opts;
+    this.host = host;
+    const prefs = VP_PREFS.get();
+    video.controls = false;
+    if (typeof prefs.volume === 'number') video.volume = prefs.volume;
+    if (prefs.muted) video.muted = true;
+
+    const btn = (name, label, onclick, extra = '') => {
+      const b = el('button', { class: 'vp-btn ' + extra, type: 'button', 'aria-label': label, title: label, onclick: (e) => { e.stopPropagation(); onclick(e); } });
+      b.append(vpIcon(name));
+      return b;
+    };
+
+    // Centre: buffering ring and the play/pause flash
+    this.spinner = el('div', { class: 'vp-spinner', 'aria-hidden': 'true' });
+    this.flash = el('div', { class: 'vp-flash', 'aria-hidden': 'true' });
+    this.bigPlay = el('button', { class: 'vp-bigplay', type: 'button', 'aria-label': 'Play', onclick: (e) => { e.stopPropagation(); this.toggle(); } }, vpIcon('play'));
+
+    // Seek bar
+    this.buf = el('div', { class: 'vp-buf' });
+    this.fill = el('div', { class: 'vp-fill' });
+    this.knob = el('div', { class: 'vp-knob' });
+    this.tip = el('div', { class: 'vp-tip num' });
+    this.bar = el('div', { class: 'vp-bar', role: 'slider', tabindex: '0', 'aria-label': 'Seek' }, el('div', { class: 'vp-track' }, this.buf, this.fill), this.knob, this.tip);
+
+    // Buttons
+    this.playBtn = btn('play', 'Play (Space)', () => this.toggle());
+    this.backBtn = btn('back10', 'Back 10 seconds (←)', () => this.skip(-10));
+    this.fwdBtn = btn('fwd10', 'Forward 10 seconds (→)', () => this.skip(10));
+    this.volBtn = btn('vol', 'Mute (M)', () => this.setMuted(!this.v.muted));
+    this.volRange = el('input', { class: 'vp-vol', type: 'range', min: 0, max: 1, step: 0.02, 'aria-label': 'Volume' });
+    this.volRange.addEventListener('input', () => { this.v.volume = +this.volRange.value; this.setMuted(+this.volRange.value === 0); });
+    this.volRange.addEventListener('click', (e) => e.stopPropagation());
+    this.time = el('span', { class: 'vp-time num' });
+    this.liveBadge = el('button', { class: 'vp-live', type: 'button', onclick: (e) => { e.stopPropagation(); this.goLive(); } }, el('i'), 'LIVE');
+    this.ccBtn = btn('cc', 'Subtitles (C)', (e) => this.menu('cc', e.currentTarget));
+    this.gearBtn = btn('gear', 'Settings', (e) => this.menu('settings', e.currentTarget));
+    this.pipBtn = btn('pip', 'Picture in picture', () => this.pip());
+    this.fullBtn = btn('full', 'Fullscreen (F)', () => this.fullscreen());
+    this.dlBtn = opts.download ? btn('download', 'Download', () => opts.download(), 'vp-dl') : null;
+    this.pop = el('div', { class: 'vp-menu hidden', role: 'menu' });
+    this.pop.addEventListener('click', (e) => e.stopPropagation());
+
+    const live = () => this.isLive;
+    this.ui = el('div', { class: 'vp' + (live() ? ' is-live' : '') },
+      this.spinner, this.flash, this.bigPlay,
+      el('div', { class: 'vp-bottom' },
+        this.bar,
+        el('div', { class: 'vp-row' },
+          this.playBtn, this.backBtn, this.fwdBtn,
+          el('div', { class: 'vp-volwrap' }, this.volBtn, this.volRange),
+          this.time, this.liveBadge,
+          el('span', { class: 'vp-spacer' }),
+          this.dlBtn, this.ccBtn, this.gearBtn, this.pipBtn, this.fullBtn)),
+      this.pop);
+    host.append(this.ui);
+
+    // Click the picture: play/pause. Double-click: fullscreen.
+    let clickTimer;
+    this.ui.addEventListener('click', (e) => {
+      if (e.target !== this.ui) return;
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => this.toggle(true), 220);
+    });
+    this.ui.addEventListener('dblclick', (e) => { if (e.target === this.ui) { clearTimeout(clickTimer); this.fullscreen(); } });
+    document.addEventListener('click', this.closeMenu = () => this.pop.classList.add('hidden'));
+
+    this.bindSeek();
+    const sync = () => this.render();
+    for (const ev of ['play', 'pause', 'timeupdate', 'durationchange', 'progress', 'volumechange', 'ratechange', 'loadedmetadata', 'seeked'])
+      video.addEventListener(ev, sync);
+    video.addEventListener('waiting', () => this.ui.classList.add('buffering'));
+    for (const ev of ['playing', 'canplay', 'seeked', 'pause']) video.addEventListener(ev, () => this.ui.classList.remove('buffering'));
+    video.addEventListener('loadstart', () => this.ui.classList.add('buffering'));
+    document.addEventListener('fullscreenchange', this.onFs = () => this.render());
+    document.addEventListener('keydown', this.onKey = (e) => this.key(e));
+    video.addEventListener('enterpictureinpicture', sync);
+    video.addEventListener('leavepictureinpicture', sync);
+    if (opts.hls) opts.hls.on(Hls.Events.MANIFEST_PARSED, sync);
+    this.ui.classList.add('buffering');
+    if (typeof prefs.rate === 'number' && !live()) video.playbackRate = prefs.rate;
+    this.render();
+  }
+
+  get isLive() { return !!this.opts.live || (this.v.readyState > 0 && !Number.isFinite(this.v.duration)); }
+  get canSeek() { return this.opts.canSeek !== false && !this.isLive; }
+
+  toggle(flash) {
+    if (this.v.paused) this.v.play().catch(() => {}); else this.v.pause();
+    if (flash) this.showFlash(this.v.paused ? 'pause' : 'play');
+  }
+  showFlash(name) {
+    this.flash.replaceChildren(vpIcon(name));
+    this.flash.classList.remove('go'); void this.flash.offsetWidth; this.flash.classList.add('go');
+  }
+  skip(s) {
+    if (!this.canSeek) return;
+    this.v.currentTime = Math.max(0, Math.min((this.v.duration || 0) - 0.5, this.v.currentTime + s));
+    this.showFlash(s < 0 ? 'back10' : 'fwd10');
+  }
+  setMuted(m) {
+    this.v.muted = m;
+    if (!m && this.v.volume === 0) this.v.volume = 0.5;
+    VP_PREFS.set({ muted: m, volume: this.v.volume });
+  }
+  goLive() {
+    const r = this.v.seekable;
+    if (r && r.length) this.v.currentTime = r.end(r.length - 1) - 1;
+    this.v.play().catch(() => {});
+  }
+  async pip() {
+    try { document.pictureInPictureElement ? await document.exitPictureInPicture() : await this.v.requestPictureInPicture(); } catch { toast('Picture in picture is not available for this video.'); }
+  }
+  fullscreen() {
+    const target = this.host.closest('.player') || this.host;
+    document.fullscreenElement ? document.exitFullscreen() : target.requestFullscreen().catch(() => {});
+  }
+
+  bindSeek() {
+    const pos = (e) => { const r = this.bar.getBoundingClientRect(); const x = Math.min(Math.max(e.clientX - r.left, 0), r.width); return { frac: r.width ? x / r.width : 0, x }; };
+    const isRtl = () => getComputedStyle(this.bar).direction === 'rtl';
+    const frac = (e) => { const p = pos(e); return { ...p, frac: isRtl() ? 1 - p.frac : p.frac }; };
+    this.bar.addEventListener('mousemove', (e) => {
+      if (!this.canSeek || !this.v.duration) return;
+      const p = frac(e);
+      this.tip.textContent = fmtTime(p.frac * this.v.duration);
+      this.tip.style.left = pos(e).x + 'px';
+    });
+    this.bar.addEventListener('pointerdown', (e) => {
+      if (!this.canSeek || !this.v.duration) return;
+      e.stopPropagation();
+      this.bar.setPointerCapture(e.pointerId);
+      this.scrub = true;
+      this.ui.classList.add('scrubbing');
+      const move = (ev) => { this.scrubFrac = frac(ev).frac; this.render(); };
+      const up = (ev) => {
+        this.bar.removeEventListener('pointermove', move);
+        this.bar.removeEventListener('pointerup', up);
+        this.scrub = false;
+        this.ui.classList.remove('scrubbing');
+        this.v.currentTime = frac(ev).frac * this.v.duration;
+      };
+      move(e);
+      this.bar.addEventListener('pointermove', move);
+      this.bar.addEventListener('pointerup', up);
+    });
+    this.bar.addEventListener('click', (e) => e.stopPropagation());
+    this.bar.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); this.skip((e.key === 'ArrowRight') !== (getComputedStyle(this.bar).direction === 'rtl') ? 5 : -5); }
+    });
+  }
+
+  key(e) {
+    if (!this.ui.isConnected || App.screen !== 'player') return;
+    if (e.target.closest && e.target.closest('input, textarea, [contenteditable], .drawer')) return;
+    const k = e.key.toLowerCase();
+    const map = {
+      ' ': () => this.toggle(true), k: () => this.toggle(true),
+      arrowleft: () => this.skip(-10), j: () => this.skip(-10),
+      arrowright: () => this.skip(10), l: () => this.skip(10),
+      arrowup: () => { this.v.volume = Math.min(1, this.v.volume + 0.05); this.setMuted(false); },
+      arrowdown: () => { this.v.volume = Math.max(0, this.v.volume - 0.05); VP_PREFS.set({ volume: this.v.volume }); },
+      m: () => this.setMuted(!this.v.muted), f: () => this.fullscreen(), c: () => this.toggleSubs(),
+    };
+    if (!map[k] || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    map[k]();
+    this.host.closest('.player')?.dispatchEvent(new Event('mousemove'));
+  }
+
+  // ---------- Subtitles, audio, quality, speed ----------
+  subTracks() {
+    const h = this.opts.hls;
+    if (h && h.subtitleTracks && h.subtitleTracks.length) return h.subtitleTracks.map((t, i) => ({ id: i, label: t.name || t.lang || `Track ${i + 1}`, on: h.subtitleTrack === i && h.subtitleDisplay !== false }));
+    return [...this.v.textTracks].filter((t) => /subtitles|captions/.test(t.kind)).map((t, i) => ({ id: i, label: t.label || t.language || `Track ${i + 1}`, on: t.mode === 'showing' }));
+  }
+  setSub(id) {
+    const h = this.opts.hls;
+    if (h && h.subtitleTracks && h.subtitleTracks.length) { h.subtitleTrack = id; h.subtitleDisplay = id >= 0; }
+    else [...this.v.textTracks].filter((t) => /subtitles|captions/.test(t.kind)).forEach((t, i) => (t.mode = i === id ? 'showing' : 'disabled'));
+    if (id >= 0) VP_PREFS.set({ subLang: this.subTracks()[id]?.label }); else VP_PREFS.set({ subLang: null });
+  }
+  toggleSubs() {
+    const tr = this.subTracks();
+    if (!tr.length) return toast('This video has no subtitles.');
+    const on = tr.findIndex((t) => t.on);
+    this.setSub(on >= 0 ? -1 : 0);
+    toast(on >= 0 ? 'Subtitles off' : `Subtitles: ${tr[0].label}`);
+  }
+  audioTracks() {
+    const h = this.opts.hls;
+    if (h && h.audioTracks && h.audioTracks.length > 1) return h.audioTracks.map((t, i) => ({ id: i, label: t.name || t.lang || `Audio ${i + 1}`, on: h.audioTrack === i }));
+    const a = this.v.audioTracks;
+    if (a && a.length > 1) return [...a].map((t, i) => ({ id: i, label: t.label || t.language || `Audio ${i + 1}`, on: t.enabled }));
+    return [];
+  }
+  setAudio(id) {
+    const h = this.opts.hls;
+    if (h && h.audioTracks && h.audioTracks.length > 1) h.audioTrack = id;
+    else if (this.v.audioTracks) [...this.v.audioTracks].forEach((t, i) => (t.enabled = i === id));
+  }
+  levels() {
+    const h = this.opts.hls;
+    if (!h || !h.levels || h.levels.length < 2) return [];
+    return [{ id: -1, label: 'Auto', on: h.autoLevelEnabled }, ...h.levels.map((l, i) => ({ id: i, label: l.height ? `${l.height}p` : `${Math.round(l.bitrate / 1000)} kbps`, on: !h.autoLevelEnabled && h.currentLevel === i })).reverse()];
+  }
+
+  menu(kind, anchor) {
+    if (!this.pop.classList.contains('hidden') && this.pop.dataset.kind === kind) return this.pop.classList.add('hidden');
+    this.pop.dataset.kind = kind;
+    const item = (label, on, fn, sub) => el('button', { class: 'vp-item' + (on ? ' on' : ''), type: 'button', role: 'menuitemradio', 'aria-checked': on ? 'true' : 'false', onclick: fn },
+      el('span', { class: 'vp-check' }, on ? vpIcon('check') : null), el('span', {}, label), sub ? el('span', { class: 'vp-sub' }, sub) : null);
+    const list = (title, items, back) => {
+      const head = el('div', { class: 'vp-head' }, back ? el('button', { class: 'vp-backbtn', type: 'button', 'aria-label': 'Back', onclick: back }, vpIcon('chevron')) : null, title);
+      this.pop.replaceChildren(head, ...items);
+    };
+    const render = {
+      cc: () => {
+        const tr = this.subTracks();
+        if (!tr.length) return list('Subtitles', [el('p', { class: 'vp-empty' }, 'This video has no subtitles.')]);
+        list('Subtitles', [item('Off', !tr.some((t) => t.on), () => { this.setSub(-1); render.cc(); }), ...tr.map((t) => item(t.label, t.on, () => { this.setSub(t.id); render.cc(); }))]);
+      },
+      settings: () => {
+        const rate = this.v.playbackRate;
+        const lv = this.levels(), au = this.audioTracks();
+        const rows = [];
+        if (!this.isLive) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.speed() }, el('span', { class: 'vp-check' }), el('span', {}, 'Speed'), el('span', { class: 'vp-sub' }, rate === 1 ? 'Normal' : `${rate}×`), vpIcon('chevron')));
+        if (lv.length) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.quality() }, el('span', { class: 'vp-check' }), el('span', {}, 'Quality'), el('span', { class: 'vp-sub' }, (lv.find((l) => l.on) || lv[0]).label), vpIcon('chevron')));
+        if (au.length) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.audio() }, el('span', { class: 'vp-check' }), el('span', {}, 'Audio'), el('span', { class: 'vp-sub' }, (au.find((a) => a.on) || au[0]).label), vpIcon('chevron')));
+        if (!rows.length) rows.push(el('p', { class: 'vp-empty' }, 'Nothing to change for this stream.'));
+        list('Settings', rows);
+      },
+      speed: () => list('Speed', [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((r) => item(r === 1 ? 'Normal' : `${r}×`, this.v.playbackRate === r, () => { this.v.playbackRate = r; VP_PREFS.set({ rate: r }); render.speed(); })), () => render.settings()),
+      quality: () => list('Quality', this.levels().map((l) => item(l.label, l.on, () => { this.opts.hls.currentLevel = l.id; setTimeout(render.quality, 50); })), () => render.settings()),
+      audio: () => list('Audio', this.audioTracks().map((a) => item(a.label, a.on, () => { this.setAudio(a.id); setTimeout(render.audio, 50); })), () => render.settings()),
+    };
+    render[kind]();
+    this.pop.classList.remove('hidden');
+    const r = anchor.getBoundingClientRect(), hr = this.ui.getBoundingClientRect();
+    this.pop.style.insetInlineEnd = Math.max(12, hr.right - r.right - 40) + 'px';
+  }
+
+  render() {
+    const v = this.v;
+    const live = this.isLive;
+    this.ui.classList.toggle('is-live', live);
+    this.ui.classList.toggle('paused', v.paused);
+    this.playBtn.replaceChildren(vpIcon(v.paused ? 'play' : 'pause'));
+    this.playBtn.setAttribute('aria-label', v.paused ? 'Play (Space)' : 'Pause (Space)');
+    this.volBtn.replaceChildren(vpIcon(v.muted || v.volume === 0 ? 'mute' : v.volume < 0.5 ? 'volLow' : 'vol'));
+    this.volRange.value = v.muted ? 0 : v.volume;
+    this.volRange.style.setProperty('--p', (v.muted ? 0 : v.volume) * 100 + '%');
+    this.fullBtn.replaceChildren(vpIcon(document.fullscreenElement ? 'exitFull' : 'full'));
+    this.pipBtn.classList.toggle('hidden', !document.pictureInPictureEnabled || !!v.srcObject && !v.videoWidth);
+    this.ccBtn.classList.toggle('hidden', !this.subTracks().length);
+    const d = v.duration;
+    if (!live && Number.isFinite(d) && d > 0) {
+      const t = this.scrub ? this.scrubFrac * d : v.currentTime;
+      const p = (t / d) * 100;
+      this.fill.style.width = p + '%';
+      this.knob.style.insetInlineStart = p + '%';
+      let b = 0;
+      for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 1) b = Math.max(b, v.buffered.end(i));
+      this.buf.style.width = (b / d) * 100 + '%';
+      this.time.textContent = `${fmtTime(t)} / ${fmtTime(d)}`;
+    } else {
+      this.time.textContent = '';
+    }
+    const r = v.seekable;
+    const behind = live && r && r.length && r.end(r.length - 1) - v.currentTime > 8;
+    this.liveBadge.classList.toggle('behind', !!behind);
+  }
+
+  destroy() {
+    document.removeEventListener('keydown', this.onKey);
+    document.removeEventListener('fullscreenchange', this.onFs);
+    document.removeEventListener('click', this.closeMenu);
+    if (document.pictureInPictureElement === this.v) document.exitPictureInPicture().catch(() => {});
+    this.ui.remove();
+  }
+}

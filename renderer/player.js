@@ -7,11 +7,11 @@
 
 class MediaAdapter {
   // Direct media: IPTV streams (.m3u8 / .ts), .mp4 links, local files.
-  constructor(stage, { url, file, live }) {
+  constructor(stage, { url, file, live, title }) {
     this.live = !!live;
     this.suppressUntil = 0;
     this.onLocal = () => {};
-    const v = (this.video = el('video', { controls: true, autoplay: true, playsinline: true }));
+    const v = (this.video = el('video', { autoplay: true, playsinline: true }));
     v.crossOrigin = 'anonymous'; // lets us captureStream() for relay (CORS headers are added in main.js)
     stage.append(v);
 
@@ -38,6 +38,12 @@ class MediaAdapter {
     }
     v.addEventListener('error', () => {
       if (!this.hls && !this.mpegts) toast('This video format could not be played.');
+    });
+    // Films and episodes from a link can be saved for later; live channels cannot.
+    const canDownload = !live && !file && /^https?:\/\//i.test(url || '') && !/\.m3u8(\?|$)/i.test(url);
+    this.controls = new VideoControls(stage, v, {
+      live, hls: this.hls,
+      download: canDownload ? () => Downloads.start(url, title) : null,
     });
     // A channel that never sends video: say so instead of leaving a black screen.
     this.stallTimer = setTimeout(() => {
@@ -75,6 +81,7 @@ class MediaAdapter {
 
   destroy() {
     clearTimeout(this.stallTimer);
+    this.controls?.destroy();
     this.hls?.destroy();
     this.mpegts?.destroy();
     this.video.pause();
@@ -140,9 +147,10 @@ class StreamAdapter {
   // Shows a live WebRTC stream from another member (screen share or relayed video).
   constructor(stage, { waitingText }) {
     this.onLocal = () => {};
-    this.video = el('video', { autoplay: true, playsinline: true, controls: true });
+    this.video = el('video', { autoplay: true, playsinline: true });
     this.msg = el('div', { class: 'overlay-msg' }, waitingText || 'Waiting for the stream…');
     stage.append(this.video, this.msg);
+    this.controls = new VideoControls(stage, this.video, { live: true, canSeek: false });
   }
   setStream(stream) {
     this.video.srcObject = stream;
@@ -151,7 +159,7 @@ class StreamAdapter {
   }
   state() { return { time: 0, paused: false, live: true }; }
   apply() {}
-  destroy() { this.video.srcObject = null; this.video.remove(); this.msg.remove(); }
+  destroy() { this.controls?.destroy(); this.video.srcObject = null; this.video.remove(); this.msg.remove(); }
 }
 
 class LocalPreviewAdapter extends StreamAdapter {
@@ -356,6 +364,7 @@ const Player = {
     const stage = $('#stage');
     stage.innerHTML = '';
     const map = { media: MediaAdapter, web: WebAdapter, stream: StreamAdapter, preview: LocalPreviewAdapter, music: MusicAdapter };
+    if (kind === 'media' && opts) opts.title = opts.title || source.title;
     this.adapter = kind === 'preview' ? new LocalPreviewAdapter(stage, opts) : new map[kind](stage, opts);
     this.kind = kind;
     this.source = source;
@@ -364,6 +373,7 @@ const Player = {
 
     $('#playerTitle').textContent = source.title || 'Playing';
     $('#s-player').classList.toggle('music-mode', kind === 'music');
+    $('#s-player').classList.toggle('web-mode', kind === 'web');
     $('#webUrl').classList.toggle('hidden', kind !== 'web');
     if (kind === 'web') $('#webUrl').value = opts.url;
     const np = $('#nowPlaying');
@@ -387,3 +397,42 @@ const Player = {
     }
   },
 };
+
+/* Downloads of films and episodes. Saving and progress happen in the main process; this shows
+ * a small card with the progress and a "Show in folder" button when it finishes. */
+const Downloads = {
+  items: new Map(),
+  async start(url, title) {
+    const ext = ((url.split('?')[0].match(/\.([a-z0-9]{2,4})$/i) || [])[1] || 'mp4').toLowerCase();
+    const name = String(title || 'video').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + '.' + ext;
+    const res = await window.sahra.download(url, name);
+    if (!res || res.canceled) return;
+    this.items.set(res.id, { name, received: 0, total: 0, state: 'progressing' });
+    toast(`Downloading “${name}”…`);
+    this.render();
+  },
+  update(d) {
+    const it = this.items.get(d.id);
+    if (!it) return;
+    Object.assign(it, d);
+    if (d.state === 'completed') toast(`Saved “${it.name}”.`);
+    if (d.state === 'interrupted' || d.state === 'cancelled') toast(`Download stopped: ${it.name}`);
+    this.render();
+  },
+  render() {
+    let box = $('#downloads');
+    if (!box) { box = el('div', { id: 'downloads', class: 'downloads' }); document.body.append(box); }
+    box.replaceChildren(...[...this.items].map(([id, it]) => {
+      const pct = it.total ? Math.round((it.received / it.total) * 100) : 0;
+      const done = it.state === 'completed';
+      return el('div', { class: 'dl-card glass' + (done ? ' done' : '') },
+        el('div', { class: 'dl-top' }, el('b', { class: 'dl-name' }, it.name),
+          el('button', { class: 'vp-btn dl-x', type: 'button', 'aria-label': done ? 'Dismiss' : 'Cancel download', onclick: () => { if (!done && it.state === 'progressing') window.sahra.downloadCancel(id); this.items.delete(id); this.render(); } }, icon('i-x'))),
+        done ? el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => window.sahra.showFile(it.path) }, 'Show in folder')
+          : el('div', { class: 'dl-bar' }, el('i', { style: `width:${pct}%` })),
+        done ? null : el('small', { class: 'muted num' }, it.state === 'progressing' ? (it.total ? `${pct}% · ${fmtBytes(it.received)} of ${fmtBytes(it.total)}` : fmtBytes(it.received)) : 'Stopped'));
+    }));
+  },
+};
+function fmtBytes(n) { return n > 1e9 ? (n / 1e9).toFixed(2) + ' GB' : (n / 1e6).toFixed(0) + ' MB'; }
+window.sahra?.onDownload?.((d) => Downloads.update(d));

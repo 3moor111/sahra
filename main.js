@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, desktopCapturer, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, session, desktopCapturer, safeStorage, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -93,6 +93,7 @@ app.whenReady().then(() => {
     cb(process.platform === 'win32' ? { video: chosen, audio: 'loopback' } : { video: chosen });
   });
 
+  hookDownloads(session.defaultSession);
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
@@ -217,6 +218,94 @@ ipcMain.handle('auth:google', (_e, url) => new Promise((resolve, reject) => {
   authServer.listen(AUTH_PORT, '127.0.0.1', () => shell.openExternal(url));
 }));
 ipcMain.handle('auth:redirect', () => `http://127.0.0.1:${AUTH_PORT}/auth/callback`);
+
+// Downloads: ask where to save, then let Chromium fetch it (with the IPTV client header) and
+// report progress to the window.
+const downloads = new Map(); // id -> DownloadItem
+const pendingSave = []; // { url, path, id }
+let nextDl = 1;
+ipcMain.handle('download:start', async (_e, { url, name }) => {
+  if (!/^https?:\/\//.test(url)) throw new Error('Bad address');
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('downloads'), name) });
+  if (r.canceled || !r.filePath) return { canceled: true };
+  const id = nextDl++;
+  pendingSave.push({ url, path: r.filePath, id });
+  win.webContents.downloadURL(url);
+  return { id };
+});
+ipcMain.handle('download:cancel', (_e, id) => downloads.get(id)?.cancel());
+ipcMain.handle('download:show', (_e, p) => { if (p) shell.showItemInFolder(p); });
+function hookDownloads(ses) {
+  ses.on('will-download', (_e, item) => {
+    const i = pendingSave.findIndex((p) => p.url === item.getURLChain()[0] || p.url === item.getURL());
+    if (i < 0) return; // not one of ours (e.g. a site's own download): Chromium's default dialog
+    const { path: savePath, id } = pendingSave.splice(i, 1)[0];
+    item.setSavePath(savePath);
+    downloads.set(id, item);
+    const send = (state) => win?.webContents.send('download:progress', { id, state, received: item.getReceivedBytes(), total: item.getTotalBytes(), path: savePath });
+    let last = 0;
+    item.on('updated', (_ev, state) => { if (Date.now() - last > 500) { last = Date.now(); send(state); } });
+    item.once('done', (_ev, state) => { downloads.delete(id); send(state); });
+  });
+}
+
+// What is trending: Netflix publishes its weekly Top 10 (worldwide and per country) as open data.
+const TOP10 = 'https://www.netflix.com/tudum/top10/data/';
+const TREND_FILE = () => path.join(app.getPath('userData'), 'trending.json');
+function readTrendCache() { try { return JSON.parse(fs.readFileSync(TREND_FILE(), 'utf8')); } catch { return {}; } }
+async function* tsvLines(url) {
+  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (!res.ok) throw new Error(`Trending list answered ${res.status}`);
+  const dec = new TextDecoder();
+  let rest = '';
+  for await (const chunk of res.body) {
+    rest += dec.decode(chunk, { stream: true });
+    const lines = rest.split('\n');
+    rest = lines.pop();
+    for (const l of lines) yield l.replace(/\r$/, '').split('\t');
+  }
+  if (rest) yield rest.split('\t');
+}
+const uniqTitles = (rows) => [...new Set(rows.map((r) => r.title))].slice(0, 20);
+async function fetchTrending(region) {
+  if (region === 'global') {
+    // week, category, weekly_rank, show_title, season_title, weekly_hours_viewed, runtime, weekly_views
+    let week = '', rows = [];
+    for await (const c of tsvLines(TOP10 + 'all-weeks-global.tsv')) {
+      if (c[0] === 'week' || !c[3]) continue;
+      if (c[0] > week) { week = c[0]; rows = []; }
+      if (c[0] === week) rows.push({ cat: c[1], title: c[3], views: +c[7] || +c[5] || 0 });
+    }
+    const pick = (re) => uniqTitles(rows.filter((r) => re.test(r.cat)).sort((a, b) => b.views - a.views));
+    return { week, movies: pick(/^Films/), series: pick(/^TV/) };
+  }
+  // country_name, country_iso2, week, category, weekly_rank, show_title, ... (grouped by country)
+  let seen = false, week = '', rows = [];
+  for await (const c of tsvLines(TOP10 + 'all-weeks-countries.tsv')) {
+    if (c[1] === region) {
+      seen = true;
+      if (c[2] > week) { week = c[2]; rows = []; }
+      if (c[2] === week) rows.push({ cat: c[3], rank: +c[4], title: c[5] });
+    } else if (seen) break; // past this country's rows: stop downloading
+  }
+  const pick = (re) => uniqTitles(rows.filter((r) => re.test(r.cat)).sort((a, b) => a.rank - b.rank));
+  return { week, movies: pick(/^Films/), series: pick(/^TV/) };
+}
+ipcMain.handle('trending', async (_e, region) => {
+  if (!/^(global|[A-Z]{2})$/.test(region)) throw new Error('Unknown region');
+  const cache = readTrendCache();
+  const hit = cache[region];
+  if (hit && Date.now() - hit.at < 12 * 3600 * 1000) return hit.data;
+  try {
+    const data = await fetchTrending(region);
+    cache[region] = { at: Date.now(), data };
+    fs.writeFileSync(TREND_FILE(), JSON.stringify(cache));
+    return data;
+  } catch (e) {
+    if (hit) return hit.data; // offline: last known list
+    throw e;
+  }
+});
 
 ipcMain.handle('open-external', (_e, url) => { if (/^https?:/.test(url)) shell.openExternal(url); });
 ipcMain.handle('platform', () => process.platform);
