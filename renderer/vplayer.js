@@ -1,6 +1,6 @@
 /* Sahra's own video controls, drawn over a <video>: seek bar with buffered range and hover time,
  * ±10 s, volume, speed, subtitles, audio language, quality, picture-in-picture, fullscreen,
- * download, keyboard shortcuts. Used for IPTV, video links, files and room streams. */
+ * keyboard shortcuts. Used for IPTV, video links, files and room streams. */
 
 const VP_ICONS = {
   play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/>',
@@ -15,7 +15,6 @@ const VP_ICONS = {
   pip: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><rect x="12" y="11.5" width="7" height="5.5" rx="1.2" fill="currentColor" stroke="none"/>',
   full: '<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/>',
   exitFull: '<path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20"/>',
-  download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
 };
@@ -36,7 +35,7 @@ class VideoControls {
   /**
    * @param host     element that holds the video (fullscreen target is the whole player)
    * @param video    the <video>
-   * @param opts     { live, hls, download: () => void, canSeek }
+   * @param opts     { live, hls, canSeek }
    */
   constructor(host, video, opts = {}) {
     this.v = video;
@@ -79,7 +78,6 @@ class VideoControls {
     this.gearBtn = btn('gear', 'Settings', (e) => this.menu('settings', e.currentTarget));
     this.pipBtn = btn('pip', 'Picture in picture', () => this.pip());
     this.fullBtn = btn('full', 'Fullscreen (F)', () => this.fullscreen());
-    this.dlBtn = opts.download ? btn('download', 'Download', () => opts.download(), 'vp-dl') : null;
     this.pop = el('div', { class: 'vp-menu hidden', role: 'menu' });
     this.pop.addEventListener('click', (e) => e.stopPropagation());
 
@@ -93,7 +91,7 @@ class VideoControls {
           el('div', { class: 'vp-volwrap' }, this.volBtn, this.volRange),
           this.time, this.liveBadge,
           el('span', { class: 'vp-spacer' }),
-          this.dlBtn, this.ccBtn, this.gearBtn, this.pipBtn, this.fullBtn)),
+          this.ccBtn, this.gearBtn, this.pipBtn, this.fullBtn)),
       this.pop);
     host.append(this.ui);
 
@@ -153,7 +151,13 @@ class VideoControls {
   async pip() {
     try { document.pictureInPictureElement ? await document.exitPictureInPicture() : await this.v.requestPictureInPicture(); } catch { toast('Picture in picture is not available for this video.'); }
   }
-  fullscreen() {
+  /** Fullscreen is the whole app window (it already starts fullscreen): the button switches it
+   * between fullscreen and a normal maximised window, like F11. */
+  async fullscreen() {
+    if (window.sahra?.fullscreen) {
+      VideoControls.windowFs = await window.sahra.fullscreen(!VideoControls.windowFs);
+      return this.render();
+    }
     const target = this.host.closest('.player') || this.host;
     document.fullscreenElement ? document.exitFullscreen() : target.requestFullscreen().catch(() => {});
   }
@@ -292,7 +296,9 @@ class VideoControls {
     this.volBtn.replaceChildren(vpIcon(v.muted || v.volume === 0 ? 'mute' : v.volume < 0.5 ? 'volLow' : 'vol'));
     this.volRange.value = v.muted ? 0 : v.volume;
     this.volRange.style.setProperty('--p', (v.muted ? 0 : v.volume) * 100 + '%');
-    this.fullBtn.replaceChildren(vpIcon(document.fullscreenElement ? 'exitFull' : 'full'));
+    const fs = window.sahra?.fullscreen ? VideoControls.windowFs : !!document.fullscreenElement;
+    this.fullBtn.replaceChildren(vpIcon(fs ? 'exitFull' : 'full'));
+    this.fullBtn.setAttribute('aria-label', fs ? 'Exit fullscreen (F)' : 'Fullscreen (F)');
     this.pipBtn.classList.toggle('hidden', !document.pictureInPictureEnabled || !!v.srcObject && !v.videoWidth);
     this.ccBtn.classList.toggle('hidden', !this.subTracks().length);
     const d = v.duration;
@@ -321,3 +327,7 @@ class VideoControls {
     this.ui.remove();
   }
 }
+
+VideoControls.windowFs = true;
+window.sahra?.fullscreen?.().then((v) => (VideoControls.windowFs = v));
+window.sahra?.onFullscreen?.((v) => { VideoControls.windowFs = v; Player.adapter?.controls?.render(); });

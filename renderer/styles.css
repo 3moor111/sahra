@@ -644,7 +644,6 @@ body.revealing .app { animation: appReveal .7s cubic-bezier(.2, .8, .2, 1) both;
 .vp-btn:active { transform: scale(.92); }
 .vp-btn .ic { width: 24px; height: 24px; stroke-width: 1.9; }
 .vp-row > .vp-btn:first-child .ic { width: 28px; height: 28px; }
-.vp-dl { color: var(--gold); }
 .vp-time { font-size: 15px; font-weight: 500; color: rgba(255,255,255,.9); margin-inline-start: 10px; letter-spacing: .01em; }
 .vp-volwrap { display: flex; align-items: center; }
 .vp-vol { width: 0; opacity: 0; transition: width var(--mid) var(--ease), opacity var(--mid); -webkit-appearance: none; appearance: none; height: 4px; border-radius: 4px; background: linear-gradient(to right, #fff var(--p, 100%), rgba(255,255,255,.28) var(--p, 100%)); cursor: pointer; }
@@ -696,16 +695,6 @@ body.revealing .app { animation: appReveal .7s cubic-bezier(.2, .8, .2, 1) both;
 [dir="rtl"] .vp-nav > .ic { transform: scaleX(-1); }
 .vp-empty { padding: 10px; color: var(--muted); font-size: 14px; }
 .stage video::cue { background: rgba(0,0,0,.6); font-family: var(--font); font-size: 1.15em; }
-/* downloads */
-.downloads { position: fixed; z-index: 60; inset-inline-end: 20px; bottom: 20px; display: grid; gap: 10px; width: 320px; }
-.dl-card { padding: 14px 16px; border-radius: 16px; display: grid; gap: 8px; animation: vpMenu var(--mid) var(--ease); }
-.dl-top { display: flex; align-items: center; gap: 8px; }
-.dl-name { flex: 1; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dl-x { width: 30px; height: 30px; }
-.dl-x .ic { width: 16px; height: 16px; }
-.dl-bar { height: 6px; border-radius: 6px; background: rgba(255,255,255,.12); overflow: hidden; }
-.dl-bar i { display: block; height: 100%; background: var(--gold); transition: width .4s; }
-.app[data-screen="player"] ~ .downloads { bottom: 110px; }
 
 
 

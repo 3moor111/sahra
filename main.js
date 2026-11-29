@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, desktopCapturer, safeStorage, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, session, desktopCapturer, safeStorage, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -28,7 +28,7 @@ function createWindow() {
     minHeight: 640,
     backgroundColor: '#0b0d1a',
     title: 'Sahra',
-    fullscreen: true,
+    show: false, // shown fullscreen once ready, so Windows hides the taskbar properly
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: {
@@ -40,6 +40,13 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // Become fullscreen only once the window is showing and focused: a window that goes fullscreen
+  // while another app has focus leaves the Windows taskbar drawn on top of it.
+  win.once('ready-to-show', () => { win.show(); win.focus(); win.setFullScreen(true); });
+  win.on('focus', () => { if (win.isFullScreen()) win.moveTop(); });
+  const sendFs = () => win.webContents.send('window:fs', win.isFullScreen());
+  win.on('enter-full-screen', sendFs);
+  win.on('leave-full-screen', () => { if (!win.isMaximized()) win.maximize(); sendFs(); });
   // F11 switches fullscreen on and off.
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown') return;
@@ -94,7 +101,6 @@ app.whenReady().then(() => {
     cb(process.platform === 'win32' ? { video: chosen, audio: 'loopback' } : { video: chosen });
   });
 
-  hookDownloads(session.defaultSession);
   setupUpdates();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
@@ -223,36 +229,6 @@ ipcMain.handle('auth:google', (_e, url) => new Promise((resolve, reject) => {
 }));
 ipcMain.handle('auth:redirect', () => `http://127.0.0.1:${AUTH_PORT}/auth/callback`);
 
-// Downloads: ask where to save, then let Chromium fetch it (with the IPTV client header) and
-// report progress to the window.
-const downloads = new Map(); // id -> DownloadItem
-const pendingSave = []; // { url, path, id }
-let nextDl = 1;
-ipcMain.handle('download:start', async (_e, { url, name }) => {
-  if (!/^https?:\/\//.test(url)) throw new Error('Bad address');
-  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('downloads'), name) });
-  if (r.canceled || !r.filePath) return { canceled: true };
-  const id = nextDl++;
-  pendingSave.push({ url, path: r.filePath, id });
-  win.webContents.downloadURL(url);
-  return { id };
-});
-ipcMain.handle('download:cancel', (_e, id) => downloads.get(id)?.cancel());
-ipcMain.handle('download:show', (_e, p) => { if (p) shell.showItemInFolder(p); });
-function hookDownloads(ses) {
-  ses.on('will-download', (_e, item) => {
-    const i = pendingSave.findIndex((p) => p.url === item.getURLChain()[0] || p.url === item.getURL());
-    if (i < 0) return; // not one of ours (e.g. a site's own download): Chromium's default dialog
-    const { path: savePath, id } = pendingSave.splice(i, 1)[0];
-    item.setSavePath(savePath);
-    downloads.set(id, item);
-    const send = (state) => win?.webContents.send('download:progress', { id, state, received: item.getReceivedBytes(), total: item.getTotalBytes(), path: savePath });
-    let last = 0;
-    item.on('updated', (_ev, state) => { if (Date.now() - last > 500) { last = Date.now(); send(state); } });
-    item.once('done', (_ev, state) => { downloads.delete(id); send(state); });
-  });
-}
-
 // ---------- Updates ----------
 // New versions are published as GitHub releases. The app checks at start and every 6 hours,
 // downloads in the background, and installs when the person chooses "Restart now" (or on quit).
@@ -282,6 +258,8 @@ ipcMain.handle('update:check', async () => {
   return updateState;
 });
 ipcMain.handle('update:install', () => { if (updateState.state === 'ready') autoUpdater.quitAndInstall(false, true); });
+
+ipcMain.handle('window:fs', (_e, on) => { if (typeof on === 'boolean') win.setFullScreen(on); return win.isFullScreen(); });
 
 ipcMain.handle('open-external', (_e, url) => { if (/^https?:/.test(url)) shell.openExternal(url); });
 ipcMain.handle('platform', () => process.platform);
