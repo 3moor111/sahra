@@ -722,3 +722,7 @@ body.revealing .app { animation: appReveal .7s cubic-bezier(.2, .8, .2, 1) both;
 .trend-card.missing small { color: var(--muted); font-size: 12px; }
 .trend-card.missing { opacity: .8; }
 .trend-card.missing:hover { opacity: 1; }
+
+.trend-empty { padding: 26px 0; font-size: 15px; }
+.browse-head .trend-row .row-head { padding-inline: 0; }
+.browse-head .trend-row .strip { padding-inline: 0; scroll-padding-inline: 0; }

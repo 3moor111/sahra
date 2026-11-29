@@ -249,62 +249,48 @@ function hookDownloads(ses) {
   });
 }
 
-// What is trending: Netflix publishes its weekly Top 10 (worldwide and per country) as open data.
-const TOP10 = 'https://www.netflix.com/tudum/top10/data/';
+// What people are searching for, from Google Trends' public feed (top searches per country,
+// refreshed through the day). Each refresh is kept for a week, so the list builds up over time.
 const TREND_FILE = () => path.join(app.getPath('userData'), 'trending.json');
+const TREND_GEOS = { EG: ['EG'], global: ['US', 'GB', 'IN', 'SA', 'AE', 'FR', 'DE', 'BR', 'MX', 'TR', 'ID', 'CA', 'AU', 'ES', 'IT', 'JP'] };
 function readTrendCache() { try { return JSON.parse(fs.readFileSync(TREND_FILE(), 'utf8')); } catch { return {}; } }
-async function* tsvLines(url) {
-  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-  if (!res.ok) throw new Error(`Trending list answered ${res.status}`);
-  const dec = new TextDecoder();
-  let rest = '';
-  for await (const chunk of res.body) {
-    rest += dec.decode(chunk, { stream: true });
-    const lines = rest.split('\n');
-    rest = lines.pop();
-    for (const l of lines) yield l.replace(/\r$/, '').split('\t');
-  }
-  if (rest) yield rest.split('\t');
-}
-const uniqTitles = (rows) => [...new Set(rows.map((r) => r.title))].slice(0, 20);
-async function fetchTrending(region) {
-  if (region === 'global') {
-    // week, category, weekly_rank, show_title, season_title, weekly_hours_viewed, runtime, weekly_views
-    let week = '', rows = [];
-    for await (const c of tsvLines(TOP10 + 'all-weeks-global.tsv')) {
-      if (c[0] === 'week' || !c[3]) continue;
-      if (c[0] > week) { week = c[0]; rows = []; }
-      if (c[0] === week) rows.push({ cat: c[1], title: c[3], views: +c[7] || +c[5] || 0 });
-    }
-    const pick = (re) => uniqTitles(rows.filter((r) => re.test(r.cat)).sort((a, b) => b.views - a.views));
-    return { week, movies: pick(/^Films/), series: pick(/^TV/) };
-  }
-  // country_name, country_iso2, week, category, weekly_rank, show_title, ... (grouped by country)
-  let seen = false, week = '', rows = [];
-  for await (const c of tsvLines(TOP10 + 'all-weeks-countries.tsv')) {
-    if (c[1] === region) {
-      seen = true;
-      if (c[2] > week) { week = c[2]; rows = []; }
-      if (c[2] === week) rows.push({ cat: c[3], rank: +c[4], title: c[5] });
-    } else if (seen) break; // past this country's rows: stop downloading
-  }
-  const pick = (re) => uniqTitles(rows.filter((r) => re.test(r.cat)).sort((a, b) => a.rank - b.rank));
-  return { week, movies: pick(/^Films/), series: pick(/^TV/) };
+const xmlText = (s) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&apos;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+async function trendFeed(geo) {
+  const res = await fetch(`https://trends.google.com/trending/rss?geo=${geo}`, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (!res.ok) throw new Error(`Google Trends answered ${res.status}`);
+  const xml = await res.text();
+  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => {
+    const title = xmlText((m[1].match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '');
+    const traffic = parseInt(((m[1].match(/<ht:approx_traffic>([\s\S]*?)<\/ht:approx_traffic>/) || [])[1] || '0').replace(/[^\d]/g, ''), 10) || 0;
+    const news = [...m[1].matchAll(/<ht:news_item_title>([\s\S]*?)<\/ht:news_item_title>/g)].map((n) => xmlText(n[1])).slice(0, 3);
+    return { q: title, traffic, news };
+  }).filter((x) => x.q);
 }
 ipcMain.handle('trending', async (_e, region) => {
-  if (!/^(global|[A-Z]{2})$/.test(region)) throw new Error('Unknown region');
+  const geos = TREND_GEOS[region];
+  if (!geos) throw new Error('Unknown region');
   const cache = readTrendCache();
-  const hit = cache[region];
-  if (hit && Date.now() - hit.at < 12 * 3600 * 1000) return hit.data;
-  try {
-    const data = await fetchTrending(region);
-    cache[region] = { at: Date.now(), data };
-    fs.writeFileSync(TREND_FILE(), JSON.stringify(cache));
-    return data;
-  } catch (e) {
-    if (hit) return hit.data; // offline: last known list
-    throw e;
+  const entry = cache[region] && cache[region].v === 2 ? cache[region] : { v: 2, at: 0, items: [] };
+  if (Date.now() - entry.at > 60 * 60 * 1000) {
+    const got = (await Promise.all(geos.map((g) => trendFeed(g).catch(() => [])))).flat();
+    if (got.length) {
+      const now = Date.now();
+      const byQ = new Map(entry.items.map((x) => [x.q.toLowerCase(), x]));
+      for (const x of got) {
+        const k = x.q.toLowerCase();
+        const old = byQ.get(k);
+        byQ.set(k, { q: x.q, news: x.news.length ? x.news : old?.news || [], traffic: Math.max(x.traffic, old?.traffic || 0) + (old && old.at < now - 3600e3 ? old.traffic * 0.25 : 0), at: now, first: old?.first || now });
+      }
+      const weekAgo = now - 7 * 24 * 3600e3;
+      entry.items = [...byQ.values()].filter((x) => x.at > weekAgo);
+      entry.at = now;
+      cache[region] = entry;
+      try { fs.writeFileSync(TREND_FILE(), JSON.stringify(cache)); } catch {}
+    } else if (!entry.items.length) throw new Error('Google Trends is not answering');
   }
+  // Newer and bigger searches first.
+  const now = Date.now();
+  return entry.items.map((x) => ({ ...x, score: x.traffic / (1 + (now - x.at) / (24 * 3600e3)) })).sort((a, b) => b.score - a.score);
 });
 
 ipcMain.handle('open-external', (_e, url) => { if (/^https?:/.test(url)) shell.openExternal(url); });

@@ -483,36 +483,33 @@ const App = {
     const load = async () => {
       const r = region();
       strip.replaceChildren(...Array.from({ length: 8 }, () => el('div', { class: 'skel', style: 'width:168px;height:252px;flex:none' })));
-      note.textContent = r === 'EG' ? t('trend.loadingEg') : '';
-      let data;
-      try { data = await window.sahra.trending(r); } catch (e) { strip.replaceChildren(el('p', { class: 'muted' }, t('trend.error'))); note.textContent = ''; return; }
+      note.textContent = '';
+      let searches;
+      try { searches = await window.sahra.trending(r); } catch (e) { strip.replaceChildren(el('p', { class: 'muted trend-empty' }, t('trend.error'))); return; }
       if (region() !== r || !section.isConnected) return;
-      const titles = data[kind] || [];
       const all = await this.iptv.items(kind, 'all').catch(() => []);
-      const index = new Map();
-      for (const it of all) { const k = normTitle(it.name); if (k && !index.has(k)) index.set(k, it); }
-      const find = (title) => {
-        const k = normTitle(title);
-        if (index.has(k)) return index.get(k);
-        if (k.length < 4) return null;
-        for (const [key, it] of index) if (key.startsWith(k + ' ') || key === k) return it;
-        return null;
-      };
-      note.textContent = data.week ? t('trend.week', { d: new Date(data.week + 'T00:00:00').toLocaleDateString(settings.get().lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short' }) }) : '';
-      strip.replaceChildren(...titles.map((title, i) => {
-        const it = find(title);
-        const rank = el('span', { class: 'trend-rank num' }, String(i + 1));
-        if (it) {
-          const card = this.tile(it, i);
-          card.classList.add('trend-card');
-          card.prepend(rank);
-          return card;
-        }
-        return el('button', { class: 'poster-card trend-card missing', type: 'button', title: t('trend.notIn'), style: `--i:${i}`, onclick: () => { $('#tvSearch').value = title; this.search(title); } },
-          rank, el('div', { class: 'poster-img' }, el('span', { class: 'trend-title' }, title), el('small', {}, t('trend.notIn'))),
-          el('span', { class: 'poster-name' }, title));
+      // Index the playlist by its loose title, once per list.
+      const idx = all.map((it) => { const k = normTitle(it.name); return { it, k, c: k.replace(/\s+/g, '') }; }).filter((x) => x.k.length >= 3);
+      const picked = new Map();
+      for (const s of searches) {
+        const q = searchKey(s.q);
+        if (q.length < 3) continue;
+        // A search "matches" a title when one contains the other as whole words.
+        const qc = q.replace(/\s+/g, '');
+        const hit = idx.find((x) => x.k === q || x.c === qc) || (q.length >= 5 && idx.find((x) => (' ' + x.k + ' ').includes(' ' + q + ' ') || (x.k.length >= 5 && (' ' + q + ' ').includes(' ' + x.k + ' '))));
+        if (hit && !picked.has(hit.it.id)) picked.set(hit.it.id, { it: hit.it, s });
+        if (picked.size >= 20) break;
+      }
+      note.textContent = t('trend.source');
+      const list = [...picked.values()];
+      if (!list.length) return strip.replaceChildren(el('p', { class: 'muted trend-empty' }, t(kind === 'series' ? 'trend.noneSeries' : 'trend.noneMovies')));
+      strip.replaceChildren(...list.map(({ it, s }, i) => {
+        const card = this.tile(it, i);
+        card.classList.add('trend-card');
+        card.title = `${it.name} · ${t('trend.searched')}: “${s.q}”`;
+        card.prepend(el('span', { class: 'trend-rank num' }, String(i + 1)));
+        return card;
       }));
-      if (!titles.length) strip.replaceChildren(el('p', { class: 'muted' }, t('trend.error')));
     };
     load();
     return section;
