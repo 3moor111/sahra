@@ -466,55 +466,6 @@ const App = {
       el('span', { class: 'poster-name' }, item.name));
   },
 
-  /** "Trending" for Movies or Series: this week's Top 10, worldwide or in Egypt, matched to the playlist. */
-  trendingRow(kind) {
-    const region = () => localStorage.getItem('sahra.trendRegion') || 'EG';
-    const strip = el('div', { class: 'strip trend-strip' });
-    const note = el('span', { class: 'trend-note muted' });
-    const seg = el('div', { class: 'seg seg-sm', role: 'tablist', 'aria-label': 'Trending where' },
-      [['global', 'trend.global'], ['EG', 'trend.egypt']].map(([r, k]) => el('button', { class: 'tab' + (region() === r ? ' active' : ''), type: 'button', role: 'tab', 'data-r': r, onclick: () => { localStorage.setItem('sahra.trendRegion', r); $$('.tab', seg).forEach((b) => b.classList.toggle('active', b.dataset.r === r)); load(); } }, t(k))));
-    const scroll = (dir) => strip.scrollBy({ left: (document.dir === 'rtl' ? -dir : dir) * strip.clientWidth * 0.85, behavior: 'smooth' });
-    const section = el('section', { class: 'row trend-row' },
-      el('div', { class: 'row-head' }, el('h3', {}, t('trend.title')), seg, note,
-        el('div', { class: 'row-nav' },
-          el('button', { type: 'button', 'aria-label': 'Scroll back', onclick: () => scroll(-1) }, icon('i-back')),
-          el('button', { type: 'button', 'aria-label': 'Scroll forward', onclick: () => scroll(1) }, icon('i-chevron')))),
-      strip);
-    const load = async () => {
-      const r = region();
-      strip.replaceChildren(...Array.from({ length: 8 }, () => el('div', { class: 'skel', style: 'width:168px;height:252px;flex:none' })));
-      note.textContent = '';
-      let searches;
-      try { searches = await window.sahra.trending(r); } catch (e) { strip.replaceChildren(el('p', { class: 'muted trend-empty' }, t('trend.error'))); return; }
-      if (region() !== r || !section.isConnected) return;
-      const all = await this.iptv.items(kind, 'all').catch(() => []);
-      // Index the playlist by its loose title, once per list.
-      const idx = all.map((it) => { const k = normTitle(it.name); return { it, k, c: k.replace(/\s+/g, '') }; }).filter((x) => x.k.length >= 3);
-      const picked = new Map();
-      for (const s of searches) {
-        const q = searchKey(s.q);
-        if (q.length < 3) continue;
-        // A search "matches" a title when one contains the other as whole words.
-        const qc = q.replace(/\s+/g, '');
-        const hit = idx.find((x) => x.k === q || x.c === qc) || (q.length >= 5 && idx.find((x) => (' ' + x.k + ' ').includes(' ' + q + ' ') || (x.k.length >= 5 && (' ' + q + ' ').includes(' ' + x.k + ' '))));
-        if (hit && !picked.has(hit.it.id)) picked.set(hit.it.id, { it: hit.it, s });
-        if (picked.size >= 20) break;
-      }
-      note.textContent = t('trend.source');
-      const list = [...picked.values()];
-      if (!list.length) return strip.replaceChildren(el('p', { class: 'muted trend-empty' }, t(kind === 'series' ? 'trend.noneSeries' : 'trend.noneMovies')));
-      strip.replaceChildren(...list.map(({ it, s }, i) => {
-        const card = this.tile(it, i);
-        card.classList.add('trend-card');
-        card.title = `${it.name} · ${t('trend.searched')}: “${s.q}”`;
-        card.prepend(el('span', { class: 'trend-rank num' }, String(i + 1)));
-        return card;
-      }));
-    };
-    load();
-    return section;
-  },
-
   async renderBrowse(kind, catId) {
     this.tab = kind;
     $$('#tvTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === kind));
@@ -526,8 +477,7 @@ const App = {
     const count = el('span', { class: 'count' });
     const grid = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') });
     const nudge = (d) => chips.scrollBy({ left: (document.dir === 'rtl' ? -d : d) * chips.clientWidth * 0.7, behavior: 'smooth' });
-    const trend = kind === 'movies' || kind === 'series' ? this.trendingRow(kind) : null;
-    body.append(el('div', { class: 'browse-head' }, el('h2', {}, t('nav.' + kind)), trend, el('div', { class: 'chips-wrap' }, chips, el('div', { class: 'row-nav' }, el('button', { type: 'button', 'aria-label': 'Previous categories', onclick: () => nudge(-1) }, icon('i-back')), el('button', { type: 'button', 'aria-label': 'More categories', onclick: () => nudge(1) }, icon('i-chevron')))), count), grid);
+    body.append(el('div', { class: 'browse-head' }, el('h2', {}, t('nav.' + kind)), el('div', { class: 'chips-wrap' }, chips, el('div', { class: 'row-nav' }, el('button', { type: 'button', 'aria-label': 'Previous categories', onclick: () => nudge(-1) }, icon('i-back')), el('button', { type: 'button', 'aria-label': 'More categories', onclick: () => nudge(1) }, icon('i-chevron')))), count), grid);
     grid.replaceWith(this.skeletonRow(kind));
     let cats;
     try { cats = await this.iptv.categories(kind); } catch (e) { body.append(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); return; }

@@ -707,22 +707,5 @@ body.revealing .app { animation: appReveal .7s cubic-bezier(.2, .8, .2, 1) both;
 .dl-bar i { display: block; height: 100%; background: var(--gold); transition: width .4s; }
 .app[data-screen="player"] ~ .downloads { bottom: 110px; }
 
-/* ---------- Trending ---------- */
-.trend-row { margin: 6px 0 26px; padding: 0; }
-.trend-row .row-head { gap: 14px; justify-content: flex-start; }
-.trend-row .row-head h3 { font-size: 22px; }
-.trend-row .row-nav { margin-inline-start: auto; }
-.seg-sm .tab { height: 32px; padding: 0 14px; font-size: 13px; }
-.trend-note { font-size: 13px; }
-.trend-card { position: relative; }
-.trend-rank { position: absolute; z-index: 2; top: 8px; inset-inline-start: 8px; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; font-size: 15px; background: rgba(11,11,14,.82); backdrop-filter: blur(8px); border: 1px solid var(--line-2); }
-.trend-card:nth-child(-n+3) .trend-rank { background: var(--red); border-color: transparent; }
-.trend-card.missing .poster-img { display: grid; align-content: center; gap: 8px; padding: 16px; text-align: center; background: linear-gradient(160deg, var(--bg-3), var(--bg-2)); border: 1px dashed var(--line-2); }
-.trend-card.missing .trend-title { font-size: 17px; font-weight: 600; line-height: 1.25; text-wrap: balance; }
-.trend-card.missing small { color: var(--muted); font-size: 12px; }
-.trend-card.missing { opacity: .8; }
-.trend-card.missing:hover { opacity: 1; }
 
-.trend-empty { padding: 26px 0; font-size: 15px; }
-.browse-head .trend-row .row-head { padding-inline: 0; }
-.browse-head .trend-row .strip { padding-inline: 0; scroll-padding-inline: 0; }
+

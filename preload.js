@@ -15,7 +15,6 @@ contextBridge.exposeInMainWorld('sahra', {
   downloadCancel: (id) => ipcRenderer.invoke('download:cancel', id),
   showFile: (p) => ipcRenderer.invoke('download:show', p),
   onDownload: (fn) => ipcRenderer.on('download:progress', (_e, d) => fn(d)),
-  trending: (region) => ipcRenderer.invoke('trending', region),
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   platform: () => ipcRenderer.invoke('platform'),
 });

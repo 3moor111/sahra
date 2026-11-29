@@ -122,7 +122,9 @@ ipcMain.handle('xtream', async (_e, { server, username, password, action, params
   u.searchParams.set('password', password);
   if (action) u.searchParams.set('action', action);
   for (const [k, v] of Object.entries(params || {})) u.searchParams.set(k, v);
-  const text = await fetchText(u.toString());
+  // A whole catalogue (no category) can be tens of megabytes on big providers: allow more time.
+  const whole = /^get_(vod_streams|series|live_streams)$/.test(action || '') && !(params && params.category_id);
+  const text = await fetchText(u.toString(), whole ? 120000 : 20000);
   try { return JSON.parse(text); } catch { throw new Error('Server did not return JSON — check the URL.'); }
 });
 
@@ -248,50 +250,6 @@ function hookDownloads(ses) {
     item.once('done', (_ev, state) => { downloads.delete(id); send(state); });
   });
 }
-
-// What people are searching for, from Google Trends' public feed (top searches per country,
-// refreshed through the day). Each refresh is kept for a week, so the list builds up over time.
-const TREND_FILE = () => path.join(app.getPath('userData'), 'trending.json');
-const TREND_GEOS = { EG: ['EG'], global: ['US', 'GB', 'IN', 'SA', 'AE', 'FR', 'DE', 'BR', 'MX', 'TR', 'ID', 'CA', 'AU', 'ES', 'IT', 'JP'] };
-function readTrendCache() { try { return JSON.parse(fs.readFileSync(TREND_FILE(), 'utf8')); } catch { return {}; } }
-const xmlText = (s) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&apos;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
-async function trendFeed(geo) {
-  const res = await fetch(`https://trends.google.com/trending/rss?geo=${geo}`, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-  if (!res.ok) throw new Error(`Google Trends answered ${res.status}`);
-  const xml = await res.text();
-  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => {
-    const title = xmlText((m[1].match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '');
-    const traffic = parseInt(((m[1].match(/<ht:approx_traffic>([\s\S]*?)<\/ht:approx_traffic>/) || [])[1] || '0').replace(/[^\d]/g, ''), 10) || 0;
-    const news = [...m[1].matchAll(/<ht:news_item_title>([\s\S]*?)<\/ht:news_item_title>/g)].map((n) => xmlText(n[1])).slice(0, 3);
-    return { q: title, traffic, news };
-  }).filter((x) => x.q);
-}
-ipcMain.handle('trending', async (_e, region) => {
-  const geos = TREND_GEOS[region];
-  if (!geos) throw new Error('Unknown region');
-  const cache = readTrendCache();
-  const entry = cache[region] && cache[region].v === 2 ? cache[region] : { v: 2, at: 0, items: [] };
-  if (Date.now() - entry.at > 60 * 60 * 1000) {
-    const got = (await Promise.all(geos.map((g) => trendFeed(g).catch(() => [])))).flat();
-    if (got.length) {
-      const now = Date.now();
-      const byQ = new Map(entry.items.map((x) => [x.q.toLowerCase(), x]));
-      for (const x of got) {
-        const k = x.q.toLowerCase();
-        const old = byQ.get(k);
-        byQ.set(k, { q: x.q, news: x.news.length ? x.news : old?.news || [], traffic: Math.max(x.traffic, old?.traffic || 0) + (old && old.at < now - 3600e3 ? old.traffic * 0.25 : 0), at: now, first: old?.first || now });
-      }
-      const weekAgo = now - 7 * 24 * 3600e3;
-      entry.items = [...byQ.values()].filter((x) => x.at > weekAgo);
-      entry.at = now;
-      cache[region] = entry;
-      try { fs.writeFileSync(TREND_FILE(), JSON.stringify(cache)); } catch {}
-    } else if (!entry.items.length) throw new Error('Google Trends is not answering');
-  }
-  // Newer and bigger searches first.
-  const now = Date.now();
-  return entry.items.map((x) => ({ ...x, score: x.traffic / (1 + (now - x.at) / (24 * 3600e3)) })).sort((a, b) => b.score - a.score);
-});
 
 ipcMain.handle('open-external', (_e, url) => { if (/^https?:/.test(url)) shell.openExternal(url); });
 ipcMain.handle('platform', () => process.platform);

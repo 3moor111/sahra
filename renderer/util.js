@@ -106,7 +106,7 @@ const I18N = {
     'greet.morning': 'صباح الخير', 'greet.afternoon': 'مساء الخير', 'greet.evening': 'سهرة سعيدة', 'greet.night': 'سهرة سعيدة',
     'auth.lede': 'شاهدوا معاً مع العائلة والأصدقاء أينما كانوا.', 'auth.signin': 'تسجيل الدخول', 'auth.signup': 'إنشاء حساب',
     'auth.username': 'اسم المستخدم', 'auth.display': 'الاسم الظاهر للآخرين', 'auth.password': 'كلمة المرور',
-    'auth.offline': 'المتابعة بدون حساب', 'auth.google': 'المتابعة باستخدام Google', 'auth.or': 'أو باسم مستخدم', 'auth.googleWait': 'أكمل تسجيل الدخول في المتصفح…', 'trend.title': 'الأكثر رواجاً', 'trend.global': 'عالمياً', 'trend.egypt': 'في مصر', 'trend.source': 'من عمليات البحث على جوجل، مطابقة لقائمتك', 'trend.searched': 'تم البحث عنه', 'trend.noneMovies': 'لا توجد أفلام من قائمتك ضمن الأكثر بحثاً اليوم. عد لاحقاً.', 'trend.noneSeries': 'لا توجد مسلسلات من قائمتك ضمن الأكثر بحثاً اليوم. عد لاحقاً.', 'trend.error': 'القائمة غير متاحة الآن.', 'music.unavailable': 'لا يمكن تشغيل هذه الأغنية هنا. ننتقل إلى التالية.', 'auth.signout': 'تسجيل الخروج',
+    'auth.offline': 'المتابعة بدون حساب', 'auth.google': 'المتابعة باستخدام Google', 'auth.or': 'أو باسم مستخدم', 'auth.googleWait': 'أكمل تسجيل الدخول في المتصفح…', 'music.unavailable': 'لا يمكن تشغيل هذه الأغنية هنا. ننتقل إلى التالية.', 'auth.signout': 'تسجيل الخروج',
     'opt.iptv': 'IPTV', 'opt.iptvSub': 'قنوات مباشرة وأفلام ومسلسلات من قائمتك',
     'opt.link': 'يوتيوب ونتفليكس والروابط', 'opt.linkSub': 'كل شخص يفتحه بحسابه',
     'opt.screen': 'شارك شاشتك', 'opt.screenSub': 'نافذة أو الشاشة كاملة مع الصوت',
@@ -141,7 +141,6 @@ const I18N = {
     'greet.morning': 'Good morning', 'greet.afternoon': 'Good afternoon', 'greet.evening': 'Good evening', 'greet.night': 'Good evening',
     'acc.unlimited': 'Unlimited', 'room.inRoom': 'Room {code} · {n}',
     'auth.googleWait': 'Finish signing in in your browser…',
-    'trend.title': 'Trending', 'trend.global': 'Globally', 'trend.egypt': 'In Egypt', 'trend.source': 'From Google searches, matched to your playlist', 'trend.searched': 'searched as', 'trend.noneMovies': 'None of today’s trending searches are films in your playlist. Check back later.', 'trend.noneSeries': 'None of today’s trending searches are series in your playlist. Check back later.', 'trend.error': 'Trending is not available right now.',
     'music.unavailable': "This song can't play here. Skipping to the next one.",
     'browse.channels': '{n} channels', 'browse.titles': '{n} titles', 'browse.showing': 'showing {n}',
     'tg.newRoom': 'A new room starts when you pick something', 'friends.online': 'Online now:',
@@ -178,20 +177,3 @@ function applyI18n() {
   }
 }
 
-/** Loose title key: drops provider tags, years, quality marks and punctuation. */
-function normTitle(name) {
-  return String(name || '').toLowerCase()
-    .replace(/^\s*(\[[^\]]*\]|\|[^|]*\||[a-z]{2,3}\s*[-:|]\s+)/, '')
-    .replace(/\((19|20)\d\d\)|\b(19|20)\d\d\b/g, ' ')
-    .replace(/\b(4k|uhd|fhd|hd|sd|1080p|720p|multi|sub|dub|vip|netflix)\b/g, ' ')
-    .replace(/:\s*(season|limited series|part)\b.*$/, '')
-    .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/^the /, '').trim();
-}
-
-/** A search like "مشاهدة مسلسل عنبر الموت الحلقة 1" or "watch dune 2 trailer" → the title part. */
-function searchKey(q) {
-  return normTitle(String(q || '')
-    .replace(/(^|\s)(مشاهدة|مشاهده|تحميل|مسلسل|فيلم|فلم|افلام|أفلام|برنامج|اعلان|إعلان|قصة|ابطال|أبطال|ايجي بست|ماي سيما|شاهد|كامل|كاملة|بجودة|عالية|اون لاين|اونلاين|مترجم|مدبلج|نتفليكس|الحلقة|الحلقه|حلقة|الموسم|الجزء|الاولى|الأولى|الثانية|الأخيرة|الاخيرة|موعد|عرض)(?=\s|$)/g, ' ')
-    .replace(/\b(watch|movie|film|series|show|season|episode|ep|trailer|cast|full|online|free|release date|ending explained|netflix|imdb|review|part)\b/gi, ' ')
-    .replace(/\b(s\d+|e\d+|\d+)\b/gi, ' '));
-}
