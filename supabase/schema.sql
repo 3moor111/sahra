@@ -30,13 +30,30 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  meta jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
+  base text;
+  uname text;
+  n int := 0;
 begin
+  -- Username sign-ups send a username; Google sign-ups don't, so build one from the email.
+  uname := lower(meta ->> 'username');
+  if uname is null or uname !~ '^[a-z0-9_.]{3,20}$' then
+    base := left(regexp_replace(lower(split_part(coalesce(new.email, ''), '@', 1)), '[^a-z0-9_.]', '', 'g'), 15);
+    if length(base) < 3 then base := 'user'; end if;
+    uname := base;
+    while exists (select 1 from public.profiles where username = uname) loop
+      n := n + 1;
+      uname := base || (floor(random() * 9000) + 1000)::int::text;
+      exit when n > 20;
+    end loop;
+  end if;
   insert into public.profiles (id, username, display_name, color)
   values (
     new.id,
-    lower(new.raw_user_meta_data ->> 'username'),
-    coalesce(nullif(new.raw_user_meta_data ->> 'display_name', ''), new.raw_user_meta_data ->> 'username'),
-    coalesce(nullif(new.raw_user_meta_data ->> 'color', ''), '#E0322A')
+    uname,
+    left(coalesce(nullif(meta ->> 'display_name', ''), nullif(meta ->> 'full_name', ''), nullif(meta ->> 'name', ''), uname), 32),
+    coalesce(nullif(meta ->> 'color', ''), '#E0322A')
   );
   return new;
 end;

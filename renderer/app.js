@@ -240,6 +240,19 @@ const App = {
         this.go('menu', { replace: true });
       } catch (err) { msg.className = 'form-msg err'; msg.textContent = err.message; } finally { $('#authSubmit').disabled = false; }
     });
+    $('#authGoogle').addEventListener('click', async () => {
+      const msg = $('#authGoogleMsg');
+      if (!Account.configured) { msg.className = 'form-msg err'; msg.textContent = 'Online accounts are not set up yet. Continue without an account for now.'; return; }
+      const btn = $('#authGoogle');
+      btn.disabled = true;
+      msg.className = 'form-msg';
+      msg.textContent = t('auth.googleWait');
+      try {
+        await Account.signInWithGoogle();
+        msg.textContent = '';
+        this.go('menu', { replace: true });
+      } catch (err) { msg.className = 'form-msg err'; msg.textContent = err.message; } finally { btn.disabled = false; }
+    });
     $('#authOffline').addEventListener('click', () => { Account.useLocal(); this.go('menu', { replace: true }); });
   },
 

@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('sahra', {
   saveAccounts: (list) => ipcRenderer.invoke('accounts:save', list),
   screenSources: () => ipcRenderer.invoke('screen:sources'),
   selectScreen: (id) => ipcRenderer.invoke('screen:select', id),
+  googleAuth: (url) => ipcRenderer.invoke('auth:google', url),
+  authRedirect: () => ipcRenderer.invoke('auth:redirect'),
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   platform: () => ipcRenderer.invoke('platform'),
 });

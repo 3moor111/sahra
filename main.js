@@ -1,8 +1,11 @@
 const { app, BrowserWindow, ipcMain, session, desktopCapturer, safeStorage, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Separate profile for testing (keeps the everyday sign-in and history untouched).
+if (process.env.SAHRA_USER_DATA) app.setPath('userData', process.env.SAHRA_USER_DATA);
 
 const WEB_PARTITION = 'persist:web'; // YouTube / Netflix / websites keep their own logins here
 const ACCOUNTS_FILE = () => path.join(app.getPath('userData'), 'accounts.json');
@@ -178,6 +181,37 @@ ipcMain.handle('screen:sources', async () => {
   return sources.map((s) => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL() }));
 });
 ipcMain.handle('screen:select', (_e, id) => { pendingSourceId = id; return true; });
+
+// Google sign-in: Google refuses sign-in inside embedded browsers, so the page opens in the
+// person's own browser and comes back to a one-shot listener on this computer.
+const AUTH_PORT = 47821;
+let authServer = null;
+ipcMain.handle('auth:google', (_e, url) => new Promise((resolve, reject) => {
+  if (!/^https:\/\//.test(url)) return reject(new Error('Bad sign-in address'));
+  if (authServer) { try { authServer.close(); } catch {} }
+  const page = (title, line) => `<!doctype html><meta charset="utf-8"><title>Sahra</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0b0e;color:#f3efe8;font:16px system-ui,sans-serif;text-align:center"><div><h1 style="font-weight:600;margin:0 0 8px">${title}</h1><p style="color:#a29d95;margin:0">${line}</p></div><script>setTimeout(()=>window.close(),1500)</script>`;
+  let done = false;
+  const finish = (err, code) => {
+    if (done) return; done = true;
+    clearTimeout(timer);
+    setTimeout(() => { try { authServer?.close(); } catch {} authServer = null; }, 500);
+    if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+    err ? reject(err) : resolve(code);
+  };
+  authServer = http.createServer((req, res) => {
+    const u = new URL(req.url, `http://127.0.0.1:${AUTH_PORT}`);
+    if (u.pathname !== '/auth/callback') { res.writeHead(404); return res.end(); }
+    const code = u.searchParams.get('code');
+    const err = u.searchParams.get('error_description') || u.searchParams.get('error');
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(code ? page('You are signed in', 'You can go back to Sahra now.') : page('Sign-in did not finish', 'Go back to Sahra and try again.'));
+    code ? finish(null, code) : finish(new Error(err || 'Sign-in was cancelled.'));
+  });
+  authServer.on('error', (e) => finish(new Error(e.code === 'EADDRINUSE' ? 'Another sign-in is already open. Close it and try again.' : e.message)));
+  const timer = setTimeout(() => finish(new Error('Sign-in timed out. Try again.')), 5 * 60 * 1000);
+  authServer.listen(AUTH_PORT, '127.0.0.1', () => shell.openExternal(url));
+}));
+ipcMain.handle('auth:redirect', () => `http://127.0.0.1:${AUTH_PORT}/auth/callback`);
 
 ipcMain.handle('open-external', (_e, url) => { if (/^https?:/.test(url)) shell.openExternal(url); });
 ipcMain.handle('platform', () => process.platform);

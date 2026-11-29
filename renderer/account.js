@@ -26,7 +26,7 @@ const Account = {
   async init() {
     if (!this.configured) { this.local = true; this.loadLocalHistory(); return 'local'; }
     this.sb = window.supabase.createClient(SAHRA_CONFIG.supabaseUrl, SAHRA_CONFIG.supabaseAnonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, storageKey: 'sahra.auth' },
+      auth: { persistSession: true, autoRefreshToken: true, storageKey: 'sahra.auth', flowType: 'pkce', detectSessionInUrl: false },
     });
     const { data } = await this.sb.auth.getSession();
     if (data.session) { await this.afterSignIn(data.session.user); return 'signed-in'; }
@@ -55,6 +55,19 @@ const Account = {
     await this.afterSignIn(data.user);
   },
 
+  async signInWithGoogle() {
+    const redirectTo = await window.sahra.authRedirect();
+    const { data, error } = await this.sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
+    });
+    if (error) throw new Error(this.friendlyError(error));
+    const code = await window.sahra.googleAuth(data.url);
+    const res = await this.sb.auth.exchangeCodeForSession(code);
+    if (res.error) throw new Error(this.friendlyError(res.error));
+    await this.afterSignIn(res.data.session.user);
+  },
+
   friendlyError(e) {
     const m = String(e.message || e);
     if (/invalid login/i.test(m)) return 'Wrong username or password.';
@@ -81,7 +94,7 @@ const Account = {
     this.local = false;
     localStorage.removeItem('sahra.local');
     const { data: p } = await this.sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
-    this.profile = p || { id: user.id, username: user.user_metadata?.username, display_name: user.user_metadata?.display_name, color: USER_COLORS[0] };
+    this.profile = p || { id: user.id, username: user.user_metadata?.username, display_name: user.user_metadata?.display_name || user.user_metadata?.full_name, color: USER_COLORS[0] };
     settings.set({ name: this.profile.display_name || this.profile.username, color: this.profile.color || settings.get().color });
     await Promise.all([this.loadFriends(), this.loadHistory()]);
     this.listen();

@@ -583,3 +583,15 @@ main#screens { position: absolute; inset: 0; }
 .tv-section { font-size: 18px; font-weight: 600; }
 
 .cards:has(> .card.hidden) { grid-template-columns: repeat(5, minmax(0, 168px)); }
+
+/* Google sign-in */
+.auth-quick { width: 100%; display: grid; gap: 4px; }
+.auth-quick .form-msg:empty { display: none; }
+.auth { padding-block: 40px; gap: 16px; }
+.auth .auth-logo { margin-bottom: -4px; }
+.btn-google { background: #fff; color: #1f1f1f; border: 0; gap: 12px; font-weight: 600; }
+.btn-google:hover:not(:disabled) { background: #f1f1f1; }
+.btn-google:disabled { opacity: .7; }
+.g-mark { width: 20px; height: 20px; flex: none; }
+.auth-or { width: 100%; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--line, rgba(255,255,255,.12)); }
