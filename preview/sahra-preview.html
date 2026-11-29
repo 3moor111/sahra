@@ -230,7 +230,6 @@ main#screens { position: absolute; inset: 0; }
 [dir="rtl"] .hero::after { background: linear-gradient(270deg, rgba(11,11,14,0.95) 0%, rgba(11,11,14,0.55) 45%, transparent 75%), linear-gradient(0deg, var(--bg) 0%, transparent 40%); }
 .hero-poster { position: absolute; z-index: 1; inset-inline-end: 8%; bottom: 64px; width: 220px; aspect-ratio: 2/3; border-radius: 16px; background: center / cover; box-shadow: var(--shadow); }
 .hero-text { position: relative; z-index: 2; max-width: 560px; display: flex; flex-direction: column; gap: 14px; animation: screen-in 700ms var(--ease) both; }
-.hero-kicker { font-size: 12px; font-weight: 700; letter-spacing: 0.18em; color: var(--red); text-transform: uppercase; }
 .hero-title { font-size: clamp(36px, 5vw, 64px); font-weight: 700; letter-spacing: -0.01em; line-height: 1.05; text-wrap: balance; }
 .meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
 .badge { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: rgba(255,255,255,0.1); color: var(--text); }
@@ -481,7 +480,9 @@ main#screens { position: absolute; inset: 0; }
 /* Leave room in the IPTV bar for the corner pills while in a room; the now-playing pill hides there */
 .app.in-room .tv-nav { padding-inline-end: 280px; }
 .app[data-screen="iptv"] #nowPlaying { display: none !important; }
-.count, .tr-label, .room-pill, .status-pill, .friends-strip .f { unicode-bidi: plaintext; }
+.tr-label, .room-pill, .status-pill, .friends-strip .f { unicode-bidi: plaintext; }
+.count { text-align: start; }
+.channel-img img.cover { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; }
 
 /* preview frame */
 .app { height: 100%; }
@@ -920,12 +921,14 @@ const I18N = {
     'history.none': 'ما تشاهده سيظهر هنا لتكمله لاحقاً.',
     'tg.sub': 'كل ما تشغّله يُفتح لكل من في غرفتك', 'tg.newRoom': 'تبدأ غرفة جديدة عند اختيارك', 'friends.online': 'متصلون الآن:',
     'card.iptv': 'بث مباشر وأفلام ومسلسلات', 'card.youtube': 'فيديوهات وبث مباشر', 'card.netflix': 'بحسابك الخاص', 'card.fileT': 'ملف فيديو', 'card.file': 'من جهازك', 'card.screenT': 'مشاركة الشاشة', 'card.screen': 'أي نافذة مع الصوت', 'card.linkT': 'أي رابط', 'card.link': 'شاهد، برايم، أي موقع',
+    'browse.channels': '{n} قناة', 'browse.titles': '{n} عنوان', 'browse.showing': 'يُعرض {n}',
     'tv.home': 'الرئيسية', 'tv.search': 'بحث', 'party.title': 'سهرة جماعية', 'party.codeLabel': 'رمز الغرفة', 'party.people': 'الحضور', 'party.chat': 'الدردشة', 'common.copy': 'نسخ', 'nav.playlists': 'قوائم IPTV',
     'screen.iptv': 'IPTV', 'screen.link': 'الروابط', 'screen.screen': 'مشاركة الشاشة', 'screen.file': 'ملف فيديو', 'screen.together': 'شاهدوا معاً', 'screen.player': 'قيد التشغيل', 'screen.playlists': 'قوائم التشغيل', 'screen.settings': 'الإعدادات',
   },
   en: {
     'greet.morning': 'Good morning', 'greet.afternoon': 'Good afternoon', 'greet.evening': 'Good evening', 'greet.night': 'Good evening',
     'acc.unlimited': 'Unlimited', 'room.inRoom': 'Room {code} · {n}',
+    'browse.channels': '{n} channels', 'browse.titles': '{n} titles', 'browse.showing': 'showing {n}',
     'tg.newRoom': 'A new room starts when you pick something', 'friends.online': 'Online now:',
     'nav.live': 'Live TV', 'nav.movies': 'Movies', 'nav.series': 'Series', 'history.title': 'Continue watching',
     'status.online': 'Online', 'status.offline': 'Offline', 'status.inRoom': 'In room {code}', 'status.localOnly': 'No account',
@@ -2435,7 +2438,9 @@ const App = {
     const strip = el('div', { class: 'strip' }, history.map((h, i) => {
       const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
       return el('button', { class: 'channel-card', type: 'button', style: `--i:${i}`, onclick: () => this.resume(h) },
-        el('div', { class: 'channel-img', style: h.source?.image ? `background:center/cover url("${h.source.image.replace(/"/g, '%22')}")` : '' }, h.source?.image ? null : el('span', { class: 'ph' }, shortLabel(h.title)),
+        el('div', { class: 'channel-img' }, h.source?.image
+          ? el('img', { class: 'cover', src: h.source.image, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(el('span', { class: 'ph' }, shortLabel(h.title))) })
+          : el('span', { class: 'ph' }, shortLabel(h.title)),
           pct ? el('i', { style: `position:absolute;inset:auto 0 0 0;height:4px;background:linear-gradient(90deg,var(--red) ${pct}%,rgba(255,255,255,.2) ${pct}%)` }) : null),
         el('span', { class: 'channel-name' }, h.title));
     }));
@@ -2478,14 +2483,14 @@ const App = {
       const old = body.querySelector('.grid, .skel-row');
       old && old.replaceWith(this.skeletonRow(kind));
       const items = await this.iptv.items(kind, id).catch(() => []);
-      count.textContent = `${items.length} ${kind === 'live' ? 'channels' : 'titles'}` + (items.length > GRID_MAX ? ` · showing ${GRID_MAX}` : '');
+      count.textContent = t(kind === 'live' ? 'browse.channels' : 'browse.titles', { n: items.length }) + (items.length > GRID_MAX ? ' · ' + t('browse.showing', { n: GRID_MAX }) : '');
       const g = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') }, items.slice(0, GRID_MAX).map((it, i) => this.tile(it, i)));
       body.querySelector('.skel-row')?.replaceWith(g);
     };
     for (const c of cats) chips.append(el('button', { class: 'chip', type: 'button', 'data-id': c.id, onclick: () => open(c.id) }, c.name));
     if (!catId) catId = ((await this.goodCategories(kind, 1))[0]?.cat || cats[1] || cats[0]).id;
     open(catId);
-    setTimeout(() => chips.querySelector('.chip.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }), 50);
+    setTimeout(() => chips.querySelector('.chip.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }), 50);
   },
 
   async search(q) {

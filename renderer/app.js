@@ -385,7 +385,9 @@ const App = {
     const strip = el('div', { class: 'strip' }, history.map((h, i) => {
       const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
       return el('button', { class: 'channel-card', type: 'button', style: `--i:${i}`, onclick: () => this.resume(h) },
-        el('div', { class: 'channel-img', style: h.source?.image ? `background:center/cover url("${h.source.image.replace(/"/g, '%22')}")` : '' }, h.source?.image ? null : el('span', { class: 'ph' }, shortLabel(h.title)),
+        el('div', { class: 'channel-img' }, h.source?.image
+          ? el('img', { class: 'cover', src: h.source.image, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(el('span', { class: 'ph' }, shortLabel(h.title))) })
+          : el('span', { class: 'ph' }, shortLabel(h.title)),
           pct ? el('i', { style: `position:absolute;inset:auto 0 0 0;height:4px;background:linear-gradient(90deg,var(--red) ${pct}%,rgba(255,255,255,.2) ${pct}%)` }) : null),
         el('span', { class: 'channel-name' }, h.title));
     }));
@@ -428,14 +430,14 @@ const App = {
       const old = body.querySelector('.grid, .skel-row');
       old && old.replaceWith(this.skeletonRow(kind));
       const items = await this.iptv.items(kind, id).catch(() => []);
-      count.textContent = `${items.length} ${kind === 'live' ? 'channels' : 'titles'}` + (items.length > GRID_MAX ? ` · showing ${GRID_MAX}` : '');
+      count.textContent = t(kind === 'live' ? 'browse.channels' : 'browse.titles', { n: items.length }) + (items.length > GRID_MAX ? ' · ' + t('browse.showing', { n: GRID_MAX }) : '');
       const g = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') }, items.slice(0, GRID_MAX).map((it, i) => this.tile(it, i)));
       body.querySelector('.skel-row')?.replaceWith(g);
     };
     for (const c of cats) chips.append(el('button', { class: 'chip', type: 'button', 'data-id': c.id, onclick: () => open(c.id) }, c.name));
     if (!catId) catId = ((await this.goodCategories(kind, 1))[0]?.cat || cats[1] || cats[0]).id;
     open(catId);
-    setTimeout(() => chips.querySelector('.chip.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }), 50);
+    setTimeout(() => chips.querySelector('.chip.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }), 50);
   },
 
   async search(q) {
