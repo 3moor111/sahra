@@ -92,7 +92,7 @@ class WebAdapter {
     this.onNavigate = () => {};
     this.ready = false;
     this.last = { time: 0, paused: true, rate: 1, live: false };
-    const w = (this.view = el('webview', { src: url, allowpopups: true }));
+    const w = (this.view = el('webview', { src: url, allowpopups: true, partition: 'persist:web' }));
     stage.append(w);
 
     w.addEventListener('dom-ready', () => (this.ready = true));
@@ -165,32 +165,35 @@ class LocalPreviewAdapter extends StreamAdapter {
   destroy() { this.stream.getTracks().forEach((t) => t.stop()); super.destroy(); }
 }
 
-/* ---------- YouTube Music "Now playing" ----------
- * Sahra draws the screen (art, lyrics, queue, controls); the song itself plays in the real
- * YouTube Music player, a webview kept out of sight (or shown with "Video"). */
+/* ---------- Music "Now playing" ----------
+ * Sahra draws the screen (art, lyrics, queue, controls); the song plays in YouTube's official
+ * embedded player, a webview kept out of sight (or shown with "Video"). */
+const EMBED_REFERRER = 'https://sahra-rooms.onrender.com/';
 class WebviewEngine {
   constructor(host, videoId) {
     this.listeners = {};
     this.ready = false;
-    // YouTube Music only serves its player to browsers it recognises: present as plain Chrome.
-    const major = (navigator.userAgent.match(/Chrome\/(\d+)/) || [])[1] || '140';
-    const os = navigator.platform.startsWith('Mac') ? 'Macintosh; Intel Mac OS X 10_15_7' : 'Windows NT 10.0; Win64; x64';
-    const ua = `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
-    this.view = el('webview', { class: 'np-web', src: `https://music.youtube.com/watch?v=${videoId}`, allowpopups: true, useragent: ua });
-    host.append(this.view);
     this.wantPlay = true;
+    const q = new URLSearchParams({ autoplay: '1', playsinline: '1', rel: '0', modestbranding: '1', enablejsapi: '1', origin: EMBED_REFERRER.replace(/\/$/, '') });
+    // The embed needs to know which site it is on; a desktop app has none, so name Sahra's own page.
+    this.view = el('webview', { class: 'np-web', partition: 'persist:web', src: `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${q}`, httpreferrer: EMBED_REFERRER });
+    host.append(this.view);
     this.view.addEventListener('dom-ready', () => (this.ready = true));
     this.view.addEventListener('ipc-message', (e) => {
       const d = e.args[0] || {};
-      // The page loads the song paused: start it once its player is found.
-      if (d.event === 'attached' && this.wantPlay) { this.wantPlay = false; this.send({ action: 'state', paused: false }); }
+      if (d.event === 'attached') {
+        this.attached = true;
+        if (this.wantPlay) { this.wantPlay = false; this.send({ action: 'state', paused: false }); }
+      }
       this.emit(e.channel === 'wt-state' ? 'state' : 'video', d);
     });
+    // Some songs are not allowed outside YouTube: if nothing plays, say so and move on.
+    this.watchdog = setTimeout(() => { if (!this.attached) this.emit('video', { event: 'unavailable' }); }, 12000);
   }
   on(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
   emit(ev, d) { (this.listeners[ev] || []).forEach((fn) => fn(d)); }
   send(cmd) { if (this.ready) this.view.send('wt-cmd', cmd); }
-  destroy() { this.view.remove(); }
+  destroy() { clearTimeout(this.watchdog); this.view.remove(); }
 }
 
 class MusicAdapter {
@@ -233,6 +236,7 @@ class MusicAdapter {
     this.engine.on('video', (d) => {
       this.update(d);
       if (d.event === 'ended') return Music.next();
+      if (d.event === 'unavailable') { toast(t('music.unavailable')); return Music.next(); }
       // Ignore YouTube Music's own autoplay while the song loads, or a joining guest would rewind everyone.
       if (['play', 'pause', 'seek'].includes(d.event) && Date.now() - this.born > 4000) this.onLocal(d.event, this.state());
     });

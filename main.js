@@ -66,12 +66,11 @@ app.whenReady().then(() => {
   // requests so hls.js works and the video can be captured for room relay.
   session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
     if (!/^https?:/.test(details.url)) return cb({});
-    const headers = {};
-    for (const [k, v] of Object.entries(details.responseHeaders || {})) {
-      if (!/^access-control-allow-(origin|credentials)$/i.test(k)) headers[k] = v;
-    }
-    headers['Access-Control-Allow-Origin'] = ['*'];
-    cb({ responseHeaders: headers });
+    // Only fill the gap: a server that already answers CORS (YouTube, Supabase…) is left alone,
+    // because replacing its header with "*" breaks requests that carry cookies.
+    const headers = details.responseHeaders || {};
+    if (Object.keys(headers).some((k) => /^access-control-allow-origin$/i.test(k))) return cb({});
+    cb({ responseHeaders: { ...headers, 'Access-Control-Allow-Origin': ['*'] } });
   });
   session.defaultSession.webRequest.onBeforeSendHeaders((details, cb) => {
     const h = details.requestHeaders;
