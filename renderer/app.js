@@ -79,17 +79,22 @@ const App = {
       $('#updInstall').classList.toggle('hidden', s.state !== 'ready' && s.state !== 'available');
       $('#updInstall').textContent = t(s.state === 'available' ? 'upd.download' : 'upd.restart');
       $('#updCheck').disabled = s.state === 'checking' || s.state === 'downloading';
+      // The card appears as soon as a new version is found (with the download's progress), then offers the restart.
       let card = $('#updateCard');
-      if (s.state === 'ready' && !this.updateDismissed) {
-        if (!card) {
-          card = el('div', { id: 'updateCard', class: 'update-card glass', role: 'status' },
-            el('div', { class: 'update-text' }, el('b', {}, t('upd.cardTitle')), el('span', { class: 'muted' }, t('upd.cardSub', { v: s.next }))),
-            el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => U.install() }, t('upd.restartNow')),
-            el('button', { class: 'vp-btn', type: 'button', 'aria-label': t('upd.later'), title: t('upd.later'), onclick: () => { this.updateDismissed = true; card.remove(); } }, icon('i-x')));
-          document.body.append(card);
-        }
-      } else if (card && s.state !== 'ready') card.remove();
+      const shown = ['downloading', 'ready', 'available'].includes(s.state) && s.next && !this.updateDismissed?.[s.state];
+      if (!shown) { card?.remove(); return; }
+      if (!card) { card = el('div', { id: 'updateCard', class: 'update-card glass', role: 'status', 'aria-live': 'polite' }); document.body.append(card); }
+      const title = { downloading: t('upd.cardDownloading', { v: s.next }), ready: t('upd.cardTitle'), available: t('upd.cardAvailable', { v: s.next }) }[s.state];
+      const sub = { downloading: t('upd.cardDownloadingSub', { p: s.percent || 0 }), ready: t('upd.cardSub', { v: s.next }), available: t('upd.cardAvailableSub') }[s.state];
+      card.classList.toggle('is-downloading', s.state === 'downloading');
+      card.replaceChildren(...[
+        el('div', { class: 'update-text' }, el('b', {}, title), el('span', { class: 'muted' }, sub),
+          s.state === 'downloading' ? el('i', { class: 'update-bar' }, el('i', { style: `width:${s.percent || 0}%` })) : null),
+        s.state === 'ready' ? el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => U.install() }, t('upd.restartNow'))
+          : s.state === 'available' ? el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => U.install() }, t('upd.download')) : null,
+        el('button', { class: 'vp-btn', type: 'button', 'aria-label': t('upd.later'), title: t('upd.later'), onclick: () => { this.updateDismissed = { ...this.updateDismissed, [s.state]: true }; card.remove(); } }, icon('i-x'))].filter(Boolean));
     };
+    this.renderUpdate = render;
     U.on(render);
     U.get().then(render);
     $('#updCheck').addEventListener('click', () => U.check().then(render));

@@ -978,3 +978,8 @@ body.revealing .app { animation: appReveal .55s ease both; }
 /* Music: artists you follow get round pictures, like in YouTube Music */
 .music-art.round { border-radius: 50%; }
 .music-mine:empty { display: none; }
+
+/* Update card: progress while the new version downloads */
+.update-text { display: grid; gap: 2px; min-width: 220px; }
+.update-bar { display: block; height: 4px; margin-top: 6px; border-radius: 4px; overflow: hidden; background: rgb(var(--fg-rgb) / .14); }
+.update-bar i { display: block; height: 100%; background: var(--red); border-radius: inherit; transition: width 400ms var(--ease); }
