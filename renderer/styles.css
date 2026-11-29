@@ -415,7 +415,6 @@ main#screens { position: absolute; inset: 0; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1180px) { .cards { grid-template-columns: repeat(3, minmax(0, 180px)); } }
-.cards:has(> .card:nth-child(5):last-child), .cards:has(> .card.hidden) { grid-template-columns: repeat(5, minmax(0, 168px)); }
 @media (max-width: 900px) {
   .detail-inner { grid-template-columns: 1fr; overflow: auto; }
   .side-panel { min-height: 420px; }
@@ -574,3 +573,13 @@ main#screens { position: absolute; inset: 0; }
 .lyric.now { color: var(--text); transform: scale(1.04); }
 @media (max-width: 900px) { .np-main { grid-template-columns: 1fr; overflow: auto; } .np-right { min-height: 360px; } .song-list { padding: 0 16px; } }
 @media (prefers-reduced-motion: reduce) { .np-bg { animation: none; } }
+
+/* ytm-rs launcher */
+.ytmrs-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.ytmrs-facts li { padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.progress { width: 100%; height: 6px; border-radius: 6px; background: rgba(255,255,255,0.1); overflow: hidden; }
+.progress i { display: block; height: 100%; width: 0; background: var(--text); border-radius: 6px; transition: width var(--mid) linear; }
+
+.tv-section { font-size: 18px; font-weight: 600; }
+
+.cards:has(> .card.hidden) { grid-template-columns: repeat(5, minmax(0, 168px)); }

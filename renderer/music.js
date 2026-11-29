@@ -150,7 +150,7 @@ const Music = {
     body.innerHTML = '';
     body.append(this.skeleton());
     let shelves;
-    try { shelves = await YTM.home(); } catch (e) { body.innerHTML = ''; body.append(el('div', { class: 'empty' }, 'YouTube Music is not answering right now. Check your connection and try again.')); return; }
+    try { shelves = await YTM.home(); } catch (e) { body.innerHTML = ''; body.append(el('div', { class: 'empty' }, 'Music is not loading right now. Check your connection and try again.')); return; }
     if ($('#musicSearch').value.trim().length >= 2) return;
     body.innerHTML = '';
     const rows = el('div', { class: 'rows', style: 'margin-top:0' });
@@ -184,7 +184,7 @@ const Music = {
     let songs = [];
     try {
       songs = it.playlistId || it.videoId ? await YTM.queue({ videoId: it.videoId, playlistId: it.playlistId }) : await YTM.tracks(it.browseId);
-    } catch (e) { return toast('Could not open this on YouTube Music.'); }
+    } catch (e) { return toast('Could not open this playlist.'); }
     if (!songs.length) return toast('Nothing playable here.');
     this.play(songs, 0, { keep: true });
   },
@@ -245,7 +245,7 @@ const Music = {
 
   /** Sign in once in the YouTube Music page itself (Premium = no ads, your library). */
   signIn() {
-    Player.load('web', { kind: 'web', url: 'https://music.youtube.com', title: 'YouTube Music sign-in' }, { url: 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F' });
-    toast('Sign in to YouTube Music here. Press Back when you are done.', 6000);
+    Player.load('web', { kind: 'web', url: 'https://music.youtube.com', title: 'Sign in' }, { url: 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F' });
+    toast('Sign in with your Google account to get your own music and no ads. Press Back when you are done.', 6000);
   },
 };

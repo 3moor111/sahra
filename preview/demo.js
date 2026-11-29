@@ -182,26 +182,3 @@
   navigator.mediaDevices && (navigator.mediaDevices.getDisplayMedia = async () => ({ getVideoTracks: () => [{ addEventListener() {} }], getTracks: () => [] }));
 })();
 
-/* ---------- Preview: sample YouTube Music data ---------- */
-(function () {
-  window.SAHRA_PREVIEW = true;
-  const svgUrl = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-  const cols = [['#7a2e8a', '#e0563c'], ['#1f5f8b', '#46c2b0'], ['#8a5a1f', '#e8b931'], ['#2a2a6e', '#d35d9c'], ['#1e6b46', '#c3e05a'], ['#6e2a2a', '#f08a5d']];
-  const cover = (t, i) => { const [a, b] = cols[i % cols.length]; return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="400" height="400" fill="url(#g)"/><circle cx="${120 + (i * 53) % 160}" cy="${130 + (i * 31) % 120}" r="${70 + (i % 3) * 25}" fill="#fff" opacity=".12"/></svg>`); };
-  const S = (title, artist, album, d, i) => ({ kind: 'song', videoId: 'demo' + i, title, artist, album, duration: d, art: cover(title, i) });
-  const songs = [
-    S('Evening Lights', 'Layla Haddad', 'Rooftop Sessions', '3:41', 0), S('Ya Habibi Taala', 'Omar Saleh', 'Old City', '4:05', 1),
-    S('Desert Rain', 'Rana Aziz', 'Sand & Sea', '3:18', 2), S('Amman Nights', 'Karim Nasser', 'Amman Nights', '3:52', 3),
-    S('Qahwa Song', 'Nadia Farouk', 'Mornings', '2:58', 4), S('Kalam El Leil', 'Yousef Amin', 'Kalam', '4:22', 5),
-    S('Saffron Street', 'Huda Karim', 'Saffron', '3:33', 6), S('Light On The Sea', 'Samir Khoury', 'Coast', '3:07', 7),
-  ];
-  const cards = ['Arabic Hits', 'Chill Evening', 'Family Classics', 'Road Trip', 'Ramadan Nights', 'Oud & Strings'].map((t, i) => ({ kind: 'card', title: t, subtitle: 'Playlist · Sample', art: cover(t, i + 2), playlistId: 'PLdemo' + i }));
-  YTM.home = async () => [{ title: 'Quick picks', items: songs }, { title: 'Mixed for the evening', items: cards }];
-  YTM.search = async (q) => songs.filter((s) => (s.title + s.artist).toLowerCase().includes(q.toLowerCase())).concat(songs).slice(0, 8);
-  YTM.queue = async () => songs.slice().reverse();
-  YTM.tracks = async () => songs;
-  YTM.lyrics = async () => ({ plain: '', lines: [
-    [0, 'Sample lyrics for the preview'], [4, 'The evening lights come on'], [8, 'Everyone is here tonight'], [12, 'Same song, same moment'],
-    [16, 'From Amman to Cairo'], [20, 'The room is full of voices'], [24, 'One more song, then sleep'], [28, 'Real lyrics come from LRCLIB'], [32, 'and move with the music'],
-  ].map(([t, line]) => ({ t, line })) });
-})();

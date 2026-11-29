@@ -172,10 +172,20 @@ class WebviewEngine {
   constructor(host, videoId) {
     this.listeners = {};
     this.ready = false;
-    this.view = el('webview', { class: 'np-web', src: `https://music.youtube.com/watch?v=${videoId}`, allowpopups: true });
+    // YouTube Music only serves its player to browsers it recognises: present as plain Chrome.
+    const major = (navigator.userAgent.match(/Chrome\/(\d+)/) || [])[1] || '140';
+    const os = navigator.platform.startsWith('Mac') ? 'Macintosh; Intel Mac OS X 10_15_7' : 'Windows NT 10.0; Win64; x64';
+    const ua = `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+    this.view = el('webview', { class: 'np-web', src: `https://music.youtube.com/watch?v=${videoId}`, allowpopups: true, useragent: ua });
     host.append(this.view);
+    this.wantPlay = true;
     this.view.addEventListener('dom-ready', () => (this.ready = true));
-    this.view.addEventListener('ipc-message', (e) => this.emit(e.channel === 'wt-state' ? 'state' : 'video', e.args[0] || {}));
+    this.view.addEventListener('ipc-message', (e) => {
+      const d = e.args[0] || {};
+      // The page loads the song paused: start it once its player is found.
+      if (d.event === 'attached' && this.wantPlay) { this.wantPlay = false; this.send({ action: 'state', paused: false }); }
+      this.emit(e.channel === 'wt-state' ? 'state' : 'video', d);
+    });
   }
   on(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
   emit(ev, d) { (this.listeners[ev] || []).forEach((fn) => fn(d)); }

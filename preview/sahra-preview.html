@@ -419,7 +419,6 @@ main#screens { position: absolute; inset: 0; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1180px) { .cards { grid-template-columns: repeat(3, minmax(0, 180px)); } }
-.cards:has(> .card:nth-child(5):last-child), .cards:has(> .card.hidden) { grid-template-columns: repeat(5, minmax(0, 168px)); }
 @media (max-width: 900px) {
   .detail-inner { grid-template-columns: 1fr; overflow: auto; }
   .side-panel { min-height: 420px; }
@@ -579,6 +578,16 @@ main#screens { position: absolute; inset: 0; }
 @media (max-width: 900px) { .np-main { grid-template-columns: 1fr; overflow: auto; } .np-right { min-height: 360px; } .song-list { padding: 0 16px; } }
 @media (prefers-reduced-motion: reduce) { .np-bg { animation: none; } }
 
+/* ytm-rs launcher */
+.ytmrs-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.ytmrs-facts li { padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.progress { width: 100%; height: 6px; border-radius: 6px; background: rgba(255,255,255,0.1); overflow: hidden; }
+.progress i { display: block; height: 100%; width: 0; background: var(--text); border-radius: 6px; transition: width var(--mid) linear; }
+
+.tv-section { font-size: 18px; font-weight: 600; }
+
+.cards:has(> .card.hidden) { grid-template-columns: repeat(5, minmax(0, 168px)); }
+
 /* preview frame */
 .app { height: 100%; }
 .preview-tag { height: 28px; padding: 0 10px; border-radius: 999px; border: 1px dashed var(--line-2); color: var(--wool-3); font-size: 12px; display: inline-flex; align-items: center; }
@@ -688,8 +697,8 @@ main#screens { position: absolute; inset: 0; }
           <div class="cards" role="list">
             <button class="card" data-pick="iptv" style="--c1:#E0322A;--c2:#7A1410" type="button" role="listitem"><span class="card-art"><svg><use href="#o-iptv"/></svg></span><b>IPTV</b><small data-i18n="card.iptv">Live TV, movies, series</small></button>
             <button class="card" data-pick="youtube" style="--c1:#FF3B30;--c2:#8E0F0A" type="button" role="listitem"><span class="card-art"><svg><use href="#o-youtube"/></svg></span><b>YouTube</b><small data-i18n="card.youtube">Videos and live streams</small></button>
-            <!-- YouTube Music: parked until playback works (YouTube Music rejects the built-in browser); code in music.js -->
-            <button class="card hidden" data-pick="music" style="--c1:#FF4E45;--c2:#8E1B16" type="button" role="listitem"><span class="card-art"><svg><use href="#o-music"/></svg></span><b data-i18n="card.musicT">YouTube Music</b><small data-i18n="card.music">Songs with synced lyrics</small></button>
+            <!-- Music: hidden until playback works; code in music.js and MusicAdapter -->
+            <button class="card hidden" data-pick="music" style="--c1:#FF4E45;--c2:#8E1B16" type="button" role="listitem"><span class="card-art"><svg><use href="#o-music"/></svg></span><b data-i18n="card.musicT">Music</b><small data-i18n="card.music">Songs, lyrics, listen together</small></button>
             <button class="card" data-pick="file" style="--c1:#8B5CF6;--c2:#3B1C8C" type="button" role="listitem"><span class="card-art"><svg><use href="#o-file"/></svg></span><b data-i18n="card.fileT">Video file</b><small data-i18n="card.file">From your computer</small></button>
             <button class="card" data-pick="screen" style="--c1:#14B88F;--c2:#06503D" type="button" role="listitem"><span class="card-art"><svg><use href="#o-screen"/></svg></span><b data-i18n="card.screenT">Share screen</b><small data-i18n="card.screen">Any window, with sound</small></button>
             <button class="card" data-pick="link" style="--c1:#E8B931;--c2:#7A5A08" type="button" role="listitem"><span class="card-art"><svg><use href="#o-link"/></svg></span><b data-i18n="card.linkT">Any link</b><small data-i18n="card.link">Shahid, Prime, any site</small></button>
@@ -719,11 +728,12 @@ main#screens { position: absolute; inset: 0; }
         <div class="detail hidden" id="detail"></div>
       </section>
 
-      <!-- ============ YOUTUBE MUSIC ============ -->
+      <!-- ============ MUSIC ============ -->
       <section class="screen" id="s-music">
         <header class="tv-nav">
           <button class="back" data-home type="button" aria-label="Back to start"><svg class="ic"><use href="#i-back"/></svg></button>
-          <span class="tv-brand"><span class="tv-brand-ic" style="--c1:#FF4E45"><svg><use href="#o-music"/></svg></span><b data-i18n="screen.music">YouTube Music</b></span>
+          <svg class="tv-logo" aria-hidden="true"><use href="#logo"/></svg>
+          <b class="tv-section" data-i18n="screen.music">Music</b>
           <label class="tv-search"><svg class="ic"><use href="#i-search"/></svg><input id="musicSearch" type="search" placeholder="Search songs or artists" data-i18n-ph="music.search" autocomplete="off" /></label>
           <button id="musicSignIn" class="btn btn-ghost btn-sm" type="button" data-i18n="music.signin">Sign in</button>
         </header>
@@ -1033,12 +1043,13 @@ const I18N = {
     'card.iptv': 'بث مباشر وأفلام ومسلسلات', 'card.youtube': 'فيديوهات وبث مباشر', 'card.netflix': 'بحسابك الخاص', 'card.fileT': 'ملف فيديو', 'card.file': 'من جهازك', 'card.screenT': 'مشاركة الشاشة', 'card.screen': 'أي نافذة مع الصوت', 'card.linkT': 'أي رابط', 'card.link': 'شاهد، برايم، أي موقع',
     'browse.channels': '{n} قناة', 'browse.titles': '{n} عنوان', 'browse.showing': 'يُعرض {n}',
     'tv.home': 'الرئيسية', 'tv.search': 'بحث', 'party.title': 'سهرة جماعية', 'party.codeLabel': 'رمز الغرفة', 'party.people': 'الحضور', 'party.chat': 'الدردشة', 'common.copy': 'نسخ', 'nav.playlists': 'قوائم IPTV',
-    'card.music': 'أغانٍ وكلمات متزامنة', 'card.musicT': 'يوتيوب ميوزك', 'screen.music': 'يوتيوب ميوزك', 'music.search': 'ابحث عن أغنية أو فنان', 'music.signin': 'تسجيل الدخول',
+    'card.music': 'أغانٍ وكلمات واستماع جماعي', 'ytmrs.install': 'تثبيت ytm-rs', 'ytmrs.open': 'فتح ytm-rs', 'ytmrs.lede': 'يشغّل سهرة يوتيوب ميوزك في ytm-rs، تطبيق سريع ومجاني: صفحتك، البحث، كلمات متزامنة، وجلسات استماع جماعية.', 'ytmrs.f1': 'مجاني ومفتوح المصدر', 'ytmrs.f2': 'حوالي 11 ميغابايت، بدون إعداد', 'ytmrs.f3': 'سجّل الدخول بحساب Google الخاص بك', 'ytmrs.jam': 'للاستماع معاً: ابدأ Jam في ytm-rs والصق رابطه في دردشة الغرفة.', 'card.musicT': 'موسيقى', 'screen.music': 'موسيقى', 'music.search': 'ابحث عن أغنية أو فنان', 'music.signin': 'تسجيل الدخول',
     'screen.iptv': 'IPTV', 'screen.link': 'الروابط', 'screen.screen': 'مشاركة الشاشة', 'screen.file': 'ملف فيديو', 'screen.together': 'شاهدوا معاً', 'screen.player': 'قيد التشغيل', 'screen.playlists': 'قوائم التشغيل', 'screen.settings': 'الإعدادات',
   },
   en: {
     'greet.morning': 'Good morning', 'greet.afternoon': 'Good afternoon', 'greet.evening': 'Good evening', 'greet.night': 'Good evening',
     'acc.unlimited': 'Unlimited', 'room.inRoom': 'Room {code} · {n}',
+    'ytmrs.install': 'Install ytm-rs', 'ytmrs.open': 'Open ytm-rs',
     'browse.channels': '{n} channels', 'browse.titles': '{n} titles', 'browse.showing': 'showing {n}',
     'tg.newRoom': 'A new room starts when you pick something', 'friends.online': 'Online now:',
     'nav.live': 'Live TV', 'nav.movies': 'Movies', 'nav.series': 'Series', 'history.title': 'Continue watching',
@@ -1046,7 +1057,7 @@ const I18N = {
     'friend.invite': 'Invite', 'friend.join': 'Join', 'friend.accept': 'Accept', 'friend.pending': 'Waiting for them',
     'friends.none': 'No friends yet. Add family by their Sahra username above.', 'friends.signin': 'Sign in to see which friends are online.',
     'history.none': 'What you watch shows up here so you can pick it up later.',
-    'screen.iptv': 'IPTV', 'screen.music': 'YouTube Music', 'screen.link': 'Links', 'screen.screen': 'Share screen', 'screen.file': 'Video file', 'screen.together': 'Watch together', 'screen.player': 'Now playing', 'screen.playlists': 'Playlists', 'screen.settings': 'Settings',
+    'screen.iptv': 'IPTV', 'screen.music': 'Music', 'card.musicT': 'Music', 'screen.link': 'Links', 'screen.screen': 'Share screen', 'screen.file': 'Video file', 'screen.together': 'Watch together', 'screen.player': 'Now playing', 'screen.playlists': 'Playlists', 'screen.settings': 'Settings',
   },
 };
 
@@ -1383,10 +1394,20 @@ class WebviewEngine {
   constructor(host, videoId) {
     this.listeners = {};
     this.ready = false;
-    this.view = el('webview', { class: 'np-web', src: `https://music.youtube.com/watch?v=${videoId}`, allowpopups: true });
+    // YouTube Music only serves its player to browsers it recognises: present as plain Chrome.
+    const major = (navigator.userAgent.match(/Chrome\/(\d+)/) || [])[1] || '140';
+    const os = navigator.platform.startsWith('Mac') ? 'Macintosh; Intel Mac OS X 10_15_7' : 'Windows NT 10.0; Win64; x64';
+    const ua = `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+    this.view = el('webview', { class: 'np-web', src: `https://music.youtube.com/watch?v=${videoId}`, allowpopups: true, useragent: ua });
     host.append(this.view);
+    this.wantPlay = true;
     this.view.addEventListener('dom-ready', () => (this.ready = true));
-    this.view.addEventListener('ipc-message', (e) => this.emit(e.channel === 'wt-state' ? 'state' : 'video', e.args[0] || {}));
+    this.view.addEventListener('ipc-message', (e) => {
+      const d = e.args[0] || {};
+      // The page loads the song paused: start it once its player is found.
+      if (d.event === 'attached' && this.wantPlay) { this.wantPlay = false; this.send({ action: 'state', paused: false }); }
+      this.emit(e.channel === 'wt-state' ? 'state' : 'video', d);
+    });
   }
   on(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
   emit(ev, d) { (this.listeners[ev] || []).forEach((fn) => fn(d)); }
@@ -2295,7 +2316,7 @@ const Music = {
     body.innerHTML = '';
     body.append(this.skeleton());
     let shelves;
-    try { shelves = await YTM.home(); } catch (e) { body.innerHTML = ''; body.append(el('div', { class: 'empty' }, 'YouTube Music is not answering right now. Check your connection and try again.')); return; }
+    try { shelves = await YTM.home(); } catch (e) { body.innerHTML = ''; body.append(el('div', { class: 'empty' }, 'Music is not loading right now. Check your connection and try again.')); return; }
     if ($('#musicSearch').value.trim().length >= 2) return;
     body.innerHTML = '';
     const rows = el('div', { class: 'rows', style: 'margin-top:0' });
@@ -2329,7 +2350,7 @@ const Music = {
     let songs = [];
     try {
       songs = it.playlistId || it.videoId ? await YTM.queue({ videoId: it.videoId, playlistId: it.playlistId }) : await YTM.tracks(it.browseId);
-    } catch (e) { return toast('Could not open this on YouTube Music.'); }
+    } catch (e) { return toast('Could not open this playlist.'); }
     if (!songs.length) return toast('Nothing playable here.');
     this.play(songs, 0, { keep: true });
   },
@@ -2390,8 +2411,8 @@ const Music = {
 
   /** Sign in once in the YouTube Music page itself (Premium = no ads, your library). */
   signIn() {
-    Player.load('web', { kind: 'web', url: 'https://music.youtube.com', title: 'YouTube Music sign-in' }, { url: 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F' });
-    toast('Sign in to YouTube Music here. Press Back when you are done.', 6000);
+    Player.load('web', { kind: 'web', url: 'https://music.youtube.com', title: 'Sign in' }, { url: 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F' });
+    toast('Sign in with your Google account to get your own music and no ads. Press Back when you are done.', 6000);
   },
 };
 
@@ -2581,29 +2602,6 @@ const Music = {
   navigator.mediaDevices && (navigator.mediaDevices.getDisplayMedia = async () => ({ getVideoTracks: () => [{ addEventListener() {} }], getTracks: () => [] }));
 })();
 
-/* ---------- Preview: sample YouTube Music data ---------- */
-(function () {
-  window.SAHRA_PREVIEW = true;
-  const svgUrl = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-  const cols = [['#7a2e8a', '#e0563c'], ['#1f5f8b', '#46c2b0'], ['#8a5a1f', '#e8b931'], ['#2a2a6e', '#d35d9c'], ['#1e6b46', '#c3e05a'], ['#6e2a2a', '#f08a5d']];
-  const cover = (t, i) => { const [a, b] = cols[i % cols.length]; return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="400" height="400" fill="url(#g)"/><circle cx="${120 + (i * 53) % 160}" cy="${130 + (i * 31) % 120}" r="${70 + (i % 3) * 25}" fill="#fff" opacity=".12"/></svg>`); };
-  const S = (title, artist, album, d, i) => ({ kind: 'song', videoId: 'demo' + i, title, artist, album, duration: d, art: cover(title, i) });
-  const songs = [
-    S('Evening Lights', 'Layla Haddad', 'Rooftop Sessions', '3:41', 0), S('Ya Habibi Taala', 'Omar Saleh', 'Old City', '4:05', 1),
-    S('Desert Rain', 'Rana Aziz', 'Sand & Sea', '3:18', 2), S('Amman Nights', 'Karim Nasser', 'Amman Nights', '3:52', 3),
-    S('Qahwa Song', 'Nadia Farouk', 'Mornings', '2:58', 4), S('Kalam El Leil', 'Yousef Amin', 'Kalam', '4:22', 5),
-    S('Saffron Street', 'Huda Karim', 'Saffron', '3:33', 6), S('Light On The Sea', 'Samir Khoury', 'Coast', '3:07', 7),
-  ];
-  const cards = ['Arabic Hits', 'Chill Evening', 'Family Classics', 'Road Trip', 'Ramadan Nights', 'Oud & Strings'].map((t, i) => ({ kind: 'card', title: t, subtitle: 'Playlist · Sample', art: cover(t, i + 2), playlistId: 'PLdemo' + i }));
-  YTM.home = async () => [{ title: 'Quick picks', items: songs }, { title: 'Mixed for the evening', items: cards }];
-  YTM.search = async (q) => songs.filter((s) => (s.title + s.artist).toLowerCase().includes(q.toLowerCase())).concat(songs).slice(0, 8);
-  YTM.queue = async () => songs.slice().reverse();
-  YTM.tracks = async () => songs;
-  YTM.lyrics = async () => ({ plain: '', lines: [
-    [0, 'Sample lyrics for the preview'], [4, 'The evening lights come on'], [8, 'Everyone is here tonight'], [12, 'Same song, same moment'],
-    [16, 'From Amman to Cairo'], [20, 'The room is full of voices'], [24, 'One more song, then sleep'], [28, 'Real lyrics come from LRCLIB'], [32, 'and move with the music'],
-  ].map(([t, line]) => ({ t, line })) });
-})();
 
 </script>
 <script>

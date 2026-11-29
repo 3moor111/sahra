@@ -10,8 +10,10 @@ let win;
 let pendingSourceId = null;
 
 function chromeUA() {
-  // Streaming sites reject the default "Electron/x" user agent.
-  return session.defaultSession.getUserAgent().replace(/\s?Electron\/\S+/, '').replace(/\s?sahra\/\S+/i, '');
+  // Streaming and Google sign-in pages reject Electron's user agent: present as plain Chrome.
+  const major = process.versions.chrome.split('.')[0];
+  const os = process.platform === 'darwin' ? 'Macintosh; Intel Mac OS X 10_15_7' : 'Windows NT 10.0; Win64; x64';
+  return `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
 }
 
 function createWindow() {
