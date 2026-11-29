@@ -1,6 +1,6 @@
 /* Supabase project for accounts, friends, presence and watch history.
- * The anon key is a public, browser-safe key; access is controlled by row-level security. */
+ * The publishable key is browser-safe; access is controlled by row-level security (supabase/schema.sql). */
 window.SAHRA_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: '',
+  supabaseUrl: 'https://erqqgeuiyqtvuynozrvn.supabase.co',
+  supabaseAnonKey: 'sb_publishable_ZXAR54oZoKVKZFLGVmTDEw_4ISUCQGC',
 };
