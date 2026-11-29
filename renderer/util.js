@@ -14,22 +14,33 @@ function el(tag, attrs = {}, ...children) {
   return n;
 }
 
+function icon(id, cls = 'ic') {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('class', cls);
+  const u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  u.setAttribute('href', '#' + id);
+  s.append(u);
+  return s;
+}
+
 let toastTimer;
 function toast(msg, ms = 2600) {
   const t = $('#toast');
   t.textContent = msg;
   t.classList.remove('hidden');
+  t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
 }
 
 const DEFAULT_SERVER = 'wss://sahra-rooms.onrender.com';
+const USER_COLORS = ['#E0322A', '#E8B931', '#3CCF7A', '#5B8DEF', '#A66CFF', '#FF7A45', '#EC4899'];
 
 const settings = {
   get() {
     let s = {};
     try { s = JSON.parse(localStorage.getItem('sahra.settings') || '{}'); } catch {}
-    return { name: 'Guest', server: DEFAULT_SERVER, turn: '', liveFmt: 'm3u8', ...s };
+    return { name: 'Guest', server: DEFAULT_SERVER, turn: '', liveFmt: 'm3u8', lang: 'en', color: USER_COLORS[0], ...s };
   },
   set(patch) {
     const s = { ...this.get(), ...patch };
@@ -43,6 +54,104 @@ function hostOf(url) {
 }
 
 function fmtDate(unix) {
-  if (!unix || unix === 'null') return 'Unlimited';
-  return new Date(Number(unix) * 1000).toLocaleDateString();
+  if (!unix || unix === 'null') return t('acc.unlimited');
+  return new Date(Number(unix) * 1000).toLocaleDateString(settings.get().lang === 'ar' ? 'ar' : undefined);
+}
+
+function fmtTime(sec) {
+  sec = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+}
+
+function initials(name) {
+  const parts = String(name || '?').trim().split(/\s+/);
+  return (parts.length > 1 ? parts[0][0] + parts[1][0] : parts[0].slice(0, 2)).toUpperCase();
+}
+
+/** A person's round avatar in their colour. */
+function avatar(person, size = '') {
+  const a = el('span', { class: 'avatar ' + size, title: person.name || '' }, initials(person.name));
+  const c = person.color || USER_COLORS[0];
+  a.style.setProperty('--u', c);
+  if (['#E8B931', '#3CCF7A', '#C9A227', '#EFE7DA'].includes(c.toUpperCase())) a.classList.add('dark-ink');
+  return a;
+}
+
+function greetingKey() {
+  const h = new Date().getHours();
+  return h < 5 ? 'greet.night' : h < 12 ? 'greet.morning' : h < 18 ? 'greet.afternoon' : 'greet.evening';
+}
+
+/* ---------- English / Arabic ---------- */
+const I18N = {
+  ar: {
+    'common.menu': 'القائمة', 'common.or': 'أو ادخل برمز الغرفة', 'common.cancel': 'إلغاء',
+    'greet.morning': 'صباح الخير', 'greet.afternoon': 'مساء الخير', 'greet.evening': 'سهرة سعيدة', 'greet.night': 'سهرة سعيدة',
+    'auth.lede': 'شاهدوا معاً مع العائلة والأصدقاء أينما كانوا.', 'auth.signin': 'تسجيل الدخول', 'auth.signup': 'إنشاء حساب',
+    'auth.username': 'اسم المستخدم', 'auth.display': 'الاسم الظاهر للآخرين', 'auth.password': 'كلمة المرور',
+    'auth.offline': 'المتابعة بدون حساب', 'auth.signout': 'تسجيل الخروج',
+    'opt.iptv': 'IPTV', 'opt.iptvSub': 'قنوات مباشرة وأفلام ومسلسلات من قائمتك',
+    'opt.link': 'يوتيوب ونتفليكس والروابط', 'opt.linkSub': 'كل شخص يفتحه بحسابه',
+    'opt.screen': 'شارك شاشتك', 'opt.screenSub': 'نافذة أو الشاشة كاملة مع الصوت',
+    'opt.file': 'شغّل ملف فيديو', 'opt.fileSub': 'يُبث من جهازك إلى الغرفة',
+    'opt.together': 'شاهدوا معاً', 'opt.togetherSub': 'ابدأ غرفة أو ادخل برمز',
+    'friends.title': 'الأصدقاء', 'friends.addPh': 'أضف باسم المستخدم', 'history.title': 'تابع المشاهدة',
+    'nav.live': 'البث المباشر', 'nav.movies': 'أفلام', 'nav.series': 'مسلسلات',
+    'browse.searchItems': 'ابحث في هذه الفئة', 'browse.filterCats': 'تصفية الفئات',
+    'link.title': 'ماذا سنشاهد؟', 'link.sub': 'الصق رابط يوتيوب أو نتفليكس أو شاهد، أو أي صفحة فيها فيديو. كل شخص في الغرفة يفتحه في تطبيقه.', 'link.open': 'افتح',
+    'svc.free': 'مجاني', 'svc.own': 'بحسابك',
+    'screen.title': 'اختر ما تريد مشاركته',
+    'file.drop': 'أسقط فيديو هنا', 'file.or': 'أو اضغط لاختيار ملف. يعمل MP4 و WebM ومعظم ملفات MKV.', 'file.note': 'الملف عندك فقط، والباقون يشاهدونه مبثوثاً من جهازك.',
+    'room.lobbyTitle': 'ابدأ سهرة', 'room.lobby': 'ابدأ غرفة وأرسل الرمز، أو ادعُ أصدقاءك المتصلين.', 'room.create': 'ابدأ غرفة', 'room.join': 'دخول',
+    'room.code': 'رمز الغرفة', 'room.guestCtl': 'يمكن للضيوف الإيقاف والتقديم', 'room.link': 'رابط', 'room.screen': 'الشاشة', 'room.file': 'ملف',
+    'room.leave': 'غادر الغرفة', 'room.msgPh': 'رسالة', 'room.watchTogether': 'شاهدوا معاً', 'room.inRoom': 'غرفة {code} · {n}',
+    'player.nothing': 'لا شيء قيد التشغيل', 'player.resync': 'مزامنة', 'player.stop': 'إيقاف', 'player.empty': 'لم يبدأ التشغيل بعد.',
+    'acc.lede': 'بيانات IPTV محفوظة مشفّرة على هذا الجهاز ولا تُرسل إلى أي غرفة.', 'acc.xtream': 'خادم + اسم مستخدم', 'acc.m3u': 'رابط M3U',
+    'acc.name': 'اسم القائمة', 'acc.server': 'عنوان الخادم', 'acc.user': 'اسم المستخدم', 'acc.pass': 'كلمة المرور', 'acc.m3uUrl': 'رابط M3U', 'acc.add': 'أضف القائمة', 'acc.unlimited': 'غير محدود',
+    'set.lang': 'اللغة', 'set.liveFmt': 'صيغة البث المباشر', 'set.color': 'لونك في الغرف', 'set.advanced': 'متقدم', 'set.server': 'خادم الغرف', 'set.turn': 'خادم TURN (للشبكات المقيدة)', 'set.save': 'حفظ',
+    'status.online': 'متصل', 'status.offline': 'غير متصل', 'status.inRoom': 'في غرفة {code}', 'status.localOnly': 'بدون حساب',
+    'friend.invite': 'دعوة', 'friend.join': 'انضم', 'friend.accept': 'قبول', 'friend.pending': 'بانتظار الموافقة',
+    'friends.none': 'لا أصدقاء بعد. أضف شخصاً باسم المستخدم من شاشة «شاهدوا معاً».', 'friends.signin': 'سجّل الدخول لترى أصدقاءك المتصلين.',
+    'history.none': 'ما تشاهده سيظهر هنا لتكمله لاحقاً.',
+    'tg.sub': 'كل ما تشغّله يُفتح لكل من في غرفتك', 'tg.newRoom': 'تبدأ غرفة جديدة عند اختيارك', 'friends.online': 'متصلون الآن:',
+    'card.iptv': 'بث مباشر وأفلام ومسلسلات', 'card.youtube': 'فيديوهات وبث مباشر', 'card.netflix': 'بحسابك الخاص', 'card.fileT': 'ملف فيديو', 'card.file': 'من جهازك', 'card.screenT': 'مشاركة الشاشة', 'card.screen': 'أي نافذة مع الصوت', 'card.linkT': 'أي رابط', 'card.link': 'شاهد، برايم، أي موقع',
+    'tv.home': 'الرئيسية', 'tv.search': 'بحث', 'party.title': 'سهرة جماعية', 'party.codeLabel': 'رمز الغرفة · أرسله للعائلة', 'party.people': 'الحضور', 'party.chat': 'الدردشة', 'common.copy': 'نسخ', 'nav.playlists': 'قوائم IPTV',
+    'screen.iptv': 'IPTV', 'screen.link': 'الروابط', 'screen.screen': 'مشاركة الشاشة', 'screen.file': 'ملف فيديو', 'screen.together': 'شاهدوا معاً', 'screen.player': 'قيد التشغيل', 'screen.playlists': 'قوائم التشغيل', 'screen.settings': 'الإعدادات',
+  },
+  en: {
+    'greet.morning': 'Good morning', 'greet.afternoon': 'Good afternoon', 'greet.evening': 'Good evening', 'greet.night': 'Good evening',
+    'acc.unlimited': 'Unlimited', 'room.inRoom': 'Room {code} · {n}',
+    'tg.newRoom': 'A new room starts when you pick something', 'friends.online': 'Online now:',
+    'nav.live': 'Live TV', 'nav.movies': 'Movies', 'nav.series': 'Series', 'history.title': 'Continue watching',
+    'status.online': 'Online', 'status.offline': 'Offline', 'status.inRoom': 'In room {code}', 'status.localOnly': 'No account',
+    'friend.invite': 'Invite', 'friend.join': 'Join', 'friend.accept': 'Accept', 'friend.pending': 'Waiting for them',
+    'friends.none': 'No friends yet. Add someone by username on the Watch together screen.', 'friends.signin': 'Sign in to see which friends are online.',
+    'history.none': 'What you watch shows up here so you can pick it up later.',
+    'screen.iptv': 'IPTV', 'screen.link': 'Links', 'screen.screen': 'Share screen', 'screen.file': 'Video file', 'screen.together': 'Watch together', 'screen.player': 'Now playing', 'screen.playlists': 'Playlists', 'screen.settings': 'Settings',
+  },
+};
+
+function t(key, vars = {}) {
+  const lang = settings.get().lang;
+  let s = (I18N[lang] && I18N[lang][key]) || I18N.en[key] || EN_FROM_HTML[key] || key;
+  for (const [k, v] of Object.entries(vars)) s = s.replace('{' + k + '}', v);
+  return s;
+}
+
+const EN_FROM_HTML = {};
+function applyI18n() {
+  const lang = settings.get().lang;
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  for (const n of $$('[data-i18n]')) {
+    const k = n.dataset.i18n;
+    if (!(k in EN_FROM_HTML)) EN_FROM_HTML[k] = n.textContent;
+    n.textContent = lang === 'ar' && I18N.ar[k] ? I18N.ar[k] : EN_FROM_HTML[k];
+  }
+  for (const n of $$('[data-i18n-ph]')) {
+    const k = n.dataset.i18nPh;
+    if (!(('ph:' + k) in EN_FROM_HTML)) EN_FROM_HTML['ph:' + k] = n.placeholder;
+    n.placeholder = lang === 'ar' && I18N.ar[k] ? I18N.ar[k] : EN_FROM_HTML['ph:' + k];
+  }
 }

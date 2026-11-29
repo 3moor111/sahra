@@ -20,6 +20,7 @@
       "renderer/**",
       "node_modules/hls.js/dist/hls.min.js",
       "node_modules/mpegts.js/dist/mpegts.js",
+      "node_modules/@supabase/supabase-js/dist/umd/supabase.js",
       "package.json"
     ],
     "win": {
@@ -35,6 +36,7 @@
     }
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
     "hls.js": "^1.7.4",
     "mpegts.js": "^1.8.2",
     "ws": "^8.23.1"

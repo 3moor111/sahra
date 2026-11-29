@@ -1,317 +1,598 @@
-/* App shell: navigation, IPTV browsing, playlists, link / screen / file sources. */
-const MAX_TILES = 400;
+/* App shell: start screen (big logo + option cards + "Watch together" tick),
+ * a streaming-app style IPTV screen (hero, rows, detail pages), and the other option screens. */
 const MEDIA_EXT = /\.(mp4|m4v|webm|mkv|mov|m3u8|ts|mp3|aac)(\?|$)/i;
+const GRID_MAX = 300;
+const TITLES = { link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
 
 const App = {
   accounts: [],
   iptv: null,
-  browseKind: 'live',
-  items: [],
+  screen: null,
+  stack: [],
+  tab: 'home',
 
   async init() {
+    applyI18n();
     this.accounts = (await window.sahra.loadAccounts()) || [];
-    this.bindNav();
-    this.bindHome();
-    this.bindAccounts();
-    this.bindSettings();
-    this.bindRoom();
-    this.bindModals();
+    this.bindShell();
+    this.bindStart();
+    this.bindAuth();
+    this.bindIptv();
+    this.bindLink();
+    this.bindFile();
+    this.bindTogether();
     this.bindPlayer();
+    this.bindPlaylists();
+    this.bindSettings();
     Player.onLocal = (ev, st) => Room.onLocal(ev, st);
     Player.onNavigate = (url) => this.onWebNavigate(url);
-    this.renderAccounts();
+    Account.on(() => this.refresh());
     await this.activate(localStorage.getItem('sahra.active'));
     RoomUI.render();
-    if (settings.get().name === 'Guest') toast('Tip: set your display name in Settings.', 4000);
+    let state = 'local';
+    try { state = await Account.init(); } catch (e) { console.warn('Accounts unavailable', e); }
+    this.go(state === 'signed-out' ? 'auth' : 'menu', { replace: true });
+    setInterval(() => this.saveProgress(), 15000);
   },
 
-  show(view) {
-    const target = ['live', 'movies', 'series'].includes(view) ? 'browse' : view;
-    $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + target));
-    $$('.sidebar nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  // ---------- Navigation ----------
+  go(name, { replace } = {}) {
+    if (name === this.screen) return;
+    if (!replace && this.screen && this.screen !== 'auth') this.stack.push(this.screen);
+    if (name === 'menu') this.stack = [];
+    const swap = () => {
+      $$('.screen').forEach((s) => s.classList.toggle('active', s.id === 's-' + name));
+      this.screen = name;
+      $('#app').dataset.screen = name;
+      $('#screenTitle').textContent = TITLES[name] ? t(TITLES[name]) : 'Sahra';
+      $('.cards').classList.remove('leaving');
+      $$('.card.picked').forEach((c) => c.classList.remove('picked'));
+      this.onEnter(name);
+    };
+    if (this.screen && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const vt = document.startViewTransition(swap);
+      vt.ready.catch(() => {});
+      vt.finished.catch(() => {});
+    }
+    else swap();
   },
 
-  bindNav() {
-    $$('.sidebar nav button').forEach((b) => b.addEventListener('click', () => {
-      const v = b.dataset.view;
-      if (['live', 'movies', 'series'].includes(v)) this.browse(v);
-      else this.show(v);
-    }));
-    $('#nowPlaying').addEventListener('click', () => this.show('player'));
+  back() {
+    if (!$('#detail').classList.contains('hidden')) return this.closeDetail();
+    this.go(this.stack.pop() || 'menu', { replace: true });
   },
 
-  bindHome() {
-    $$('[data-go]').forEach((b) => b.addEventListener('click', () => this.browse(b.dataset.go)));
+  onEnter(name) {
+    if (name === 'menu') this.renderMenu();
+    if (name === 'iptv' && !this.tvRendered) this.setTab(this.tab);
+    if (name === 'screen') this.loadScreenSources();
+    if (name === 'playlists') this.renderAccounts();
+    if (name === 'settings') this.renderSettings();
+    if (name === 'link') setTimeout(() => $('#linkInput').focus(), 80);
+    if (name === 'together' && Room.inRoom) this.toggleDrawer(true);
+  },
+
+  refresh() {
+    this.renderCorner();
+    if (this.screen === 'menu') this.renderMenu();
+    if (this.screen === 'settings') this.renderSettings();
+  },
+
+  bindShell() {
+    $('#btnBack').addEventListener('click', () => this.back());
+    $('#playerBack').addEventListener('click', () => this.back());
     document.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-action]');
-      if (!b) return;
-      const a = b.dataset.action;
-      if (a === 'room') this.toggleRoom(true);
-      if (a === 'link') this.openModal('#linkModal');
-      if (a === 'screen') this.pickScreen();
-      if (a === 'file') $('#fileInput').click();
+      const g = e.target.closest('[data-go]');
+      if (g) this.go(g.dataset.go);
+      if (e.target.closest('[data-home]')) this.go('menu', { replace: true });
     });
-    $('#accountSelect').addEventListener('change', (e) => this.activate(e.target.value));
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+      if (!$('#roomDrawer').classList.contains('hidden')) return this.toggleDrawer(false);
+      if (this.screen !== 'menu' && this.screen !== 'auth') this.back();
+    });
+    $('#roomPill').addEventListener('click', () => this.toggleDrawer());
+    $('#closeDrawer').addEventListener('click', () => this.toggleDrawer(false));
+    $('#nowPlaying').addEventListener('click', () => this.go('player'));
+    $('#profileBtn').addEventListener('click', () => this.go('settings'));
+    $('#chatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = $('#chatInput').value.trim();
+      if (!v) return;
+      Room.send({ type: 'chat', text: v });
+      $('#chatInput').value = '';
+    });
+    $$('#reactions button').forEach((b) => b.addEventListener('click', () => Room.send({ type: 'chat', text: b.textContent })));
   },
 
-  // ---------- Playlists ----------
+  toggleDrawer(force) {
+    const d = $('#roomDrawer');
+    if (!Room.inRoom) return d.classList.add('hidden');
+    d.classList.toggle('hidden', !(force ?? d.classList.contains('hidden')));
+  },
 
+  renderCorner() {
+    $('#cornerAvatar').replaceWith(Object.assign(avatar(Account.me, 'avatar-sm'), { id: 'cornerAvatar' }));
+  },
+
+  // ---------- Start screen ----------
+  bindStart() {
+    const tog = $('#togetherToggle');
+    tog.checked = !!settings.get().together;
+    tog.addEventListener('change', () => {
+      settings.set({ together: tog.checked });
+      if (!tog.checked && Room.inRoom) { Room.leave(); toast('You left the room.'); }
+      this.renderTogetherBar();
+    });
+    $('#quickJoin').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = $('#quickJoinCode').value.trim();
+      if (code.length < 4) return toast('Enter the 6-letter room code.');
+      this.joinRoom(code);
+    });
+    $$('.card[data-pick]').forEach((c) => c.addEventListener('click', () => this.pick(c.dataset.pick, c)));
+  },
+
+  renderTogetherBar() {
+    const on = $('#togetherToggle').checked;
+    $('#togetherBar').classList.toggle('on', on);
+    $('#togetherRoom').classList.toggle('hidden', !on);
+    const label = $('#trLabel');
+    label.innerHTML = '';
+    if (Room.inRoom) {
+      label.append('Room ', el('b', {}, Room.code), ` · ${Room.members.length} ${Room.members.length === 1 ? 'person' : 'people'}`);
+      $('#quickJoin').classList.add('hidden');
+    } else {
+      label.append(t('tg.newRoom'));
+      $('#quickJoin').classList.remove('hidden');
+    }
+  },
+
+  async pick(option, card) {
+    if ($('#togetherToggle').checked && !(await this.ensureRoom())) return;
+    card?.classList.add('picked');
+    $('.cards').classList.add('leaving');
+    await new Promise((r) => setTimeout(r, 160));
+    if (option === 'youtube') return this.openLink('https://www.youtube.com');
+    if (option === 'netflix') return this.openLink('https://www.netflix.com');
+    this.go(option);
+  },
+
+  /** With "Watch together" ticked, make sure we're in a room before anything plays. */
+  async ensureRoom() {
+    if (Room.inRoom) return true;
+    toast('Starting your room…', 8000);
+    try {
+      await Room.create();
+      await new Promise((r) => { const t0 = Date.now(); const w = () => (Room.inRoom || Date.now() - t0 > 8000 ? r() : setTimeout(w, 100)); w(); });
+      if (!Room.inRoom) throw new Error('The room server did not answer');
+      toast(`Room ${Room.code} is ready. Send the code to your family.`);
+      return true;
+    } catch (e) {
+      toast(e.message + '. The server may be waking up; try again in a moment.', 5000);
+      return false;
+    }
+  },
+
+  renderMenu() {
+    $('#greeting').textContent = `${t(greetingKey())}, ${Account.me.name}`;
+    this.renderTogetherBar();
+    this.renderCorner();
+    const strip = $('#friendsStrip');
+    strip.innerHTML = '';
+    if (!Account.signedIn) return;
+    const online = Account.friends.filter((f) => f.state === 'accepted' && Account.statusOf(f.id).key !== 'offline');
+    const incoming = Account.friends.filter((f) => f.state === 'incoming');
+    if (!online.length && !incoming.length) return;
+    strip.append(el('span', {}, online.length ? t('friends.online') : ''));
+    for (const f of online) {
+      const st = Account.statusOf(f.id);
+      strip.append(el('button', {
+        class: 'f ' + st.key, type: 'button', title: st.text,
+        onclick: () => (st.room && st.room !== Room.code ? this.joinRoom(st.room) : Room.inRoom ? Account.invite(f.id, Room.code).then(() => toast(`Invited ${f.display_name}`)) : this.go('settings')),
+      }, avatar({ name: f.display_name || f.username, color: f.color }, 'avatar-sm'), f.display_name || f.username, el('span', { class: 'st' }, st.room ? t('friend.join') : Room.inRoom ? t('friend.invite') : '●')));
+    }
+    for (const f of incoming) strip.append(el('button', { class: 'f', type: 'button', onclick: () => Account.acceptFriend(f.id) }, avatar({ name: f.display_name, color: f.color }, 'avatar-sm'), `${f.display_name} · ${t('friend.accept')}`));
+  },
+
+  resume(h) {
+    const s = h.source || {};
+    if (s.kind === 'iptv') {
+      const url = IPTV.resolveForGuest(s, this.accounts);
+      if (!url) return toast('Add the playlist this came from to play it again.');
+      this.startPlayback('media', s, { url, live: s.live }, !s.live && h.position > 5 ? h.position : 0);
+    } else if (s.url) this.openLink(s.url);
+  },
+
+  saveProgress() {
+    if (!Player.source || !['media', 'web'].includes(Player.kind) || !Player.adapter) return;
+    const st = Player.adapter.state();
+    if (st.paused && st.time === 0) return;
+    Account.saveProgress(Player.source, st.time, Player.adapter.video ? Player.adapter.video.duration : NaN).catch(() => {});
+  },
+
+  // ---------- Sign in ----------
+  bindAuth() {
+    let mode = 'signin';
+    $$('[data-auth]').forEach((b) => b.addEventListener('click', () => {
+      mode = b.dataset.auth;
+      $$('[data-auth]').forEach((x) => x.classList.toggle('active', x === b));
+      $$('.signup-only').forEach((n) => n.classList.toggle('hidden', mode !== 'signup'));
+      $('#authSubmit').textContent = t(mode === 'signup' ? 'auth.signup' : 'auth.signin');
+      $('#authPass').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+      $('#authMsg').textContent = '';
+    }));
+    $('#authForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = $('#authMsg');
+      if (!Account.configured) { msg.className = 'form-msg err'; msg.textContent = 'Online accounts are not set up yet. Continue without an account for now.'; return; }
+      msg.className = 'form-msg';
+      msg.textContent = mode === 'signup' ? 'Creating your account…' : 'Signing in…';
+      $('#authSubmit').disabled = true;
+      try {
+        if (mode === 'signup') await Account.signUp($('#authUser').value, $('#authPass').value, $('#authName').value.trim());
+        else await Account.signIn($('#authUser').value, $('#authPass').value);
+        $('#authPass').value = '';
+        msg.textContent = '';
+        this.go('menu', { replace: true });
+      } catch (err) { msg.className = 'form-msg err'; msg.textContent = err.message; } finally { $('#authSubmit').disabled = false; }
+    });
+    $('#authOffline').addEventListener('click', () => { Account.useLocal(); this.go('menu', { replace: true }); });
+  },
+
+  // ---------- IPTV ----------
   async activate(id) {
     const acc = this.accounts.find((a) => a.id === id) || this.accounts[0];
     const sel = $('#accountSelect');
     sel.innerHTML = '';
-    sel.classList.toggle('hidden', !this.accounts.length);
+    sel.classList.toggle('hidden', this.accounts.length < 2);
     for (const a of this.accounts) sel.append(el('option', { value: a.id, selected: a === acc }, a.name));
-    const info = $('#accountInfo');
-    info.innerHTML = '';
-    if (!acc) {
-      this.iptv = null;
-      $('#homeTitle').textContent = 'Welcome to Sahra';
-      return;
-    }
+    this.tvRendered = false;
+    if (!acc) { this.iptv = null; return; }
     localStorage.setItem('sahra.active', acc.id);
     this.iptv = new IPTV(acc);
-    $('#homeTitle').textContent = acc.name;
-    $('#homeSub').textContent = 'Connecting…';
-    try {
-      const res = await this.iptv.login();
-      if (this.iptv.isXtream) {
-        const u = res.user_info;
-        $('#homeSub').textContent = `Logged in as ${u.username}`;
-        const pill = (t) => el('span', { class: 'pill' }, t);
-        info.append(pill('Status: ' + u.status), pill('Expires: ' + fmtDate(u.exp_date)), pill(`Connections: ${u.active_cons}/${u.max_connections}`));
-      } else {
-        $('#homeSub').textContent = `M3U playlist · ${res.count} entries`;
-      }
-    } catch (e) {
-      $('#homeSub').textContent = '⚠ ' + e.message;
-    }
+    this.iptv.login().then((r) => (this.accInfo = r)).catch((e) => (this.accInfo = { error: e.message }));
+    if (this.screen === 'iptv') this.setTab(this.tab);
   },
 
-  bindAccounts() {
-    let type = 'xtream';
-    $$('.tab').forEach((t) => t.addEventListener('click', () => {
-      type = t.dataset.tab;
-      $$('.tab').forEach((x) => x.classList.toggle('active', x === t));
-      $('.xtream-only').classList.toggle('hidden', type !== 'xtream');
-      $('.m3u-only').classList.toggle('hidden', type !== 'm3u');
-    }));
-    $('#accountForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const f = new FormData(e.target);
-      let server = String(f.get('server') || '').trim();
-      if (server && !/^https?:\/\//i.test(server)) server = 'http://' + server;
-      const acc = {
-        id: crypto.randomUUID(),
-        type,
-        name: String(f.get('name')).trim(),
-        server,
-        username: String(f.get('username') || '').trim(),
-        password: String(f.get('password') || ''),
-        m3u: String(f.get('m3u') || '').trim(),
-      };
-      if (type === 'xtream' && !(acc.server && acc.username && acc.password)) return ($('#accountMsg').textContent = 'Fill in server, username and password.');
-      if (type === 'm3u' && !acc.m3u) return ($('#accountMsg').textContent = 'Enter the M3U URL.');
-      $('#accountMsg').textContent = 'Checking login…';
-      try {
-        await new IPTV(acc).login();
-      } catch (err) {
-        $('#accountMsg').textContent = '⚠ ' + err.message;
-        return;
-      }
-      this.accounts.push(acc);
-      await window.sahra.saveAccounts(this.accounts);
-      e.target.reset();
-      $('#accountMsg').textContent = '✓ Added';
-      this.renderAccounts();
-      await this.activate(acc.id);
+  bindIptv() {
+    $$('#tvTabs button').forEach((b) => b.addEventListener('click', () => this.setTab(b.dataset.tab)));
+    $('#accountSelect').addEventListener('change', (e) => this.activate(e.target.value));
+    $('#tvBody').addEventListener('scroll', (e) => $('.tv-nav').classList.toggle('solid', e.target.scrollTop > 40), { passive: true });
+    let timer;
+    $('#tvSearch').addEventListener('input', (e) => {
+      clearTimeout(timer);
+      const q = e.target.value.trim();
+      timer = setTimeout(() => (q.length >= 2 ? this.search(q) : this.setTab(this.tab)), 300);
     });
   },
 
-  renderAccounts() {
-    const list = $('#accountList');
-    list.innerHTML = '';
-    if (!this.accounts.length) list.append(el('p', { class: 'muted' }, 'No playlists yet. Add your IPTV login below — it is stored encrypted on this computer only.'));
-    for (const a of this.accounts) {
-      list.append(el('div', { class: 'account-row' },
-        el('div', { class: 'grow' }, el('b', {}, a.name), el('div', { class: 'muted' }, a.type === 'xtream' ? `${hostOf(a.server)} · ${a.username}` : 'M3U playlist')),
-        el('button', { onclick: () => { this.activate(a.id); this.show('home'); } }, 'Use'),
-        el('button', { class: 'danger', onclick: async () => {
-          if (!confirm(`Remove "${a.name}"?`)) return;
-          this.accounts = this.accounts.filter((x) => x !== a);
-          await window.sahra.saveAccounts(this.accounts);
-          this.renderAccounts();
-          this.activate(localStorage.getItem('sahra.active'));
-        } }, 'Remove'),
-      ));
-    }
+  setTab(tab) {
+    this.tab = tab;
+    this.tvRendered = true;
+    $$('#tvTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    $('#tvBody').scrollTop = 0;
+    if (!this.iptv) return this.tvEmpty();
+    if (tab === 'home') this.renderHome();
+    else this.renderBrowse(tab);
   },
 
-  // ---------- Browse (Live / Movies / Series) ----------
-
-  async browse(kind) {
-    this.show(kind);
-    this.browseKind = kind;
-    $('#seriesDetail').classList.add('hidden');
-    $('#browseTitle').textContent = { live: 'Live TV', movies: 'Movies', series: 'Series' }[kind];
-    $('#itemGrid').className = 'grid' + (kind === 'live' ? ' live' : '');
-    $('#catList').innerHTML = '';
-    $('#itemGrid').innerHTML = '';
-    $('#catSearch').value = '';
-    if (!this.iptv) {
-      $('#itemGrid').append(el('div', { class: 'spinner' }, 'Add a playlist first (Playlists in the sidebar).'));
-      return;
-    }
-    $('#itemGrid').append(el('div', { class: 'spinner' }, 'Loading categories…'));
-    try {
-      this.cats = await this.iptv.categories(kind);
-    } catch (e) {
-      $('#itemGrid').innerHTML = '';
-      $('#itemGrid').append(el('div', { class: 'spinner' }, '⚠ ' + e.message));
-      return;
-    }
-    this.renderCats();
-    const first = this.cats[1] || this.cats[0];
-    if (first) this.openCat(first.id);
+  tvEmpty() {
+    const body = $('#tvBody');
+    body.className = 'tv-body';
+    body.innerHTML = '';
+    body.append(el('div', { class: 'empty', style: 'padding-top:180px' },
+      el('span', { class: 'stage-art', style: '--c1:#E0322A;--c2:#7A1410' }, el('svg', {}), ''),
+      el('h2', { class: 'stage-h' }, 'Add your IPTV playlist'),
+      el('p', { class: 'muted' }, 'Your server address, username and password, or an M3U link. It stays on this computer.'),
+      el('button', { class: 'btn btn-primary btn-lg', type: 'button', onclick: () => this.go('playlists') }, 'Add playlist')));
+    body.querySelector('.stage-art svg').outerHTML = '<svg><use href="#o-iptv"/></svg>';
   },
 
-  renderCats() {
-    const q = $('#catSearch').value.toLowerCase();
-    const ul = $('#catList');
-    ul.innerHTML = '';
-    for (const c of this.cats.filter((c) => c.name.toLowerCase().includes(q))) {
-      ul.append(el('li', { 'data-id': c.id, class: c.id === this.catId ? 'active' : '', onclick: () => this.openCat(c.id) }, c.name));
+  skeletonRow(kind) {
+    const w = kind === 'live' ? 236 : 168, h = kind === 'live' ? 133 : 252;
+    return el('div', { class: 'skel-row' }, Array.from({ length: 8 }, () => el('div', { class: 'skel', style: `width:${w}px;height:${h}px` })));
+  },
+
+  async renderHome() {
+    const body = $('#tvBody');
+    body.className = 'tv-body';
+    body.innerHTML = '';
+    const hero = el('section', { class: 'hero' }, el('div', { class: 'hero-bg' }));
+    const rows = el('div', { class: 'rows' });
+    body.append(hero, rows);
+    const plan = [['live', 'Live now'], ['movies', 'Movies'], ['series', 'Series'], ['movies', 'More movies', 1]];
+    const history = Account.history.filter((h) => h.kind === 'iptv' && h.source?.host === hostOf(this.iptv.acc.server || ''));
+    if (history.length) rows.append(this.historyRow(history));
+    const slots = plan.map(([kind, title, offset]) => {
+      const row = el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, title)), this.skeletonRow(kind));
+      rows.append(row);
+      return { kind, title, offset: offset || 0, row };
+    });
+    let featured = null;
+    for (const s of slots) {
+      try {
+        const found = await this.goodCategories(s.kind, s.offset + 1);
+        const pick = found[s.offset];
+        if (!pick) { s.row.remove(); continue; }
+        const { cat, items } = pick;
+        if (!featured && s.kind !== 'live') { featured = items.find((i) => i.logo) || items[0]; this.renderHero(hero, featured); }
+        s.row.replaceWith(this.row(`${s.title} · ${cat.name}`, items.slice(0, 40), s.kind, () => this.renderBrowse(s.kind, cat.id)));
+      } catch (e) { s.row.replaceWith(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); }
     }
+    if (!featured) this.renderHero(hero, null);
   },
 
-  async openCat(id) {
-    this.catId = id;
-    $$('#catList li').forEach((li) => li.classList.toggle('active', li.dataset.id === id));
-    const grid = $('#itemGrid');
-    grid.innerHTML = '';
-    grid.append(el('div', { class: 'spinner' }, 'Loading…'));
-    try {
-      this.items = await this.iptv.items(this.browseKind, id);
-    } catch (e) {
-      grid.innerHTML = '';
-      grid.append(el('div', { class: 'spinner' }, '⚠ ' + e.message));
-      return;
+  /** Providers often put announcement categories (offers, contact us) first; skip ones with few items. */
+  async goodCategories(kind, want) {
+    this.goodCats = this.goodCats || {};
+    const key = kind + ':' + this.iptv.acc.id;
+    const found = this.goodCats[key] || (this.goodCats[key] = []);
+    if (found.length >= want) return found;
+    const cats = (await this.iptv.categories(kind)).slice(1);
+    for (const cat of cats.slice(found.done || 0, 14)) {
+      found.done = (found.done || 0) + 1;
+      const items = await this.iptv.items(kind, cat.id).catch(() => []);
+      if (items.length >= 6) found.push({ cat, items });
+      if (found.length >= want) break;
     }
-    if (this.catId === id) this.renderItems();
+    return found;
   },
 
-  renderItems() {
-    const q = $('#itemSearch').value.toLowerCase();
-    const list = this.items.filter((i) => (i.name || '').toLowerCase().includes(q));
-    const grid = $('#itemGrid');
-    grid.innerHTML = '';
-    $('#itemCount').textContent = `${list.length} items` + (list.length > MAX_TILES ? ` (showing ${MAX_TILES}, search to narrow)` : '');
-    const frag = document.createDocumentFragment();
-    for (const item of list.slice(0, MAX_TILES)) {
-      const poster = el('div', { class: 'poster' });
-      if (item.logo) poster.style.backgroundImage = `url("${item.logo.replace(/"/g, '%22')}")`;
-      else poster.textContent = item.kind === 'live' ? '📡' : '🎬';
-      frag.append(el('div', { class: 'card-item', title: item.name, onclick: () => this.openItem(item) }, poster, el('div', { class: 'name' }, item.name)));
+  async renderHero(hero, item) {
+    if (!item) { hero.remove(); $('.rows').style.marginTop = '90px'; return; }
+    const info = item.kind === 'series' ? (await this.iptv.seriesInfo(item.id).catch(() => ({ info: {} }))).info : await this.iptv.vodInfo(item.id).catch(() => ({}));
+    const backdrop = (Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path) || '';
+    const bg = hero.querySelector('.hero-bg');
+    bg.style.backgroundImage = `url("${(backdrop || item.logo || '').replace(/"/g, '%22')}")`;
+    if (!backdrop) { bg.classList.add('blurred'); if (item.logo) hero.append(el('div', { class: 'hero-poster', style: `background-image:url("${item.logo.replace(/"/g, '%22')}")` })); }
+    const meta = this.metaLine(info, item);
+    hero.append(el('div', { class: 'hero-text' },
+      el('span', { class: 'hero-kicker' }, item.kind === 'series' ? 'Series' : 'Film'),
+      el('h2', { class: 'hero-title' }, info.name || item.name),
+      meta,
+      info.plot || info.description ? el('p', { class: 'hero-plot' }, info.plot || info.description) : null,
+      el('div', { class: 'hero-actions' },
+        el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => (item.kind === 'series' ? this.openDetail(item) : this.playIptv(item)) }, icon('i-play'), item.kind === 'series' ? 'Episodes' : 'Play'),
+        el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: () => this.openDetail(item) }, icon('i-info'), 'More info'))));
+  },
+
+  metaLine(info, item) {
+    const rating = parseFloat(info.rating || info.rating_5based * 2 || item.raw?.rating || 0);
+    const year = (info.releasedate || info.releaseDate || info.release_date || item.raw?.year || '').toString().slice(0, 4);
+    return el('div', { class: 'meta' },
+      rating ? el('span', { class: 'badge badge-gold' }, icon('i-star'), rating.toFixed(1)) : null,
+      year ? el('span', {}, year) : null,
+      info.duration ? el('span', {}, info.duration.replace(/^00:/, '').replace(/^0/, '')) : null,
+      info.genre ? el('span', {}, info.genre.split(/[,/]/).slice(0, 3).join(' · ')) : null);
+  },
+
+  row(title, items, kind, onSee) {
+    const strip = el('div', { class: 'strip' }, items.map((it, i) => this.tile(it, i)));
+    const scroll = (dir) => strip.scrollBy({ left: (document.dir === 'rtl' ? -dir : dir) * strip.clientWidth * 0.85, behavior: 'smooth' });
+    return el('section', { class: 'row' },
+      el('div', { class: 'row-head' }, el('h3', {}, title),
+        el('div', { class: 'row-nav' },
+          el('button', { class: 'see', type: 'button', onclick: onSee }, 'See all'),
+          el('button', { type: 'button', 'aria-label': 'Scroll back', onclick: () => scroll(-1) }, icon('i-back')),
+          el('button', { type: 'button', 'aria-label': 'Scroll forward', onclick: () => scroll(1) }, icon('i-chevron')))),
+      strip);
+  },
+
+  historyRow(history) {
+    const strip = el('div', { class: 'strip' }, history.map((h, i) => {
+      const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
+      return el('button', { class: 'channel-card', type: 'button', style: `--i:${i}`, onclick: () => this.resume(h) },
+        el('div', { class: 'channel-img', style: h.source?.image ? `background:center/cover url("${h.source.image.replace(/"/g, '%22')}")` : '' }, h.source?.image ? null : el('span', { class: 'ph' }, initials(h.title)),
+          pct ? el('i', { style: `position:absolute;inset:auto 0 0 0;height:4px;background:linear-gradient(90deg,var(--red) ${pct}%,rgba(255,255,255,.2) ${pct}%)` }) : null),
+        el('span', { class: 'channel-name' }, h.title));
+    }));
+    return el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, t('history.title'))), strip);
+  },
+
+  tile(item, i) {
+    const img = (item.logo || '').replace(/"/g, '%22');
+    if (item.kind === 'live') {
+      return el('button', { class: 'channel-card', type: 'button', title: item.name, style: `--i:${i}`, onclick: () => this.playIptv(item) },
+        el('div', { class: 'channel-img' }, el('span', { class: 'badge badge-live' }, 'LIVE'), img ? el('img', { src: item.logo, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(el('span', { class: 'ph' }, initials(item.name))) }) : el('span', { class: 'ph' }, initials(item.name))),
+        el('span', { class: 'channel-name' }, item.name));
     }
-    grid.append(frag);
+    const rating = parseFloat(item.raw?.rating || 0);
+    return el('button', { class: 'poster-card', type: 'button', title: item.name, style: `--i:${i}`, onclick: () => this.openDetail(item) },
+      el('div', { class: 'poster-img', style: img ? `background-image:url("${img}")` : '' },
+        img ? null : item.name,
+        rating ? el('span', { class: 'badge badge-gold poster-rating' }, rating.toFixed(1)) : null,
+        el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
+      el('span', { class: 'poster-name' }, item.name));
   },
 
-  openItem(item) {
-    if (item.kind === 'series' && !item.m3uItem) return this.openSeries(item);
-    if (item.kind === 'series') item = { ...item, kind: 'movies' };
-    this.playIptv(item);
-  },
-
-  async openSeries(item) {
-    const box = $('#seriesDetail');
-    box.classList.remove('hidden');
-    box.innerHTML = '';
-    box.append(el('div', { class: 'spinner' }, 'Loading series…'));
-    let data;
-    try { data = await this.iptv.seriesInfo(item.id); } catch (e) { box.innerHTML = ''; box.append(el('div', { class: 'spinner' }, '⚠ ' + e.message)); return; }
-    const info = data.info;
-    const seasons = Object.keys(data.seasons).sort((a, b) => a - b);
-    const epBox = el('div', { class: 'episodes' });
-    const seasonBtns = el('div', { class: 'seasons' });
-    const showSeason = (s) => {
-      $$('button', seasonBtns).forEach((b) => b.classList.toggle('active', b.dataset.s === s));
-      epBox.innerHTML = '';
-      for (const ep of data.seasons[s]) {
-        epBox.append(el('div', {
-          class: 'episode',
-          onclick: () => this.playIptv({ kind: 'episode', id: String(ep.id), ext: ep.container_extension || 'mp4', name: `${item.name} S${s}E${ep.episode_num} ${ep.title || ''}`.trim() }),
-        }, el('span', {}, `E${ep.episode_num} · ${ep.title || ''}`), el('span', { class: 'muted' }, ep.info?.duration || '▶')));
-      }
+  async renderBrowse(kind, catId) {
+    this.tab = kind;
+    $$('#tvTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === kind));
+    const body = $('#tvBody');
+    body.className = 'tv-body browse-mode';
+    body.innerHTML = '';
+    body.scrollTop = 0;
+    const chips = el('div', { class: 'cat-chips' });
+    const count = el('span', { class: 'count' });
+    const grid = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') });
+    body.append(el('div', { class: 'browse-head' }, el('h2', {}, t('nav.' + kind)), chips, count), grid);
+    grid.replaceWith(this.skeletonRow(kind));
+    let cats;
+    try { cats = await this.iptv.categories(kind); } catch (e) { body.append(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); return; }
+    const open = async (id) => {
+      $$('.chip', chips).forEach((c) => c.classList.toggle('active', c.dataset.id === id));
+      const old = body.querySelector('.grid, .skel-row');
+      old && old.replaceWith(this.skeletonRow(kind));
+      const items = await this.iptv.items(kind, id).catch(() => []);
+      count.textContent = `${items.length} ${kind === 'live' ? 'channels' : 'titles'}` + (items.length > GRID_MAX ? ` · showing ${GRID_MAX}` : '');
+      const g = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') }, items.slice(0, GRID_MAX).map((it, i) => this.tile(it, i)));
+      body.querySelector('.skel-row')?.replaceWith(g);
     };
-    for (const s of seasons) seasonBtns.append(el('button', { 'data-s': s, onclick: () => showSeason(s) }, 'Season ' + s));
-    box.innerHTML = '';
-    box.append(
-      el('button', { class: 'ghost', onclick: () => box.classList.add('hidden') }, '← Back'),
-      el('div', { class: 'series-head' },
-        info.cover ? el('img', { src: info.cover }) : null,
-        el('div', {}, el('h1', {}, info.name || item.name), el('p', { class: 'muted' }, [info.genre, info.releaseDate, info.rating && '★ ' + info.rating].filter(Boolean).join(' · ')), el('p', {}, info.plot || ''))),
-      seasonBtns, epBox,
-    );
-    if (seasons.length) showSeason(seasons[0]);
-    else epBox.append(el('p', { class: 'muted' }, 'No episodes found.'));
+    for (const c of cats) chips.append(el('button', { class: 'chip', type: 'button', 'data-id': c.id, onclick: () => open(c.id) }, c.name));
+    if (!catId) catId = ((await this.goodCategories(kind, 1))[0]?.cat || cats[1] || cats[0]).id;
+    open(catId);
+    setTimeout(() => chips.querySelector('.chip.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }), 50);
   },
 
-  // ---------- Starting things locally (and sharing them with the room) ----------
+  async search(q) {
+    const body = $('#tvBody');
+    body.className = 'tv-body browse-mode';
+    body.innerHTML = '';
+    body.append(el('div', { class: 'browse-head' }, el('h2', {}, `“${q}”`)), this.skeletonRow('movies'));
+    const ql = q.toLowerCase();
+    const out = [];
+    for (const kind of ['live', 'movies', 'series']) {
+      const all = await this.iptv.items(kind, 'all').catch(() => []);
+      const hits = all.filter((i) => (i.name || '').toLowerCase().includes(ql)).slice(0, 40);
+      if (hits.length) out.push(this.row(`${t('nav.' + kind)} · ${hits.length}`, hits, kind, () => this.renderBrowse(kind)));
+    }
+    if ($('#tvSearch').value.trim() !== q) return;
+    body.querySelector('.skel-row').remove();
+    if (!out.length) body.append(el('div', { class: 'empty' }, `Nothing found for “${q}”.`));
+    else body.append(el('div', { class: 'rows', style: 'margin-top:0' }, out));
+  },
 
+  // Detail page: backdrop + info on one side, episodes / poster panel on the other
+  async openDetail(item) {
+    const d = $('#detail');
+    d.innerHTML = '';
+    d.classList.remove('hidden');
+    d.append(el('div', { class: 'loading-block', style: 'position:relative;z-index:2' }, this.spinner()));
+    const isSeries = item.kind === 'series' && !item.m3uItem;
+    let info = {}, seasons = {};
+    try {
+      if (isSeries) ({ info, seasons } = await this.iptv.seriesInfo(item.id));
+      else info = await this.iptv.vodInfo(item.id);
+    } catch (e) { info = {}; }
+    const backdrop = (Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path) || '';
+    const poster = info.cover || info.movie_image || item.logo || '';
+    const chipList = (label, val) => val ? el('div', { class: 'detail-group' }, el('span', { class: 'micro' }, label), el('div', { class: 'chip-row' }, String(val).split(/[,/]/).map((s) => s.trim()).filter(Boolean).slice(0, 6).map((s) => el('span', { class: 'chip' }, s)))) : null;
+    const playItem = isSeries ? null : (item.kind === 'series' ? { ...item, kind: 'movies' } : item);
+    const firstEp = () => { const s = Object.keys(seasons).sort((a, b) => a - b)[0]; const ep = s && seasons[s][0]; return ep && this.epItem(item, s, ep); };
+    d.innerHTML = '';
+    d.append(
+      el('div', { class: 'detail-bg' + (backdrop ? '' : ' blurred'), style: `background-image:url("${(backdrop || poster).replace(/"/g, '%22')}")` }),
+      el('button', { class: 'back back-glass', type: 'button', 'aria-label': 'Back', onclick: () => this.closeDetail() }, icon('i-back')),
+      el('div', { class: 'detail-inner' },
+        el('div', { class: 'detail-info' },
+          el('span', { class: 'hero-kicker' }, isSeries ? 'Series' : 'Film'),
+          el('h2', { class: 'detail-title' }, info.name || item.name),
+          this.metaLine(info, item),
+          chipList('Genres', info.genre),
+          chipList('Cast', info.cast || info.actors),
+          chipList('Director', info.director),
+          info.plot || info.description ? el('p', { class: 'detail-plot' }, info.plot || info.description) : null,
+          el('div', { class: 'detail-actions' },
+            el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => { const it = playItem || firstEp(); it && this.playIptv(it); } }, icon('i-play'), isSeries ? 'Play episode 1' : 'Play'),
+            Room.inRoom ? null : el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => { if (await this.ensureRoom()) { const it = playItem || firstEp(); it && this.playIptv(it); } } }, icon('i-users'), 'Watch together'))),
+        isSeries ? this.episodePanel(item, info, seasons) : el('aside', { class: 'side-panel glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
+          el('p', { class: 'muted small' }, 'Plays from your IPTV playlist. In a room, family without the playlist get your picture streamed to them.')))));
+  },
+
+  closeDetail() { $('#detail').classList.add('hidden'); $('#detail').innerHTML = ''; },
+
+  epItem(series, s, ep) {
+    return { kind: 'episode', id: String(ep.id), ext: ep.container_extension || 'mp4', name: `${series.name} S${s}E${ep.episode_num}${ep.title && !/^episode \d+$/i.test(ep.title) ? ' · ' + ep.title : ''}`, logo: series.logo };
+  },
+
+  episodePanel(item, info, seasons) {
+    const keys = Object.keys(seasons).sort((a, b) => a - b);
+    const list = el('div', { class: 'episodes' });
+    const sel = el('select', { class: 'input input-sm', 'aria-label': 'Season' }, keys.map((k) => el('option', { value: k }, 'Season ' + k)));
+    const filter = el('input', { class: 'input input-sm', placeholder: 'Search episodes', type: 'search' });
+    const render = () => {
+      const s = sel.value, q = filter.value.toLowerCase();
+      list.innerHTML = '';
+      (seasons[s] || []).filter((ep) => !q || `${ep.episode_num} ${ep.title}`.toLowerCase().includes(q)).forEach((ep, i) => {
+        const thumb = ep.info?.movie_image || info.cover || item.logo || '';
+        list.append(el('button', { class: 'episode', type: 'button', style: `--i:${i}`, onclick: () => this.playIptv(this.epItem(item, s, ep)) },
+          el('div', { class: 'ep-thumb', style: thumb ? `background-image:url("${thumb.replace(/"/g, '%22')}")` : '' }, el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
+          el('div', {}, el('div', { class: 'ep-title' }, `${ep.episode_num}. ${ep.title || 'Episode ' + ep.episode_num}`), el('div', { class: 'ep-meta num' }, [ep.info?.duration, ep.info?.releasedate || ep.info?.air_date].filter(Boolean).join(' · ')))));
+      });
+      if (!list.children.length) list.append(el('p', { class: 'empty-note' }, 'No episodes found.'));
+    };
+    sel.addEventListener('change', render);
+    filter.addEventListener('input', render);
+    render();
+    return el('aside', { class: 'side-panel glass' }, el('div', { class: 'sp-head' }, el('b', {}, `${keys.length} season${keys.length === 1 ? '' : 's'}`), sel), el('div', { class: 'sp-search' }, filter), list);
+  },
+
+  spinner() {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('class', 'spinner');
+    s.innerHTML = '<use href="#logo"/>';
+    return s;
+  },
+
+  // ---------- Starting playback (shared with the room when in one) ----------
   canStart() {
     if (Room.inRoom && !Room.canControl) { toast('The host controls what plays in this room.'); return false; }
     return true;
   },
 
-  playIptv(item) {
+  startPlayback(kind, source, opts, seekTo) {
     if (!this.canStart()) return;
-    const url = this.iptv.streamUrl(item);
-    const source = { ...this.iptv.roomSource(item), relay: 'ondemand' };
-    Player.load('media', source, { url, live: item.kind === 'live' });
+    Player.load(kind, source, opts);
     Room.setSource(source);
+    if (seekTo && Player.adapter?.video) {
+      const v = Player.adapter.video, go = () => Player.adapter.apply({ time: seekTo, paused: false });
+      v.readyState >= 1 ? go() : v.addEventListener?.('loadedmetadata', go, { once: true });
+    }
+  },
+
+  playIptv(item) {
+    const url = this.iptv.streamUrl(item);
+    const source = { ...this.iptv.roomSource(item), relay: 'ondemand', image: item.logo || undefined };
+    this.closeDetail();
+    this.startPlayback('media', source, { url, live: item.kind === 'live' });
   },
 
   openLink(raw) {
-    let url = raw.trim();
+    let url = String(raw || '').trim();
     if (!url) return;
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
-    if (!this.canStart()) return;
     const source = MEDIA_EXT.test(url)
       ? { kind: 'media', url, title: decodeURIComponent(url.split('/').pop().split('?')[0]) || url, live: /\.m3u8/i.test(url) ? undefined : false }
       : { kind: 'web', url, title: hostOf(url).replace(/^www\./, '') };
-    Player.load(source.kind, source, { url, live: source.live });
-    Room.setSource(source);
+    this.startPlayback(source.kind, source, { url, live: source.live });
   },
 
-  async pickScreen() {
-    if (!this.canStart()) return;
+  bindLink() {
+    $('#linkForm').addEventListener('submit', (e) => { e.preventDefault(); this.openLink($('#linkInput').value); $('#linkInput').value = ''; });
+    $$('#s-link .chip').forEach((b) => b.addEventListener('click', () => this.openLink(b.dataset.url)));
+  },
+
+  async loadScreenSources() {
     const grid = $('#screenGrid');
     grid.innerHTML = '';
+    grid.append(el('div', { class: 'loading-block' }, this.spinner()));
     const platform = await window.sahra.platform();
     $('#screenNote').textContent = platform === 'win32'
-      ? 'System audio is shared too. Note: Netflix and other DRM video shows black when screen-shared — use "Link" for those instead.'
-      : 'macOS: grant Screen Recording permission when asked. System audio is not captured on macOS. DRM video (Netflix…) shows black — use "Link" instead.';
-    this.openModal('#screenModal');
+      ? 'Your computer sound is shared too. Netflix and other protected video shows black when screen-shared; use the Netflix card instead.'
+      : 'macOS asks for Screen Recording permission the first time. Computer sound is not shared on macOS.';
     const sources = await window.sahra.screenSources();
-    for (const s of sources) {
-      grid.append(el('button', { onclick: () => this.startScreen(s) }, el('img', { src: s.thumb }), s.name));
-    }
+    grid.innerHTML = '';
+    sources.forEach((s, i) => grid.append(el('button', { type: 'button', style: `--i:${i}`, onclick: () => this.startScreen(s) }, el('img', { src: s.thumb, alt: '' }), el('span', {}, s.name))));
   },
 
   async startScreen(s) {
-    this.closeModals();
+    if (!this.canStart()) return;
     await window.sahra.selectScreen(s.id);
     let stream;
-    try {
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
-    } catch (e) {
-      toast('Screen share was blocked: ' + e.message);
-      return;
-    }
-    const source = { kind: 'screen', title: `${settings.get().name}'s screen`, relay: 'all' };
+    try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true }); } catch (e) { toast('Screen sharing was blocked: ' + e.message); return; }
+    const source = { kind: 'screen', title: `${Account.me.name}'s screen`, relay: 'all' };
     Player.load('preview', source, stream);
     stream.getVideoTracks()[0].addEventListener('ended', () => this.stop());
     if (Room.setSource(source)) Room.startBroadcast(stream);
+  },
+
+  bindFile() {
+    const dz = $('#dropZone');
+    dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('over'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+    dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('over'); this.playFile(e.dataTransfer.files[0]); });
+    $('#fileInput').addEventListener('change', (e) => { this.playFile(e.target.files[0]); e.target.value = ''; });
   },
 
   playFile(file) {
@@ -322,50 +603,32 @@ const App = {
   },
 
   stop() {
+    this.saveProgress();
     Player.stop();
-    if (Room.inRoom && Room.canControl && Room.isOwner) {
-      Room.source = null;
-      Room.stopBroadcast();
-      Room.send({ type: 'source', source: null });
-    }
+    if (Room.inRoom && Room.canControl && Room.isOwner) { Room.source = null; Room.stopBroadcast(); Room.send({ type: 'source', source: null }); }
+    this.back();
   },
 
-  // ---------- Things the room tells us to play ----------
-
+  // ---------- What the room tells us to play ----------
   async playRoomSource(src) {
-    const accounts = this.accounts;
     switch (src.kind) {
       case 'web':
-        if (Player.kind === 'web' && Player.adapter) {
-          Player.adapter.navigate(src.url);
-          Player.source = src;
-          $('#playerTitle').textContent = src.title;
-          this.show('player');
-        } else Player.load('web', src, { url: src.url });
+        if (Player.kind === 'web' && Player.adapter) { Player.adapter.navigate(src.url); Player.source = src; $('#playerTitle').textContent = src.title; this.go('player'); }
+        else Player.load('web', src, { url: src.url });
         break;
-      case 'media':
-        Player.load('media', src, { url: src.url, live: src.live });
-        break;
+      case 'media': Player.load('media', src, { url: src.url, live: src.live }); break;
       case 'screen':
-      case 'file':
-        Player.load('stream', src, { waitingText: `Connecting to ${Room.nameOf(src.ownerId)}'s stream…` });
-        break;
+      case 'file': Player.load('stream', src, { waitingText: `Connecting to ${Room.nameOf(src.ownerId)}'s stream…` }); break;
       case 'iptv': {
-        const url = IPTV.resolveForGuest(src, accounts);
-        if (url) {
-          Player.load('media', src, { url, live: src.live });
-          toast('Playing with your own IPTV login.');
-        } else {
-          Player.load('stream', src, { waitingText: `Streaming from ${Room.nameOf(src.ownerId)}…` });
-          Room.signal(src.ownerId, { kind: 'want-stream' });
-        }
+        const url = IPTV.resolveForGuest(src, this.accounts);
+        if (url) { Player.load('media', src, { url, live: src.live }); toast('Playing with your own IPTV login.'); }
+        else { Player.load('stream', src, { waitingText: `Streaming from ${Room.nameOf(src.ownerId)}…` }); Room.signal(src.ownerId, { kind: 'want-stream' }); }
         break;
       }
     }
   },
 
   onWebNavigate(url) {
-    // The person who opened a website "leads" browsing: their navigation moves everyone.
     clearTimeout(this.navTimer);
     this.navTimer = setTimeout(() => {
       if (!Room.inRoom || !Room.isOwner || Room.source?.kind !== 'web' || Room.source.url === url) return;
@@ -374,41 +637,53 @@ const App = {
     }, 800);
   },
 
-  // ---------- Room panel ----------
-
-  toggleRoom(force) {
-    const p = $('#roomPanel');
-    const open = force ?? p.classList.contains('hidden');
-    p.classList.toggle('hidden', !open);
+  // ---------- Rooms ----------
+  async joinRoom(code) {
+    RoomUI.error('');
+    if (Room.inRoom) Room.leave();
+    try {
+      await Room.join(code);
+      $('#togetherToggle').checked = true;
+      settings.set({ together: true });
+      this.toggleDrawer(true);
+    } catch (e) { RoomUI.error(e.message); toast(e.message); }
   },
 
-  bindRoom() {
-    $('#toggleRoom').addEventListener('click', () => this.toggleRoom());
-    $('#closeRoom').addEventListener('click', () => this.toggleRoom(false));
-    $('#btnCreate').addEventListener('click', async () => {
-      RoomUI.error('');
-      try { await Room.create(); } catch (e) { RoomUI.error(e.message + ' — check Settings → Room server.'); }
-    });
-    const join = async () => {
-      const code = $('#joinCode').value.trim();
-      if (code.length < 4) return RoomUI.error('Enter the room code.');
-      RoomUI.error('');
-      try { await Room.join(code); } catch (e) { RoomUI.error(e.message); }
-    };
-    $('#btnJoin').addEventListener('click', join);
-    $('#joinCode').addEventListener('keydown', (e) => e.key === 'Enter' && join());
+  bindTogether() {
+    $('#btnCreate').addEventListener('click', async () => { $('#btnCreate').disabled = true; if (await this.ensureRoom()) { $('#togetherToggle').checked = true; settings.set({ together: true }); this.go('menu'); } $('#btnCreate').disabled = false; });
+    $('#joinForm').addEventListener('submit', (e) => { e.preventDefault(); const c = $('#joinCode').value.trim(); if (c.length < 4) return RoomUI.error('Enter the 6-letter room code.'); this.joinRoom(c); });
     $('#btnLeave').addEventListener('click', () => { Room.leave(); $('#chatLog').innerHTML = ''; });
-    $('#copyCode').addEventListener('click', () => { navigator.clipboard.writeText(Room.code); toast('Room code copied'); });
+    $('#copyCode').addEventListener('click', () => navigator.clipboard.writeText(Room.code).then(() => toast('Room code copied'), () => toast('Room code: ' + Room.code)));
     $('#guestCtl').addEventListener('change', (e) => Room.send({ type: 'settings', guestControl: e.target.checked }));
-    $('#chatForm').addEventListener('submit', (e) => {
+    $('#addFriendForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const t = $('#chatInput').value.trim();
-      if (!t) return;
-      Room.send({ type: 'chat', text: t });
-      $('#chatInput').value = '';
+      if (!Account.signedIn) return toast(t('friends.signin'));
+      const v = $('#addFriendInput').value.trim();
+      if (!v) return;
+      try { await Account.addFriend(v); $('#addFriendInput').value = ''; toast('Friend request sent'); } catch (err) { toast(err.message); }
     });
   },
 
+  showInvite(p) {
+    const box = $('#inviteToast');
+    box.innerHTML = '';
+    box.append(avatar({ name: p.name, color: p.color }), el('div', {}, el('b', {}, p.name), el('div', { class: 'muted small' }, `invited you to room ${p.code}`)),
+      el('div', { class: 'inv-actions' },
+        el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => box.classList.add('hidden') }, 'Not now'),
+        el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => { box.classList.add('hidden'); this.joinRoom(p.code); } }, 'Join')));
+    box.classList.remove('hidden');
+    clearTimeout(this.inviteTimer);
+    this.inviteTimer = setTimeout(() => box.classList.add('hidden'), 30000);
+  },
+
+  floatReaction(emoji) {
+    const layer = $('#reactionsLayer');
+    const n = el('span', { class: 'float-emoji', style: `inset-inline-start:${10 + Math.random() * 70}%` }, emoji);
+    layer.append(n);
+    setTimeout(() => n.remove(), 2700);
+  },
+
+  // ---------- Player ----------
   bindPlayer() {
     $('#btnStop').addEventListener('click', () => this.stop());
     $('#btnResync').addEventListener('click', () => Room.resync());
@@ -418,43 +693,110 @@ const App = {
       if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
       Player.adapter.view.loadURL(u);
     });
-    $('#fileInput').addEventListener('change', (e) => { this.playFile(e.target.files[0]); e.target.value = ''; });
+    let idle;
+    $('#s-player').addEventListener('mousemove', () => { $('.player').classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => $('.player').classList.add('idle'), 3000); });
     setInterval(() => {
-      const b = $('#syncBadge');
       const show = Room.inRoom && !!Player.source;
-      b.classList.toggle('hidden', !show);
+      $('#syncBadge').classList.toggle('hidden', !show);
       $('#btnResync').classList.toggle('hidden', !show || !['media', 'web'].includes(Player.kind) || Room.isHost);
-      if (show) b.textContent = `● Synced · ${Room.members.length} watching`;
+      if (show) $('#syncBadge').lastChild.textContent = `In sync · ${Room.members.length}`;
     }, 1000);
   },
 
-  // ---------- Settings & modals ----------
-
-  bindSettings() {
-    const s = settings.get();
-    $('#setName').value = s.name;
-    $('#setServer').value = s.server;
-    $('#setTurn').value = s.turn;
-    $('#setLiveFmt').value = s.liveFmt;
-    $('#saveSettings').addEventListener('click', () => {
-      settings.set({ name: $('#setName').value.trim() || 'Guest', server: $('#setServer').value.trim() || DEFAULT_SERVER, turn: $('#setTurn').value.trim(), liveFmt: $('#setLiveFmt').value });
-      toast('Saved');
+  // ---------- Playlists ----------
+  bindPlaylists() {
+    let type = 'xtream';
+    $$('#s-playlists .tab').forEach((tb) => tb.addEventListener('click', () => {
+      type = tb.dataset.tab;
+      $$('#s-playlists .tab').forEach((x) => x.classList.toggle('active', x === tb));
+      $('.xtream-only').classList.toggle('hidden', type !== 'xtream');
+      $('.m3u-only').classList.toggle('hidden', type !== 'm3u');
+    }));
+    $('#accountForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      let server = String(f.get('server') || '').trim();
+      if (server && !/^https?:\/\//i.test(server)) server = 'http://' + server;
+      const acc = { id: crypto.randomUUID(), type, name: String(f.get('name')).trim(), server, username: String(f.get('username') || '').trim(), password: String(f.get('password') || ''), m3u: String(f.get('m3u') || '').trim() };
+      const msg = $('#accountMsg');
+      msg.className = 'form-msg';
+      if (type === 'xtream' && !(acc.server && acc.username && acc.password)) { msg.className = 'form-msg err'; return (msg.textContent = 'Fill in the server, username and password.'); }
+      if (type === 'm3u' && !acc.m3u) { msg.className = 'form-msg err'; return (msg.textContent = 'Paste the M3U link.'); }
+      msg.textContent = 'Checking the login…';
+      try { await new IPTV(acc).login(); } catch (err) { msg.className = 'form-msg err'; msg.textContent = err.message; return; }
+      this.accounts.push(acc);
+      await window.sahra.saveAccounts(this.accounts);
+      e.target.reset();
+      msg.textContent = 'Playlist added.';
+      await this.activate(acc.id);
+      this.renderAccounts();
     });
   },
 
-  openModal(sel) { $(sel).classList.remove('hidden'); if (sel === '#linkModal') setTimeout(() => $('#linkInput').focus(), 50); },
-  closeModals() { $$('.modal').forEach((m) => m.classList.add('hidden')); },
+  renderAccounts() {
+    const list = $('#accountList');
+    list.innerHTML = '';
+    if (!this.accounts.length) list.append(el('p', { class: 'empty-note' }, 'No playlists yet. Add your IPTV login below.'));
+    const activeId = this.iptv?.acc.id;
+    for (const a of this.accounts) {
+      const info = a.id === activeId && this.accInfo?.user_info;
+      list.append(el('div', { class: 'account-row' + (a.id === activeId ? ' active' : '') },
+        el('div', { class: 'grow' }, el('b', {}, a.name), el('div', { class: 'muted small' }, a.type === 'xtream' ? `${hostOf(a.server)} · ${a.username}` : 'M3U playlist',
+          info ? ` · ${info.status} · expires ${fmtDate(info.exp_date)} · ${info.active_cons}/${info.max_connections} connections` : '')),
+        a.id === activeId ? el('span', { class: 'status-pill' }, el('i', { class: 'dot' }), 'In use') : el('button', { class: 'btn btn-sm', type: 'button', onclick: async () => { await this.activate(a.id); this.renderAccounts(); } }, 'Use'),
+        el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Remove ' + a.name, onclick: async () => {
+          if (!confirm(`Remove "${a.name}"?`)) return;
+          this.accounts = this.accounts.filter((x) => x !== a);
+          await window.sahra.saveAccounts(this.accounts);
+          await this.activate(localStorage.getItem('sahra.active'));
+          this.renderAccounts();
+        } }, icon('i-x'))));
+    }
+  },
 
-  bindModals() {
-    $$('[data-close]').forEach((b) => b.addEventListener('click', () => this.closeModals()));
-    $$('.modal').forEach((m) => m.addEventListener('click', (e) => e.target === m && this.closeModals()));
-    $$('#linkModal [data-url]').forEach((b) => b.addEventListener('click', () => { $('#linkInput').value = b.dataset.url; }));
-    const go = () => { const v = $('#linkInput').value; this.closeModals(); $('#linkInput').value = ''; this.openLink(v); };
-    $('#linkGo').addEventListener('click', go);
-    $('#linkInput').addEventListener('keydown', (e) => e.key === 'Enter' && go());
-    $('#catSearch').addEventListener('input', () => this.renderCats());
-    $('#itemSearch').addEventListener('input', () => this.renderItems());
-    document.addEventListener('keydown', (e) => e.key === 'Escape' && this.closeModals());
+  // ---------- Profile & settings ----------
+  renderSettings() {
+    const s = settings.get(), me = Account.me;
+    $('#meAvatar').replaceWith(Object.assign(avatar(me, 'avatar-lg'), { id: 'meAvatar' }));
+    $('#meName').textContent = me.name;
+    $('#meStatus').textContent = Account.signedIn ? '@' + me.username + ' · ' + t('status.online') : t('status.localOnly');
+    $('#btnSignOut').classList.toggle('hidden', !Account.signedIn && !Account.local);
+    $('#setLang').value = s.lang;
+    $('#setLiveFmt').value = s.liveFmt;
+    $('#setServer').value = s.server === DEFAULT_SERVER ? '' : s.server;
+    $('#setTurn').value = s.turn;
+    const sw = $('#setColor');
+    sw.innerHTML = '';
+    for (const c of USER_COLORS) sw.append(el('button', { type: 'button', style: `--sw:${c}`, 'aria-label': 'Colour', 'aria-pressed': String(c === me.color), onclick: (e) => { $$('button', sw).forEach((b) => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); this.pickedColor = c; } }));
+    this.renderFriends($('#friendsList'));
+  },
+
+  renderFriends(ul) {
+    ul.innerHTML = '';
+    if (!Account.signedIn) return ul.append(el('li', { class: 'empty-note' }, t('friends.signin')));
+    if (!Account.friends.length) return ul.append(el('li', { class: 'empty-note' }, t('friends.none')));
+    for (const f of Account.friends) {
+      const st = Account.statusOf(f.id);
+      let action = null;
+      if (f.state === 'incoming') action = el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => Account.acceptFriend(f.id).catch((e) => toast(e.message)) }, t('friend.accept'));
+      else if (st.room && st.room !== Room.code) action = el('button', { class: 'btn btn-sm', type: 'button', onclick: () => this.joinRoom(st.room) }, t('friend.join'));
+      else if (st.key !== 'offline' && Room.inRoom) action = el('button', { class: 'btn btn-sm', type: 'button', onclick: () => Account.invite(f.id, Room.code).then(() => toast(`Invited ${f.display_name}`)) }, t('friend.invite'));
+      ul.append(el('li', { class: `friend ${st.key}` }, avatar({ name: f.display_name || f.username, color: f.color }, 'avatar-sm'),
+        el('div', { style: 'min-width:0' }, el('div', { class: 'friend-name' }, f.display_name || f.username), el('div', { class: 'friend-status' }, f.state === 'outgoing' ? t('friend.pending') : f.state === 'incoming' ? '@' + f.username : [el('i', { class: 'dot' + (st.key === 'offline' ? '' : ' dot-on') }), st.text])),
+        action));
+    }
+  },
+
+  bindSettings() {
+    $('#saveSettings').addEventListener('click', async () => {
+      const lang = $('#setLang').value;
+      settings.set({ liveFmt: $('#setLiveFmt').value, server: $('#setServer').value.trim() || DEFAULT_SERVER, turn: $('#setTurn').value.trim(), lang });
+      if (this.pickedColor) await Account.updateProfile({ color: this.pickedColor }).catch(() => {});
+      applyI18n();
+      this.renderSettings();
+      toast(lang === 'ar' ? 'تم الحفظ' : 'Saved');
+    });
+    $('#btnSignOut').addEventListener('click', async () => { if (Room.inRoom) Room.leave(); await Account.signOut(); this.go(Account.configured ? 'auth' : 'menu', { replace: true }); });
   },
 };
 

@@ -39,6 +39,12 @@ class MediaAdapter {
     v.addEventListener('error', () => {
       if (!this.hls && !this.mpegts) toast('This video format could not be played.');
     });
+    // A channel that never sends video: say so instead of leaving a black screen.
+    this.stallTimer = setTimeout(() => {
+      if (v.readyState < 2 && v.isConnected) {
+        stage.append(el('div', { class: 'overlay-msg' }, live ? 'This channel is not responding right now. Try another one.' : 'This video is not loading. It may be offline at your provider.'));
+      }
+    }, 15000);
 
     for (const ev of ['play', 'pause', 'seeked']) {
       v.addEventListener(ev, () => {
@@ -68,6 +74,7 @@ class MediaAdapter {
   }
 
   destroy() {
+    clearTimeout(this.stallTimer);
     this.hls?.destroy();
     this.mpegts?.destroy();
     this.video.pause();
@@ -180,9 +187,9 @@ const Player = {
     $('#webUrl').classList.toggle('hidden', kind !== 'web');
     if (kind === 'web') $('#webUrl').value = opts.url;
     const np = $('#nowPlaying');
-    np.textContent = '▶ ' + (source.title || 'Playing');
+    np.querySelector('.np-title').textContent = source.title || 'Playing';
     np.classList.remove('hidden');
-    App.show('player');
+    App.go('player');
     return this.adapter;
   },
 
@@ -192,8 +199,9 @@ const Player = {
     this.source = null;
     this.kind = null;
     if (!silent) {
-      $('#stage').innerHTML = '<div class="stage-empty muted">Pick something to watch.</div>';
-      $('#playerTitle').textContent = 'Nothing playing';
+      $('#stage').innerHTML = '';
+      $('#stage').append(el('div', { class: 'stage-empty' }, icon('i-play', 'ic ic-xl'), el('span', {}, t('player.empty'))));
+      $('#playerTitle').textContent = t('player.nothing');
       $('#nowPlaying').classList.add('hidden');
       $('#webUrl').classList.add('hidden');
     }

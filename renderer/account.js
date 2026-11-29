@@ -1,0 +1,211 @@
+/* Online accounts (Supabase): sign in, profile, friends, who is online, invites, watch history.
+ * Without a configured project, or with "continue without an account", everything
+ * falls back to a local profile and local history. */
+const USER_EMAIL_DOMAIN = 'users.sahra.app'; // usernames are mapped to emails Supabase Auth requires
+
+const Account = {
+  sb: null,
+  user: null, // supabase auth user
+  profile: null, // { id, username, display_name, color }
+  local: false, // using the app without an account
+  friends: [], // { id, username, display_name, color, state: 'accepted'|'incoming'|'outgoing' }
+  online: new Map(), // userId -> { status, room }
+  history: [],
+  listeners: new Set(),
+
+  get configured() { return !!(window.SAHRA_CONFIG?.supabaseUrl && window.SAHRA_CONFIG?.supabaseAnonKey && window.supabase); },
+  get signedIn() { return !!this.user; },
+  get me() {
+    if (this.profile) return { id: this.profile.id, name: this.profile.display_name || this.profile.username, username: this.profile.username, color: this.profile.color };
+    const s = settings.get();
+    return { id: null, name: s.name, username: null, color: s.color };
+  },
+  on(fn) { this.listeners.add(fn); },
+  emit() { for (const fn of this.listeners) try { fn(); } catch (e) { console.error(e); } },
+
+  async init() {
+    if (!this.configured) { this.local = true; this.loadLocalHistory(); return 'local'; }
+    this.sb = window.supabase.createClient(SAHRA_CONFIG.supabaseUrl, SAHRA_CONFIG.supabaseAnonKey, {
+      auth: { persistSession: true, autoRefreshToken: true, storageKey: 'sahra.auth' },
+    });
+    const { data } = await this.sb.auth.getSession();
+    if (data.session) { await this.afterSignIn(data.session.user); return 'signed-in'; }
+    if (localStorage.getItem('sahra.local') === '1') { this.local = true; this.loadLocalHistory(); return 'local'; }
+    return 'signed-out';
+  },
+
+  emailFor(username) { return `${username.trim().toLowerCase()}@${USER_EMAIL_DOMAIN}`; },
+
+  async signUp(username, password, displayName) {
+    const uname = username.trim().toLowerCase();
+    const { data: taken } = await this.sb.from('profiles').select('id').eq('username', uname).maybeSingle();
+    if (taken) throw new Error('That username is taken. Try another one.');
+    const { data, error } = await this.sb.auth.signUp({
+      email: this.emailFor(uname), password,
+      options: { data: { username: uname, display_name: displayName || username, color: settings.get().color } },
+    });
+    if (error) throw new Error(this.friendlyError(error));
+    if (!data.session) throw new Error('Account created, but sign-in needs email confirmation turned off in Supabase.');
+    await this.afterSignIn(data.user);
+  },
+
+  async signIn(username, password) {
+    const { data, error } = await this.sb.auth.signInWithPassword({ email: this.emailFor(username), password });
+    if (error) throw new Error(this.friendlyError(error));
+    await this.afterSignIn(data.user);
+  },
+
+  friendlyError(e) {
+    const m = String(e.message || e);
+    if (/invalid login/i.test(m)) return 'Wrong username or password.';
+    if (/already registered/i.test(m)) return 'That username is taken. Try another one.';
+    if (/password/i.test(m) && /6/.test(m)) return 'Use at least 6 characters for the password.';
+    return m;
+  },
+
+  async signOut() {
+    await this.setPresence(null);
+    this.channels?.forEach((c) => this.sb.removeChannel(c));
+    this.channels = [];
+    if (this.sb) await this.sb.auth.signOut();
+    localStorage.removeItem('sahra.local');
+    Object.assign(this, { user: null, profile: null, friends: [], history: [], local: false });
+    this.online.clear();
+    this.emit();
+  },
+
+  useLocal() { this.local = true; localStorage.setItem('sahra.local', '1'); this.loadLocalHistory(); this.emit(); },
+
+  async afterSignIn(user) {
+    this.user = user;
+    this.local = false;
+    localStorage.removeItem('sahra.local');
+    const { data: p } = await this.sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+    this.profile = p || { id: user.id, username: user.user_metadata?.username, display_name: user.user_metadata?.display_name, color: USER_COLORS[0] };
+    settings.set({ name: this.profile.display_name || this.profile.username, color: this.profile.color || settings.get().color });
+    await Promise.all([this.loadFriends(), this.loadHistory()]);
+    this.listen();
+    this.emit();
+  },
+
+  async updateProfile(patch) {
+    if (this.profile && this.sb) {
+      const { data, error } = await this.sb.from('profiles').update(patch).eq('id', this.profile.id).select().single();
+      if (error) throw error;
+      this.profile = data;
+    }
+    settings.set({ name: patch.display_name ?? settings.get().name, color: patch.color ?? settings.get().color });
+    this.emit();
+  },
+
+  // ---------- Friends ----------
+  async loadFriends() {
+    const me = this.user.id;
+    const { data, error } = await this.sb.from('friendships')
+      .select('user_id, friend_id, status, a:profiles!friendships_user_id_fkey(id,username,display_name,color), b:profiles!friendships_friend_id_fkey(id,username,display_name,color)')
+      .or(`user_id.eq.${me},friend_id.eq.${me}`);
+    if (error) { console.warn(error); return; }
+    this.friends = (data || []).map((r) => {
+      const other = r.user_id === me ? r.b : r.a;
+      const state = r.status === 'accepted' ? 'accepted' : r.user_id === me ? 'outgoing' : 'incoming';
+      return { ...other, state };
+    });
+  },
+
+  async addFriend(username) {
+    const uname = username.trim().toLowerCase().replace(/^@/, '');
+    if (uname === this.profile?.username) throw new Error("That's you.");
+    const { data: other } = await this.sb.from('profiles').select('id,username').eq('username', uname).maybeSingle();
+    if (!other) throw new Error(`No one is called @${uname}.`);
+    const existing = this.friends.find((f) => f.id === other.id);
+    if (existing?.state === 'incoming') return this.acceptFriend(other.id);
+    if (existing) throw new Error(`@${uname} is already on your list.`);
+    const { error } = await this.sb.from('friendships').insert({ user_id: this.user.id, friend_id: other.id, status: 'pending' });
+    if (error) throw error;
+    this.ping(other.id, 'friend-request', {});
+    await this.loadFriends();
+    this.emit();
+  },
+
+  async acceptFriend(id) {
+    const { error } = await this.sb.from('friendships').update({ status: 'accepted' }).eq('user_id', id).eq('friend_id', this.user.id);
+    if (error) throw error;
+    this.ping(id, 'friend-accepted', {});
+    await this.loadFriends();
+    this.emit();
+  },
+
+  statusOf(id) {
+    const o = this.online.get(id);
+    if (!o) return { key: 'offline', text: t('status.offline') };
+    if (o.room) return { key: 'inroom', text: t('status.inRoom', { code: o.room }), room: o.room };
+    return { key: 'online', text: t('status.online') };
+  },
+
+  // ---------- Presence & invites (Supabase Realtime) ----------
+  listen() {
+    if (!this.sb || this.channels?.length) return;
+    const me = this.user.id;
+    this.lobby = this.sb.channel('sahra-online', { config: { presence: { key: me } } });
+    this.lobby.on('presence', { event: 'sync' }, () => {
+      this.online.clear();
+      for (const [id, metas] of Object.entries(this.lobby.presenceState())) this.online.set(id, metas[metas.length - 1]);
+      this.emit();
+    });
+    this.lobby.subscribe((s) => { if (s === 'SUBSCRIBED') this.setPresence(Room.code || ''); });
+    this.inbox = this.sb.channel('sahra-user-' + me);
+    this.inbox.on('broadcast', { event: '*' }, ({ event, payload }) => this.onPing(event, payload));
+    this.inbox.subscribe();
+    this.channels = [this.lobby, this.inbox];
+  },
+
+  async setPresence(room) {
+    if (!this.lobby) return;
+    if (room === null) return this.lobby.untrack();
+    await this.lobby.track({ room: room || '', name: this.me.name, at: Date.now() });
+  },
+
+  async ping(userId, event, payload) {
+    if (!this.sb) return;
+    const ch = this.sb.channel('sahra-user-' + userId);
+    await new Promise((res) => ch.subscribe((s) => s === 'SUBSCRIBED' && res()));
+    await ch.send({ type: 'broadcast', event, payload: { ...payload, from: this.user.id, name: this.me.name, color: this.me.color } });
+    this.sb.removeChannel(ch);
+  },
+
+  invite(userId, code) { return this.ping(userId, 'invite', { code }); },
+
+  onPing(event, p) {
+    if (event === 'invite') App.showInvite(p);
+    if (event === 'friend-request') { toast(`${p.name} wants to be friends`); this.loadFriends().then(() => this.emit()); }
+    if (event === 'friend-accepted') { toast(`${p.name} accepted your request`); this.loadFriends().then(() => this.emit()); }
+  },
+
+  // ---------- Watch history ----------
+  keyFor(source) {
+    if (source.kind === 'iptv') return `iptv:${source.host || ''}:${source.streamType}:${source.streamId || source.title}`;
+    if (source.kind === 'web' || source.kind === 'media') return `${source.kind}:${source.url}`;
+    return null; // screen shares and local files are not resumable
+  },
+
+  async loadHistory() {
+    const { data } = await this.sb.from('watch_history').select('*').eq('user_id', this.user.id).order('updated_at', { ascending: false }).limit(12);
+    this.history = data || [];
+  },
+  loadLocalHistory() {
+    try { this.history = JSON.parse(localStorage.getItem('sahra.history') || '[]'); } catch { this.history = []; }
+  },
+
+  async saveProgress(source, position, duration) {
+    const key = this.keyFor(source);
+    if (!key || !source.title) return;
+    const row = { key, kind: source.kind, title: source.title, source, position: Math.floor(position || 0), duration: Number.isFinite(duration) ? Math.floor(duration) : null, updated_at: new Date().toISOString() };
+    this.history = [row, ...this.history.filter((h) => h.key !== key)].slice(0, 12);
+    if (this.user && this.sb) {
+      await this.sb.from('watch_history').upsert({ ...row, user_id: this.user.id }, { onConflict: 'user_id,key' });
+    } else {
+      try { localStorage.setItem('sahra.history', JSON.stringify(this.history)); } catch {}
+    }
+    this.emit();
+  },
+};

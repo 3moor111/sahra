@@ -96,6 +96,13 @@ class IPTV {
     return { info: res.info || {}, seasons: res.episodes || {} };
   }
 
+  /** Xtream movie details (plot, cast, backdrop…). M3U entries have none. */
+  async vodInfo(id) {
+    if (!this.isXtream) return {};
+    const res = await this.cached('vod:' + id, () => this.api('get_vod_info', { vod_id: id }));
+    return (res && res.info) || {};
+  }
+
   streamUrl(item) {
     if (item.url) return item.url;
     const { username: u, password: p } = this.acc;

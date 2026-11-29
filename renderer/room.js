@@ -54,8 +54,8 @@ const Room = {
 
   send(msg) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(msg)); },
 
-  async create() { await this.connect(); this.send({ type: 'create', name: settings.get().name }); },
-  async join(code) { await this.connect(); this.send({ type: 'join', code: code.trim().toUpperCase(), name: settings.get().name }); },
+  async create() { await this.connect(); this.send({ type: 'create', name: Account.me.name, color: Account.me.color }); },
+  async join(code) { await this.connect(); this.send({ type: 'join', code: code.trim().toUpperCase(), name: Account.me.name, color: Account.me.color }); },
   leave() { this.send({ type: 'leave' }); this.ws?.close(); this.reset(); },
 
   reset() {
@@ -65,6 +65,7 @@ const Room = {
     this.code = null;
     this.source = null;
     this.members = [];
+    Account.setPresence('');
     RoomUI.render();
   },
 
@@ -80,7 +81,10 @@ const Room = {
         this.members = msg.members;
         this.guestControl = msg.guestControl;
         this.hb = setInterval(() => this.heartbeat(), 2000);
-        RoomUI.render();
+        RoomUI.render(msg.members.map((m) => m.id));
+        Account.setPresence(this.code);
+        Band.shuttle();
+        App.toggleDrawer(true);
         RoomUI.system(msg.hostId === this.id ? 'Room created. Share the code!' : 'You joined the room.');
         if (msg.source) {
           this.source = msg.source;
@@ -95,6 +99,7 @@ const Room = {
         if (msg.hostId) this.hostId = msg.hostId;
         if (msg.joined) {
           RoomUI.system(`${msg.joined.name} joined.`);
+          Band.shuttle();
           if (this.isOwner && this.outStream && this.source.relay === 'all') this.offerTo(msg.joined.id);
         }
         if (msg.left) {
@@ -103,7 +108,7 @@ const Room = {
           this.closeOutPeer(msg.left);
           if (this.source?.ownerId === msg.left && ['screen', 'file'].includes(this.source.kind)) RoomUI.system('The person sharing left.');
         }
-        RoomUI.render();
+        RoomUI.render(msg.joined ? [msg.joined.id] : []);
         break;
       }
       case 'settings':
@@ -123,11 +128,12 @@ const Room = {
         else {
           this.quietUntil = Date.now() + 3000;
           this.applyState(msg);
+          Band.shuttle();
           if (msg.action !== 'seek') RoomUI.system(`${this.nameOf(msg.from)} ${msg.paused ? 'paused' : 'pressed play'}.`);
         }
         break;
       case 'chat':
-        RoomUI.chat(msg.name, msg.text);
+        RoomUI.chat(msg.name, msg.text, msg.from === this.id);
         break;
       case 'signal':
         this.onSignal(msg.from, msg.data);
@@ -145,6 +151,7 @@ const Room = {
       return;
     }
     this.quietUntil = Date.now() + 3000;
+    Band.shuttle();
     this.send({ type: 'sync', action, paused: st.paused, time: st.time, rate: st.rate });
   },
 
@@ -278,26 +285,50 @@ const Room = {
   closeInPeer() { this.inPeer?.close(); this.inPeer = null; },
 };
 
-/* Room side panel. */
+/* Room activity pulse (the corner room pill). */
+const Band = {
+  shuttle() {
+    const p = $('#roomPill');
+    if (!p) return;
+    p.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(0.16,1,0.3,1)' });
+  },
+};
+
+/* Room UI: corner pill, the floating watch-party card, the start-screen tick. */
 const RoomUI = {
-  render() {
+  render(newIds = []) {
     const inRoom = Room.inRoom;
-    $('#roomLobby').classList.toggle('hidden', inRoom);
-    $('#roomLive').classList.toggle('hidden', !inRoom);
-    $('#toggleRoom').textContent = inRoom ? `👥 Room ${Room.code} (${Room.members.length})` : '👥 Watch Together';
-    if (!inRoom) return;
+    $('#roomPill').classList.toggle('hidden', !inRoom);
+    $('#tgLobby').classList.toggle('hidden', inRoom);
+    if (!inRoom) {
+      $('#roomDrawer').classList.add('hidden');
+      if (App.screen === 'menu') App.renderMenu();
+      return;
+    }
+    const n = Room.members.length;
+    $('#roomPillText').textContent = t('room.inRoom', { code: Room.code, n });
+    $('#partyStatus').textContent = `Connected · ${n} watching`;
+    $('#drawerCode').textContent = Room.code;
     $('#roomCode').textContent = Room.code;
     $('#guestCtlRow').classList.toggle('hidden', !Room.isHost);
     $('#guestCtl').checked = Room.guestControl;
-    const ul = $('#memberList');
+    const ul = $('#drawerMembers');
     ul.innerHTML = '';
     for (const m of Room.members) {
-      ul.append(el('li', {}, m.host ? '👑 ' : '• ', m.name, m.id === Room.id ? ' (you)' : ''));
+      ul.append(el('li', { class: newIds.includes(m.id) ? 'new' : '' }, avatar({ name: m.name, color: m.color }, 'avatar-sm'),
+        el('div', {}, el('div', { class: 'nm' }, m.name + (m.id === Room.id ? ' (you)' : ''), m.host ? ' 👑' : ''), el('div', { class: 'rl' }, m.host ? 'Host' : 'Watching'))));
     }
+    if (App.screen === 'menu') App.renderMenu();
   },
   error(text) { $('#roomErr').textContent = text; },
-  system(text) { this.line(el('div', { class: 'sys' }, text)); },
-  chat(name, text) { this.line(el('div', {}, el('b', {}, name + ': '), text)); },
+  system(text) { this.line(el('div', { class: 'msg sys' }, text)); },
+  chat(name, text, mine) {
+    if (/^\p{Extended_Pictographic}️?$/u.test(text.trim())) {
+      App.floatReaction(text.trim());
+      if (App.screen === 'player') return;
+    }
+    this.line(el('div', { class: 'msg' + (mine ? ' me' : '') }, el('b', {}, mine ? 'You' : name), text));
+  },
   line(node) {
     const log = $('#chatLog');
     log.append(node);

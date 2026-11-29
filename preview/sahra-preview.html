@@ -1,0 +1,2804 @@
+<title>Sahra</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap">
+<style>
+/* Sahra — modern streaming look.
+   Near-black ground, warm white type, the logo's red as the accent, gold for live/sync.
+   Big centred logo on start; streaming-app layout (hero + rows + detail) inside IPTV. */
+:root {
+  --bg: #0b0b0e;
+  --bg-2: #141418;
+  --bg-3: #1d1d23;
+  --bg-4: #27272f;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.16);
+  --text: #f4eee4;
+  --muted: #aaa39b;
+  --muted-2: #7f7a74;
+  --red: #e0322a;
+  --red-hi: #f0473e;
+  --gold: #e8b931;
+  --ok: #3ccf7a;
+  --danger: #ff6b61;
+  --glass: rgba(24, 24, 30, 0.72);
+  --font: "Readex Pro", "Segoe UI", "SF Pro Display", "Geeza Pro", Tahoma, sans-serif;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --fast: 140ms; --mid: 240ms; --slow: 420ms;
+  --shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.8), 0 4px 12px -4px rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+body { font: 400 15px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; }
+h1, h2, h3, p { margin: 0; }
+ul { margin: 0; padding: 0; list-style: none; }
+::selection { background: var(--red); color: #fff; }
+input { caret-color: var(--gold); }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 10px; }
+* { scrollbar-width: thin; scrollbar-color: var(--bg-4) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--bg-4); border-radius: 10px; border: 3px solid var(--bg); }
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.micro { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); }
+[dir="rtl"] .micro { letter-spacing: 0; text-transform: none; font-size: 12px; }
+.num { font-variant-numeric: tabular-nums; }
+.grow { flex: 1; min-width: 0; }
+.ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+[dir="rtl"] .back .ic, [dir="rtl"] .row-nav .ic, [dir="rtl"] .chev { transform: scaleX(-1); }
+.glass { background: var(--glass); backdrop-filter: blur(22px) saturate(1.3); border: 1px solid var(--line); }
+
+/* ---------- Controls ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 12px; background: var(--bg-3); font-weight: 500; transition: background var(--fast), transform var(--fast) var(--ease); white-space: nowrap; }
+.btn:hover { background: var(--bg-4); }
+.btn:active { transform: scale(0.97); }
+.btn-primary { background: var(--red); color: #fff; }
+.btn-primary:hover { background: var(--red-hi); }
+.btn-white { background: #fff; color: #111; font-weight: 600; }
+.btn-white:hover { background: #e9e4dc; }
+.btn-glass { background: rgba(255, 255, 255, 0.12); backdrop-filter: blur(12px); }
+.btn-glass:hover { background: rgba(255, 255, 255, 0.2); }
+.btn-ghost { background: transparent; color: var(--muted); }
+.btn-ghost:hover { background: var(--bg-3); color: var(--text); }
+.btn-danger { color: var(--danger); }
+.btn-sm { height: 34px; padding: 0 12px; font-size: 13px; border-radius: 10px; }
+.btn-lg { height: 50px; padding: 0 24px; font-size: 16px; }
+.btn-block { width: 100%; }
+.btn[disabled] { opacity: 0.5; pointer-events: none; }
+.icon-btn { width: 38px; height: 38px; border-radius: 12px; display: inline-grid; place-items: center; color: var(--muted); transition: background var(--fast), color var(--fast); }
+.icon-btn:hover { background: var(--bg-3); color: var(--text); }
+.icon-btn-solid { background: var(--red); color: #fff; }
+.icon-btn-solid:hover { background: var(--red-hi); }
+.link-btn { color: var(--muted); padding: 6px 8px; border-radius: 8px; font-size: 14px; }
+.link-btn:hover { color: var(--text); }
+.input { height: 44px; padding: 0 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); outline: none; width: 100%; transition: border-color var(--fast), background var(--fast); }
+.input::placeholder { color: var(--muted-2); }
+.input:focus { border-color: var(--gold); background: rgba(255, 255, 255, 0.07); }
+.input-sm { height: 36px; font-size: 13px; border-radius: 10px; }
+.input-xl { height: 58px; font-size: 17px; padding: 0 20px; border-radius: 16px; }
+select.input { appearance: none; padding-inline-end: 34px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 18px) 52%, calc(100% - 13px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
+[dir="rtl"] select.input { background-position: 18px 52%, 13px 52%; }
+select.input option { background: var(--bg-2); }
+.select-quiet { width: auto; min-width: 150px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.form { display: flex; flex-direction: column; gap: 14px; }
+.form-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.form-msg { font-size: 13px; color: var(--muted); min-height: 1.4em; }
+.form-msg.err, .err { color: var(--danger); font-size: 13px; min-height: 1.4em; }
+.seg { display: inline-flex; gap: 4px; padding: 4px; background: rgba(255, 255, 255, 0.05); border-radius: 14px; }
+.seg .tab { height: 36px; padding: 0 16px; border-radius: 10px; color: var(--muted); font-weight: 500; transition: background var(--mid) var(--ease), color var(--fast); }
+.seg .tab.active { background: var(--bg-4); color: var(--text); }
+.chip-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { height: 34px; padding: 0 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); font-size: 13px; color: var(--text); transition: background var(--fast), border-color var(--fast); white-space: nowrap; }
+.chip:hover { background: rgba(255, 255, 255, 0.12); }
+.chip.active { background: var(--text); color: #111; border-color: transparent; font-weight: 600; }
+.switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: 13px; color: var(--muted); }
+.switch input { position: absolute; opacity: 0; pointer-events: none; }
+.switch .track { width: 38px; height: 22px; border-radius: 22px; background: var(--bg-4); position: relative; transition: background var(--mid); flex-shrink: 0; }
+.switch .track i { position: absolute; top: 3px; inset-inline-start: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform var(--mid) var(--ease); }
+.switch input:checked + .track { background: var(--red); }
+.switch input:checked + .track i { transform: translateX(16px); }
+[dir="rtl"] .switch input:checked + .track i { transform: translateX(-16px); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted-2); display: inline-block; flex-shrink: 0; }
+.dot-on { background: var(--ok); }
+
+/* Avatars */
+.avatar { --u: var(--red); width: 36px; height: 36px; border-radius: 50%; display: inline-grid; place-items: center; flex-shrink: 0; background: var(--u); color: #fff; font-weight: 700; font-size: 13px; }
+.avatar.dark-ink { color: #141414; }
+.avatar-sm { width: 30px; height: 30px; font-size: 11px; }
+.avatar-lg { width: 72px; height: 72px; font-size: 24px; }
+
+/* ---------- Shell ---------- */
+.app { height: 100%; position: relative; }
+main#screens { position: absolute; inset: 0; }
+.screen { position: absolute; inset: 0; overflow: auto; display: none; }
+.screen.active { display: block; animation: screen-in var(--slow) var(--ease); }
+@keyframes screen-in { from { opacity: 0; transform: scale(0.985); } }
+.head { position: absolute; z-index: 20; top: 0; inset-inline: 0; height: 68px; display: flex; align-items: center; gap: 12px; padding: 0 20px; pointer-events: none; -webkit-app-region: drag; }
+.head > * { pointer-events: auto; -webkit-app-region: no-drag; }
+.app[data-screen="menu"] .head, .app[data-screen="auth"] .head, .app[data-screen="iptv"] .head, .app[data-screen="player"] .head { display: none; }
+.head-logo { width: 28px; height: 28px; }
+#screenTitle { font-size: 18px; font-weight: 600; }
+.back { width: 40px; height: 40px; border-radius: 12px; display: inline-grid; place-items: center; color: var(--text); background: rgba(255, 255, 255, 0.06); transition: background var(--fast); }
+.back:hover { background: rgba(255, 255, 255, 0.14); }
+.back-glass { background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(10px); }
+.corner { position: absolute; z-index: 30; top: 14px; inset-inline-end: 18px; display: flex; align-items: center; gap: 10px; -webkit-app-region: no-drag; }
+.app[data-screen="auth"] .corner { display: none; }
+.room-pill, .np-pill { height: 36px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; background: rgba(20, 20, 26, 0.75); backdrop-filter: blur(14px); border: 1px solid var(--line); transition: background var(--fast); }
+.room-pill:hover, .np-pill:hover { background: rgba(40, 40, 48, 0.85); }
+.room-pill .dot { background: var(--gold); box-shadow: 0 0 0 0 rgba(232, 185, 49, 0.6); animation: pulse 2s infinite; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(232, 185, 49, 0); } 100% { box-shadow: 0 0 0 0 rgba(232, 185, 49, 0); } }
+.np-title { max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.np-eq i { width: 3px; background: var(--gold); border-radius: 2px; animation: eq 1.1s var(--ease) infinite alternate; }
+.np-eq i:nth-child(2) { animation-delay: -0.4s; } .np-eq i:nth-child(3) { animation-delay: -0.8s; }
+@keyframes eq { from { height: 3px; } to { height: 12px; } }
+.profile-btn { border-radius: 50%; transition: transform var(--fast) var(--ease); }
+.profile-btn:hover { transform: scale(1.06); }
+
+/* Ambient glow behind hero logos */
+.glow { position: absolute; inset: 0; pointer-events: none; background:
+  radial-gradient(600px 380px at 50% 18%, rgba(224, 50, 42, 0.22), transparent 70%),
+  radial-gradient(500px 300px at 70% 30%, rgba(232, 185, 49, 0.08), transparent 70%),
+  radial-gradient(800px 500px at 20% 100%, rgba(224, 50, 42, 0.06), transparent 70%); }
+.glow-gold { background: radial-gradient(600px 380px at 50% 18%, rgba(232, 185, 49, 0.16), transparent 70%); }
+.glow-violet { background: radial-gradient(600px 380px at 50% 22%, rgba(139, 92, 246, 0.18), transparent 70%); }
+
+/* ---------- Start ---------- */
+.start { position: relative; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; padding: 72px 32px 40px; }
+.hero-logo { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.big-logo { width: 148px; height: 148px; filter: drop-shadow(0 18px 40px rgba(224, 50, 42, 0.35)); animation: logo-in 900ms var(--ease) both; }
+@keyframes logo-in { from { opacity: 0; transform: scale(0.85) rotate(-12deg); } }
+.wordmark { display: flex; align-items: baseline; gap: 16px; font-size: 64px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
+.ar-word { color: var(--gold); font-weight: 500; font-size: 0.72em; letter-spacing: 0; }
+.tagline { color: var(--muted); font-size: 17px; }
+
+.together-bar { display: flex; align-items: center; gap: 16px; padding: 10px 12px 10px 16px; border-radius: 18px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); transition: background var(--mid), border-color var(--mid); flex-wrap: wrap; justify-content: center; }
+.together-bar.on { background: rgba(224, 50, 42, 0.12); border-color: rgba(224, 50, 42, 0.5); }
+.tick { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.tick input { position: absolute; opacity: 0; pointer-events: none; }
+.tick-box { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--line-2); display: grid; place-items: center; transition: background var(--mid) var(--ease), border-color var(--mid); }
+.tick-box .ic { width: 16px; height: 16px; stroke-width: 3; color: #fff; stroke-dasharray: 22; stroke-dashoffset: 22; transition: stroke-dashoffset var(--slow) var(--ease); }
+.tick input:checked + .tick-box { background: var(--red); border-color: var(--red); }
+.tick input:checked + .tick-box .ic { stroke-dashoffset: 0; }
+.tick input:focus-visible + .tick-box { outline: 2px solid var(--gold); outline-offset: 3px; }
+.tick-text { display: flex; flex-direction: column; }
+.tick-text b { font-size: 16px; font-weight: 600; }
+.tick-text small { color: var(--muted); font-size: 13px; }
+.together-room { display: flex; align-items: center; gap: 12px; padding-inline-start: 16px; border-inline-start: 1px solid var(--line-2); animation: screen-in var(--mid) var(--ease); }
+.tr-label b { color: var(--text); letter-spacing: 0.12em; }
+.quick-join { display: flex; gap: 6px; }
+.quick-join .input { width: 120px; height: 34px; font-size: 14px; }
+.code-input { text-transform: uppercase; letter-spacing: 0.2em; font-weight: 600; text-align: center; }
+.code-input::placeholder { letter-spacing: 0.05em; font-weight: 400; text-transform: none; }
+
+.cards { display: grid; grid-template-columns: repeat(6, minmax(0, 168px)); gap: 18px; justify-content: center; width: 100%; }
+.card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 26px 14px 20px; border-radius: 24px; text-align: center; background: linear-gradient(160deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02)); border: 1px solid var(--line); overflow: hidden; isolation: isolate; transition: border-color var(--mid), transform var(--mid) var(--ease), box-shadow var(--mid); animation: card-in 620ms var(--ease) backwards; }
+.card:nth-child(1) { animation-delay: 120ms; } .card:nth-child(2) { animation-delay: 170ms; } .card:nth-child(3) { animation-delay: 220ms; }
+.card:nth-child(4) { animation-delay: 270ms; } .card:nth-child(5) { animation-delay: 320ms; } .card:nth-child(6) { animation-delay: 370ms; }
+@keyframes card-in { from { opacity: 0; transform: translateY(18px); } }
+.card::before { content: ""; position: absolute; inset: -40% -40% auto; height: 120%; z-index: -1; background: radial-gradient(closest-side, var(--c1), transparent); opacity: 0.18; transition: opacity var(--mid); }
+.card:hover { border-color: color-mix(in srgb, var(--c1) 60%, transparent); transform: translateY(-6px); box-shadow: 0 22px 48px -20px color-mix(in srgb, var(--c1) 70%, transparent); }
+.card:hover::before { opacity: 0.34; }
+.card:active { transform: translateY(-2px) scale(0.98); }
+.card-art { width: 84px; height: 84px; border-radius: 24px; display: grid; place-items: center; background: linear-gradient(145deg, var(--c1), var(--c2)); box-shadow: 0 12px 24px -10px color-mix(in srgb, var(--c1) 80%, transparent), inset 0 1px 0 rgba(255,255,255,0.25); margin-bottom: 12px; transition: transform var(--slow) var(--ease); }
+.card-art svg { width: 52px; height: 52px; }
+.card:hover .card-art { transform: scale(1.08) rotate(-3deg); }
+.card b { font-size: 17px; font-weight: 600; }
+.card small { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.card.picked { border-color: var(--c1); transform: scale(1.04); }
+.cards.leaving .card:not(.picked) { opacity: 0; transform: scale(0.92); transition: opacity 180ms ease-in, transform 180ms ease-in; }
+
+.start-foot { min-height: 40px; display: flex; justify-content: center; }
+.friends-strip { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; flex-wrap: wrap; justify-content: center; }
+.friends-strip .f { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px 0 4px; border-radius: 999px; background: rgba(255,255,255,0.05); border: 1px solid var(--line); color: var(--text); transition: background var(--fast); }
+.friends-strip .f:hover { background: rgba(255,255,255,0.1); }
+.friends-strip .f .st { color: var(--ok); font-size: 12px; }
+.friends-strip .f.inroom .st { color: var(--gold); }
+
+/* ---------- Sign in ---------- */
+.auth { position: relative; max-width: 420px; margin: 0 auto; padding: 64px 24px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
+.auth-logo { width: 104px; height: 104px; filter: drop-shadow(0 14px 32px rgba(224, 50, 42, 0.35)); }
+.auth .wordmark { font-size: 48px; }
+.auth .form { width: 100%; text-align: start; padding: 22px; border-radius: 20px; }
+
+/* ---------- IPTV: streaming app layout ---------- */
+#s-iptv { overflow: hidden; }
+.tv-nav { position: absolute; z-index: 15; top: 0; inset-inline: 0; height: 68px; display: flex; align-items: center; gap: 16px; padding: 0 20px; padding-inline-end: 190px; background: linear-gradient(rgba(11,11,14,0.92), rgba(11,11,14,0)); transition: background var(--mid); }
+.tv-nav.solid { background: rgba(11, 11, 14, 0.94); backdrop-filter: blur(16px); }
+.tv-logo { width: 30px; height: 30px; }
+.tv-tabs { display: flex; gap: 4px; }
+.tv-tabs button { height: 36px; padding: 0 14px; border-radius: 10px; color: var(--muted); font-weight: 500; transition: color var(--fast), background var(--fast); }
+.tv-tabs button:hover { color: var(--text); }
+.tv-tabs button.active { color: var(--text); background: rgba(255,255,255,0.08); }
+.tv-search { margin-inline-start: auto; display: flex; align-items: center; gap: 8px; height: 38px; width: 260px; padding: 0 12px; border-radius: 12px; background: rgba(255,255,255,0.06); border: 1px solid var(--line); color: var(--muted-2); }
+.tv-search:focus-within { border-color: var(--gold); }
+.tv-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); }
+.tv-body { position: absolute; inset: 0; overflow: auto; padding-bottom: 48px; }
+.tv-body.browse-mode { padding-top: 84px; }
+
+.hero { position: relative; height: min(72vh, 640px); min-height: 440px; display: flex; align-items: flex-end; padding: 0 48px 64px; overflow: hidden; }
+.hero-bg { position: absolute; inset: 0; background: var(--bg-3) center 25% / cover no-repeat; transform: scale(1.06); animation: hero-zoom 14s ease-out forwards; }
+@keyframes hero-zoom { to { transform: scale(1); } }
+.hero-bg.blurred { filter: blur(28px) brightness(0.7); transform: scale(1.3); animation: none; }
+.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(11,11,14,0.95) 0%, rgba(11,11,14,0.55) 45%, transparent 75%), linear-gradient(0deg, var(--bg) 0%, transparent 40%); }
+[dir="rtl"] .hero::after { background: linear-gradient(270deg, rgba(11,11,14,0.95) 0%, rgba(11,11,14,0.55) 45%, transparent 75%), linear-gradient(0deg, var(--bg) 0%, transparent 40%); }
+.hero-poster { position: absolute; z-index: 1; inset-inline-end: 8%; bottom: 64px; width: 220px; aspect-ratio: 2/3; border-radius: 16px; background: center / cover; box-shadow: var(--shadow); }
+.hero-text { position: relative; z-index: 2; max-width: 560px; display: flex; flex-direction: column; gap: 14px; animation: screen-in 700ms var(--ease) both; }
+.hero-kicker { font-size: 12px; font-weight: 700; letter-spacing: 0.18em; color: var(--red); text-transform: uppercase; }
+.hero-title { font-size: clamp(36px, 5vw, 64px); font-weight: 700; letter-spacing: -0.01em; line-height: 1.05; text-wrap: balance; }
+.meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
+.badge { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: rgba(255,255,255,0.1); color: var(--text); }
+.badge-gold { background: var(--gold); color: #1a1408; }
+.badge-live { background: var(--red); color: #fff; }
+.badge .ic { width: 12px; height: 12px; }
+.hero-plot { color: #dcd6cd; font-size: 15px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.hero-actions { display: flex; gap: 10px; margin-top: 4px; }
+
+.rows { display: flex; flex-direction: column; gap: 30px; margin-top: -30px; position: relative; z-index: 3; }
+.row { display: flex; flex-direction: column; gap: 12px; }
+.row-head { display: flex; align-items: center; justify-content: space-between; padding: 0 48px; }
+.row-head h3 { font-size: 19px; font-weight: 600; }
+.row-nav { display: flex; gap: 6px; }
+.row-nav button { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: rgba(255,255,255,0.06); color: var(--muted); }
+.row-nav button:hover { background: rgba(255,255,255,0.14); color: var(--text); }
+.row-nav .see { width: auto; padding: 0 10px; font-size: 13px; }
+.strip { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 48px; padding: 6px 48px 14px; scrollbar-width: none; scroll-behavior: smooth; }
+.strip::-webkit-scrollbar { display: none; }
+.strip > * { scroll-snap-align: start; flex-shrink: 0; }
+
+.poster-card { width: 168px; display: flex; flex-direction: column; gap: 8px; text-align: start; animation: item-in 480ms var(--ease) backwards; animation-delay: calc(min(var(--i, 0), 10) * 30ms); }
+@keyframes item-in { from { opacity: 0; transform: translateY(10px); } }
+.poster-img { position: relative; aspect-ratio: 2/3; border-radius: 14px; background: var(--bg-3) center / cover no-repeat; overflow: hidden; transition: transform var(--mid) var(--ease), box-shadow var(--mid); display: grid; place-items: center; color: var(--muted-2); font-size: 13px; padding: 10px; text-align: center; }
+.poster-img::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1px solid rgba(255,255,255,0.08); }
+.poster-card:hover .poster-img { transform: scale(1.05); box-shadow: 0 18px 40px -14px rgba(0,0,0,0.9); }
+.poster-play { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,0.35); opacity: 0; transition: opacity var(--mid); }
+.poster-play span { width: 48px; height: 48px; border-radius: 50%; background: rgba(255,255,255,0.92); color: #111; display: grid; place-items: center; transform: scale(0.8); transition: transform var(--mid) var(--ease); }
+.poster-card:hover .poster-play { opacity: 1; }
+.poster-card:hover .poster-play span { transform: none; }
+.poster-rating { position: absolute; top: 8px; inset-inline-start: 8px; z-index: 1; }
+.poster-name { font-size: 13.5px; font-weight: 500; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.channel-card { width: 236px; display: flex; flex-direction: column; gap: 8px; text-align: start; animation: item-in 480ms var(--ease) backwards; animation-delay: calc(min(var(--i, 0), 10) * 30ms); }
+.channel-img { position: relative; aspect-ratio: 16/9; border-radius: 14px; background: linear-gradient(145deg, #1e1e25, #121216); display: grid; place-items: center; overflow: hidden; transition: transform var(--mid) var(--ease), box-shadow var(--mid); }
+.channel-img::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1px solid rgba(255,255,255,0.08); }
+.channel-img img { max-width: 62%; max-height: 58%; object-fit: contain; }
+.channel-img .ph { font-weight: 700; font-size: 22px; color: var(--muted); }
+.channel-card .badge-live { position: absolute; top: 8px; inset-inline-start: 8px; }
+.channel-card:hover .channel-img { transform: scale(1.04); box-shadow: 0 18px 40px -14px rgba(0,0,0,0.9); }
+.channel-name { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.playing .channel-img, .playing .poster-img { box-shadow: 0 0 0 2px var(--red); }
+
+.browse-head { display: flex; flex-direction: column; gap: 14px; padding: 0 48px 18px; }
+.browse-head h2 { font-size: 30px; font-weight: 700; }
+.cat-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
+.cat-chips::-webkit-scrollbar { display: none; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 24px 16px; padding: 0 48px; }
+.grid .poster-card { width: auto; }
+.grid.channels { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.grid .channel-card { width: auto; }
+.count { color: var(--muted-2); font-size: 13px; }
+.empty { padding: 120px 48px; text-align: center; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.loading-block { padding: 140px 48px; display: flex; justify-content: center; }
+.spinner { width: 36px; height: 36px; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.skel-row { display: flex; gap: 14px; padding: 6px 48px; overflow: hidden; }
+.skel { flex-shrink: 0; border-radius: 14px; background: linear-gradient(90deg, var(--bg-2), var(--bg-3), var(--bg-2)); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* Detail page (movie / series) */
+.detail { position: absolute; inset: 0; z-index: 25; overflow: hidden; background: var(--bg); animation: screen-in var(--slow) var(--ease); }
+.detail-bg { position: absolute; inset: 0; background: center 20% / cover no-repeat; }
+.detail-bg.blurred { filter: blur(30px) brightness(0.55); transform: scale(1.3); }
+.detail::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgba(11,11,14,0.96) 0%, rgba(11,11,14,0.7) 45%, rgba(11,11,14,0.25) 100%), linear-gradient(0deg, rgba(11,11,14,0.85), transparent 50%); }
+[dir="rtl"] .detail::before { background: linear-gradient(270deg, rgba(11,11,14,0.96) 0%, rgba(11,11,14,0.7) 45%, rgba(11,11,14,0.25) 100%), linear-gradient(0deg, rgba(11,11,14,0.85), transparent 50%); }
+.detail-inner { position: relative; z-index: 2; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); gap: 40px; padding: 84px 48px 40px; }
+.detail-info { display: flex; flex-direction: column; justify-content: center; gap: 16px; max-width: 620px; min-height: 0; overflow: auto; }
+.detail-title { font-size: clamp(34px, 4.5vw, 58px); font-weight: 700; line-height: 1.05; text-wrap: balance; }
+.detail-group { display: flex; flex-direction: column; gap: 8px; }
+.detail-plot { color: #dcd6cd; line-height: 1.6; max-width: 62ch; }
+.detail-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.detail .back { position: absolute; z-index: 3; top: 16px; inset-inline-start: 20px; }
+.side-panel { align-self: stretch; min-height: 0; border-radius: 22px; display: flex; flex-direction: column; overflow: hidden; }
+.sp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.sp-head select { width: auto; }
+.sp-search { padding: 12px 16px 4px; }
+.episodes { flex: 1; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.episode { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px; border-radius: 12px; text-align: start; transition: background var(--fast); }
+.episode:hover { background: rgba(255,255,255,0.07); }
+.ep-thumb { aspect-ratio: 16/9; border-radius: 8px; background: var(--bg-3) center / cover; position: relative; overflow: hidden; }
+.ep-thumb .poster-play span { width: 32px; height: 32px; }
+.episode:hover .poster-play { opacity: 1; }
+.ep-title { font-weight: 500; font-size: 14px; line-height: 1.3; }
+.ep-meta { font-size: 12px; color: var(--muted-2); }
+.sp-movie { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.sp-poster { width: 100%; aspect-ratio: 2/3; max-height: 52vh; border-radius: 14px; background: var(--bg-3) center / cover; }
+
+/* ---------- Other screens ---------- */
+.center-stage { position: relative; max-width: 720px; margin: 0 auto; min-height: 100%; padding: 96px 28px 48px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 18px; text-align: center; }
+.center-stage.narrow { max-width: 460px; }
+.stage-art { width: 96px; height: 96px; border-radius: 28px; display: grid; place-items: center; background: linear-gradient(145deg, var(--c1), var(--c2)); box-shadow: 0 18px 40px -14px var(--c1); }
+.stage-art svg { width: 58px; height: 58px; }
+.stage-h { font-size: 36px; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+.link-form { display: flex; gap: 10px; width: 100%; margin-top: 6px; }
+.drop { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 380px; border-radius: 28px; border: 2px dashed var(--line-2); background: rgba(255,255,255,0.03); cursor: pointer; padding: 36px; transition: border-color var(--mid), background var(--mid); }
+.drop b { font-size: 26px; font-weight: 600; }
+.drop:hover, .drop.over { border-color: #8b5cf6; background: rgba(139, 92, 246, 0.08); }
+.drop .stage-art { transition: transform var(--slow) var(--ease); }
+.drop.over .stage-art { transform: translateY(-8px) scale(1.06); }
+.pane { max-width: 1240px; margin: 0 auto; padding: 96px 40px 40px; display: flex; flex-direction: column; gap: 22px; }
+.pane-head { display: flex; flex-direction: column; gap: 6px; }
+.screen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+.screen-grid button { display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: 18px; background: rgba(255,255,255,0.04); border: 1px solid var(--line); text-align: start; font-size: 13.5px; transition: border-color var(--mid), transform var(--mid) var(--ease); animation: item-in 480ms var(--ease) backwards; animation-delay: calc(var(--i, 0) * 40ms); }
+.screen-grid button:hover { border-color: #14b88f; transform: translateY(-4px); }
+.screen-grid img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 12px; background: #000; }
+.screen-grid span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px 2px; }
+.tg-card { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 32px 28px; border-radius: 26px; }
+.join-row { display: flex; gap: 10px; width: 100%; }
+.join-row .input { height: 50px; font-size: 18px; }
+.page { max-width: 980px; margin: 0 auto; padding: 96px 32px 48px; display: flex; flex-direction: column; gap: 20px; }
+.panel { border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 16px; }
+.me-card { display: flex; align-items: center; gap: 18px; padding: 20px 22px; border-radius: 22px; }
+.me-card h2 { font-size: 26px; font-weight: 700; }
+.settings-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.side-head { display: flex; align-items: center; justify-content: space-between; }
+.side-head h3 { font-size: 16px; font-weight: 600; }
+.add-friend { display: flex; gap: 8px; }
+.friends { display: flex; flex-direction: column; gap: 2px; }
+.friend { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px; border-radius: 12px; }
+.friend:hover { background: rgba(255,255,255,0.05); }
+.friend-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.friend-status { font-size: 12px; color: var(--muted-2); display: flex; align-items: center; gap: 6px; }
+.friend.online .friend-status { color: var(--ok); }
+.friend.inroom .friend-status { color: var(--gold); }
+.empty-note { color: var(--muted-2); font-size: 13px; padding: 8px; line-height: 1.5; }
+.swatches { display: flex; gap: 10px; }
+.swatches button { width: 30px; height: 30px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 2px rgba(0,0,0,0.25); transition: transform var(--fast) var(--ease), box-shadow var(--fast); }
+.swatches button[aria-pressed="true"] { transform: scale(1.15); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
+.advanced summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.advanced[open] summary { margin-bottom: 12px; }
+.account-list { display: flex; flex-direction: column; gap: 8px; }
+.account-row { display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,0.04); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+.account-row.active { border-color: rgba(224, 50, 42, 0.6); }
+.status-pill { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 999px; background: rgba(232, 185, 49, 0.16); font-size: 13px; }
+.status-pill .dot { background: var(--gold); }
+
+/* ---------- Player ---------- */
+.player { position: absolute; inset: 0; background: #000; }
+.stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.stage video, .stage webview, .stage canvas { width: 100%; height: 100%; background: #000; border: 0; }
+.stage-empty { color: var(--muted-2); }
+.player-top { position: absolute; z-index: 5; top: 0; inset-inline: 0; display: flex; align-items: center; gap: 10px; padding: 14px 20px; padding-inline-end: 300px; background: linear-gradient(rgba(0,0,0,0.75), transparent); opacity: 1; transition: opacity var(--slow); }
+.player.idle .player-top { opacity: 0; }
+.player-title { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; text-shadow: 0 1px 8px rgba(0,0,0,0.6); }
+.player-top .spacer { flex: 1; }
+#webUrl { max-width: 380px; background: rgba(0,0,0,0.5); }
+.overlay-msg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(20,20,26,0.85); padding: 12px 20px; border-radius: 999px; font-size: 14px; }
+.reactions-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 6; }
+.float-emoji { position: absolute; bottom: 60px; font-size: 40px; animation: float-up 2.6s var(--ease) forwards; }
+@keyframes float-up { 0% { opacity: 0; transform: translateY(20px) scale(0.6); } 15% { opacity: 1; transform: translateY(0) scale(1.1); } 100% { opacity: 0; transform: translateY(-360px) scale(1); } }
+
+/* ---------- Watch party card ---------- */
+.party { position: absolute; z-index: 40; top: 64px; inset-inline-end: 18px; width: 340px; max-height: calc(100% - 82px); border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow); animation: party-in var(--slow) var(--ease); }
+@keyframes party-in { from { opacity: 0; transform: translateY(-10px) scale(0.97); } }
+.party-head { display: flex; align-items: flex-start; justify-content: space-between; }
+.party-head b { font-size: 17px; }
+.party-head p { display: flex; align-items: center; gap: 6px; }
+.party-code { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; border: 1px dashed var(--line-2); background: rgba(255,255,255,0.03); }
+.party-code > div { display: flex; flex-direction: column; gap: 2px; }
+.code-text { font-size: 24px; font-weight: 700; letter-spacing: 0.16em; font-variant-numeric: tabular-nums; }
+.people { display: flex; flex-direction: column; gap: 8px; }
+.people li { display: flex; align-items: center; gap: 10px; animation: item-in var(--slow) var(--ease); }
+.people li .nm { font-weight: 500; font-size: 14px; }
+.people li .rl { font-size: 12px; color: var(--muted-2); }
+.people li .crown { color: var(--gold); width: 14px; height: 14px; }
+.chat { flex: 1; min-height: 90px; max-height: 240px; overflow: auto; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.msg { animation: item-in var(--mid) var(--ease); line-height: 1.45; overflow-wrap: anywhere; }
+.msg b { font-weight: 600; margin-inline-end: 6px; }
+.msg.me b { color: var(--gold); }
+.msg.sys { color: var(--muted-2); font-size: 13px; }
+.reactions { display: flex; justify-content: space-between; }
+.reactions button { font-size: 20px; width: 40px; height: 40px; border-radius: 12px; transition: background var(--fast), transform var(--fast) var(--ease); }
+.reactions button:hover { background: rgba(255,255,255,0.08); transform: scale(1.15); }
+.reactions button:active { transform: scale(0.9); }
+.chat-form { display: flex; gap: 8px; }
+#btnLeave { align-self: center; }
+
+/* ---------- Feedback ---------- */
+.toast { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); background: rgba(30,30,36,0.95); backdrop-filter: blur(14px); border: 1px solid var(--line-2); padding: 11px 20px; border-radius: 999px; z-index: 60; box-shadow: var(--shadow); animation: toast-in var(--mid) var(--ease); }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+.invite { position: fixed; bottom: 24px; inset-inline-end: 24px; z-index: 61; width: 340px; border-radius: 20px; padding: 16px; display: grid; grid-template-columns: 40px 1fr; gap: 12px 14px; box-shadow: var(--shadow); animation: party-in var(--slow) var(--ease); }
+.invite .inv-actions { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1180px) { .cards { grid-template-columns: repeat(3, minmax(0, 180px)); } }
+@media (max-width: 900px) {
+  .detail-inner { grid-template-columns: 1fr; overflow: auto; }
+  .side-panel { min-height: 420px; }
+  .settings-grid { grid-template-columns: 1fr; }
+  .tv-search { width: 180px; }
+  .hero-poster { display: none; }
+}
+@media (max-width: 640px) {
+  .strip { scroll-padding-inline: 16px; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .wordmark { font-size: 44px; }
+  .big-logo { width: 110px; height: 110px; }
+  .tv-nav { padding-inline-end: 120px; gap: 8px; }
+  .tv-tabs button { padding: 0 8px; font-size: 13px; }
+  .tv-search, #accountSelect { display: none; }
+  .hero, .row-head, .browse-head, .grid { padding-inline: 16px; }
+  .strip { padding-inline: 16px; }
+  .party { inset-inline: 12px; width: auto; }
+}
+
+::view-transition-old(root) { animation: 180ms ease-in both vt-out; }
+::view-transition-new(root) { animation: var(--slow) var(--ease) both vt-in; }
+@keyframes vt-out { to { opacity: 0; transform: scale(0.98); } }
+@keyframes vt-in { from { opacity: 0; transform: scale(1.02); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+  .hero-bg { transform: none; }
+}
+
+.app[data-screen="player"] #nowPlaying { display: none !important; }
+
+/* preview frame */
+.app { height: 100%; }
+.preview-tag { height: 28px; padding: 0 10px; border-radius: 999px; border: 1px dashed var(--line-2); color: var(--wool-3); font-size: 12px; display: inline-flex; align-items: center; }
+</style>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <clipPath id="moonClip" clipPathUnits="userSpaceOnUse"><path d="M38 5a27 27 0 1 0 21 43A23 23 0 1 1 38 5z"/></clipPath>
+      <pattern id="teethPat" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#E0322A"/><path d="M0 10 5 5 10 10z" fill="#F4EEE4"/></pattern>
+      <symbol id="logo" viewBox="0 0 64 64"><g clip-path="url(#moonClip)"><rect width="64" height="64" fill="#E0322A"/><rect y="30" width="64" height="34" fill="url(#teethPat)"/></g><path d="M47 16 51.5 20.5 47 25 42.5 20.5z" fill="#E8B931"/></symbol>
+
+      <!-- Option illustrations (64px, full colour) -->
+      <symbol id="o-iptv" viewBox="0 0 64 64"><path d="M22 10l10 9 10-9" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><rect x="6" y="19" width="52" height="36" rx="9" fill="#fff"/><rect x="11" y="24" width="42" height="26" rx="5" fill="#B4231C"/><circle cx="18" cy="31" r="3" fill="#fff"/><path d="M24 31h22M18 39h28M18 44h18" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".75"/></symbol>
+      <symbol id="o-youtube" viewBox="0 0 64 64"><rect x="5" y="14" width="54" height="36" rx="11" fill="#fff"/><path d="M27 23.5v17l14.5-8.5z" fill="#E1251B"/></symbol>
+      <symbol id="o-netflix" viewBox="0 0 64 64"><path d="M18 9h9l10 28V9h9v46c-3-.4-6-.6-9-.6L27 27v27.6c-3 .2-6 .6-9 1.1z" fill="#fff"/></symbol>
+      <symbol id="o-file" viewBox="0 0 64 64"><rect x="8" y="22" width="48" height="32" rx="5" fill="#fff"/><path d="M8 13l45-7 2 11-45 7z" fill="#fff" opacity=".9"/><path d="M17 11.6l5 9.6M30 9.6l5 9.6M43 7.6l5 9.6" stroke="#6D3FD6" stroke-width="3"/><path d="M27 31v14l12-7z" fill="#6D3FD6"/></symbol>
+      <symbol id="o-screen" viewBox="0 0 64 64"><rect x="6" y="10" width="52" height="34" rx="6" fill="#fff"/><path d="M24 54h16M32 44v10" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M19 37a13 13 0 0 1 13-13M19 30a6 6 0 0 1 6-6" fill="none" stroke="#0E8A6B" stroke-width="3.5" stroke-linecap="round"/><circle cx="20" cy="37" r="2.5" fill="#0E8A6B"/></symbol>
+      <symbol id="o-link" viewBox="0 0 64 64"><path d="M28 36a10 10 0 0 0 14 0l8-8a10 10 0 0 0-14-14l-3 3" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/><path d="M36 28a10 10 0 0 0-14 0l-8 8a10 10 0 0 0 14 14l3-3" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/></symbol>
+      <symbol id="o-together" viewBox="0 0 64 64"><circle cx="22" cy="24" r="9" fill="#fff"/><circle cx="43" cy="24" r="9" fill="#fff" opacity=".75"/><path d="M6 52c1-10 8-16 16-16s15 6 16 16zM30 52c1-10 6-16 13-16s13 6 14 16z" fill="#fff"/></symbol>
+
+      <!-- UI icons -->
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+      <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 21v-5h-5"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></symbol>
+      <symbol id="i-user-plus" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3.5A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5H15"/><path d="M10 8l-4 4 4 4M6 12h11"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v2.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V16"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.2A2.5 2.5 0 0 1 4 13.5z"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" fill="currentColor" stroke="none"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app" id="app" data-screen="menu">
+    <!-- Simple header for single-purpose screens -->
+    <header class="head">
+      <button id="btnBack" class="back" type="button" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
+      <svg class="head-logo" aria-hidden="true"><use href="#logo"/></svg>
+      <h1 id="screenTitle">Sahra</h1>
+    </header>
+
+    <!-- Always-visible corner: now playing, room, profile -->
+    <div class="corner">
+      <button id="nowPlaying" class="np-pill hidden" type="button"><span class="np-eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="np-title"></span></button>
+      <button id="roomPill" class="room-pill hidden" type="button"><i class="dot"></i><span id="roomPillText"></span></button>
+      <button id="profileBtn" class="profile-btn" type="button" aria-label="Profile and settings"><span class="avatar avatar-sm" id="cornerAvatar"></span></button>
+    </div>
+
+    <main id="screens">
+      <!-- ============ SIGN IN ============ -->
+      <section class="screen" id="s-auth">
+        <div class="glow" aria-hidden="true"></div>
+        <div class="auth">
+          <svg class="auth-logo" aria-hidden="true"><use href="#logo"/></svg>
+          <h2 class="wordmark"><span>Sahra</span><span lang="ar" class="ar-word">سهرة</span></h2>
+          <p class="muted" data-i18n="auth.lede">Watch together with family and friends, wherever they are.</p>
+          <div class="seg" role="tablist">
+            <button class="tab active" data-auth="signin" type="button" data-i18n="auth.signin">Sign in</button>
+            <button class="tab" data-auth="signup" type="button" data-i18n="auth.signup">Create account</button>
+          </div>
+          <form id="authForm" class="form glass">
+            <label class="field"><span data-i18n="auth.username">Username</span><input id="authUser" class="input" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]+" /></label>
+            <label class="field signup-only hidden"><span data-i18n="auth.display">Name shown to others</span><input id="authName" class="input" maxlength="32" /></label>
+            <label class="field"><span data-i18n="auth.password">Password</span><input id="authPass" class="input" type="password" autocomplete="current-password" required minlength="6" /></label>
+            <button class="btn btn-primary btn-block btn-lg" type="submit" id="authSubmit" data-i18n="auth.signin">Sign in</button>
+            <p id="authMsg" class="form-msg" role="alert"></p>
+          </form>
+          <button id="authOffline" class="link-btn" type="button" data-i18n="auth.offline">Continue without an account</button>
+        </div>
+      </section>
+
+      <!-- ============ START ============ -->
+      <section class="screen" id="s-menu">
+        <div class="glow" aria-hidden="true"></div>
+        <div class="start">
+          <div class="hero-logo">
+            <svg class="big-logo" aria-hidden="true"><use href="#logo"/></svg>
+            <h1 class="wordmark"><span>Sahra</span><span lang="ar" class="ar-word">سهرة</span></h1>
+            <p class="tagline" id="greeting">Good evening</p>
+          </div>
+
+          <div class="together-bar" id="togetherBar">
+            <label class="tick">
+              <input type="checkbox" id="togetherToggle" />
+              <span class="tick-box"><svg class="ic" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+              <span class="tick-text"><b data-i18n="opt.together">Watch together</b><small id="togetherSub" data-i18n="tg.sub">Whatever you play opens for everyone in your room</small></span>
+            </label>
+            <div class="together-room hidden" id="togetherRoom">
+              <span class="tr-label muted small" id="trLabel">New room</span>
+              <form id="quickJoin" class="quick-join"><input id="quickJoinCode" class="input code-input" placeholder="or code" maxlength="6" autocomplete="off" aria-label="Room code to join" /><button class="btn btn-sm" type="submit" data-i18n="room.join">Join</button></form>
+            </div>
+          </div>
+
+          <div class="cards" role="list">
+            <button class="card" data-pick="iptv" style="--c1:#E0322A;--c2:#7A1410" type="button" role="listitem"><span class="card-art"><svg><use href="#o-iptv"/></svg></span><b>IPTV</b><small data-i18n="card.iptv">Live TV, movies, series</small></button>
+            <button class="card" data-pick="youtube" style="--c1:#FF3B30;--c2:#8E0F0A" type="button" role="listitem"><span class="card-art"><svg><use href="#o-youtube"/></svg></span><b>YouTube</b><small data-i18n="card.youtube">Videos and live streams</small></button>
+            <button class="card" data-pick="netflix" style="--c1:#E50914;--c2:#3A0306" type="button" role="listitem"><span class="card-art"><svg><use href="#o-netflix"/></svg></span><b>Netflix</b><small data-i18n="card.netflix">With your own account</small></button>
+            <button class="card" data-pick="file" style="--c1:#8B5CF6;--c2:#3B1C8C" type="button" role="listitem"><span class="card-art"><svg><use href="#o-file"/></svg></span><b data-i18n="card.fileT">Video file</b><small data-i18n="card.file">From your computer</small></button>
+            <button class="card" data-pick="screen" style="--c1:#14B88F;--c2:#06503D" type="button" role="listitem"><span class="card-art"><svg><use href="#o-screen"/></svg></span><b data-i18n="card.screenT">Share screen</b><small data-i18n="card.screen">Any window, with sound</small></button>
+            <button class="card" data-pick="link" style="--c1:#E8B931;--c2:#7A5A08" type="button" role="listitem"><span class="card-art"><svg><use href="#o-link"/></svg></span><b data-i18n="card.linkT">Any link</b><small data-i18n="card.link">Shahid, Prime, any site</small></button>
+          </div>
+
+          <div class="start-foot">
+            <div class="friends-strip" id="friendsStrip"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ IPTV (streaming-app layout) ============ -->
+      <section class="screen" id="s-iptv">
+        <header class="tv-nav">
+          <button class="back" data-home type="button" aria-label="Back to start"><svg class="ic"><use href="#i-back"/></svg></button>
+          <svg class="tv-logo" aria-hidden="true"><use href="#logo"/></svg>
+          <nav class="tv-tabs" id="tvTabs">
+            <button class="active" data-tab="home" type="button" data-i18n="tv.home">Home</button>
+            <button data-tab="live" type="button" data-i18n="nav.live">Live TV</button>
+            <button data-tab="movies" type="button" data-i18n="nav.movies">Movies</button>
+            <button data-tab="series" type="button" data-i18n="nav.series">Series</button>
+          </nav>
+          <label class="tv-search"><svg class="ic"><use href="#i-search"/></svg><input id="tvSearch" type="search" placeholder="Search" data-i18n-ph="tv.search" autocomplete="off" /></label>
+          <select id="accountSelect" class="input input-sm select-quiet" aria-label="Playlist"></select>
+        </header>
+        <div class="tv-body" id="tvBody"></div>
+        <div class="detail hidden" id="detail"></div>
+      </section>
+
+      <!-- ============ LINK ============ -->
+      <section class="screen" id="s-link">
+        <div class="glow glow-gold" aria-hidden="true"></div>
+        <div class="center-stage">
+          <span class="stage-art" style="--c1:#E8B931;--c2:#7A5A08"><svg><use href="#o-link"/></svg></span>
+          <h2 class="stage-h" data-i18n="link.title">Paste a link</h2>
+          <p class="muted" data-i18n="link.sub">Shahid, Prime Video, any page with a video, or a direct .mp4 / .m3u8 link. Everyone opens it with their own account.</p>
+          <form id="linkForm" class="link-form">
+            <input id="linkInput" class="input input-xl" placeholder="https://" autocomplete="off" />
+            <button class="btn btn-primary btn-lg" type="submit"><svg class="ic"><use href="#i-play"/></svg><span data-i18n="link.open">Open</span></button>
+          </form>
+          <div class="chip-row">
+            <button class="chip" data-url="https://shahid.mbc.net" type="button">Shahid</button>
+            <button class="chip" data-url="https://www.primevideo.com" type="button">Prime Video</button>
+            <button class="chip" data-url="https://www.disneyplus.com" type="button">Disney+</button>
+            <button class="chip" data-url="https://www.osnplus.com" type="button">OSN+</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ SCREEN SHARE ============ -->
+      <section class="screen" id="s-screen">
+        <div class="pane">
+          <div class="pane-head"><h2 class="stage-h" data-i18n="screen.title">Choose what to share</h2><p id="screenNote" class="muted"></p></div>
+          <div id="screenGrid" class="screen-grid"></div>
+        </div>
+      </section>
+
+      <!-- ============ FILE ============ -->
+      <section class="screen" id="s-file">
+        <div class="glow glow-violet" aria-hidden="true"></div>
+        <div class="center-stage">
+          <label class="drop" id="dropZone" for="fileInput">
+            <span class="stage-art" style="--c1:#8B5CF6;--c2:#3B1C8C"><svg><use href="#o-file"/></svg></span>
+            <b data-i18n="file.drop">Drop a video here</b>
+            <span class="muted" data-i18n="file.or">or click to choose one. MP4, WebM and most MKV files work.</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- ============ ROOM (join / manage) ============ -->
+      <section class="screen" id="s-together">
+        <div class="glow" aria-hidden="true"></div>
+        <div class="center-stage narrow">
+          <div id="tgLobby" class="tg-card glass">
+            <span class="stage-art" style="--c1:#EC4899;--c2:#7A1A4B"><svg><use href="#o-together"/></svg></span>
+            <h2 class="stage-h" data-i18n="room.lobbyTitle">Watch together</h2>
+            <p class="muted" data-i18n="room.lobby">Start a room and send the code, or join one.</p>
+            <button id="btnCreate" class="btn btn-primary btn-lg btn-block" type="button"><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="room.create">Start a room</span></button>
+            <form class="join-row" id="joinForm"><input id="joinCode" class="input code-input" placeholder="K7M2QX" maxlength="6" autocomplete="off" aria-label="Room code" /><button id="btnJoin" class="btn btn-lg" type="submit" data-i18n="room.join">Join</button></form>
+            <p id="roomErr" class="err" role="alert"></p>
+          </div>
+          <div id="tgLive" class="hidden"></div>
+        </div>
+      </section>
+
+      <!-- ============ PLAYER ============ -->
+      <section class="screen" id="s-player">
+        <div class="player">
+          <div id="stage" class="stage"><div class="stage-empty"><span data-i18n="player.empty">Nothing is playing yet.</span></div></div>
+          <div class="player-top">
+            <button class="back back-glass" id="playerBack" type="button" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
+            <span id="playerTitle" class="player-title"></span>
+            <input id="webUrl" class="input input-sm hidden" aria-label="Address" />
+            <span class="spacer"></span>
+            <span id="syncBadge" class="status-pill hidden"><i class="dot"></i><span></span></span>
+            <button id="btnResync" class="btn btn-glass btn-sm hidden" type="button"><svg class="ic"><use href="#i-sync"/></svg><span data-i18n="player.resync">Resync</span></button>
+            <button id="btnStop" class="btn btn-glass btn-sm" type="button"><svg class="ic"><use href="#i-stop"/></svg><span data-i18n="player.stop">Stop</span></button>
+          </div>
+          <div class="reactions-layer" id="reactionsLayer" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <!-- ============ PLAYLISTS ============ -->
+      <section class="screen" id="s-playlists">
+        <div class="page">
+          <p class="muted lede" data-i18n="acc.lede">Your IPTV logins are stored encrypted on this computer and never sent to a room.</p>
+          <div id="accountList" class="account-list"></div>
+          <div class="panel glass">
+            <div class="seg" role="tablist">
+              <button class="tab active" data-tab="xtream" role="tab" type="button" data-i18n="acc.xtream">Server + username</button>
+              <button class="tab" data-tab="m3u" role="tab" type="button" data-i18n="acc.m3u">M3U link</button>
+            </div>
+            <form id="accountForm" class="form">
+              <label class="field"><span data-i18n="acc.name">Playlist name</span><input class="input" name="name" placeholder="Home IPTV" required /></label>
+              <div class="xtream-only form">
+                <label class="field"><span data-i18n="acc.server">Server address</span><input class="input" name="server" placeholder="http://example.com:8080" /></label>
+                <div class="field-row">
+                  <label class="field"><span data-i18n="acc.user">Username</span><input class="input" name="username" autocomplete="off" /></label>
+                  <label class="field"><span data-i18n="acc.pass">Password</span><input class="input" name="password" type="password" autocomplete="off" /></label>
+                </div>
+              </div>
+              <div class="m3u-only form hidden">
+                <label class="field"><span data-i18n="acc.m3uUrl">M3U address</span><input class="input" name="m3u" placeholder="http://…/get.php?…&type=m3u_plus" /></label>
+              </div>
+              <div class="form-actions"><button type="submit" class="btn btn-primary" data-i18n="acc.add">Add playlist</button><span id="accountMsg" class="form-msg"></span></div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ PROFILE & SETTINGS ============ -->
+      <section class="screen" id="s-settings">
+        <div class="page">
+          <div class="me-card glass">
+            <span class="avatar avatar-lg" id="meAvatar"></span>
+            <div class="grow"><h2 id="meName">Guest</h2><p class="muted small" id="meStatus"></p></div>
+            <button class="btn btn-ghost btn-danger" id="btnSignOut" type="button"><svg class="ic"><use href="#i-logout"/></svg><span data-i18n="auth.signout">Sign out</span></button>
+          </div>
+          <div class="settings-grid">
+            <section class="panel glass">
+              <div class="side-head"><h3 data-i18n="friends.title">Friends</h3></div>
+              <form id="addFriendForm" class="add-friend"><input id="addFriendInput" class="input input-sm" placeholder="Add by username" data-i18n-ph="friends.addPh" autocomplete="off" /><button class="icon-btn icon-btn-solid" aria-label="Add friend"><svg class="ic"><use href="#i-user-plus"/></svg></button></form>
+              <ul class="friends" id="friendsList"></ul>
+            </section>
+            <section class="panel glass form">
+              <label class="field"><span data-i18n="set.lang">Language</span>
+                <select id="setLang" class="input"><option value="en">English</option><option value="ar">العربية</option></select></label>
+              <label class="field"><span data-i18n="set.liveFmt">Live stream format</span>
+                <select id="setLiveFmt" class="input"><option value="m3u8">HLS (.m3u8)</option><option value="ts">MPEG-TS (.ts)</option></select></label>
+              <label class="field"><span data-i18n="set.color">Your colour</span><span class="swatches" id="setColor"></span></label>
+              <button class="btn" data-go="playlists" type="button"><svg class="ic"><use href="#i-list"/></svg><span data-i18n="nav.playlists">IPTV playlists</span></button>
+              <details class="advanced">
+                <summary data-i18n="set.advanced">Advanced</summary>
+                <div class="form">
+                  <label class="field"><span data-i18n="set.server">Room server</span><input id="setServer" class="input" placeholder="wss://sahra-rooms.onrender.com" /></label>
+                  <label class="field"><span data-i18n="set.turn">TURN server (for strict networks)</span><input id="setTurn" class="input" placeholder="turn:user:pass@turn.example.com:3478" /></label>
+                </div>
+              </details>
+              <div class="form-actions"><button id="saveSettings" class="btn btn-primary" type="button" data-i18n="set.save">Save</button></div>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Watch party card (floats over any screen while in a room) -->
+    <aside id="roomDrawer" class="party glass hidden" aria-label="Watch party">
+      <div class="party-head">
+        <div><b data-i18n="party.title">Watch party</b><p class="muted small"><i class="dot dot-on"></i> <span id="partyStatus"></span></p></div>
+        <button id="closeDrawer" class="icon-btn" type="button" aria-label="Hide"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="party-code">
+        <div><span class="micro" data-i18n="party.codeLabel">Room code · send it to family</span><b id="drawerCode" class="code-text"></b></div>
+        <button id="copyCode" class="btn btn-sm" type="button"><svg class="ic"><use href="#i-copy"/></svg><span data-i18n="common.copy">Copy</span></button>
+      </div>
+      <span class="micro" data-i18n="party.people">People</span>
+      <ul id="drawerMembers" class="people"></ul>
+      <ul id="memberList" class="hidden"></ul><b id="roomCode" class="hidden"></b>
+      <label id="guestCtlRow" class="switch"><input type="checkbox" id="guestCtl" checked /><span class="track"><i></i></span><span data-i18n="room.guestCtl">Guests can pause and seek</span></label>
+      <span class="micro" data-i18n="party.chat">Chat</span>
+      <div id="chatLog" class="chat" aria-live="polite"></div>
+      <div class="reactions" id="reactions">
+        <button type="button">😂</button><button type="button">😮</button><button type="button">😱</button><button type="button">❤️</button><button type="button">🔥</button><button type="button">👏</button>
+      </div>
+      <form id="chatForm" class="chat-form"><input id="chatInput" class="input" placeholder="Say something…" data-i18n-ph="room.msgPh" autocomplete="off" aria-label="Message" /><button class="icon-btn icon-btn-solid" aria-label="Send"><svg class="ic"><use href="#i-send"/></svg></button></form>
+      <button id="btnLeave" class="link-btn" type="button" data-i18n="room.leave">Leave room</button>
+    </aside>
+  </div>
+
+  <div id="inviteToast" class="invite glass hidden" role="alert"></div>
+  <input id="fileInput" type="file" accept="video/*,audio/*,.mkv" class="hidden" />
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  
+<script>window.SAHRA_CONFIG = { supabaseUrl: '', supabaseAnonKey: '' };</script>
+<script>
+/* Small helpers shared by all renderer scripts. */
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+function el(tag, attrs = {}, ...children) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') n.className = v;
+    else if (k === 'style' && typeof v === 'object') Object.assign(n.style, v);
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) n.setAttribute(k, v);
+  }
+  for (const c of children.flat()) if (c !== null && c !== undefined) n.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return n;
+}
+
+function icon(id, cls = 'ic') {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('class', cls);
+  const u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  u.setAttribute('href', '#' + id);
+  s.append(u);
+  return s;
+}
+
+let toastTimer;
+function toast(msg, ms = 2600) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
+}
+
+const DEFAULT_SERVER = 'wss://sahra-rooms.onrender.com';
+const USER_COLORS = ['#E0322A', '#E8B931', '#3CCF7A', '#5B8DEF', '#A66CFF', '#FF7A45', '#EC4899'];
+
+const settings = {
+  get() {
+    let s = {};
+    try { s = JSON.parse(localStorage.getItem('sahra.settings') || '{}'); } catch {}
+    return { name: 'Guest', server: DEFAULT_SERVER, turn: '', liveFmt: 'm3u8', lang: 'en', color: USER_COLORS[0], ...s };
+  },
+  set(patch) {
+    const s = { ...this.get(), ...patch };
+    try { localStorage.setItem('sahra.settings', JSON.stringify(s)); } catch {}
+    return s;
+  },
+};
+
+function hostOf(url) {
+  try { return new URL(url).host.toLowerCase(); } catch { return ''; }
+}
+
+function fmtDate(unix) {
+  if (!unix || unix === 'null') return t('acc.unlimited');
+  return new Date(Number(unix) * 1000).toLocaleDateString(settings.get().lang === 'ar' ? 'ar' : undefined);
+}
+
+function fmtTime(sec) {
+  sec = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+}
+
+function initials(name) {
+  const parts = String(name || '?').trim().split(/\s+/);
+  return (parts.length > 1 ? parts[0][0] + parts[1][0] : parts[0].slice(0, 2)).toUpperCase();
+}
+
+/** A person's round avatar in their colour. */
+function avatar(person, size = '') {
+  const a = el('span', { class: 'avatar ' + size, title: person.name || '' }, initials(person.name));
+  const c = person.color || USER_COLORS[0];
+  a.style.setProperty('--u', c);
+  if (['#E8B931', '#3CCF7A', '#C9A227', '#EFE7DA'].includes(c.toUpperCase())) a.classList.add('dark-ink');
+  return a;
+}
+
+function greetingKey() {
+  const h = new Date().getHours();
+  return h < 5 ? 'greet.night' : h < 12 ? 'greet.morning' : h < 18 ? 'greet.afternoon' : 'greet.evening';
+}
+
+/* ---------- English / Arabic ---------- */
+const I18N = {
+  ar: {
+    'common.menu': 'القائمة', 'common.or': 'أو ادخل برمز الغرفة', 'common.cancel': 'إلغاء',
+    'greet.morning': 'صباح الخير', 'greet.afternoon': 'مساء الخير', 'greet.evening': 'سهرة سعيدة', 'greet.night': 'سهرة سعيدة',
+    'auth.lede': 'شاهدوا معاً مع العائلة والأصدقاء أينما كانوا.', 'auth.signin': 'تسجيل الدخول', 'auth.signup': 'إنشاء حساب',
+    'auth.username': 'اسم المستخدم', 'auth.display': 'الاسم الظاهر للآخرين', 'auth.password': 'كلمة المرور',
+    'auth.offline': 'المتابعة بدون حساب', 'auth.signout': 'تسجيل الخروج',
+    'opt.iptv': 'IPTV', 'opt.iptvSub': 'قنوات مباشرة وأفلام ومسلسلات من قائمتك',
+    'opt.link': 'يوتيوب ونتفليكس والروابط', 'opt.linkSub': 'كل شخص يفتحه بحسابه',
+    'opt.screen': 'شارك شاشتك', 'opt.screenSub': 'نافذة أو الشاشة كاملة مع الصوت',
+    'opt.file': 'شغّل ملف فيديو', 'opt.fileSub': 'يُبث من جهازك إلى الغرفة',
+    'opt.together': 'شاهدوا معاً', 'opt.togetherSub': 'ابدأ غرفة أو ادخل برمز',
+    'friends.title': 'الأصدقاء', 'friends.addPh': 'أضف باسم المستخدم', 'history.title': 'تابع المشاهدة',
+    'nav.live': 'البث المباشر', 'nav.movies': 'أفلام', 'nav.series': 'مسلسلات',
+    'browse.searchItems': 'ابحث في هذه الفئة', 'browse.filterCats': 'تصفية الفئات',
+    'link.title': 'ماذا سنشاهد؟', 'link.sub': 'الصق رابط يوتيوب أو نتفليكس أو شاهد، أو أي صفحة فيها فيديو. كل شخص في الغرفة يفتحه في تطبيقه.', 'link.open': 'افتح',
+    'svc.free': 'مجاني', 'svc.own': 'بحسابك',
+    'screen.title': 'اختر ما تريد مشاركته',
+    'file.drop': 'أسقط فيديو هنا', 'file.or': 'أو اضغط لاختيار ملف. يعمل MP4 و WebM ومعظم ملفات MKV.', 'file.note': 'الملف عندك فقط، والباقون يشاهدونه مبثوثاً من جهازك.',
+    'room.lobbyTitle': 'ابدأ سهرة', 'room.lobby': 'ابدأ غرفة وأرسل الرمز، أو ادعُ أصدقاءك المتصلين.', 'room.create': 'ابدأ غرفة', 'room.join': 'دخول',
+    'room.code': 'رمز الغرفة', 'room.guestCtl': 'يمكن للضيوف الإيقاف والتقديم', 'room.link': 'رابط', 'room.screen': 'الشاشة', 'room.file': 'ملف',
+    'room.leave': 'غادر الغرفة', 'room.msgPh': 'رسالة', 'room.watchTogether': 'شاهدوا معاً', 'room.inRoom': 'غرفة {code} · {n}',
+    'player.nothing': 'لا شيء قيد التشغيل', 'player.resync': 'مزامنة', 'player.stop': 'إيقاف', 'player.empty': 'لم يبدأ التشغيل بعد.',
+    'acc.lede': 'بيانات IPTV محفوظة مشفّرة على هذا الجهاز ولا تُرسل إلى أي غرفة.', 'acc.xtream': 'خادم + اسم مستخدم', 'acc.m3u': 'رابط M3U',
+    'acc.name': 'اسم القائمة', 'acc.server': 'عنوان الخادم', 'acc.user': 'اسم المستخدم', 'acc.pass': 'كلمة المرور', 'acc.m3uUrl': 'رابط M3U', 'acc.add': 'أضف القائمة', 'acc.unlimited': 'غير محدود',
+    'set.lang': 'اللغة', 'set.liveFmt': 'صيغة البث المباشر', 'set.color': 'لونك في الغرف', 'set.advanced': 'متقدم', 'set.server': 'خادم الغرف', 'set.turn': 'خادم TURN (للشبكات المقيدة)', 'set.save': 'حفظ',
+    'status.online': 'متصل', 'status.offline': 'غير متصل', 'status.inRoom': 'في غرفة {code}', 'status.localOnly': 'بدون حساب',
+    'friend.invite': 'دعوة', 'friend.join': 'انضم', 'friend.accept': 'قبول', 'friend.pending': 'بانتظار الموافقة',
+    'friends.none': 'لا أصدقاء بعد. أضف شخصاً باسم المستخدم من شاشة «شاهدوا معاً».', 'friends.signin': 'سجّل الدخول لترى أصدقاءك المتصلين.',
+    'history.none': 'ما تشاهده سيظهر هنا لتكمله لاحقاً.',
+    'tg.sub': 'كل ما تشغّله يُفتح لكل من في غرفتك', 'tg.newRoom': 'تبدأ غرفة جديدة عند اختيارك', 'friends.online': 'متصلون الآن:',
+    'card.iptv': 'بث مباشر وأفلام ومسلسلات', 'card.youtube': 'فيديوهات وبث مباشر', 'card.netflix': 'بحسابك الخاص', 'card.fileT': 'ملف فيديو', 'card.file': 'من جهازك', 'card.screenT': 'مشاركة الشاشة', 'card.screen': 'أي نافذة مع الصوت', 'card.linkT': 'أي رابط', 'card.link': 'شاهد، برايم، أي موقع',
+    'tv.home': 'الرئيسية', 'tv.search': 'بحث', 'party.title': 'سهرة جماعية', 'party.codeLabel': 'رمز الغرفة · أرسله للعائلة', 'party.people': 'الحضور', 'party.chat': 'الدردشة', 'common.copy': 'نسخ', 'nav.playlists': 'قوائم IPTV',
+    'screen.iptv': 'IPTV', 'screen.link': 'الروابط', 'screen.screen': 'مشاركة الشاشة', 'screen.file': 'ملف فيديو', 'screen.together': 'شاهدوا معاً', 'screen.player': 'قيد التشغيل', 'screen.playlists': 'قوائم التشغيل', 'screen.settings': 'الإعدادات',
+  },
+  en: {
+    'greet.morning': 'Good morning', 'greet.afternoon': 'Good afternoon', 'greet.evening': 'Good evening', 'greet.night': 'Good evening',
+    'acc.unlimited': 'Unlimited', 'room.inRoom': 'Room {code} · {n}',
+    'tg.newRoom': 'A new room starts when you pick something', 'friends.online': 'Online now:',
+    'nav.live': 'Live TV', 'nav.movies': 'Movies', 'nav.series': 'Series', 'history.title': 'Continue watching',
+    'status.online': 'Online', 'status.offline': 'Offline', 'status.inRoom': 'In room {code}', 'status.localOnly': 'No account',
+    'friend.invite': 'Invite', 'friend.join': 'Join', 'friend.accept': 'Accept', 'friend.pending': 'Waiting for them',
+    'friends.none': 'No friends yet. Add someone by username on the Watch together screen.', 'friends.signin': 'Sign in to see which friends are online.',
+    'history.none': 'What you watch shows up here so you can pick it up later.',
+    'screen.iptv': 'IPTV', 'screen.link': 'Links', 'screen.screen': 'Share screen', 'screen.file': 'Video file', 'screen.together': 'Watch together', 'screen.player': 'Now playing', 'screen.playlists': 'Playlists', 'screen.settings': 'Settings',
+  },
+};
+
+function t(key, vars = {}) {
+  const lang = settings.get().lang;
+  let s = (I18N[lang] && I18N[lang][key]) || I18N.en[key] || EN_FROM_HTML[key] || key;
+  for (const [k, v] of Object.entries(vars)) s = s.replace('{' + k + '}', v);
+  return s;
+}
+
+const EN_FROM_HTML = {};
+function applyI18n() {
+  const lang = settings.get().lang;
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  for (const n of $$('[data-i18n]')) {
+    const k = n.dataset.i18n;
+    if (!(k in EN_FROM_HTML)) EN_FROM_HTML[k] = n.textContent;
+    n.textContent = lang === 'ar' && I18N.ar[k] ? I18N.ar[k] : EN_FROM_HTML[k];
+  }
+  for (const n of $$('[data-i18n-ph]')) {
+    const k = n.dataset.i18nPh;
+    if (!(('ph:' + k) in EN_FROM_HTML)) EN_FROM_HTML['ph:' + k] = n.placeholder;
+    n.placeholder = lang === 'ar' && I18N.ar[k] ? I18N.ar[k] : EN_FROM_HTML['ph:' + k];
+  }
+}
+
+</script>
+<script>
+/* IPTV playlists: Xtream Codes API (server + username + password) and plain M3U URLs.
+ * Same model as IPTV Smarters: Live TV / Movies (VOD) / Series, each split into categories. */
+class IPTV {
+  constructor(account) {
+    this.acc = account;
+    this.cache = new Map();
+    this.m3u = null; // parsed entries for M3U accounts
+  }
+
+  get isXtream() { return this.acc.type === 'xtream'; }
+  get base() { return this.acc.server.replace(/\/+$/, ''); }
+
+  api(action, params) {
+    const { server, username, password } = this.acc;
+    return window.sahra.xtream({ server, username, password, action, params });
+  }
+
+  async cached(key, fn) {
+    if (!this.cache.has(key)) this.cache.set(key, fn().catch((e) => { this.cache.delete(key); throw e; }));
+    return this.cache.get(key);
+  }
+
+  /** Validates the login. Returns { user_info, server_info } for Xtream, or { count } for M3U. */
+  async login() {
+    if (this.isXtream) {
+      const res = await this.api();
+      if (!res || !res.user_info || Number(res.user_info.auth) !== 1) throw new Error('Login failed — check server, username and password.');
+      this.info = res;
+      return res;
+    }
+    await this.loadM3U();
+    return { count: this.m3u.length };
+  }
+
+  async loadM3U() {
+    if (this.m3u) return this.m3u;
+    const text = await window.sahra.fetchText(this.acc.m3u);
+    if (!/#EXTM3U|#EXTINF/.test(text)) throw new Error('That URL is not an M3U playlist.');
+    this.m3u = IPTV.parseM3U(text);
+    return this.m3u;
+  }
+
+  static parseM3U(text) {
+    const out = [];
+    let cur = null;
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (line.startsWith('#EXTINF')) {
+        const attr = (k) => (line.match(new RegExp(k + '="([^"]*)"')) || [])[1] || '';
+        cur = { name: line.slice(line.lastIndexOf(',') + 1).trim() || attr('tvg-name'), logo: attr('tvg-logo'), group: attr('group-title') || 'Uncategorized' };
+      } else if (line && !line.startsWith('#') && cur) {
+        cur.url = line;
+        cur.kind = /\/movie\//.test(line) ? 'movies' : /\/series\//.test(line) ? 'series' : 'live';
+        cur.id = String(out.length);
+        out.push(cur);
+        cur = null;
+      }
+    }
+    return out;
+  }
+
+  /** kind: 'live' | 'movies' | 'series' → [{ id, name }] */
+  async categories(kind) {
+    if (this.isXtream) {
+      const action = { live: 'get_live_categories', movies: 'get_vod_categories', series: 'get_series_categories' }[kind];
+      const cats = await this.cached('cats:' + kind, () => this.api(action));
+      return [{ id: 'all', name: 'All' }, ...(cats || []).map((c) => ({ id: String(c.category_id), name: c.category_name }))];
+    }
+    const entries = (await this.loadM3U()).filter((e) => e.kind === kind);
+    const groups = [...new Set(entries.map((e) => e.group))];
+    return [{ id: 'all', name: 'All' }, ...groups.map((g) => ({ id: g, name: g }))];
+  }
+
+  /** Items in a category → [{ id, name, logo, ext, kind, raw }] */
+  async items(kind, catId) {
+    if (this.isXtream) {
+      const action = { live: 'get_live_streams', movies: 'get_vod_streams', series: 'get_series' }[kind];
+      const params = catId && catId !== 'all' ? { category_id: catId } : {};
+      const list = await this.cached(`items:${kind}:${catId}`, () => this.api(action, params));
+      return (list || []).map((s) => ({
+        kind,
+        id: String(kind === 'series' ? s.series_id : s.stream_id),
+        name: s.name,
+        logo: s.stream_icon || s.cover || '',
+        ext: s.container_extension || 'mp4',
+        raw: s,
+      }));
+    }
+    const entries = (await this.loadM3U()).filter((e) => e.kind === kind && (catId === 'all' || e.group === catId));
+    return entries.map((e) => ({ kind, id: e.id, name: e.name, logo: e.logo, url: e.url, m3uItem: true }));
+  }
+
+  /** Xtream series → { info, seasons: { '1': [episode…] } } */
+  async seriesInfo(seriesId) {
+    const res = await this.cached('series:' + seriesId, () => this.api('get_series_info', { series_id: seriesId }));
+    return { info: res.info || {}, seasons: res.episodes || {} };
+  }
+
+  /** Xtream movie details (plot, cast, backdrop…). M3U entries have none. */
+  async vodInfo(id) {
+    if (!this.isXtream) return {};
+    const res = await this.cached('vod:' + id, () => this.api('get_vod_info', { vod_id: id }));
+    return (res && res.info) || {};
+  }
+
+  streamUrl(item) {
+    if (item.url) return item.url;
+    const { username: u, password: p } = this.acc;
+    const e = encodeURIComponent;
+    if (item.kind === 'live') return `${this.base}/live/${e(u)}/${e(p)}/${item.id}.${settings.get().liveFmt}`;
+    if (item.kind === 'movies') return `${this.base}/movie/${e(u)}/${e(p)}/${item.id}.${item.ext}`;
+    if (item.kind === 'episode') return `${this.base}/series/${e(u)}/${e(p)}/${item.id}.${item.ext}`;
+    throw new Error('Unknown item');
+  }
+
+  /** What we tell the room. Never contains the username/password. */
+  roomSource(item) {
+    const live = item.kind === 'live';
+    if (!this.isXtream) return { kind: 'iptv', title: item.name, live, relayOnly: true };
+    return { kind: 'iptv', title: item.name, live, host: hostOf(this.acc.server), streamType: item.kind, streamId: item.id, ext: item.ext };
+  }
+
+  /** A guest with their own login on the same IPTV server can play the stream directly. */
+  static resolveForGuest(source, accounts) {
+    if (source.relayOnly || !source.host) return null;
+    const acc = accounts.find((a) => a.type === 'xtream' && hostOf(a.server) === source.host);
+    if (!acc) return null;
+    return new IPTV(acc).streamUrl({ kind: source.streamType, id: source.streamId, ext: source.ext });
+  }
+}
+
+</script>
+<script>
+/* Player adapters. Each one exposes the same small interface so the room can sync it:
+ *   apply({ action, time, paused })   – do what the room says
+ *   state()  → { time, paused, rate, live }
+ *   onLocal(event, state)             – set by the owner; fired on user play/pause/seek
+ *   destroy()
+ */
+
+class MediaAdapter {
+  // Direct media: IPTV streams (.m3u8 / .ts), .mp4 links, local files.
+  constructor(stage, { url, file, live }) {
+    this.live = !!live;
+    this.suppressUntil = 0;
+    this.onLocal = () => {};
+    const v = (this.video = el('video', { controls: true, autoplay: true, playsinline: true }));
+    v.crossOrigin = 'anonymous'; // lets us captureStream() for relay (CORS headers are added in main.js)
+    stage.append(v);
+
+    if (file) {
+      this.objectUrl = URL.createObjectURL(file);
+      v.src = this.objectUrl;
+    } else if (/\.m3u8(\?|$)/i.test(url) && window.Hls && Hls.isSupported()) {
+      this.hls = new Hls({ enableWorker: true, lowLatencyMode: live });
+      this.hls.loadSource(url);
+      this.hls.attachMedia(v);
+      this.hls.on(Hls.Events.ERROR, (_e, d) => {
+        if (!d.fatal) return;
+        if (d.type === Hls.ErrorTypes.NETWORK_ERROR) this.hls.startLoad();
+        else if (d.type === Hls.ErrorTypes.MEDIA_ERROR) this.hls.recoverMediaError();
+        else toast('Stream error: ' + d.details);
+      });
+    } else if (/\.ts(\?|$)/i.test(url) && window.mpegts && mpegts.isSupported()) {
+      this.mpegts = mpegts.createPlayer({ type: 'mpegts', isLive: true, url }, { enableWorker: true, liveBufferLatencyChasing: true });
+      this.mpegts.attachMediaElement(v);
+      this.mpegts.load();
+      this.mpegts.play().catch(() => {});
+    } else {
+      v.src = url;
+    }
+    v.addEventListener('error', () => {
+      if (!this.hls && !this.mpegts) toast('This video format could not be played.');
+    });
+    // A channel that never sends video: say so instead of leaving a black screen.
+    this.stallTimer = setTimeout(() => {
+      if (v.readyState < 2 && v.isConnected) {
+        stage.append(el('div', { class: 'overlay-msg' }, live ? 'This channel is not responding right now. Try another one.' : 'This video is not loading. It may be offline at your provider.'));
+      }
+    }, 15000);
+
+    for (const ev of ['play', 'pause', 'seeked']) {
+      v.addEventListener(ev, () => {
+        if (Date.now() < this.suppressUntil) return;
+        this.onLocal(ev === 'seeked' ? 'seek' : ev, this.state());
+      });
+    }
+  }
+
+  state() {
+    const v = this.video;
+    return { time: v.currentTime, paused: v.paused, rate: v.playbackRate, live: this.live || !Number.isFinite(v.duration) };
+  }
+
+  async apply(cmd) {
+    const v = this.video;
+    this.suppressUntil = Date.now() + 600;
+    try {
+      if (cmd.time !== undefined && !this.live && Math.abs(v.currentTime - cmd.time) > 0.3) v.currentTime = cmd.time;
+      if (cmd.paused === false && v.paused) await v.play();
+      if (cmd.paused === true && !v.paused) v.pause();
+    } catch { /* autoplay may need a click */ }
+  }
+
+  captureStream() {
+    return this.video.captureStream ? this.video.captureStream() : null;
+  }
+
+  destroy() {
+    clearTimeout(this.stallTimer);
+    this.hls?.destroy();
+    this.mpegts?.destroy();
+    this.video.pause();
+    this.video.removeAttribute('src');
+    this.video.load();
+    if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+    this.video.remove();
+  }
+}
+
+class WebAdapter {
+  // Any website in a <webview>: YouTube, Netflix, Shahid… Each viewer uses their own login.
+  constructor(stage, { url }) {
+    this.onLocal = () => {};
+    this.onNavigate = () => {};
+    this.ready = false;
+    this.last = { time: 0, paused: true, rate: 1, live: false };
+    const w = (this.view = el('webview', { src: url, allowpopups: true }));
+    stage.append(w);
+
+    w.addEventListener('dom-ready', () => (this.ready = true));
+    w.addEventListener('ipc-message', (e) => {
+      const d = e.args[0] || {};
+      if (e.channel === 'wt-state') this.last = { ...this.last, ...d };
+      if (e.channel === 'wt-video') {
+        this.last = { ...this.last, ...d };
+        if (d.event !== 'attached') this.onLocal(d.event, this.state());
+      }
+    });
+    const nav = (e) => this.onNavigate(e.url);
+    w.addEventListener('did-navigate', nav);
+    w.addEventListener('did-navigate-in-page', (e) => e.isMainFrame && nav(e));
+  }
+
+  get isNetflix() { return /netflix\.com$/i.test(hostOf(this.view.getURL?.() || '')); }
+
+  state() { return { ...this.last }; }
+
+  async apply(cmd) {
+    if (!this.ready) return;
+    const live = this.last.live;
+    const needSeek = cmd.time !== undefined && !live && Math.abs(this.last.time - cmd.time) > 1;
+    let customSeek = false;
+    if (needSeek && this.isNetflix) {
+      // Setting currentTime crashes Netflix's player; use its internal API instead.
+      customSeek = true;
+      const ms = Math.round(cmd.time * 1000);
+      this.view.executeJavaScript(`(() => { try {
+        const vp = netflix.appContext.state.playerApp.getAPI().videoPlayer;
+        const ids = vp.getAllPlayerSessionIds();
+        vp.getVideoPlayerBySessionId(ids[ids.length - 1]).seek(${ms});
+      } catch (e) {} })()`).catch(() => {});
+    }
+    this.view.send('wt-cmd', { action: needSeek ? 'seek' : 'state', time: cmd.time, paused: cmd.paused, customSeek });
+  }
+
+  navigate(url) { if (this.ready && this.view.getURL() !== url) this.view.loadURL(url); }
+
+  destroy() { this.view.remove(); }
+}
+
+class StreamAdapter {
+  // Shows a live WebRTC stream from another member (screen share or relayed video).
+  constructor(stage, { waitingText }) {
+    this.onLocal = () => {};
+    this.video = el('video', { autoplay: true, playsinline: true, controls: true });
+    this.msg = el('div', { class: 'overlay-msg' }, waitingText || 'Waiting for the stream…');
+    stage.append(this.video, this.msg);
+  }
+  setStream(stream) {
+    this.video.srcObject = stream;
+    this.video.play().catch(() => {});
+    this.msg.remove();
+  }
+  state() { return { time: 0, paused: false, live: true }; }
+  apply() {}
+  destroy() { this.video.srcObject = null; this.video.remove(); this.msg.remove(); }
+}
+
+class LocalPreviewAdapter extends StreamAdapter {
+  // What the sharer sees of their own screen share (muted to avoid echo).
+  constructor(stage, stream) {
+    super(stage, {});
+    this.video.muted = true;
+    this.stream = stream;
+    this.setStream(stream);
+  }
+  destroy() { this.stream.getTracks().forEach((t) => t.stop()); super.destroy(); }
+}
+
+/* Owns the stage and the current adapter. */
+const Player = {
+  adapter: null,
+  source: null,
+  onLocal: () => {},
+  onNavigate: () => {},
+
+  load(kind, source, opts) {
+    this.stop(true);
+    const stage = $('#stage');
+    stage.innerHTML = '';
+    const map = { media: MediaAdapter, web: WebAdapter, stream: StreamAdapter, preview: LocalPreviewAdapter };
+    this.adapter = kind === 'preview' ? new LocalPreviewAdapter(stage, opts) : new map[kind](stage, opts);
+    this.kind = kind;
+    this.source = source;
+    this.adapter.onLocal = (ev, st) => this.onLocal(ev, st);
+    if (kind === 'web') this.adapter.onNavigate = (url) => { $('#webUrl').value = url; this.onNavigate(url); };
+
+    $('#playerTitle').textContent = source.title || 'Playing';
+    $('#webUrl').classList.toggle('hidden', kind !== 'web');
+    if (kind === 'web') $('#webUrl').value = opts.url;
+    const np = $('#nowPlaying');
+    np.querySelector('.np-title').textContent = source.title || 'Playing';
+    np.classList.remove('hidden');
+    App.go('player');
+    return this.adapter;
+  },
+
+  stop(silent) {
+    this.adapter?.destroy();
+    this.adapter = null;
+    this.source = null;
+    this.kind = null;
+    if (!silent) {
+      $('#stage').innerHTML = '';
+      $('#stage').append(el('div', { class: 'stage-empty' }, icon('i-play', 'ic ic-xl'), el('span', {}, t('player.empty'))));
+      $('#playerTitle').textContent = t('player.nothing');
+      $('#nowPlaying').classList.add('hidden');
+      $('#webUrl').classList.add('hidden');
+    }
+  },
+};
+
+</script>
+<script>
+/* Watch-together room: WebSocket connection, playback sync, chat and WebRTC streaming.
+ *
+ * Sync model
+ *  - Anyone allowed to control sends play/pause/seek; everyone applies it.
+ *  - The host sends a heartbeat every 2s; others correct drift > 2s (VOD only, not live TV).
+ * Streaming model (WebRTC, one-to-many from the "owner" of the source)
+ *  - screen share and local files: owner streams to everyone.
+ *  - IPTV: guests who have their own login on the same server play it directly;
+ *    others ask the owner to relay its player (video.captureStream()).
+ */
+const Room = {
+  ws: null,
+  id: null,
+  code: null,
+  hostId: null,
+  members: [],
+  guestControl: true,
+  source: null,
+  clockOffset: 0,
+  quietUntil: 0,
+  outPeers: new Map(), // peers I stream to
+  inPeer: null, // peer I receive from
+  outStream: null,
+
+  get inRoom() { return !!this.code; },
+  get isHost() { return this.id === this.hostId; },
+  get canControl() { return !this.inRoom || this.isHost || this.guestControl; },
+  get isOwner() { return this.source && this.source.ownerId === this.id; },
+  nameOf(id) { return this.members.find((m) => m.id === id)?.name || 'Someone'; },
+
+  connect() {
+    return new Promise((resolve, reject) => {
+      const url = settings.get().server;
+      let ws;
+      try { ws = new WebSocket(url); } catch (e) { return reject(new Error('Bad server URL')); }
+      this.ws = ws;
+      const timer = setTimeout(() => { ws.close(); reject(new Error('Could not reach the room server at ' + url)); }, 8000);
+      ws.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.type === 'hello') {
+          clearTimeout(timer);
+          this.id = msg.id;
+          this.clockOffset = msg.now - Date.now();
+          resolve();
+        }
+        this.handle(msg);
+      };
+      ws.onerror = () => { clearTimeout(timer); reject(new Error('Could not reach the room server at ' + url)); };
+      ws.onclose = () => {
+        if (this.code) { RoomUI.system('Disconnected from server.'); this.reset(); }
+      };
+    });
+  },
+
+  send(msg) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(msg)); },
+
+  async create() { await this.connect(); this.send({ type: 'create', name: Account.me.name, color: Account.me.color }); },
+  async join(code) { await this.connect(); this.send({ type: 'join', code: code.trim().toUpperCase(), name: Account.me.name, color: Account.me.color }); },
+  leave() { this.send({ type: 'leave' }); this.ws?.close(); this.reset(); },
+
+  reset() {
+    this.stopBroadcast();
+    this.closeInPeer();
+    clearInterval(this.hb);
+    this.code = null;
+    this.source = null;
+    this.members = [];
+    Account.setPresence('');
+    RoomUI.render();
+  },
+
+  handle(msg) {
+    switch (msg.type) {
+      case 'error':
+        RoomUI.error(msg.message);
+        this.ws?.close();
+        break;
+      case 'joined':
+        this.code = msg.code;
+        this.hostId = msg.hostId;
+        this.members = msg.members;
+        this.guestControl = msg.guestControl;
+        this.hb = setInterval(() => this.heartbeat(), 2000);
+        RoomUI.render(msg.members.map((m) => m.id));
+        Account.setPresence(this.code);
+        Band.shuttle();
+        App.toggleDrawer(true);
+        RoomUI.system(msg.hostId === this.id ? 'Room created. Share the code!' : 'You joined the room.');
+        if (msg.source) {
+          this.source = msg.source;
+          App.playRoomSource(msg.source).then(() => msg.state && setTimeout(() => this.applyState(msg.state), 1500));
+        } else if (this.isHost && Player.source) {
+          this.shareCurrent(); // already watching something: bring it into the new room
+        }
+        break;
+      case 'members': {
+        const leftName = msg.left ? this.nameOf(msg.left) : '';
+        this.members = msg.members;
+        if (msg.hostId) this.hostId = msg.hostId;
+        if (msg.joined) {
+          RoomUI.system(`${msg.joined.name} joined.`);
+          Band.shuttle();
+          if (this.isOwner && this.outStream && this.source.relay === 'all') this.offerTo(msg.joined.id);
+        }
+        if (msg.left) {
+          RoomUI.system(`${leftName} left.`);
+          if (msg.hostId === this.id) RoomUI.system('You are now the host.');
+          this.closeOutPeer(msg.left);
+          if (this.source?.ownerId === msg.left && ['screen', 'file'].includes(this.source.kind)) RoomUI.system('The person sharing left.');
+        }
+        RoomUI.render(msg.joined ? [msg.joined.id] : []);
+        break;
+      }
+      case 'settings':
+        this.guestControl = msg.guestControl;
+        RoomUI.render();
+        break;
+      case 'source':
+        this.source = msg.source;
+        this.stopBroadcast();
+        this.closeInPeer();
+        if (!msg.source) { Player.stop(); RoomUI.system(`${this.nameOf(msg.from)} stopped playback.`); break; }
+        RoomUI.system(`${this.nameOf(msg.from)} is playing: ${msg.source.title || msg.source.url || msg.source.kind}`);
+        App.playRoomSource(msg.source);
+        break;
+      case 'sync':
+        if (msg.action === 'heartbeat') { if (Date.now() > this.quietUntil) this.applyState(msg, true); }
+        else {
+          this.quietUntil = Date.now() + 3000;
+          this.applyState(msg);
+          Band.shuttle();
+          if (msg.action !== 'seek') RoomUI.system(`${this.nameOf(msg.from)} ${msg.paused ? 'paused' : 'pressed play'}.`);
+        }
+        break;
+      case 'chat':
+        RoomUI.chat(msg.name, msg.text, msg.from === this.id);
+        break;
+      case 'signal':
+        this.onSignal(msg.from, msg.data);
+        break;
+    }
+  },
+
+  // ---------- Sync ----------
+
+  /** Local user played/paused/seeked. */
+  onLocal(action, st) {
+    if (!this.inRoom || !Player.source || ['screen', 'stream'].includes(Player.kind)) return;
+    if (!this.canControl) {
+      toast('The host has turned off guest controls.');
+      return;
+    }
+    this.quietUntil = Date.now() + 3000;
+    Band.shuttle();
+    this.send({ type: 'sync', action, paused: st.paused, time: st.time, rate: st.rate });
+  },
+
+  heartbeat() {
+    if (!this.inRoom || !this.isHost || !Player.adapter || !['media', 'web'].includes(Player.kind)) return;
+    const st = Player.adapter.state();
+    this.send({ type: 'sync', action: 'heartbeat', paused: st.paused, time: st.time, rate: st.rate });
+  },
+
+  expectedTime(state) {
+    const serverNow = Date.now() + this.clockOffset;
+    return state.paused ? state.time : state.time + ((serverNow - state.at) / 1000) * (state.rate || 1);
+  },
+
+  applyState(state, isHeartbeat) {
+    const a = Player.adapter;
+    if (!a || !['media', 'web'].includes(Player.kind)) return;
+    const cur = a.state();
+    const target = this.expectedTime(state);
+    const drift = Math.abs(cur.time - target);
+    if (isHeartbeat && drift < 2 && cur.paused === state.paused) return;
+    a.apply({ paused: state.paused, time: cur.live || this.source?.live ? undefined : target });
+    this.lastState = state;
+  },
+
+  resync() { if (this.lastState) this.applyState(this.lastState); },
+
+  // ---------- Sources ----------
+
+  /** I started playing something locally: tell the room. */
+  setSource(source) {
+    if (!this.inRoom) return false;
+    if (!this.canControl) { toast('Only the host can change what plays.'); return false; }
+    this.stopBroadcast();
+    this.closeInPeer();
+    this.source = { ...source, ownerId: this.id };
+    this.send({ type: 'source', source: this.source });
+    return true;
+  },
+
+  /** Bring whatever I'm already watching into the room (after create/join). */
+  shareCurrent() {
+    const s = Player.source;
+    if (!s || !this.setSource(s)) return;
+    if (Player.kind === 'preview') this.startBroadcast(Player.adapter.stream);
+    else if (s.relay === 'all') this.relayMyPlayer('all');
+  },
+
+  // ---------- WebRTC ----------
+
+  iceServers() {
+    const list = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
+    const t = settings.get().turn.trim();
+    const m = t.match(/^(turns?):([^:@]+):([^@]+)@(.+)$/);
+    if (m) list.push({ urls: `${m[1]}:${m[4]}`, username: m[2], credential: m[3] });
+    return list;
+  },
+
+  /** Stream to everyone (screen share, local file). */
+  startBroadcast(stream) {
+    this.outStream = stream;
+    for (const m of this.members) if (m.id !== this.id) this.offerTo(m.id);
+  },
+
+  /** Relay my <video> element (IPTV / local file). mode 'all' = push to everyone now. */
+  async relayMyPlayer(mode, toId) {
+    if (!this.outStream) {
+      const a = Player.adapter;
+      if (!a?.captureStream) return;
+      if (a.video.readyState < 2) await new Promise((r) => a.video.addEventListener('playing', r, { once: true }));
+      this.outStream = a.captureStream();
+    }
+    if (mode === 'all') this.startBroadcast(this.outStream);
+    else this.offerTo(toId);
+  },
+
+  async offerTo(peerId) {
+    if (!this.outStream) return;
+    this.closeOutPeer(peerId);
+    const pc = new RTCPeerConnection({ iceServers: this.iceServers() });
+    this.outPeers.set(peerId, pc);
+    for (const track of this.outStream.getTracks()) {
+      if (track.kind === 'video') track.contentHint = this.source?.kind === 'screen' ? 'detail' : 'motion';
+      pc.addTrack(track, this.outStream);
+    }
+    pc.onicecandidate = (e) => e.candidate && this.signal(peerId, { kind: 'ice', candidate: e.candidate, dir: 'toViewer' });
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    this.signal(peerId, { kind: 'offer', sdp: pc.localDescription });
+  },
+
+  signal(to, data) { this.send({ type: 'signal', to, data }); },
+
+  async onSignal(from, data) {
+    if (data.kind === 'want-stream') {
+      if (this.isOwner) this.relayMyPlayer('one', from);
+    } else if (data.kind === 'offer') {
+      this.closeInPeer();
+      const pc = (this.inPeer = new RTCPeerConnection({ iceServers: this.iceServers() }));
+      pc.ontrack = (e) => {
+        if (Player.kind === 'stream') Player.adapter.setStream(e.streams[0]);
+      };
+      pc.onicecandidate = (e) => e.candidate && this.signal(from, { kind: 'ice', candidate: e.candidate, dir: 'toSender' });
+      await pc.setRemoteDescription(data.sdp);
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      this.signal(from, { kind: 'answer', sdp: pc.localDescription });
+    } else if (data.kind === 'answer') {
+      const pc = this.outPeers.get(from);
+      if (!pc) return;
+      await pc.setRemoteDescription(data.sdp);
+      // Keep resolution high (WebRTC otherwise starts tiny and ramps slowly).
+      for (const sender of pc.getSenders()) {
+        if (sender.track?.kind !== 'video') continue;
+        const p = sender.getParameters();
+        p.degradationPreference = 'maintain-resolution';
+        (p.encodings || []).forEach((e) => { e.maxBitrate = 8_000_000; e.maxFramerate = 30; });
+        sender.setParameters(p).catch(() => {});
+      }
+    } else if (data.kind === 'ice') {
+      const pc = data.dir === 'toViewer' ? this.inPeer : this.outPeers.get(from);
+      try { await pc?.addIceCandidate(data.candidate); } catch {}
+    }
+  },
+
+  closeOutPeer(id) { this.outPeers.get(id)?.close(); this.outPeers.delete(id); },
+  stopBroadcast() {
+    for (const id of [...this.outPeers.keys()]) this.closeOutPeer(id);
+    this.outStream = null; // tracks are owned by the player/preview and stopped there
+  },
+  closeInPeer() { this.inPeer?.close(); this.inPeer = null; },
+};
+
+/* Room activity pulse (the corner room pill). */
+const Band = {
+  shuttle() {
+    const p = $('#roomPill');
+    if (!p) return;
+    p.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(0.16,1,0.3,1)' });
+  },
+};
+
+/* Room UI: corner pill, the floating watch-party card, the start-screen tick. */
+const RoomUI = {
+  render(newIds = []) {
+    const inRoom = Room.inRoom;
+    $('#roomPill').classList.toggle('hidden', !inRoom);
+    $('#tgLobby').classList.toggle('hidden', inRoom);
+    if (!inRoom) {
+      $('#roomDrawer').classList.add('hidden');
+      if (App.screen === 'menu') App.renderMenu();
+      return;
+    }
+    const n = Room.members.length;
+    $('#roomPillText').textContent = t('room.inRoom', { code: Room.code, n });
+    $('#partyStatus').textContent = `Connected · ${n} watching`;
+    $('#drawerCode').textContent = Room.code;
+    $('#roomCode').textContent = Room.code;
+    $('#guestCtlRow').classList.toggle('hidden', !Room.isHost);
+    $('#guestCtl').checked = Room.guestControl;
+    const ul = $('#drawerMembers');
+    ul.innerHTML = '';
+    for (const m of Room.members) {
+      ul.append(el('li', { class: newIds.includes(m.id) ? 'new' : '' }, avatar({ name: m.name, color: m.color }, 'avatar-sm'),
+        el('div', {}, el('div', { class: 'nm' }, m.name + (m.id === Room.id ? ' (you)' : ''), m.host ? ' 👑' : ''), el('div', { class: 'rl' }, m.host ? 'Host' : 'Watching'))));
+    }
+    if (App.screen === 'menu') App.renderMenu();
+  },
+  error(text) { $('#roomErr').textContent = text; },
+  system(text) { this.line(el('div', { class: 'msg sys' }, text)); },
+  chat(name, text, mine) {
+    if (/^\p{Extended_Pictographic}️?$/u.test(text.trim())) {
+      App.floatReaction(text.trim());
+      if (App.screen === 'player') return;
+    }
+    this.line(el('div', { class: 'msg' + (mine ? ' me' : '') }, el('b', {}, mine ? 'You' : name), text));
+  },
+  line(node) {
+    const log = $('#chatLog');
+    log.append(node);
+    log.scrollTop = log.scrollHeight;
+  },
+};
+
+</script>
+<script>
+/* Online accounts (Supabase): sign in, profile, friends, who is online, invites, watch history.
+ * Without a configured project, or with "continue without an account", everything
+ * falls back to a local profile and local history. */
+const USER_EMAIL_DOMAIN = 'users.sahra.app'; // usernames are mapped to emails Supabase Auth requires
+
+const Account = {
+  sb: null,
+  user: null, // supabase auth user
+  profile: null, // { id, username, display_name, color }
+  local: false, // using the app without an account
+  friends: [], // { id, username, display_name, color, state: 'accepted'|'incoming'|'outgoing' }
+  online: new Map(), // userId -> { status, room }
+  history: [],
+  listeners: new Set(),
+
+  get configured() { return !!(window.SAHRA_CONFIG?.supabaseUrl && window.SAHRA_CONFIG?.supabaseAnonKey && window.supabase); },
+  get signedIn() { return !!this.user; },
+  get me() {
+    if (this.profile) return { id: this.profile.id, name: this.profile.display_name || this.profile.username, username: this.profile.username, color: this.profile.color };
+    const s = settings.get();
+    return { id: null, name: s.name, username: null, color: s.color };
+  },
+  on(fn) { this.listeners.add(fn); },
+  emit() { for (const fn of this.listeners) try { fn(); } catch (e) { console.error(e); } },
+
+  async init() {
+    if (!this.configured) { this.local = true; this.loadLocalHistory(); return 'local'; }
+    this.sb = window.supabase.createClient(SAHRA_CONFIG.supabaseUrl, SAHRA_CONFIG.supabaseAnonKey, {
+      auth: { persistSession: true, autoRefreshToken: true, storageKey: 'sahra.auth' },
+    });
+    const { data } = await this.sb.auth.getSession();
+    if (data.session) { await this.afterSignIn(data.session.user); return 'signed-in'; }
+    if (localStorage.getItem('sahra.local') === '1') { this.local = true; this.loadLocalHistory(); return 'local'; }
+    return 'signed-out';
+  },
+
+  emailFor(username) { return `${username.trim().toLowerCase()}@${USER_EMAIL_DOMAIN}`; },
+
+  async signUp(username, password, displayName) {
+    const uname = username.trim().toLowerCase();
+    const { data: taken } = await this.sb.from('profiles').select('id').eq('username', uname).maybeSingle();
+    if (taken) throw new Error('That username is taken. Try another one.');
+    const { data, error } = await this.sb.auth.signUp({
+      email: this.emailFor(uname), password,
+      options: { data: { username: uname, display_name: displayName || username, color: settings.get().color } },
+    });
+    if (error) throw new Error(this.friendlyError(error));
+    if (!data.session) throw new Error('Account created, but sign-in needs email confirmation turned off in Supabase.');
+    await this.afterSignIn(data.user);
+  },
+
+  async signIn(username, password) {
+    const { data, error } = await this.sb.auth.signInWithPassword({ email: this.emailFor(username), password });
+    if (error) throw new Error(this.friendlyError(error));
+    await this.afterSignIn(data.user);
+  },
+
+  friendlyError(e) {
+    const m = String(e.message || e);
+    if (/invalid login/i.test(m)) return 'Wrong username or password.';
+    if (/already registered/i.test(m)) return 'That username is taken. Try another one.';
+    if (/password/i.test(m) && /6/.test(m)) return 'Use at least 6 characters for the password.';
+    return m;
+  },
+
+  async signOut() {
+    await this.setPresence(null);
+    this.channels?.forEach((c) => this.sb.removeChannel(c));
+    this.channels = [];
+    if (this.sb) await this.sb.auth.signOut();
+    localStorage.removeItem('sahra.local');
+    Object.assign(this, { user: null, profile: null, friends: [], history: [], local: false });
+    this.online.clear();
+    this.emit();
+  },
+
+  useLocal() { this.local = true; localStorage.setItem('sahra.local', '1'); this.loadLocalHistory(); this.emit(); },
+
+  async afterSignIn(user) {
+    this.user = user;
+    this.local = false;
+    localStorage.removeItem('sahra.local');
+    const { data: p } = await this.sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+    this.profile = p || { id: user.id, username: user.user_metadata?.username, display_name: user.user_metadata?.display_name, color: USER_COLORS[0] };
+    settings.set({ name: this.profile.display_name || this.profile.username, color: this.profile.color || settings.get().color });
+    await Promise.all([this.loadFriends(), this.loadHistory()]);
+    this.listen();
+    this.emit();
+  },
+
+  async updateProfile(patch) {
+    if (this.profile && this.sb) {
+      const { data, error } = await this.sb.from('profiles').update(patch).eq('id', this.profile.id).select().single();
+      if (error) throw error;
+      this.profile = data;
+    }
+    settings.set({ name: patch.display_name ?? settings.get().name, color: patch.color ?? settings.get().color });
+    this.emit();
+  },
+
+  // ---------- Friends ----------
+  async loadFriends() {
+    const me = this.user.id;
+    const { data, error } = await this.sb.from('friendships')
+      .select('user_id, friend_id, status, a:profiles!friendships_user_id_fkey(id,username,display_name,color), b:profiles!friendships_friend_id_fkey(id,username,display_name,color)')
+      .or(`user_id.eq.${me},friend_id.eq.${me}`);
+    if (error) { console.warn(error); return; }
+    this.friends = (data || []).map((r) => {
+      const other = r.user_id === me ? r.b : r.a;
+      const state = r.status === 'accepted' ? 'accepted' : r.user_id === me ? 'outgoing' : 'incoming';
+      return { ...other, state };
+    });
+  },
+
+  async addFriend(username) {
+    const uname = username.trim().toLowerCase().replace(/^@/, '');
+    if (uname === this.profile?.username) throw new Error("That's you.");
+    const { data: other } = await this.sb.from('profiles').select('id,username').eq('username', uname).maybeSingle();
+    if (!other) throw new Error(`No one is called @${uname}.`);
+    const existing = this.friends.find((f) => f.id === other.id);
+    if (existing?.state === 'incoming') return this.acceptFriend(other.id);
+    if (existing) throw new Error(`@${uname} is already on your list.`);
+    const { error } = await this.sb.from('friendships').insert({ user_id: this.user.id, friend_id: other.id, status: 'pending' });
+    if (error) throw error;
+    this.ping(other.id, 'friend-request', {});
+    await this.loadFriends();
+    this.emit();
+  },
+
+  async acceptFriend(id) {
+    const { error } = await this.sb.from('friendships').update({ status: 'accepted' }).eq('user_id', id).eq('friend_id', this.user.id);
+    if (error) throw error;
+    this.ping(id, 'friend-accepted', {});
+    await this.loadFriends();
+    this.emit();
+  },
+
+  statusOf(id) {
+    const o = this.online.get(id);
+    if (!o) return { key: 'offline', text: t('status.offline') };
+    if (o.room) return { key: 'inroom', text: t('status.inRoom', { code: o.room }), room: o.room };
+    return { key: 'online', text: t('status.online') };
+  },
+
+  // ---------- Presence & invites (Supabase Realtime) ----------
+  listen() {
+    if (!this.sb || this.channels?.length) return;
+    const me = this.user.id;
+    this.lobby = this.sb.channel('sahra-online', { config: { presence: { key: me } } });
+    this.lobby.on('presence', { event: 'sync' }, () => {
+      this.online.clear();
+      for (const [id, metas] of Object.entries(this.lobby.presenceState())) this.online.set(id, metas[metas.length - 1]);
+      this.emit();
+    });
+    this.lobby.subscribe((s) => { if (s === 'SUBSCRIBED') this.setPresence(Room.code || ''); });
+    this.inbox = this.sb.channel('sahra-user-' + me);
+    this.inbox.on('broadcast', { event: '*' }, ({ event, payload }) => this.onPing(event, payload));
+    this.inbox.subscribe();
+    this.channels = [this.lobby, this.inbox];
+  },
+
+  async setPresence(room) {
+    if (!this.lobby) return;
+    if (room === null) return this.lobby.untrack();
+    await this.lobby.track({ room: room || '', name: this.me.name, at: Date.now() });
+  },
+
+  async ping(userId, event, payload) {
+    if (!this.sb) return;
+    const ch = this.sb.channel('sahra-user-' + userId);
+    await new Promise((res) => ch.subscribe((s) => s === 'SUBSCRIBED' && res()));
+    await ch.send({ type: 'broadcast', event, payload: { ...payload, from: this.user.id, name: this.me.name, color: this.me.color } });
+    this.sb.removeChannel(ch);
+  },
+
+  invite(userId, code) { return this.ping(userId, 'invite', { code }); },
+
+  onPing(event, p) {
+    if (event === 'invite') App.showInvite(p);
+    if (event === 'friend-request') { toast(`${p.name} wants to be friends`); this.loadFriends().then(() => this.emit()); }
+    if (event === 'friend-accepted') { toast(`${p.name} accepted your request`); this.loadFriends().then(() => this.emit()); }
+  },
+
+  // ---------- Watch history ----------
+  keyFor(source) {
+    if (source.kind === 'iptv') return `iptv:${source.host || ''}:${source.streamType}:${source.streamId || source.title}`;
+    if (source.kind === 'web' || source.kind === 'media') return `${source.kind}:${source.url}`;
+    return null; // screen shares and local files are not resumable
+  },
+
+  async loadHistory() {
+    const { data } = await this.sb.from('watch_history').select('*').eq('user_id', this.user.id).order('updated_at', { ascending: false }).limit(12);
+    this.history = data || [];
+  },
+  loadLocalHistory() {
+    try { this.history = JSON.parse(localStorage.getItem('sahra.history') || '[]'); } catch { this.history = []; }
+  },
+
+  async saveProgress(source, position, duration) {
+    const key = this.keyFor(source);
+    if (!key || !source.title) return;
+    const row = { key, kind: source.kind, title: source.title, source, position: Math.floor(position || 0), duration: Number.isFinite(duration) ? Math.floor(duration) : null, updated_at: new Date().toISOString() };
+    this.history = [row, ...this.history.filter((h) => h.key !== key)].slice(0, 12);
+    if (this.user && this.sb) {
+      await this.sb.from('watch_history').upsert({ ...row, user_id: this.user.id }, { onConflict: 'user_id,key' });
+    } else {
+      try { localStorage.setItem('sahra.history', JSON.stringify(this.history)); } catch {}
+    }
+    this.emit();
+  },
+};
+
+</script>
+<script>
+/* Preview-only: sample data and a simulated room so the real UI runs in a browser.
+ * Nothing here ships in the app. */
+(function () {
+  const PAL = [['#5a2a22', '#1c1c20'], ['#2f4a55', '#16181c'], ['#4a3a24', '#1c1a16'], ['#3c2a48', '#17151c'], ['#25463a', '#141a17'], ['#5b4320', '#1d1712']];
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const svgUrl = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  function poster(title, i) {
+    const [a, b] = PAL[i % PAL.length];
+    const words = title.split(' '); const lines = []; let cur = '';
+    for (const w of words) { if ((cur + ' ' + w).trim().length > 14) { lines.push(cur.trim()); cur = w; } else cur += ' ' + w; }
+    lines.push(cur.trim());
+    const text = lines.slice(0, 3).map((l, k) => `<text x="16" y="${230 + k * 22}" font-family="Readex Pro, sans-serif" font-size="19" font-weight="600" fill="#EFE7DA">${esc(l)}</text>`).join('');
+    return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><defs><linearGradient id="g" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="200" height="300" fill="url(#g)"/><circle cx="${60 + (i * 37) % 90}" cy="${70 + (i * 23) % 60}" r="${40 + (i % 3) * 14}" fill="#EFE7DA" opacity=".07"/>${text}</svg>`);
+  }
+  function backdrop(title, i) {
+    const [a, b] = PAL[i % PAL.length];
+    return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><defs><radialGradient id="r" cx="${0.55 + (i % 3) * 0.12}" cy="0.35" r="0.8"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="#08080a"/></radialGradient></defs><rect width="1600" height="900" fill="url(#r)"/><path d="M0 700 Q400 560 800 640 T1600 600 V900 H0z" fill="#000" opacity=".45"/><path d="M0 760 Q500 650 1000 720 T1600 700 V900 H0z" fill="#000" opacity=".5"/><circle cx="${1100 + (i % 4) * 60}" cy="230" r="90" fill="#F4EEE4" opacity=".12"/></svg>`);
+  }
+  function logo(name, i) {
+    const c = ['#B3261E', '#C9A227', '#6F9A6B', '#7C8FC4', '#D9774A'][i % 5];
+    const ini = name.replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+    return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" rx="10" fill="#1A1A1E"/><text x="60" y="51" text-anchor="middle" font-family="Readex Pro, sans-serif" font-size="28" font-weight="700" fill="${c}">${ini}</text></svg>`);
+  }
+
+  const LIVE = {
+    'AR | MBC': ['MBC 1 HD', 'MBC Drama', 'MBC 2', 'MBC 3', 'MBC Action', 'MBC Masr', 'MBC Masr 2', 'MBC Max', 'MBC Bollywood', 'MBC Iraq'],
+    'AR | Rotana': ['Rotana Cinema', 'Rotana Khalijia', 'Rotana Drama', 'Rotana Classic', 'Rotana Comedy', 'Rotana Kids'],
+    'Sports': ['beIN Sports 1', 'beIN Sports 2', 'beIN Sports 3', 'SSC 1', 'SSC 2', 'AD Sports 1', 'Dubai Sports'],
+    'Kids': ['Spacetoon', 'MBC 3', 'Cartoon Network Arabic', 'Majid Kids', 'Baraem', 'Jeem'],
+    'News': ['Al Jazeera', 'Al Arabiya', 'Sky News Arabia', 'Asharq News', 'BBC Arabic'],
+    'Documentary': ['National Geographic Abu Dhabi', 'Al Jazeera Documentary', 'Nat Geo Wild'],
+    'Quran': ['Saudi Quran', 'Sharjah Quran', 'Makkah Live'],
+  };
+  const MOVIES = {
+    'Arabic movies': ['The Last Evening', 'Desert Wind', 'A Window on Cairo', 'Saffron House', 'Neighbours', 'Night Train to Aqaba', 'Grandma’s Recipe', 'The Wedding Week', 'Old City Lights', 'Two Tickets', 'Rooftop Summer', 'The Tailor of Amman'],
+    'Egyptian classics': ['River of Love', 'The Black Cat', 'Return of the Spirit', 'A Day Without Rain', 'Cairo Station Story', 'The Postman'],
+    'Action': ['Red Line', 'Desert Pursuit', 'The Convoy', 'Last Signal', 'Iron Port'],
+    'Family': ['The Big Move', 'Eid Holiday', 'Camel Race', 'The Lost Kite', 'Our Little Shop'],
+  };
+  const SERIES = { 'Ramadan series': ['The Family House', 'Al Hara Stories', 'Silk Road Hotel', 'Under One Roof'], 'Turkish dubbed': ['Blue Bridge', 'The Orchard'], 'Kids series': ['Adventures of Badr', 'Captain Sami'] };
+
+  const cats = (obj) => Object.keys(obj).map((n, i) => ({ category_id: String(i + 1), category_name: n }));
+  let sid = 1000;
+  const liveStreams = {}, vod = {}, series = {};
+  Object.entries(LIVE).forEach(([c, list], ci) => (liveStreams[ci + 1] = list.map((n, i) => ({ stream_id: sid++, name: n, stream_icon: logo(n, i + ci) }))));
+  Object.entries(MOVIES).forEach(([c, list], ci) => (vod[ci + 1] = list.map((n, i) => ({ stream_id: sid++, name: n, stream_icon: poster(n, i + ci * 3), container_extension: 'mp4', rating: (6.4 + ((i * 7 + ci) % 30) / 10).toFixed(1), _bd: backdrop(n, i + ci) }))));
+  Object.entries(SERIES).forEach(([c, list], ci) => (series[ci + 1] = list.map((n, i) => ({ series_id: sid++, name: n, cover: poster(n, i + ci * 2 + 1), rating: (7.1 + ((i * 5 + ci) % 20) / 10).toFixed(1), _bd: backdrop(n, i + ci + 2) }))));
+  const all = (o) => Object.values(o).flat();
+
+  window.sahra = {
+    async loadAccounts() { return [{ id: 'demo', type: 'xtream', name: 'Home IPTV', server: 'http://demo.example:8080', username: 'demo', password: 'demo' }]; },
+    async saveAccounts() { return true; },
+    async fetchText() { return '#EXTM3U'; },
+    async platform() { return 'win32'; },
+    async selectScreen() { return true; },
+    async openExternal() {},
+    async screenSources() {
+      const mk = (name, i) => ({ id: 's' + i, name, thumb: svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="${PAL[i][0]}"/><rect x="14" y="14" width="292" height="20" rx="4" fill="#0006"/><rect x="14" y="44" width="180" height="120" rx="6" fill="#0004"/><rect x="204" y="44" width="102" height="56" rx="6" fill="#0004"/></svg>`) });
+      return [mk('Entire screen', 0), mk('Screen 2', 1), mk('Chrome: Family photos', 2), mk('VLC media player', 3), mk('Spotify', 4)];
+    },
+    async xtream({ action, params = {} }) {
+      await new Promise((r) => setTimeout(r, 250));
+      const c = params.category_id;
+      switch (action) {
+        case undefined: return { user_info: { auth: 1, username: 'demo', status: 'Active', exp_date: String(Date.now() / 1000 + 86400 * 300), active_cons: '0', max_connections: '1' }, server_info: {} };
+        case 'get_live_categories': return cats(LIVE);
+        case 'get_vod_categories': return cats(MOVIES);
+        case 'get_series_categories': return cats(SERIES);
+        case 'get_live_streams': return c ? liveStreams[c] : all(liveStreams);
+        case 'get_vod_streams': return c ? vod[c] : all(vod);
+        case 'get_series': return c ? series[c] : all(series);
+        case 'get_vod_info': {
+          const m = all(vod).find((x) => String(x.stream_id) === String(params.vod_id));
+          return { info: { name: m.name, backdrop_path: [m._bd], movie_image: m.stream_icon, rating: m.rating, releasedate: '2024-05-01', duration: '01:52:00', genre: 'Drama, Family, Comedy', cast: 'Layla Haddad, Omar Saleh, Rana Aziz, Karim Nasser', director: 'Samir Khoury', plot: 'Sample film used to preview the layout. In the app this shows the description your IPTV provider sends, with its real cast, rating and backdrop.' } };
+        }
+        case 'get_series_info': {
+          const s = all(series).find((x) => String(x.series_id) === String(params.series_id));
+          const ep = (n) => Array.from({ length: n }, (_, i) => ({ id: sid++, episode_num: i + 1, title: `Episode ${i + 1}`, container_extension: 'mp4', info: { duration: `00:${40 + (i % 9)}:00` } }));
+          return { info: { name: s.name, cover: s.cover, backdrop_path: [s._bd], genre: 'Drama, Family', releaseDate: '2025', rating: s.rating, cast: 'Nadia Farouk, Yousef Amin, Huda Karim', director: 'Rami Haddad', plot: 'Sample series used to preview the layout. Your provider’s real description, cast and episode pictures show here.' }, episodes: { 1: ep(15), 2: ep(30) } };
+        }
+      }
+      return [];
+    },
+  };
+
+  /* ---------- Sample signed-in account ---------- */
+  const FRIENDS = [
+    { id: 'u1', username: 'omar', display_name: 'Omar', color: '#E8B931', state: 'accepted' },
+    { id: 'u2', username: 'mama', display_name: 'Mama', color: '#3CCF7A', state: 'accepted' },
+    { id: 'u3', username: 'lina', display_name: 'Lina', color: '#5B8DEF', state: 'accepted' },
+    { id: 'u4', username: 'khaled', display_name: 'Khaled', color: '#D9774A', state: 'accepted' },
+    { id: 'u5', username: 'noor', display_name: 'Noor', color: '#B7799B', state: 'incoming' },
+  ];
+  Object.defineProperty(Account, 'configured', { get: () => true });
+  Object.assign(Account, {
+    async init() {
+      this.user = { id: 'me' };
+      this.profile = { id: 'me', username: 'shahd', display_name: 'Shahd', color: '#E0322A' };
+      this.friends = FRIENDS.map((f) => ({ ...f }));
+      this.online = new Map([['u1', { room: '' }], ['u2', { room: '' }], ['u3', { room: 'H4LQ2P' }]]);
+      const m = all(vod), s = all(series);
+      this.history = [
+        { key: 'a', kind: 'iptv', title: m[0].name, source: { kind: 'iptv', host: 'demo.example:8080', streamType: 'movies', streamId: m[0].stream_id, ext: 'mp4', title: m[0].name, image: m[0]._bd }, position: 3125, duration: 6420 },
+        { key: 'b', kind: 'iptv', title: s[0].name + ' S1E7', source: { kind: 'iptv', host: 'demo.example:8080', streamType: 'episode', streamId: 1, ext: 'mp4', title: s[0].name, image: s[0]._bd }, position: 1300, duration: 2700 },
+        { key: 'c', kind: 'iptv', title: 'MBC Drama', source: { kind: 'iptv', host: 'demo.example:8080', streamType: 'live', streamId: 1001, ext: 'm3u8', live: true, title: 'MBC Drama' }, position: 0, duration: null },
+        { key: 'd', kind: 'web', title: 'youtube.com', source: { kind: 'web', url: 'https://www.youtube.com' }, position: 620, duration: null },
+      ];
+      return 'signed-in';
+    },
+    async signIn(u) { this.profile = { id: 'me', username: u, display_name: u, color: '#B3261E' }; this.user = { id: 'me' }; this.emit(); },
+    async signUp(u, p, d) { return this.signIn(d || u); },
+    async signOut() { this.user = null; this.profile = null; this.emit(); },
+    async saveProgress() {}, async setPresence() {}, async invite() {}, listen() {},
+    async acceptFriend(id) { this.friends.find((f) => f.id === id).state = 'accepted'; this.online.set(id, { room: '' }); this.emit(); },
+    async addFriend(u) { this.friends.push({ id: 'x' + Date.now(), username: u, display_name: u, color: '#C9A227', state: 'outgoing' }); this.emit(); },
+    async updateProfile(p) { Object.assign(this.profile, p); this.emit(); },
+  });
+  window.resume = null;
+
+  /* ---------- Simulated room server ---------- */
+  class FakeWS {
+    constructor() {
+      this.readyState = 1; this.me = 'me-' + Math.random().toString(16).slice(2, 6);
+      setTimeout(() => this.emit({ type: 'hello', id: this.me, now: Date.now() }), 300);
+    }
+    emit(m) { this.onmessage && this.onmessage({ data: JSON.stringify(m) }); }
+    close() { this.readyState = 3; clearTimeout(this.t1); clearTimeout(this.t2); clearTimeout(this.t3); clearTimeout(this.t4); }
+    send(raw) {
+      const m = JSON.parse(raw);
+      const meMember = { id: this.me, name: m.name || 'Shahd', color: m.color || '#E0322A', host: true };
+      if (m.type === 'create' || m.type === 'join') {
+        this.members = [meMember];
+        this.emit({ type: 'joined', code: m.type === 'create' ? 'K7M2QX' : (m.code || 'H4LQ2P'), you: this.me, hostId: this.me, members: this.members, source: null, state: null, guestControl: true });
+        const join = (id, name, color) => { const j = { id, name, color, host: false }; this.members = [...this.members, j]; this.emit({ type: 'members', members: this.members, joined: j }); };
+        this.t1 = setTimeout(() => join('o', 'Omar', '#E8B931'), 1800);
+        this.t2 = setTimeout(() => { join('m', 'Mama', '#3CCF7A'); this.emit({ type: 'chat', from: 'o', name: 'Omar', text: 'وصلت 👋' }); }, 3600);
+        this.t3 = setTimeout(() => this.emit({ type: 'chat', from: 'm', name: 'Mama', text: 'Pick something we all like' }), 5200);
+        this.t4 = setTimeout(() => { join('l', 'Lina', '#5B8DEF'); this.emit({ type: 'chat', from: 'l', name: 'Lina', text: '❤️' }); }, 7000);
+      } else if (m.type === 'chat') this.emit({ type: 'chat', from: this.me, name: 'Shahd', text: m.text });
+      else if (m.type === 'sync' && m.action !== 'heartbeat') setTimeout(() => this.emit({ type: 'chat', from: 'o', name: 'Omar', text: m.paused ? 'ok paused' : 'yalla' }), 1200);
+    }
+  }
+  window.WebSocket = FakeWS;
+
+  /* ---------- Preview player: a moving test card instead of real video ---------- */
+  class PreviewAdapter {
+    constructor(stage, opts) {
+      this.onLocal = () => {}; this.onNavigate = () => {};
+      this.t = 0; this.paused = false; this.live = !!opts.live || !opts.url;
+      this.title = (Player.source && Player.source.title) || opts.url || 'Preview';
+      this.c = el('canvas', { style: 'width:100%;height:100%;display:block' });
+      stage.append(this.c);
+      this.video = { duration: this.live ? Infinity : 5400, readyState: 4, addEventListener() {} };
+      const ctx = this.c.getContext('2d');
+      let last = performance.now();
+      const draw = (now) => {
+        if (!this.c.isConnected) return;
+        const w = (this.c.width = this.c.clientWidth * devicePixelRatio), h = (this.c.height = this.c.clientHeight * devicePixelRatio);
+        if (!this.paused) this.t += (now - last) / 1000; last = now;
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        const k = (Math.sin(this.t / 4) + 1) / 2;
+        g.addColorStop(0, `rgb(${40 + 50 * k},${30 + 20 * k},${50})`); g.addColorStop(1, '#0c0c0e');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#EFE7DA'; ctx.font = `600 ${Math.round(h / 14)}px Readex Pro, sans-serif`; ctx.textAlign = 'center';
+        ctx.fillText(this.title, w / 2, h / 2);
+        ctx.font = `400 ${Math.round(h / 30)}px Readex Pro, sans-serif`; ctx.fillStyle = '#BDB4A6';
+        ctx.fillText((this.paused ? 'Paused · ' : '') + (this.live ? 'Live · preview' : fmtTime(this.t) + ' / 1:30:00 · preview'), w / 2, h / 2 + h / 12);
+        requestAnimationFrame(draw);
+      };
+      requestAnimationFrame(draw);
+      this.c.addEventListener('click', () => { this.paused = !this.paused; this.onLocal(this.paused ? 'pause' : 'play', this.state()); });
+    }
+    state() { return { time: this.t, paused: this.paused, rate: 1, live: this.live }; }
+    async apply(cmd) { if (cmd.time !== undefined && !this.live) this.t = cmd.time; if (cmd.paused !== undefined) this.paused = cmd.paused; }
+    navigate() {} captureStream() { return null; }
+    destroy() { this.c.remove(); }
+  }
+  MediaAdapter = PreviewAdapter;
+  WebAdapter = PreviewAdapter;
+  StreamAdapter = PreviewAdapter;
+  LocalPreviewAdapter = class extends PreviewAdapter { constructor(stage) { super(stage, { live: true }); } };
+  navigator.mediaDevices && (navigator.mediaDevices.getDisplayMedia = async () => ({ getVideoTracks: () => [{ addEventListener() {} }], getTracks: () => [] }));
+})();
+
+</script>
+<script>
+/* App shell: start screen (big logo + option cards + "Watch together" tick),
+ * a streaming-app style IPTV screen (hero, rows, detail pages), and the other option screens. */
+const MEDIA_EXT = /\.(mp4|m4v|webm|mkv|mov|m3u8|ts|mp3|aac)(\?|$)/i;
+const GRID_MAX = 300;
+const TITLES = { link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
+
+const App = {
+  accounts: [],
+  iptv: null,
+  screen: null,
+  stack: [],
+  tab: 'home',
+
+  async init() {
+    applyI18n();
+    this.accounts = (await window.sahra.loadAccounts()) || [];
+    this.bindShell();
+    this.bindStart();
+    this.bindAuth();
+    this.bindIptv();
+    this.bindLink();
+    this.bindFile();
+    this.bindTogether();
+    this.bindPlayer();
+    this.bindPlaylists();
+    this.bindSettings();
+    Player.onLocal = (ev, st) => Room.onLocal(ev, st);
+    Player.onNavigate = (url) => this.onWebNavigate(url);
+    Account.on(() => this.refresh());
+    await this.activate(localStorage.getItem('sahra.active'));
+    RoomUI.render();
+    let state = 'local';
+    try { state = await Account.init(); } catch (e) { console.warn('Accounts unavailable', e); }
+    this.go(state === 'signed-out' ? 'auth' : 'menu', { replace: true });
+    setInterval(() => this.saveProgress(), 15000);
+  },
+
+  // ---------- Navigation ----------
+  go(name, { replace } = {}) {
+    if (name === this.screen) return;
+    if (!replace && this.screen && this.screen !== 'auth') this.stack.push(this.screen);
+    if (name === 'menu') this.stack = [];
+    const swap = () => {
+      $$('.screen').forEach((s) => s.classList.toggle('active', s.id === 's-' + name));
+      this.screen = name;
+      $('#app').dataset.screen = name;
+      $('#screenTitle').textContent = TITLES[name] ? t(TITLES[name]) : 'Sahra';
+      $('.cards').classList.remove('leaving');
+      $$('.card.picked').forEach((c) => c.classList.remove('picked'));
+      this.onEnter(name);
+    };
+    if (this.screen && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const vt = document.startViewTransition(swap);
+      vt.ready.catch(() => {});
+      vt.finished.catch(() => {});
+    }
+    else swap();
+  },
+
+  back() {
+    if (!$('#detail').classList.contains('hidden')) return this.closeDetail();
+    this.go(this.stack.pop() || 'menu', { replace: true });
+  },
+
+  onEnter(name) {
+    if (name === 'menu') this.renderMenu();
+    if (name === 'iptv' && !this.tvRendered) this.setTab(this.tab);
+    if (name === 'screen') this.loadScreenSources();
+    if (name === 'playlists') this.renderAccounts();
+    if (name === 'settings') this.renderSettings();
+    if (name === 'link') setTimeout(() => $('#linkInput').focus(), 80);
+    if (name === 'together' && Room.inRoom) this.toggleDrawer(true);
+  },
+
+  refresh() {
+    this.renderCorner();
+    if (this.screen === 'menu') this.renderMenu();
+    if (this.screen === 'settings') this.renderSettings();
+  },
+
+  bindShell() {
+    $('#btnBack').addEventListener('click', () => this.back());
+    $('#playerBack').addEventListener('click', () => this.back());
+    document.addEventListener('click', (e) => {
+      const g = e.target.closest('[data-go]');
+      if (g) this.go(g.dataset.go);
+      if (e.target.closest('[data-home]')) this.go('menu', { replace: true });
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+      if (!$('#roomDrawer').classList.contains('hidden')) return this.toggleDrawer(false);
+      if (this.screen !== 'menu' && this.screen !== 'auth') this.back();
+    });
+    $('#roomPill').addEventListener('click', () => this.toggleDrawer());
+    $('#closeDrawer').addEventListener('click', () => this.toggleDrawer(false));
+    $('#nowPlaying').addEventListener('click', () => this.go('player'));
+    $('#profileBtn').addEventListener('click', () => this.go('settings'));
+    $('#chatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = $('#chatInput').value.trim();
+      if (!v) return;
+      Room.send({ type: 'chat', text: v });
+      $('#chatInput').value = '';
+    });
+    $$('#reactions button').forEach((b) => b.addEventListener('click', () => Room.send({ type: 'chat', text: b.textContent })));
+  },
+
+  toggleDrawer(force) {
+    const d = $('#roomDrawer');
+    if (!Room.inRoom) return d.classList.add('hidden');
+    d.classList.toggle('hidden', !(force ?? d.classList.contains('hidden')));
+  },
+
+  renderCorner() {
+    $('#cornerAvatar').replaceWith(Object.assign(avatar(Account.me, 'avatar-sm'), { id: 'cornerAvatar' }));
+  },
+
+  // ---------- Start screen ----------
+  bindStart() {
+    const tog = $('#togetherToggle');
+    tog.checked = !!settings.get().together;
+    tog.addEventListener('change', () => {
+      settings.set({ together: tog.checked });
+      if (!tog.checked && Room.inRoom) { Room.leave(); toast('You left the room.'); }
+      this.renderTogetherBar();
+    });
+    $('#quickJoin').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = $('#quickJoinCode').value.trim();
+      if (code.length < 4) return toast('Enter the 6-letter room code.');
+      this.joinRoom(code);
+    });
+    $$('.card[data-pick]').forEach((c) => c.addEventListener('click', () => this.pick(c.dataset.pick, c)));
+  },
+
+  renderTogetherBar() {
+    const on = $('#togetherToggle').checked;
+    $('#togetherBar').classList.toggle('on', on);
+    $('#togetherRoom').classList.toggle('hidden', !on);
+    const label = $('#trLabel');
+    label.innerHTML = '';
+    if (Room.inRoom) {
+      label.append('Room ', el('b', {}, Room.code), ` · ${Room.members.length} ${Room.members.length === 1 ? 'person' : 'people'}`);
+      $('#quickJoin').classList.add('hidden');
+    } else {
+      label.append(t('tg.newRoom'));
+      $('#quickJoin').classList.remove('hidden');
+    }
+  },
+
+  async pick(option, card) {
+    if ($('#togetherToggle').checked && !(await this.ensureRoom())) return;
+    card?.classList.add('picked');
+    $('.cards').classList.add('leaving');
+    await new Promise((r) => setTimeout(r, 160));
+    if (option === 'youtube') return this.openLink('https://www.youtube.com');
+    if (option === 'netflix') return this.openLink('https://www.netflix.com');
+    this.go(option);
+  },
+
+  /** With "Watch together" ticked, make sure we're in a room before anything plays. */
+  async ensureRoom() {
+    if (Room.inRoom) return true;
+    toast('Starting your room…', 8000);
+    try {
+      await Room.create();
+      await new Promise((r) => { const t0 = Date.now(); const w = () => (Room.inRoom || Date.now() - t0 > 8000 ? r() : setTimeout(w, 100)); w(); });
+      if (!Room.inRoom) throw new Error('The room server did not answer');
+      toast(`Room ${Room.code} is ready. Send the code to your family.`);
+      return true;
+    } catch (e) {
+      toast(e.message + '. The server may be waking up; try again in a moment.', 5000);
+      return false;
+    }
+  },
+
+  renderMenu() {
+    $('#greeting').textContent = `${t(greetingKey())}, ${Account.me.name}`;
+    this.renderTogetherBar();
+    this.renderCorner();
+    const strip = $('#friendsStrip');
+    strip.innerHTML = '';
+    if (!Account.signedIn) return;
+    const online = Account.friends.filter((f) => f.state === 'accepted' && Account.statusOf(f.id).key !== 'offline');
+    const incoming = Account.friends.filter((f) => f.state === 'incoming');
+    if (!online.length && !incoming.length) return;
+    strip.append(el('span', {}, online.length ? t('friends.online') : ''));
+    for (const f of online) {
+      const st = Account.statusOf(f.id);
+      strip.append(el('button', {
+        class: 'f ' + st.key, type: 'button', title: st.text,
+        onclick: () => (st.room && st.room !== Room.code ? this.joinRoom(st.room) : Room.inRoom ? Account.invite(f.id, Room.code).then(() => toast(`Invited ${f.display_name}`)) : this.go('settings')),
+      }, avatar({ name: f.display_name || f.username, color: f.color }, 'avatar-sm'), f.display_name || f.username, el('span', { class: 'st' }, st.room ? t('friend.join') : Room.inRoom ? t('friend.invite') : '●')));
+    }
+    for (const f of incoming) strip.append(el('button', { class: 'f', type: 'button', onclick: () => Account.acceptFriend(f.id) }, avatar({ name: f.display_name, color: f.color }, 'avatar-sm'), `${f.display_name} · ${t('friend.accept')}`));
+  },
+
+  resume(h) {
+    const s = h.source || {};
+    if (s.kind === 'iptv') {
+      const url = IPTV.resolveForGuest(s, this.accounts);
+      if (!url) return toast('Add the playlist this came from to play it again.');
+      this.startPlayback('media', s, { url, live: s.live }, !s.live && h.position > 5 ? h.position : 0);
+    } else if (s.url) this.openLink(s.url);
+  },
+
+  saveProgress() {
+    if (!Player.source || !['media', 'web'].includes(Player.kind) || !Player.adapter) return;
+    const st = Player.adapter.state();
+    if (st.paused && st.time === 0) return;
+    Account.saveProgress(Player.source, st.time, Player.adapter.video ? Player.adapter.video.duration : NaN).catch(() => {});
+  },
+
+  // ---------- Sign in ----------
+  bindAuth() {
+    let mode = 'signin';
+    $$('[data-auth]').forEach((b) => b.addEventListener('click', () => {
+      mode = b.dataset.auth;
+      $$('[data-auth]').forEach((x) => x.classList.toggle('active', x === b));
+      $$('.signup-only').forEach((n) => n.classList.toggle('hidden', mode !== 'signup'));
+      $('#authSubmit').textContent = t(mode === 'signup' ? 'auth.signup' : 'auth.signin');
+      $('#authPass').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+      $('#authMsg').textContent = '';
+    }));
+    $('#authForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = $('#authMsg');
+      if (!Account.configured) { msg.className = 'form-msg err'; msg.textContent = 'Online accounts are not set up yet. Continue without an account for now.'; return; }
+      msg.className = 'form-msg';
+      msg.textContent = mode === 'signup' ? 'Creating your account…' : 'Signing in…';
+      $('#authSubmit').disabled = true;
+      try {
+        if (mode === 'signup') await Account.signUp($('#authUser').value, $('#authPass').value, $('#authName').value.trim());
+        else await Account.signIn($('#authUser').value, $('#authPass').value);
+        $('#authPass').value = '';
+        msg.textContent = '';
+        this.go('menu', { replace: true });
+      } catch (err) { msg.className = 'form-msg err'; msg.textContent = err.message; } finally { $('#authSubmit').disabled = false; }
+    });
+    $('#authOffline').addEventListener('click', () => { Account.useLocal(); this.go('menu', { replace: true }); });
+  },
+
+  // ---------- IPTV ----------
+  async activate(id) {
+    const acc = this.accounts.find((a) => a.id === id) || this.accounts[0];
+    const sel = $('#accountSelect');
+    sel.innerHTML = '';
+    sel.classList.toggle('hidden', this.accounts.length < 2);
+    for (const a of this.accounts) sel.append(el('option', { value: a.id, selected: a === acc }, a.name));
+    this.tvRendered = false;
+    if (!acc) { this.iptv = null; return; }
+    localStorage.setItem('sahra.active', acc.id);
+    this.iptv = new IPTV(acc);
+    this.iptv.login().then((r) => (this.accInfo = r)).catch((e) => (this.accInfo = { error: e.message }));
+    if (this.screen === 'iptv') this.setTab(this.tab);
+  },
+
+  bindIptv() {
+    $$('#tvTabs button').forEach((b) => b.addEventListener('click', () => this.setTab(b.dataset.tab)));
+    $('#accountSelect').addEventListener('change', (e) => this.activate(e.target.value));
+    $('#tvBody').addEventListener('scroll', (e) => $('.tv-nav').classList.toggle('solid', e.target.scrollTop > 40), { passive: true });
+    let timer;
+    $('#tvSearch').addEventListener('input', (e) => {
+      clearTimeout(timer);
+      const q = e.target.value.trim();
+      timer = setTimeout(() => (q.length >= 2 ? this.search(q) : this.setTab(this.tab)), 300);
+    });
+  },
+
+  setTab(tab) {
+    this.tab = tab;
+    this.tvRendered = true;
+    $$('#tvTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    $('#tvBody').scrollTop = 0;
+    if (!this.iptv) return this.tvEmpty();
+    if (tab === 'home') this.renderHome();
+    else this.renderBrowse(tab);
+  },
+
+  tvEmpty() {
+    const body = $('#tvBody');
+    body.className = 'tv-body';
+    body.innerHTML = '';
+    body.append(el('div', { class: 'empty', style: 'padding-top:180px' },
+      el('span', { class: 'stage-art', style: '--c1:#E0322A;--c2:#7A1410' }, el('svg', {}), ''),
+      el('h2', { class: 'stage-h' }, 'Add your IPTV playlist'),
+      el('p', { class: 'muted' }, 'Your server address, username and password, or an M3U link. It stays on this computer.'),
+      el('button', { class: 'btn btn-primary btn-lg', type: 'button', onclick: () => this.go('playlists') }, 'Add playlist')));
+    body.querySelector('.stage-art svg').outerHTML = '<svg><use href="#o-iptv"/></svg>';
+  },
+
+  skeletonRow(kind) {
+    const w = kind === 'live' ? 236 : 168, h = kind === 'live' ? 133 : 252;
+    return el('div', { class: 'skel-row' }, Array.from({ length: 8 }, () => el('div', { class: 'skel', style: `width:${w}px;height:${h}px` })));
+  },
+
+  async renderHome() {
+    const body = $('#tvBody');
+    body.className = 'tv-body';
+    body.innerHTML = '';
+    const hero = el('section', { class: 'hero' }, el('div', { class: 'hero-bg' }));
+    const rows = el('div', { class: 'rows' });
+    body.append(hero, rows);
+    const plan = [['live', 'Live now'], ['movies', 'Movies'], ['series', 'Series'], ['movies', 'More movies', 1]];
+    const history = Account.history.filter((h) => h.kind === 'iptv' && h.source?.host === hostOf(this.iptv.acc.server || ''));
+    if (history.length) rows.append(this.historyRow(history));
+    const slots = plan.map(([kind, title, offset]) => {
+      const row = el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, title)), this.skeletonRow(kind));
+      rows.append(row);
+      return { kind, title, offset: offset || 0, row };
+    });
+    let featured = null;
+    for (const s of slots) {
+      try {
+        const found = await this.goodCategories(s.kind, s.offset + 1);
+        const pick = found[s.offset];
+        if (!pick) { s.row.remove(); continue; }
+        const { cat, items } = pick;
+        if (!featured && s.kind !== 'live') { featured = items.find((i) => i.logo) || items[0]; this.renderHero(hero, featured); }
+        s.row.replaceWith(this.row(`${s.title} · ${cat.name}`, items.slice(0, 40), s.kind, () => this.renderBrowse(s.kind, cat.id)));
+      } catch (e) { s.row.replaceWith(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); }
+    }
+    if (!featured) this.renderHero(hero, null);
+  },
+
+  /** Providers often put announcement categories (offers, contact us) first; skip ones with few items. */
+  async goodCategories(kind, want) {
+    this.goodCats = this.goodCats || {};
+    const key = kind + ':' + this.iptv.acc.id;
+    const found = this.goodCats[key] || (this.goodCats[key] = []);
+    if (found.length >= want) return found;
+    const cats = (await this.iptv.categories(kind)).slice(1);
+    for (const cat of cats.slice(found.done || 0, 14)) {
+      found.done = (found.done || 0) + 1;
+      const items = await this.iptv.items(kind, cat.id).catch(() => []);
+      if (items.length >= 6) found.push({ cat, items });
+      if (found.length >= want) break;
+    }
+    return found;
+  },
+
+  async renderHero(hero, item) {
+    if (!item) { hero.remove(); $('.rows').style.marginTop = '90px'; return; }
+    const info = item.kind === 'series' ? (await this.iptv.seriesInfo(item.id).catch(() => ({ info: {} }))).info : await this.iptv.vodInfo(item.id).catch(() => ({}));
+    const backdrop = (Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path) || '';
+    const bg = hero.querySelector('.hero-bg');
+    bg.style.backgroundImage = `url("${(backdrop || item.logo || '').replace(/"/g, '%22')}")`;
+    if (!backdrop) { bg.classList.add('blurred'); if (item.logo) hero.append(el('div', { class: 'hero-poster', style: `background-image:url("${item.logo.replace(/"/g, '%22')}")` })); }
+    const meta = this.metaLine(info, item);
+    hero.append(el('div', { class: 'hero-text' },
+      el('span', { class: 'hero-kicker' }, item.kind === 'series' ? 'Series' : 'Film'),
+      el('h2', { class: 'hero-title' }, info.name || item.name),
+      meta,
+      info.plot || info.description ? el('p', { class: 'hero-plot' }, info.plot || info.description) : null,
+      el('div', { class: 'hero-actions' },
+        el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => (item.kind === 'series' ? this.openDetail(item) : this.playIptv(item)) }, icon('i-play'), item.kind === 'series' ? 'Episodes' : 'Play'),
+        el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: () => this.openDetail(item) }, icon('i-info'), 'More info'))));
+  },
+
+  metaLine(info, item) {
+    const rating = parseFloat(info.rating || info.rating_5based * 2 || item.raw?.rating || 0);
+    const year = (info.releasedate || info.releaseDate || info.release_date || item.raw?.year || '').toString().slice(0, 4);
+    return el('div', { class: 'meta' },
+      rating ? el('span', { class: 'badge badge-gold' }, icon('i-star'), rating.toFixed(1)) : null,
+      year ? el('span', {}, year) : null,
+      info.duration ? el('span', {}, info.duration.replace(/^00:/, '').replace(/^0/, '')) : null,
+      info.genre ? el('span', {}, info.genre.split(/[,/]/).slice(0, 3).join(' · ')) : null);
+  },
+
+  row(title, items, kind, onSee) {
+    const strip = el('div', { class: 'strip' }, items.map((it, i) => this.tile(it, i)));
+    const scroll = (dir) => strip.scrollBy({ left: (document.dir === 'rtl' ? -dir : dir) * strip.clientWidth * 0.85, behavior: 'smooth' });
+    return el('section', { class: 'row' },
+      el('div', { class: 'row-head' }, el('h3', {}, title),
+        el('div', { class: 'row-nav' },
+          el('button', { class: 'see', type: 'button', onclick: onSee }, 'See all'),
+          el('button', { type: 'button', 'aria-label': 'Scroll back', onclick: () => scroll(-1) }, icon('i-back')),
+          el('button', { type: 'button', 'aria-label': 'Scroll forward', onclick: () => scroll(1) }, icon('i-chevron')))),
+      strip);
+  },
+
+  historyRow(history) {
+    const strip = el('div', { class: 'strip' }, history.map((h, i) => {
+      const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
+      return el('button', { class: 'channel-card', type: 'button', style: `--i:${i}`, onclick: () => this.resume(h) },
+        el('div', { class: 'channel-img', style: h.source?.image ? `background:center/cover url("${h.source.image.replace(/"/g, '%22')}")` : '' }, h.source?.image ? null : el('span', { class: 'ph' }, initials(h.title)),
+          pct ? el('i', { style: `position:absolute;inset:auto 0 0 0;height:4px;background:linear-gradient(90deg,var(--red) ${pct}%,rgba(255,255,255,.2) ${pct}%)` }) : null),
+        el('span', { class: 'channel-name' }, h.title));
+    }));
+    return el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, t('history.title'))), strip);
+  },
+
+  tile(item, i) {
+    const img = (item.logo || '').replace(/"/g, '%22');
+    if (item.kind === 'live') {
+      return el('button', { class: 'channel-card', type: 'button', title: item.name, style: `--i:${i}`, onclick: () => this.playIptv(item) },
+        el('div', { class: 'channel-img' }, el('span', { class: 'badge badge-live' }, 'LIVE'), img ? el('img', { src: item.logo, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(el('span', { class: 'ph' }, initials(item.name))) }) : el('span', { class: 'ph' }, initials(item.name))),
+        el('span', { class: 'channel-name' }, item.name));
+    }
+    const rating = parseFloat(item.raw?.rating || 0);
+    return el('button', { class: 'poster-card', type: 'button', title: item.name, style: `--i:${i}`, onclick: () => this.openDetail(item) },
+      el('div', { class: 'poster-img', style: img ? `background-image:url("${img}")` : '' },
+        img ? null : item.name,
+        rating ? el('span', { class: 'badge badge-gold poster-rating' }, rating.toFixed(1)) : null,
+        el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
+      el('span', { class: 'poster-name' }, item.name));
+  },
+
+  async renderBrowse(kind, catId) {
+    this.tab = kind;
+    $$('#tvTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === kind));
+    const body = $('#tvBody');
+    body.className = 'tv-body browse-mode';
+    body.innerHTML = '';
+    body.scrollTop = 0;
+    const chips = el('div', { class: 'cat-chips' });
+    const count = el('span', { class: 'count' });
+    const grid = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') });
+    body.append(el('div', { class: 'browse-head' }, el('h2', {}, t('nav.' + kind)), chips, count), grid);
+    grid.replaceWith(this.skeletonRow(kind));
+    let cats;
+    try { cats = await this.iptv.categories(kind); } catch (e) { body.append(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); return; }
+    const open = async (id) => {
+      $$('.chip', chips).forEach((c) => c.classList.toggle('active', c.dataset.id === id));
+      const old = body.querySelector('.grid, .skel-row');
+      old && old.replaceWith(this.skeletonRow(kind));
+      const items = await this.iptv.items(kind, id).catch(() => []);
+      count.textContent = `${items.length} ${kind === 'live' ? 'channels' : 'titles'}` + (items.length > GRID_MAX ? ` · showing ${GRID_MAX}` : '');
+      const g = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') }, items.slice(0, GRID_MAX).map((it, i) => this.tile(it, i)));
+      body.querySelector('.skel-row')?.replaceWith(g);
+    };
+    for (const c of cats) chips.append(el('button', { class: 'chip', type: 'button', 'data-id': c.id, onclick: () => open(c.id) }, c.name));
+    if (!catId) catId = ((await this.goodCategories(kind, 1))[0]?.cat || cats[1] || cats[0]).id;
+    open(catId);
+    setTimeout(() => chips.querySelector('.chip.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }), 50);
+  },
+
+  async search(q) {
+    const body = $('#tvBody');
+    body.className = 'tv-body browse-mode';
+    body.innerHTML = '';
+    body.append(el('div', { class: 'browse-head' }, el('h2', {}, `“${q}”`)), this.skeletonRow('movies'));
+    const ql = q.toLowerCase();
+    const out = [];
+    for (const kind of ['live', 'movies', 'series']) {
+      const all = await this.iptv.items(kind, 'all').catch(() => []);
+      const hits = all.filter((i) => (i.name || '').toLowerCase().includes(ql)).slice(0, 40);
+      if (hits.length) out.push(this.row(`${t('nav.' + kind)} · ${hits.length}`, hits, kind, () => this.renderBrowse(kind)));
+    }
+    if ($('#tvSearch').value.trim() !== q) return;
+    body.querySelector('.skel-row').remove();
+    if (!out.length) body.append(el('div', { class: 'empty' }, `Nothing found for “${q}”.`));
+    else body.append(el('div', { class: 'rows', style: 'margin-top:0' }, out));
+  },
+
+  // Detail page: backdrop + info on one side, episodes / poster panel on the other
+  async openDetail(item) {
+    const d = $('#detail');
+    d.innerHTML = '';
+    d.classList.remove('hidden');
+    d.append(el('div', { class: 'loading-block', style: 'position:relative;z-index:2' }, this.spinner()));
+    const isSeries = item.kind === 'series' && !item.m3uItem;
+    let info = {}, seasons = {};
+    try {
+      if (isSeries) ({ info, seasons } = await this.iptv.seriesInfo(item.id));
+      else info = await this.iptv.vodInfo(item.id);
+    } catch (e) { info = {}; }
+    const backdrop = (Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path) || '';
+    const poster = info.cover || info.movie_image || item.logo || '';
+    const chipList = (label, val) => val ? el('div', { class: 'detail-group' }, el('span', { class: 'micro' }, label), el('div', { class: 'chip-row' }, String(val).split(/[,/]/).map((s) => s.trim()).filter(Boolean).slice(0, 6).map((s) => el('span', { class: 'chip' }, s)))) : null;
+    const playItem = isSeries ? null : (item.kind === 'series' ? { ...item, kind: 'movies' } : item);
+    const firstEp = () => { const s = Object.keys(seasons).sort((a, b) => a - b)[0]; const ep = s && seasons[s][0]; return ep && this.epItem(item, s, ep); };
+    d.innerHTML = '';
+    d.append(
+      el('div', { class: 'detail-bg' + (backdrop ? '' : ' blurred'), style: `background-image:url("${(backdrop || poster).replace(/"/g, '%22')}")` }),
+      el('button', { class: 'back back-glass', type: 'button', 'aria-label': 'Back', onclick: () => this.closeDetail() }, icon('i-back')),
+      el('div', { class: 'detail-inner' },
+        el('div', { class: 'detail-info' },
+          el('span', { class: 'hero-kicker' }, isSeries ? 'Series' : 'Film'),
+          el('h2', { class: 'detail-title' }, info.name || item.name),
+          this.metaLine(info, item),
+          chipList('Genres', info.genre),
+          chipList('Cast', info.cast || info.actors),
+          chipList('Director', info.director),
+          info.plot || info.description ? el('p', { class: 'detail-plot' }, info.plot || info.description) : null,
+          el('div', { class: 'detail-actions' },
+            el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => { const it = playItem || firstEp(); it && this.playIptv(it); } }, icon('i-play'), isSeries ? 'Play episode 1' : 'Play'),
+            Room.inRoom ? null : el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => { if (await this.ensureRoom()) { const it = playItem || firstEp(); it && this.playIptv(it); } } }, icon('i-users'), 'Watch together'))),
+        isSeries ? this.episodePanel(item, info, seasons) : el('aside', { class: 'side-panel glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
+          el('p', { class: 'muted small' }, 'Plays from your IPTV playlist. In a room, family without the playlist get your picture streamed to them.')))));
+  },
+
+  closeDetail() { $('#detail').classList.add('hidden'); $('#detail').innerHTML = ''; },
+
+  epItem(series, s, ep) {
+    return { kind: 'episode', id: String(ep.id), ext: ep.container_extension || 'mp4', name: `${series.name} S${s}E${ep.episode_num}${ep.title && !/^episode \d+$/i.test(ep.title) ? ' · ' + ep.title : ''}`, logo: series.logo };
+  },
+
+  episodePanel(item, info, seasons) {
+    const keys = Object.keys(seasons).sort((a, b) => a - b);
+    const list = el('div', { class: 'episodes' });
+    const sel = el('select', { class: 'input input-sm', 'aria-label': 'Season' }, keys.map((k) => el('option', { value: k }, 'Season ' + k)));
+    const filter = el('input', { class: 'input input-sm', placeholder: 'Search episodes', type: 'search' });
+    const render = () => {
+      const s = sel.value, q = filter.value.toLowerCase();
+      list.innerHTML = '';
+      (seasons[s] || []).filter((ep) => !q || `${ep.episode_num} ${ep.title}`.toLowerCase().includes(q)).forEach((ep, i) => {
+        const thumb = ep.info?.movie_image || info.cover || item.logo || '';
+        list.append(el('button', { class: 'episode', type: 'button', style: `--i:${i}`, onclick: () => this.playIptv(this.epItem(item, s, ep)) },
+          el('div', { class: 'ep-thumb', style: thumb ? `background-image:url("${thumb.replace(/"/g, '%22')}")` : '' }, el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
+          el('div', {}, el('div', { class: 'ep-title' }, `${ep.episode_num}. ${ep.title || 'Episode ' + ep.episode_num}`), el('div', { class: 'ep-meta num' }, [ep.info?.duration, ep.info?.releasedate || ep.info?.air_date].filter(Boolean).join(' · ')))));
+      });
+      if (!list.children.length) list.append(el('p', { class: 'empty-note' }, 'No episodes found.'));
+    };
+    sel.addEventListener('change', render);
+    filter.addEventListener('input', render);
+    render();
+    return el('aside', { class: 'side-panel glass' }, el('div', { class: 'sp-head' }, el('b', {}, `${keys.length} season${keys.length === 1 ? '' : 's'}`), sel), el('div', { class: 'sp-search' }, filter), list);
+  },
+
+  spinner() {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('class', 'spinner');
+    s.innerHTML = '<use href="#logo"/>';
+    return s;
+  },
+
+  // ---------- Starting playback (shared with the room when in one) ----------
+  canStart() {
+    if (Room.inRoom && !Room.canControl) { toast('The host controls what plays in this room.'); return false; }
+    return true;
+  },
+
+  startPlayback(kind, source, opts, seekTo) {
+    if (!this.canStart()) return;
+    Player.load(kind, source, opts);
+    Room.setSource(source);
+    if (seekTo && Player.adapter?.video) {
+      const v = Player.adapter.video, go = () => Player.adapter.apply({ time: seekTo, paused: false });
+      v.readyState >= 1 ? go() : v.addEventListener?.('loadedmetadata', go, { once: true });
+    }
+  },
+
+  playIptv(item) {
+    const url = this.iptv.streamUrl(item);
+    const source = { ...this.iptv.roomSource(item), relay: 'ondemand', image: item.logo || undefined };
+    this.closeDetail();
+    this.startPlayback('media', source, { url, live: item.kind === 'live' });
+  },
+
+  openLink(raw) {
+    let url = String(raw || '').trim();
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    const source = MEDIA_EXT.test(url)
+      ? { kind: 'media', url, title: decodeURIComponent(url.split('/').pop().split('?')[0]) || url, live: /\.m3u8/i.test(url) ? undefined : false }
+      : { kind: 'web', url, title: hostOf(url).replace(/^www\./, '') };
+    this.startPlayback(source.kind, source, { url, live: source.live });
+  },
+
+  bindLink() {
+    $('#linkForm').addEventListener('submit', (e) => { e.preventDefault(); this.openLink($('#linkInput').value); $('#linkInput').value = ''; });
+    $$('#s-link .chip').forEach((b) => b.addEventListener('click', () => this.openLink(b.dataset.url)));
+  },
+
+  async loadScreenSources() {
+    const grid = $('#screenGrid');
+    grid.innerHTML = '';
+    grid.append(el('div', { class: 'loading-block' }, this.spinner()));
+    const platform = await window.sahra.platform();
+    $('#screenNote').textContent = platform === 'win32'
+      ? 'Your computer sound is shared too. Netflix and other protected video shows black when screen-shared; use the Netflix card instead.'
+      : 'macOS asks for Screen Recording permission the first time. Computer sound is not shared on macOS.';
+    const sources = await window.sahra.screenSources();
+    grid.innerHTML = '';
+    sources.forEach((s, i) => grid.append(el('button', { type: 'button', style: `--i:${i}`, onclick: () => this.startScreen(s) }, el('img', { src: s.thumb, alt: '' }), el('span', {}, s.name))));
+  },
+
+  async startScreen(s) {
+    if (!this.canStart()) return;
+    await window.sahra.selectScreen(s.id);
+    let stream;
+    try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true }); } catch (e) { toast('Screen sharing was blocked: ' + e.message); return; }
+    const source = { kind: 'screen', title: `${Account.me.name}'s screen`, relay: 'all' };
+    Player.load('preview', source, stream);
+    stream.getVideoTracks()[0].addEventListener('ended', () => this.stop());
+    if (Room.setSource(source)) Room.startBroadcast(stream);
+  },
+
+  bindFile() {
+    const dz = $('#dropZone');
+    dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('over'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+    dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('over'); this.playFile(e.dataTransfer.files[0]); });
+    $('#fileInput').addEventListener('change', (e) => { this.playFile(e.target.files[0]); e.target.value = ''; });
+  },
+
+  playFile(file) {
+    if (!file || !this.canStart()) return;
+    const source = { kind: 'file', title: file.name, relay: 'all' };
+    Player.load('media', source, { file });
+    if (Room.setSource(source)) Room.relayMyPlayer('all');
+  },
+
+  stop() {
+    this.saveProgress();
+    Player.stop();
+    if (Room.inRoom && Room.canControl && Room.isOwner) { Room.source = null; Room.stopBroadcast(); Room.send({ type: 'source', source: null }); }
+    this.back();
+  },
+
+  // ---------- What the room tells us to play ----------
+  async playRoomSource(src) {
+    switch (src.kind) {
+      case 'web':
+        if (Player.kind === 'web' && Player.adapter) { Player.adapter.navigate(src.url); Player.source = src; $('#playerTitle').textContent = src.title; this.go('player'); }
+        else Player.load('web', src, { url: src.url });
+        break;
+      case 'media': Player.load('media', src, { url: src.url, live: src.live }); break;
+      case 'screen':
+      case 'file': Player.load('stream', src, { waitingText: `Connecting to ${Room.nameOf(src.ownerId)}'s stream…` }); break;
+      case 'iptv': {
+        const url = IPTV.resolveForGuest(src, this.accounts);
+        if (url) { Player.load('media', src, { url, live: src.live }); toast('Playing with your own IPTV login.'); }
+        else { Player.load('stream', src, { waitingText: `Streaming from ${Room.nameOf(src.ownerId)}…` }); Room.signal(src.ownerId, { kind: 'want-stream' }); }
+        break;
+      }
+    }
+  },
+
+  onWebNavigate(url) {
+    clearTimeout(this.navTimer);
+    this.navTimer = setTimeout(() => {
+      if (!Room.inRoom || !Room.isOwner || Room.source?.kind !== 'web' || Room.source.url === url) return;
+      Room.source = { ...Room.source, url };
+      Room.send({ type: 'source', source: Room.source });
+    }, 800);
+  },
+
+  // ---------- Rooms ----------
+  async joinRoom(code) {
+    RoomUI.error('');
+    if (Room.inRoom) Room.leave();
+    try {
+      await Room.join(code);
+      $('#togetherToggle').checked = true;
+      settings.set({ together: true });
+      this.toggleDrawer(true);
+    } catch (e) { RoomUI.error(e.message); toast(e.message); }
+  },
+
+  bindTogether() {
+    $('#btnCreate').addEventListener('click', async () => { $('#btnCreate').disabled = true; if (await this.ensureRoom()) { $('#togetherToggle').checked = true; settings.set({ together: true }); this.go('menu'); } $('#btnCreate').disabled = false; });
+    $('#joinForm').addEventListener('submit', (e) => { e.preventDefault(); const c = $('#joinCode').value.trim(); if (c.length < 4) return RoomUI.error('Enter the 6-letter room code.'); this.joinRoom(c); });
+    $('#btnLeave').addEventListener('click', () => { Room.leave(); $('#chatLog').innerHTML = ''; });
+    $('#copyCode').addEventListener('click', () => navigator.clipboard.writeText(Room.code).then(() => toast('Room code copied'), () => toast('Room code: ' + Room.code)));
+    $('#guestCtl').addEventListener('change', (e) => Room.send({ type: 'settings', guestControl: e.target.checked }));
+    $('#addFriendForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!Account.signedIn) return toast(t('friends.signin'));
+      const v = $('#addFriendInput').value.trim();
+      if (!v) return;
+      try { await Account.addFriend(v); $('#addFriendInput').value = ''; toast('Friend request sent'); } catch (err) { toast(err.message); }
+    });
+  },
+
+  showInvite(p) {
+    const box = $('#inviteToast');
+    box.innerHTML = '';
+    box.append(avatar({ name: p.name, color: p.color }), el('div', {}, el('b', {}, p.name), el('div', { class: 'muted small' }, `invited you to room ${p.code}`)),
+      el('div', { class: 'inv-actions' },
+        el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => box.classList.add('hidden') }, 'Not now'),
+        el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => { box.classList.add('hidden'); this.joinRoom(p.code); } }, 'Join')));
+    box.classList.remove('hidden');
+    clearTimeout(this.inviteTimer);
+    this.inviteTimer = setTimeout(() => box.classList.add('hidden'), 30000);
+  },
+
+  floatReaction(emoji) {
+    const layer = $('#reactionsLayer');
+    const n = el('span', { class: 'float-emoji', style: `inset-inline-start:${10 + Math.random() * 70}%` }, emoji);
+    layer.append(n);
+    setTimeout(() => n.remove(), 2700);
+  },
+
+  // ---------- Player ----------
+  bindPlayer() {
+    $('#btnStop').addEventListener('click', () => this.stop());
+    $('#btnResync').addEventListener('click', () => Room.resync());
+    $('#webUrl').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || Player.kind !== 'web') return;
+      let u = e.target.value.trim();
+      if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+      Player.adapter.view.loadURL(u);
+    });
+    let idle;
+    $('#s-player').addEventListener('mousemove', () => { $('.player').classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => $('.player').classList.add('idle'), 3000); });
+    setInterval(() => {
+      const show = Room.inRoom && !!Player.source;
+      $('#syncBadge').classList.toggle('hidden', !show);
+      $('#btnResync').classList.toggle('hidden', !show || !['media', 'web'].includes(Player.kind) || Room.isHost);
+      if (show) $('#syncBadge').lastChild.textContent = `In sync · ${Room.members.length}`;
+    }, 1000);
+  },
+
+  // ---------- Playlists ----------
+  bindPlaylists() {
+    let type = 'xtream';
+    $$('#s-playlists .tab').forEach((tb) => tb.addEventListener('click', () => {
+      type = tb.dataset.tab;
+      $$('#s-playlists .tab').forEach((x) => x.classList.toggle('active', x === tb));
+      $('.xtream-only').classList.toggle('hidden', type !== 'xtream');
+      $('.m3u-only').classList.toggle('hidden', type !== 'm3u');
+    }));
+    $('#accountForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      let server = String(f.get('server') || '').trim();
+      if (server && !/^https?:\/\//i.test(server)) server = 'http://' + server;
+      const acc = { id: crypto.randomUUID(), type, name: String(f.get('name')).trim(), server, username: String(f.get('username') || '').trim(), password: String(f.get('password') || ''), m3u: String(f.get('m3u') || '').trim() };
+      const msg = $('#accountMsg');
+      msg.className = 'form-msg';
+      if (type === 'xtream' && !(acc.server && acc.username && acc.password)) { msg.className = 'form-msg err'; return (msg.textContent = 'Fill in the server, username and password.'); }
+      if (type === 'm3u' && !acc.m3u) { msg.className = 'form-msg err'; return (msg.textContent = 'Paste the M3U link.'); }
+      msg.textContent = 'Checking the login…';
+      try { await new IPTV(acc).login(); } catch (err) { msg.className = 'form-msg err'; msg.textContent = err.message; return; }
+      this.accounts.push(acc);
+      await window.sahra.saveAccounts(this.accounts);
+      e.target.reset();
+      msg.textContent = 'Playlist added.';
+      await this.activate(acc.id);
+      this.renderAccounts();
+    });
+  },
+
+  renderAccounts() {
+    const list = $('#accountList');
+    list.innerHTML = '';
+    if (!this.accounts.length) list.append(el('p', { class: 'empty-note' }, 'No playlists yet. Add your IPTV login below.'));
+    const activeId = this.iptv?.acc.id;
+    for (const a of this.accounts) {
+      const info = a.id === activeId && this.accInfo?.user_info;
+      list.append(el('div', { class: 'account-row' + (a.id === activeId ? ' active' : '') },
+        el('div', { class: 'grow' }, el('b', {}, a.name), el('div', { class: 'muted small' }, a.type === 'xtream' ? `${hostOf(a.server)} · ${a.username}` : 'M3U playlist',
+          info ? ` · ${info.status} · expires ${fmtDate(info.exp_date)} · ${info.active_cons}/${info.max_connections} connections` : '')),
+        a.id === activeId ? el('span', { class: 'status-pill' }, el('i', { class: 'dot' }), 'In use') : el('button', { class: 'btn btn-sm', type: 'button', onclick: async () => { await this.activate(a.id); this.renderAccounts(); } }, 'Use'),
+        el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Remove ' + a.name, onclick: async () => {
+          if (!confirm(`Remove "${a.name}"?`)) return;
+          this.accounts = this.accounts.filter((x) => x !== a);
+          await window.sahra.saveAccounts(this.accounts);
+          await this.activate(localStorage.getItem('sahra.active'));
+          this.renderAccounts();
+        } }, icon('i-x'))));
+    }
+  },
+
+  // ---------- Profile & settings ----------
+  renderSettings() {
+    const s = settings.get(), me = Account.me;
+    $('#meAvatar').replaceWith(Object.assign(avatar(me, 'avatar-lg'), { id: 'meAvatar' }));
+    $('#meName').textContent = me.name;
+    $('#meStatus').textContent = Account.signedIn ? '@' + me.username + ' · ' + t('status.online') : t('status.localOnly');
+    $('#btnSignOut').classList.toggle('hidden', !Account.signedIn && !Account.local);
+    $('#setLang').value = s.lang;
+    $('#setLiveFmt').value = s.liveFmt;
+    $('#setServer').value = s.server === DEFAULT_SERVER ? '' : s.server;
+    $('#setTurn').value = s.turn;
+    const sw = $('#setColor');
+    sw.innerHTML = '';
+    for (const c of USER_COLORS) sw.append(el('button', { type: 'button', style: `--sw:${c}`, 'aria-label': 'Colour', 'aria-pressed': String(c === me.color), onclick: (e) => { $$('button', sw).forEach((b) => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); this.pickedColor = c; } }));
+    this.renderFriends($('#friendsList'));
+  },
+
+  renderFriends(ul) {
+    ul.innerHTML = '';
+    if (!Account.signedIn) return ul.append(el('li', { class: 'empty-note' }, t('friends.signin')));
+    if (!Account.friends.length) return ul.append(el('li', { class: 'empty-note' }, t('friends.none')));
+    for (const f of Account.friends) {
+      const st = Account.statusOf(f.id);
+      let action = null;
+      if (f.state === 'incoming') action = el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => Account.acceptFriend(f.id).catch((e) => toast(e.message)) }, t('friend.accept'));
+      else if (st.room && st.room !== Room.code) action = el('button', { class: 'btn btn-sm', type: 'button', onclick: () => this.joinRoom(st.room) }, t('friend.join'));
+      else if (st.key !== 'offline' && Room.inRoom) action = el('button', { class: 'btn btn-sm', type: 'button', onclick: () => Account.invite(f.id, Room.code).then(() => toast(`Invited ${f.display_name}`)) }, t('friend.invite'));
+      ul.append(el('li', { class: `friend ${st.key}` }, avatar({ name: f.display_name || f.username, color: f.color }, 'avatar-sm'),
+        el('div', { style: 'min-width:0' }, el('div', { class: 'friend-name' }, f.display_name || f.username), el('div', { class: 'friend-status' }, f.state === 'outgoing' ? t('friend.pending') : f.state === 'incoming' ? '@' + f.username : [el('i', { class: 'dot' + (st.key === 'offline' ? '' : ' dot-on') }), st.text])),
+        action));
+    }
+  },
+
+  bindSettings() {
+    $('#saveSettings').addEventListener('click', async () => {
+      const lang = $('#setLang').value;
+      settings.set({ liveFmt: $('#setLiveFmt').value, server: $('#setServer').value.trim() || DEFAULT_SERVER, turn: $('#setTurn').value.trim(), lang });
+      if (this.pickedColor) await Account.updateProfile({ color: this.pickedColor }).catch(() => {});
+      applyI18n();
+      this.renderSettings();
+      toast(lang === 'ar' ? 'تم الحفظ' : 'Saved');
+    });
+    $('#btnSignOut').addEventListener('click', async () => { if (Room.inRoom) Room.leave(); await Account.signOut(); this.go(Account.configured ? 'auth' : 'menu', { replace: true }); });
+  },
+};
+
+App.init();
+
+</script>

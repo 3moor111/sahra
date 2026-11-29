@@ -24,7 +24,7 @@ const send = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)
 function broadcast(room, msg, exceptId) {
   for (const [id, m] of room.members) if (id !== exceptId) send(m.ws, msg);
 }
-const memberList = (room) => [...room.members].map(([id, m]) => ({ id, name: m.name, host: id === room.hostId }));
+const memberList = (room) => [...room.members].map(([id, m]) => ({ id, name: m.name, color: m.color, host: id === room.hostId }));
 
 wss.on('connection', (ws) => {
   const id = newId();
@@ -37,6 +37,7 @@ wss.on('connection', (ws) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
     const name = String(msg.name || 'Guest').slice(0, 32);
+    const color = /^#[0-9a-f]{6}$/i.test(msg.color || '') ? msg.color : '#B3261E';
 
     switch (msg.type) {
       case 'create': {
@@ -44,7 +45,7 @@ wss.on('connection', (ws) => {
         const code = newCode();
         room = { code, hostId: id, members: new Map(), source: null, state: null, guestControl: true };
         rooms.set(code, room);
-        room.members.set(id, { ws, name });
+        room.members.set(id, { ws, name, color });
         send(ws, { type: 'joined', code, you: id, hostId: id, members: memberList(room), source: null, state: null, guestControl: true });
         break;
       }
@@ -53,9 +54,9 @@ wss.on('connection', (ws) => {
         const r = rooms.get(String(msg.code || '').toUpperCase());
         if (!r) return send(ws, { type: 'error', message: 'Room not found' });
         room = r;
-        room.members.set(id, { ws, name });
+        room.members.set(id, { ws, name, color });
         send(ws, { type: 'joined', code: room.code, you: id, hostId: room.hostId, members: memberList(room), source: room.source, state: room.state, guestControl: room.guestControl });
-        broadcast(room, { type: 'members', members: memberList(room), joined: { id, name } }, id);
+        broadcast(room, { type: 'members', members: memberList(room), joined: { id, name, color } }, id);
         break;
       }
       case 'source': // host (or allowed guest) sets what the room watches

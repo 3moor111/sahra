@@ -1,2 +1,6 @@
 node_modules/
 dist/
+preview/_wrapped.html
+preview/*.png
+.impeccable/review/
+.impeccable/mocks/

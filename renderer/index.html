@@ -1,190 +1,318 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src * http: https: data: blob:; media-src * http: https: blob: data:; connect-src * http: https: ws: wss:; frame-src * http: https:; worker-src 'self' blob:" />
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src * http: https: data: blob:; media-src * http: https: blob: data:; connect-src * http: https: ws: wss:; frame-src * http: https:; worker-src 'self' blob:" />
   <title>Sahra</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="app">
-    <!-- Sidebar -->
-    <aside class="sidebar">
-      <div class="brand"><span class="logo">◐</span> Sahra</div>
-      <nav>
-        <button data-view="home" class="active"><i>⌂</i>Home</button>
-        <button data-view="live"><i>📡</i>Live TV</button>
-        <button data-view="movies"><i>🎬</i>Movies</button>
-        <button data-view="series"><i>📺</i>Series</button>
-        <button data-view="player"><i>▶</i>Player</button>
-        <button data-view="accounts"><i>👤</i>Playlists</button>
-        <button data-view="settings"><i>⚙</i>Settings</button>
-      </nav>
-      <button id="toggleRoom" class="room-btn">👥 Watch Together</button>
-      <div id="nowPlaying" class="now-playing hidden"></div>
-    </aside>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <clipPath id="moonClip" clipPathUnits="userSpaceOnUse"><path d="M38 5a27 27 0 1 0 21 43A23 23 0 1 1 38 5z"/></clipPath>
+      <pattern id="teethPat" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#E0322A"/><path d="M0 10 5 5 10 10z" fill="#F4EEE4"/></pattern>
+      <symbol id="logo" viewBox="0 0 64 64"><g clip-path="url(#moonClip)"><rect width="64" height="64" fill="#E0322A"/><rect y="30" width="64" height="34" fill="url(#teethPat)"/></g><path d="M47 16 51.5 20.5 47 25 42.5 20.5z" fill="#E8B931"/></symbol>
 
-    <!-- Main content -->
-    <main id="content">
-      <!-- HOME -->
-      <section id="view-home" class="view active">
-        <header class="home-head">
-          <div>
-            <h1 id="homeTitle">Welcome</h1>
-            <p id="homeSub" class="muted">Add an IPTV playlist, open a link, or start a room to watch together.</p>
-          </div>
-          <select id="accountSelect" title="Active playlist"></select>
-        </header>
-        <div class="tiles">
-          <button class="tile t-live" data-go="live"><span>📡</span>Live TV</button>
-          <button class="tile t-movies" data-go="movies"><span>🎬</span>Movies</button>
-          <button class="tile t-series" data-go="series"><span>📺</span>Series</button>
-          <button class="tile t-room" data-action="room"><span>👥</span>Watch Together</button>
-          <button class="tile t-link" data-action="link"><span>🔗</span>YouTube · Netflix · Link</button>
-          <button class="tile t-screen" data-action="screen"><span>🖥</span>Share Screen</button>
-          <button class="tile t-file" data-action="file"><span>📁</span>Local Video</button>
-        </div>
-        <div id="accountInfo" class="account-info"></div>
-      </section>
+      <!-- Option illustrations (64px, full colour) -->
+      <symbol id="o-iptv" viewBox="0 0 64 64"><path d="M22 10l10 9 10-9" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><rect x="6" y="19" width="52" height="36" rx="9" fill="#fff"/><rect x="11" y="24" width="42" height="26" rx="5" fill="#B4231C"/><circle cx="18" cy="31" r="3" fill="#fff"/><path d="M24 31h22M18 39h28M18 44h18" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".75"/></symbol>
+      <symbol id="o-youtube" viewBox="0 0 64 64"><rect x="5" y="14" width="54" height="36" rx="11" fill="#fff"/><path d="M27 23.5v17l14.5-8.5z" fill="#E1251B"/></symbol>
+      <symbol id="o-netflix" viewBox="0 0 64 64"><path d="M18 9h9l10 28V9h9v46c-3-.4-6-.6-9-.6L27 27v27.6c-3 .2-6 .6-9 1.1z" fill="#fff"/></symbol>
+      <symbol id="o-file" viewBox="0 0 64 64"><rect x="8" y="22" width="48" height="32" rx="5" fill="#fff"/><path d="M8 13l45-7 2 11-45 7z" fill="#fff" opacity=".9"/><path d="M17 11.6l5 9.6M30 9.6l5 9.6M43 7.6l5 9.6" stroke="#6D3FD6" stroke-width="3"/><path d="M27 31v14l12-7z" fill="#6D3FD6"/></symbol>
+      <symbol id="o-screen" viewBox="0 0 64 64"><rect x="6" y="10" width="52" height="34" rx="6" fill="#fff"/><path d="M24 54h16M32 44v10" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M19 37a13 13 0 0 1 13-13M19 30a6 6 0 0 1 6-6" fill="none" stroke="#0E8A6B" stroke-width="3.5" stroke-linecap="round"/><circle cx="20" cy="37" r="2.5" fill="#0E8A6B"/></symbol>
+      <symbol id="o-link" viewBox="0 0 64 64"><path d="M28 36a10 10 0 0 0 14 0l8-8a10 10 0 0 0-14-14l-3 3" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/><path d="M36 28a10 10 0 0 0-14 0l-8 8a10 10 0 0 0 14 14l3-3" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/></symbol>
+      <symbol id="o-together" viewBox="0 0 64 64"><circle cx="22" cy="24" r="9" fill="#fff"/><circle cx="43" cy="24" r="9" fill="#fff" opacity=".75"/><path d="M6 52c1-10 8-16 16-16s15 6 16 16zM30 52c1-10 6-16 13-16s13 6 14 16z" fill="#fff"/></symbol>
 
-      <!-- BROWSE (live / movies / series) -->
-      <section id="view-browse" class="view">
-        <div class="browse">
-          <div class="cats">
-            <h2 id="browseTitle">Live TV</h2>
-            <input id="catSearch" placeholder="Search categories" />
-            <ul id="catList"></ul>
-          </div>
-          <div class="items">
-            <div class="items-head">
-              <input id="itemSearch" placeholder="Search in category…" />
-              <span id="itemCount" class="muted"></span>
-            </div>
-            <div id="itemGrid" class="grid"></div>
-          </div>
-        </div>
-        <div id="seriesDetail" class="series-detail hidden"></div>
-      </section>
+      <!-- UI icons -->
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+      <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 21v-5h-5"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></symbol>
+      <symbol id="i-user-plus" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3.5A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5H15"/><path d="M10 8l-4 4 4 4M6 12h11"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v2.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V16"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.2A2.5 2.5 0 0 1 4 13.5z"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" fill="currentColor" stroke="none"/></symbol>
+    </defs>
+  </svg>
 
-      <!-- PLAYER -->
-      <section id="view-player" class="view">
-        <div class="player-bar">
-          <span id="playerTitle">Nothing playing</span>
-          <span id="syncBadge" class="badge hidden"></span>
-          <span class="spacer"></span>
-          <input id="webUrl" class="hidden" placeholder="URL" />
-          <button id="btnResync" class="ghost hidden" title="Jump to the room's position">⟲ Resync</button>
-          <button id="btnStop" class="ghost">■ Stop</button>
-        </div>
-        <div id="stage" class="stage"><div class="stage-empty muted">Pick something to watch.</div></div>
-      </section>
+  <div class="app" id="app" data-screen="menu">
+    <!-- Simple header for single-purpose screens -->
+    <header class="head">
+      <button id="btnBack" class="back" type="button" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
+      <svg class="head-logo" aria-hidden="true"><use href="#logo"/></svg>
+      <h1 id="screenTitle">Sahra</h1>
+    </header>
 
-      <!-- ACCOUNTS -->
-      <section id="view-accounts" class="view">
-        <h1>Playlists</h1>
-        <div id="accountList" class="account-list"></div>
-        <div class="card">
-          <div class="tabs">
-            <button class="tab active" data-tab="xtream">Xtream Codes (URL + user + pass)</button>
-            <button class="tab" data-tab="m3u">M3U URL</button>
+    <!-- Always-visible corner: now playing, room, profile -->
+    <div class="corner">
+      <button id="nowPlaying" class="np-pill hidden" type="button"><span class="np-eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="np-title"></span></button>
+      <button id="roomPill" class="room-pill hidden" type="button"><i class="dot"></i><span id="roomPillText"></span></button>
+      <button id="profileBtn" class="profile-btn" type="button" aria-label="Profile and settings"><span class="avatar avatar-sm" id="cornerAvatar"></span></button>
+    </div>
+
+    <main id="screens">
+      <!-- ============ SIGN IN ============ -->
+      <section class="screen" id="s-auth">
+        <div class="glow" aria-hidden="true"></div>
+        <div class="auth">
+          <svg class="auth-logo" aria-hidden="true"><use href="#logo"/></svg>
+          <h2 class="wordmark"><span>Sahra</span><span lang="ar" class="ar-word">سهرة</span></h2>
+          <p class="muted" data-i18n="auth.lede">Watch together with family and friends, wherever they are.</p>
+          <div class="seg" role="tablist">
+            <button class="tab active" data-auth="signin" type="button" data-i18n="auth.signin">Sign in</button>
+            <button class="tab" data-auth="signup" type="button" data-i18n="auth.signup">Create account</button>
           </div>
-          <form id="accountForm">
-            <label>Playlist name <input name="name" placeholder="My IPTV" required /></label>
-            <div class="xtream-only">
-              <label>Server URL <input name="server" placeholder="http://example.com:8080" /></label>
-              <label>Username <input name="username" autocomplete="off" /></label>
-              <label>Password <input name="password" type="password" autocomplete="off" /></label>
-            </div>
-            <div class="m3u-only hidden">
-              <label>M3U URL <input name="m3u" placeholder="http://…/get.php?…&type=m3u_plus" /></label>
-            </div>
-            <button type="submit" class="primary">Add playlist</button>
-            <span id="accountMsg" class="muted"></span>
+          <form id="authForm" class="form glass">
+            <label class="field"><span data-i18n="auth.username">Username</span><input id="authUser" class="input" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]+" /></label>
+            <label class="field signup-only hidden"><span data-i18n="auth.display">Name shown to others</span><input id="authName" class="input" maxlength="32" /></label>
+            <label class="field"><span data-i18n="auth.password">Password</span><input id="authPass" class="input" type="password" autocomplete="current-password" required minlength="6" /></label>
+            <button class="btn btn-primary btn-block btn-lg" type="submit" id="authSubmit" data-i18n="auth.signin">Sign in</button>
+            <p id="authMsg" class="form-msg" role="alert"></p>
           </form>
+          <button id="authOffline" class="link-btn" type="button" data-i18n="auth.offline">Continue without an account</button>
         </div>
       </section>
 
-      <!-- SETTINGS -->
-      <section id="view-settings" class="view">
-        <h1>Settings</h1>
-        <div class="card">
-          <label>Your display name <input id="setName" /></label>
-          <label>Room server (WebSocket URL) <input id="setServer" placeholder="wss://sahra-rooms.onrender.com" /></label>
-          <label>TURN server (optional, for strict networks) <input id="setTurn" placeholder="turn:user:pass@turn.example.com:3478" /></label>
-          <label>Live stream format
-            <select id="setLiveFmt"><option value="m3u8">HLS (.m3u8)</option><option value="ts">MPEG-TS (.ts)</option></select>
+      <!-- ============ START ============ -->
+      <section class="screen" id="s-menu">
+        <div class="glow" aria-hidden="true"></div>
+        <div class="start">
+          <div class="hero-logo">
+            <svg class="big-logo" aria-hidden="true"><use href="#logo"/></svg>
+            <h1 class="wordmark"><span>Sahra</span><span lang="ar" class="ar-word">سهرة</span></h1>
+            <p class="tagline" id="greeting">Good evening</p>
+          </div>
+
+          <div class="together-bar" id="togetherBar">
+            <label class="tick">
+              <input type="checkbox" id="togetherToggle" />
+              <span class="tick-box"><svg class="ic" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+              <span class="tick-text"><b data-i18n="opt.together">Watch together</b><small id="togetherSub" data-i18n="tg.sub">Whatever you play opens for everyone in your room</small></span>
+            </label>
+            <div class="together-room hidden" id="togetherRoom">
+              <span class="tr-label muted small" id="trLabel">New room</span>
+              <form id="quickJoin" class="quick-join"><input id="quickJoinCode" class="input code-input" placeholder="or code" maxlength="6" autocomplete="off" aria-label="Room code to join" /><button class="btn btn-sm" type="submit" data-i18n="room.join">Join</button></form>
+            </div>
+          </div>
+
+          <div class="cards" role="list">
+            <button class="card" data-pick="iptv" style="--c1:#E0322A;--c2:#7A1410" type="button" role="listitem"><span class="card-art"><svg><use href="#o-iptv"/></svg></span><b>IPTV</b><small data-i18n="card.iptv">Live TV, movies, series</small></button>
+            <button class="card" data-pick="youtube" style="--c1:#FF3B30;--c2:#8E0F0A" type="button" role="listitem"><span class="card-art"><svg><use href="#o-youtube"/></svg></span><b>YouTube</b><small data-i18n="card.youtube">Videos and live streams</small></button>
+            <button class="card" data-pick="netflix" style="--c1:#E50914;--c2:#3A0306" type="button" role="listitem"><span class="card-art"><svg><use href="#o-netflix"/></svg></span><b>Netflix</b><small data-i18n="card.netflix">With your own account</small></button>
+            <button class="card" data-pick="file" style="--c1:#8B5CF6;--c2:#3B1C8C" type="button" role="listitem"><span class="card-art"><svg><use href="#o-file"/></svg></span><b data-i18n="card.fileT">Video file</b><small data-i18n="card.file">From your computer</small></button>
+            <button class="card" data-pick="screen" style="--c1:#14B88F;--c2:#06503D" type="button" role="listitem"><span class="card-art"><svg><use href="#o-screen"/></svg></span><b data-i18n="card.screenT">Share screen</b><small data-i18n="card.screen">Any window, with sound</small></button>
+            <button class="card" data-pick="link" style="--c1:#E8B931;--c2:#7A5A08" type="button" role="listitem"><span class="card-art"><svg><use href="#o-link"/></svg></span><b data-i18n="card.linkT">Any link</b><small data-i18n="card.link">Shahid, Prime, any site</small></button>
+          </div>
+
+          <div class="start-foot">
+            <div class="friends-strip" id="friendsStrip"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ IPTV (streaming-app layout) ============ -->
+      <section class="screen" id="s-iptv">
+        <header class="tv-nav">
+          <button class="back" data-home type="button" aria-label="Back to start"><svg class="ic"><use href="#i-back"/></svg></button>
+          <svg class="tv-logo" aria-hidden="true"><use href="#logo"/></svg>
+          <nav class="tv-tabs" id="tvTabs">
+            <button class="active" data-tab="home" type="button" data-i18n="tv.home">Home</button>
+            <button data-tab="live" type="button" data-i18n="nav.live">Live TV</button>
+            <button data-tab="movies" type="button" data-i18n="nav.movies">Movies</button>
+            <button data-tab="series" type="button" data-i18n="nav.series">Series</button>
+          </nav>
+          <label class="tv-search"><svg class="ic"><use href="#i-search"/></svg><input id="tvSearch" type="search" placeholder="Search" data-i18n-ph="tv.search" autocomplete="off" /></label>
+          <select id="accountSelect" class="input input-sm select-quiet" aria-label="Playlist"></select>
+        </header>
+        <div class="tv-body" id="tvBody"></div>
+        <div class="detail hidden" id="detail"></div>
+      </section>
+
+      <!-- ============ LINK ============ -->
+      <section class="screen" id="s-link">
+        <div class="glow glow-gold" aria-hidden="true"></div>
+        <div class="center-stage">
+          <span class="stage-art" style="--c1:#E8B931;--c2:#7A5A08"><svg><use href="#o-link"/></svg></span>
+          <h2 class="stage-h" data-i18n="link.title">Paste a link</h2>
+          <p class="muted" data-i18n="link.sub">Shahid, Prime Video, any page with a video, or a direct .mp4 / .m3u8 link. Everyone opens it with their own account.</p>
+          <form id="linkForm" class="link-form">
+            <input id="linkInput" class="input input-xl" placeholder="https://" autocomplete="off" />
+            <button class="btn btn-primary btn-lg" type="submit"><svg class="ic"><use href="#i-play"/></svg><span data-i18n="link.open">Open</span></button>
+          </form>
+          <div class="chip-row">
+            <button class="chip" data-url="https://shahid.mbc.net" type="button">Shahid</button>
+            <button class="chip" data-url="https://www.primevideo.com" type="button">Prime Video</button>
+            <button class="chip" data-url="https://www.disneyplus.com" type="button">Disney+</button>
+            <button class="chip" data-url="https://www.osnplus.com" type="button">OSN+</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ SCREEN SHARE ============ -->
+      <section class="screen" id="s-screen">
+        <div class="pane">
+          <div class="pane-head"><h2 class="stage-h" data-i18n="screen.title">Choose what to share</h2><p id="screenNote" class="muted"></p></div>
+          <div id="screenGrid" class="screen-grid"></div>
+        </div>
+      </section>
+
+      <!-- ============ FILE ============ -->
+      <section class="screen" id="s-file">
+        <div class="glow glow-violet" aria-hidden="true"></div>
+        <div class="center-stage">
+          <label class="drop" id="dropZone" for="fileInput">
+            <span class="stage-art" style="--c1:#8B5CF6;--c2:#3B1C8C"><svg><use href="#o-file"/></svg></span>
+            <b data-i18n="file.drop">Drop a video here</b>
+            <span class="muted" data-i18n="file.or">or click to choose one. MP4, WebM and most MKV files work.</span>
           </label>
-          <button id="saveSettings" class="primary">Save</button>
+        </div>
+      </section>
+
+      <!-- ============ ROOM (join / manage) ============ -->
+      <section class="screen" id="s-together">
+        <div class="glow" aria-hidden="true"></div>
+        <div class="center-stage narrow">
+          <div id="tgLobby" class="tg-card glass">
+            <span class="stage-art" style="--c1:#EC4899;--c2:#7A1A4B"><svg><use href="#o-together"/></svg></span>
+            <h2 class="stage-h" data-i18n="room.lobbyTitle">Watch together</h2>
+            <p class="muted" data-i18n="room.lobby">Start a room and send the code, or join one.</p>
+            <button id="btnCreate" class="btn btn-primary btn-lg btn-block" type="button"><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="room.create">Start a room</span></button>
+            <form class="join-row" id="joinForm"><input id="joinCode" class="input code-input" placeholder="K7M2QX" maxlength="6" autocomplete="off" aria-label="Room code" /><button id="btnJoin" class="btn btn-lg" type="submit" data-i18n="room.join">Join</button></form>
+            <p id="roomErr" class="err" role="alert"></p>
+          </div>
+          <div id="tgLive" class="hidden"></div>
+        </div>
+      </section>
+
+      <!-- ============ PLAYER ============ -->
+      <section class="screen" id="s-player">
+        <div class="player">
+          <div id="stage" class="stage"><div class="stage-empty"><span data-i18n="player.empty">Nothing is playing yet.</span></div></div>
+          <div class="player-top">
+            <button class="back back-glass" id="playerBack" type="button" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
+            <span id="playerTitle" class="player-title"></span>
+            <input id="webUrl" class="input input-sm hidden" aria-label="Address" />
+            <span class="spacer"></span>
+            <span id="syncBadge" class="status-pill hidden"><i class="dot"></i><span></span></span>
+            <button id="btnResync" class="btn btn-glass btn-sm hidden" type="button"><svg class="ic"><use href="#i-sync"/></svg><span data-i18n="player.resync">Resync</span></button>
+            <button id="btnStop" class="btn btn-glass btn-sm" type="button"><svg class="ic"><use href="#i-stop"/></svg><span data-i18n="player.stop">Stop</span></button>
+          </div>
+          <div class="reactions-layer" id="reactionsLayer" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <!-- ============ PLAYLISTS ============ -->
+      <section class="screen" id="s-playlists">
+        <div class="page">
+          <p class="muted lede" data-i18n="acc.lede">Your IPTV logins are stored encrypted on this computer and never sent to a room.</p>
+          <div id="accountList" class="account-list"></div>
+          <div class="panel glass">
+            <div class="seg" role="tablist">
+              <button class="tab active" data-tab="xtream" role="tab" type="button" data-i18n="acc.xtream">Server + username</button>
+              <button class="tab" data-tab="m3u" role="tab" type="button" data-i18n="acc.m3u">M3U link</button>
+            </div>
+            <form id="accountForm" class="form">
+              <label class="field"><span data-i18n="acc.name">Playlist name</span><input class="input" name="name" placeholder="Home IPTV" required /></label>
+              <div class="xtream-only form">
+                <label class="field"><span data-i18n="acc.server">Server address</span><input class="input" name="server" placeholder="http://example.com:8080" /></label>
+                <div class="field-row">
+                  <label class="field"><span data-i18n="acc.user">Username</span><input class="input" name="username" autocomplete="off" /></label>
+                  <label class="field"><span data-i18n="acc.pass">Password</span><input class="input" name="password" type="password" autocomplete="off" /></label>
+                </div>
+              </div>
+              <div class="m3u-only form hidden">
+                <label class="field"><span data-i18n="acc.m3uUrl">M3U address</span><input class="input" name="m3u" placeholder="http://…/get.php?…&type=m3u_plus" /></label>
+              </div>
+              <div class="form-actions"><button type="submit" class="btn btn-primary" data-i18n="acc.add">Add playlist</button><span id="accountMsg" class="form-msg"></span></div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ PROFILE & SETTINGS ============ -->
+      <section class="screen" id="s-settings">
+        <div class="page">
+          <div class="me-card glass">
+            <span class="avatar avatar-lg" id="meAvatar"></span>
+            <div class="grow"><h2 id="meName">Guest</h2><p class="muted small" id="meStatus"></p></div>
+            <button class="btn btn-ghost btn-danger" id="btnSignOut" type="button"><svg class="ic"><use href="#i-logout"/></svg><span data-i18n="auth.signout">Sign out</span></button>
+          </div>
+          <div class="settings-grid">
+            <section class="panel glass">
+              <div class="side-head"><h3 data-i18n="friends.title">Friends</h3></div>
+              <form id="addFriendForm" class="add-friend"><input id="addFriendInput" class="input input-sm" placeholder="Add by username" data-i18n-ph="friends.addPh" autocomplete="off" /><button class="icon-btn icon-btn-solid" aria-label="Add friend"><svg class="ic"><use href="#i-user-plus"/></svg></button></form>
+              <ul class="friends" id="friendsList"></ul>
+            </section>
+            <section class="panel glass form">
+              <label class="field"><span data-i18n="set.lang">Language</span>
+                <select id="setLang" class="input"><option value="en">English</option><option value="ar">العربية</option></select></label>
+              <label class="field"><span data-i18n="set.liveFmt">Live stream format</span>
+                <select id="setLiveFmt" class="input"><option value="m3u8">HLS (.m3u8)</option><option value="ts">MPEG-TS (.ts)</option></select></label>
+              <label class="field"><span data-i18n="set.color">Your colour</span><span class="swatches" id="setColor"></span></label>
+              <button class="btn" data-go="playlists" type="button"><svg class="ic"><use href="#i-list"/></svg><span data-i18n="nav.playlists">IPTV playlists</span></button>
+              <details class="advanced">
+                <summary data-i18n="set.advanced">Advanced</summary>
+                <div class="form">
+                  <label class="field"><span data-i18n="set.server">Room server</span><input id="setServer" class="input" placeholder="wss://sahra-rooms.onrender.com" /></label>
+                  <label class="field"><span data-i18n="set.turn">TURN server (for strict networks)</span><input id="setTurn" class="input" placeholder="turn:user:pass@turn.example.com:3478" /></label>
+                </div>
+              </details>
+              <div class="form-actions"><button id="saveSettings" class="btn btn-primary" type="button" data-i18n="set.save">Save</button></div>
+            </section>
+          </div>
         </div>
       </section>
     </main>
 
-    <!-- Room panel -->
-    <aside id="roomPanel" class="room-panel hidden">
-      <div class="room-head">
-        <h2>Watch Together</h2>
-        <button id="closeRoom" class="ghost">✕</button>
+    <!-- Watch party card (floats over any screen while in a room) -->
+    <aside id="roomDrawer" class="party glass hidden" aria-label="Watch party">
+      <div class="party-head">
+        <div><b data-i18n="party.title">Watch party</b><p class="muted small"><i class="dot dot-on"></i> <span id="partyStatus"></span></p></div>
+        <button id="closeDrawer" class="icon-btn" type="button" aria-label="Hide"><svg class="ic"><use href="#i-x"/></svg></button>
       </div>
-      <div id="roomLobby">
-        <p class="muted">Create a room and send the code to friends, or join theirs.</p>
-        <button id="btnCreate" class="primary wide">Create room</button>
-        <div class="join-row"><input id="joinCode" placeholder="Room code" maxlength="6" /><button id="btnJoin">Join</button></div>
-        <p id="roomErr" class="err"></p>
+      <div class="party-code">
+        <div><span class="micro" data-i18n="party.codeLabel">Room code · send it to family</span><b id="drawerCode" class="code-text"></b></div>
+        <button id="copyCode" class="btn btn-sm" type="button"><svg class="ic"><use href="#i-copy"/></svg><span data-i18n="common.copy">Copy</span></button>
       </div>
-      <div id="roomLive" class="hidden">
-        <div class="room-code">Room <b id="roomCode"></b> <button id="copyCode" class="ghost small">Copy</button></div>
-        <label id="guestCtlRow" class="check"><input type="checkbox" id="guestCtl" checked /> Guests can control playback</label>
-        <div class="quick">
-          <button data-action="link">🔗 Link</button>
-          <button data-action="screen">🖥 Screen</button>
-          <button data-action="file">📁 File</button>
-        </div>
-        <h3>People</h3>
-        <ul id="memberList" class="members"></ul>
-        <h3>Chat</h3>
-        <div id="chatLog" class="chat"></div>
-        <form id="chatForm" class="chat-form"><input id="chatInput" placeholder="Say something…" autocomplete="off" /><button>Send</button></form>
-        <button id="btnLeave" class="danger wide">Leave room</button>
+      <span class="micro" data-i18n="party.people">People</span>
+      <ul id="drawerMembers" class="people"></ul>
+      <ul id="memberList" class="hidden"></ul><b id="roomCode" class="hidden"></b>
+      <label id="guestCtlRow" class="switch"><input type="checkbox" id="guestCtl" checked /><span class="track"><i></i></span><span data-i18n="room.guestCtl">Guests can pause and seek</span></label>
+      <span class="micro" data-i18n="party.chat">Chat</span>
+      <div id="chatLog" class="chat" aria-live="polite"></div>
+      <div class="reactions" id="reactions">
+        <button type="button">😂</button><button type="button">😮</button><button type="button">😱</button><button type="button">❤️</button><button type="button">🔥</button><button type="button">👏</button>
       </div>
+      <form id="chatForm" class="chat-form"><input id="chatInput" class="input" placeholder="Say something…" data-i18n-ph="room.msgPh" autocomplete="off" aria-label="Message" /><button class="icon-btn icon-btn-solid" aria-label="Send"><svg class="ic"><use href="#i-send"/></svg></button></form>
+      <button id="btnLeave" class="link-btn" type="button" data-i18n="room.leave">Leave room</button>
     </aside>
   </div>
 
-  <!-- Link modal -->
-  <div id="linkModal" class="modal hidden">
-    <div class="modal-box">
-      <h2>Watch a link</h2>
-      <p class="muted">YouTube, Netflix, Shahid, any website with a video, or a direct .mp4 / .m3u8 link. Everyone in the room opens it in their own app (sign in with your own account for paid services).</p>
-      <input id="linkInput" placeholder="https://…" />
-      <div class="quick">
-        <button data-url="https://www.youtube.com">YouTube</button>
-        <button data-url="https://www.netflix.com">Netflix</button>
-        <button data-url="https://shahid.mbc.net">Shahid</button>
-        <button data-url="https://www.primevideo.com">Prime Video</button>
-      </div>
-      <div class="modal-actions"><button class="ghost" data-close>Cancel</button><button id="linkGo" class="primary">Open</button></div>
-    </div>
-  </div>
-
-  <!-- Screen picker modal -->
-  <div id="screenModal" class="modal hidden">
-    <div class="modal-box wide">
-      <h2>Share your screen or a window</h2>
-      <p id="screenNote" class="muted"></p>
-      <div id="screenGrid" class="screen-grid"></div>
-      <div class="modal-actions"><button class="ghost" data-close>Cancel</button></div>
-    </div>
-  </div>
-
+  <div id="inviteToast" class="invite glass hidden" role="alert"></div>
   <input id="fileInput" type="file" accept="video/*,audio/*,.mkv" class="hidden" />
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status"></div>
 
   <script src="../node_modules/hls.js/dist/hls.min.js"></script>
   <script src="../node_modules/mpegts.js/dist/mpegts.js"></script>
+  <script src="../node_modules/@supabase/supabase-js/dist/umd/supabase.js"></script>
+  <script src="config.js"></script>
   <script src="util.js"></script>
   <script src="iptv.js"></script>
   <script src="player.js"></script>
   <script src="room.js"></script>
+  <script src="account.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
