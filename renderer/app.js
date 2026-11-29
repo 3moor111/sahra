@@ -99,6 +99,10 @@ const App = {
     this.bindPlayer();
     this.bindPlaylists();
     this.bindSettings();
+    const themeSel = $('#setTheme');
+    themeSel.value = window.SahraTheme?.pref || 'system';
+    themeSel.addEventListener('change', () => window.SahraTheme?.set(themeSel.value));
+    $('#themeBtn').addEventListener('click', () => { window.SahraTheme?.set(window.SahraTheme.current === 'light' ? 'dark' : 'light'); themeSel.value = window.SahraTheme.pref; });
     this.bindUpdates();
     Player.onLocal = (ev, st) => Room.onLocal(ev, st);
     Player.onNavigate = (url) => this.onWebNavigate(url);
@@ -255,9 +259,12 @@ const App = {
   },
 
   renderMenu() {
-    $('#greeting').textContent = `${t(greetingKey())}${settings.get().lang === 'ar' ? '، ' : ', '}${Account.me.name}`;
+    $('#greeting').textContent = t(greetingKey());
+    $('#menuName').textContent = Account.me.name;
+    $('#menuAvatar').replaceChildren(avatar({ name: Account.me.name, color: Account.me.color }, 'avatar-md'));
     this.renderTogetherBar();
     this.renderCorner();
+    this.renderSideRecent();
     const strip = $('#friendsStrip');
     strip.innerHTML = '';
     if (!Account.signedIn) return;
@@ -273,6 +280,21 @@ const App = {
       }, avatar({ name: f.display_name || f.username, color: f.color }, 'avatar-sm'), f.display_name || f.username, el('span', { class: 'st' }, st.room ? t('friend.join') : Room.inRoom ? t('friend.invite') : '●')));
     }
     for (const f of incoming) strip.append(el('button', { class: 'f', type: 'button', onclick: () => Account.acceptFriend(f.id) }, avatar({ name: f.display_name, color: f.color }, 'avatar-sm'), `${f.display_name} · ${t('friend.accept')}`));
+  },
+
+  /** Start screen: the last few things watched or listened to, one click to carry on. */
+  renderSideRecent() {
+    const box = $('#sideRecent');
+    const seen = new Set();
+    const items = (Account.history || []).filter((h) => h.title && !(h.duration && h.position / h.duration > 0.95) && !seen.has(h.title) && seen.add(h.title)).slice(0, 4);
+    if (!items.length) return box.replaceChildren();
+    box.replaceChildren(el('h3', {}, t('browse.continue')), ...items.map((h) => {
+      const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
+      const img = h.source?.image || h.source?.art || '';
+      return el('button', { class: 'recent-row', type: 'button', title: h.title, onclick: () => this.resume(h) },
+        el('span', { class: 'rr-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' }, img ? null : shortLabel(h.title)),
+        el('span', { class: 'rr-text' }, el('b', {}, h.title), pct ? el('i', { class: 'rr-bar' }, el('i', { style: `width:${pct}%` })) : el('small', {}, t(h.kind === 'music' ? 'card.musicT' : 'history.title'))));
+    }));
   },
 
   resume(h) {
