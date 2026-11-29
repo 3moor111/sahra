@@ -797,20 +797,31 @@ body.revealing .app { animation: appReveal .55s ease both; }
 @keyframes amDrift1 { to { transform: translate(14vw, 8vw) scale(1.12); } }
 @keyframes amDrift2 { to { transform: translate(-12vw, 12vw) scale(.9); } }
 @keyframes amDrift3 { to { transform: translate(-10vw, -6vw) scale(1.15); } }
-.am-weave { position: absolute; inset: 0; opacity: .03;
+/* A small bright light that sweeps across the top, lighting up the weave as it passes */
+.am4 { width: 30vw; height: 30vw; left: -34vw; top: -12vw; background: radial-gradient(closest-side, #ffd27a, transparent); opacity: .3; animation: amSweep 24s ease-in-out infinite; }
+@keyframes amSweep { 0% { transform: translate(0, 0); } 50% { transform: translate(84vw, 10vw); } 100% { transform: translate(168vw, 0); } }
+/* The Sadu weave: flows slowly on a diagonal, breathes, and takes the colour of the lights moving under it */
+.am-weave { position: absolute; inset: 0; overflow: hidden; mix-blend-mode: overlay;
+  -webkit-mask-image: linear-gradient(to bottom, #000 5%, transparent 70%); mask-image: linear-gradient(to bottom, #000 5%, transparent 70%);
+  animation: weaveBreathe 7s ease-in-out infinite alternate; }
+.am-weave::before { content: ""; position: absolute; inset: -56px; will-change: transform;
   background:
-    linear-gradient(135deg, transparent 75%, rgb(var(--fg-rgb)) 75%) 0 0 / 28px 28px,
-    linear-gradient(225deg, transparent 75%, rgb(var(--fg-rgb)) 75%) 0 0 / 28px 28px;
-  -webkit-mask-image: linear-gradient(to bottom, #000, transparent 55%); mask-image: linear-gradient(to bottom, #000, transparent 55%); }
+    linear-gradient(135deg, transparent 75%, rgb(var(--fg-rgb) / .16) 75%) 0 0 / 28px 28px,
+    linear-gradient(225deg, transparent 75%, rgb(var(--fg-rgb) / .16) 75%) 0 0 / 28px 28px;
+  animation: weaveFlow 16s linear infinite; }
+/* Two tiles each way, so the loop has no visible jump */
+@keyframes weaveFlow { to { transform: translate(56px, 56px); } }
+@keyframes weaveBreathe { from { opacity: .45; } to { opacity: 1; } }
 .ambient::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 80% at 50% 40%, transparent 40%, rgb(var(--bg-rgb) / .7)); }
 #s-menu .start-bg { z-index: 0; }
 #s-menu .start-bg.has-img ~ .ambient .am { opacity: .3; }
 :root[data-theme="light"] .am { opacity: .32; filter: blur(100px) saturate(1.2); }
 :root[data-theme="light"] .am2 { opacity: .2; }
 :root[data-theme="light"] .am3 { opacity: .3; }
-:root[data-theme="light"] .am-weave { opacity: .03; }
+:root[data-theme="light"] .am-weave { mix-blend-mode: soft-light; }
+:root[data-theme="light"] .am4 { opacity: .4; }
 :root[data-theme="light"] .ambient::after { background: radial-gradient(120% 80% at 50% 40%, transparent 45%, rgb(var(--bg-rgb) / .55)); }
-@media (prefers-reduced-motion: reduce) { .am { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .am, .am-weave, .am-weave::before { animation: none; } .am4 { display: none; } }
 
 /* Theme button, top corner */
 .theme-btn { position: absolute; top: 18px; inset-inline-start: 22px; z-index: 2; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: rgb(var(--fg-rgb) / .06); border: 1px solid var(--line); color: var(--text); backdrop-filter: blur(12px); transition: transform var(--fast) var(--ease), background var(--fast); }
