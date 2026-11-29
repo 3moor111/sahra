@@ -299,22 +299,48 @@ const App = {
     for (const f of incoming) strip.append(el('button', { class: 'f', type: 'button', onclick: () => Account.acceptFriend(f.id) }, avatar({ name: f.display_name, color: f.color }, 'avatar-sm'), `${f.display_name} · ${t('friend.accept')}`));
   },
 
-  /** Start screen: a "Continue watching" row, like the streaming apps, one click to carry on. */
+  /** Start screen: a "Continue watching" row, like the streaming apps, one click to carry on.
+   *  Each card has its own remove button; "Clear all" asks first. Both can be undone. */
   renderSideRecent() {
     const box = $('#sideRecent');
     const seen = new Set();
     const items = (Account.history || []).filter((h) => h.title && !(h.duration && h.position / h.duration > 0.95) && !seen.has(h.title) && seen.add(h.title)).slice(0, 8);
     if (!items.length) return box.replaceChildren();
-    box.replaceChildren(el('h3', {}, t('browse.continue')), el('div', { class: 'cw-row' }, items.map((h, i) => {
+    const actions = el('div', { class: 'cw-actions' });
+    const showClear = () => actions.replaceChildren(el('button', { class: 'cw-clear', type: 'button', onclick: askClear }, icon('i-trash'), t('cw.clear')));
+    const askClear = () => {
+      const no = el('button', { class: 'cw-clear', type: 'button', onclick: showClear }, t('common.cancel'));
+      actions.replaceChildren(el('span', { class: 'cw-ask' }, t('cw.clearAsk')),
+        el('button', { class: 'cw-clear cw-yes', type: 'button', onclick: () => this.clearRecent() }, t('cw.yes')), no);
+      no.focus();
+    };
+    showClear();
+    box.replaceChildren(el('div', { class: 'cw-head' }, el('h3', {}, t('browse.continue')), actions), el('div', { class: 'cw-row' }, items.map((h, i) => {
       const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
       const img = h.source?.image || h.source?.art || '';
-      return el('button', { class: 'cw-card', type: 'button', title: h.title, style: `--i:${i}`, onclick: () => this.resume(h) },
+      const item = el('div', { class: 'cw-item', style: `--i:${i}` });
+      item.append(el('button', { class: 'cw-card', type: 'button', title: h.title, onclick: () => this.resume(h) },
         el('span', { class: 'cw-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' },
           img ? null : el('span', { class: 'ph' }, shortLabel(h.title)),
           el('span', { class: 'cw-play', 'aria-hidden': 'true' }, icon('i-play')),
           pct ? el('i', { class: 'cw-bar' }, el('i', { style: `width:${pct}%` })) : null),
-        el('span', { class: 'cw-text' }, el('b', {}, h.title), el('small', {}, { iptv: 'IPTV', youtube: 'YouTube', music: t('card.musicT'), web: t('card.linkT') }[h.kind] || t('card.fileT'))));
+        el('span', { class: 'cw-text' }, el('b', {}, h.title), el('small', {}, { iptv: 'IPTV', youtube: 'YouTube', music: t('card.musicT'), web: t('card.linkT') }[h.kind] || t('card.fileT')))),
+      el('button', { class: 'cw-remove', type: 'button', title: t('cw.remove'), 'aria-label': `${t('cw.remove')}: ${h.title}`, onclick: () => this.removeRecent(h, item) }, icon('i-x')));
+      return item;
     })));
+  },
+
+  async removeRecent(h, item) {
+    item.classList.add('removing');
+    await new Promise((r) => setTimeout(r, 220));
+    // The row shows one card per title: take every saved entry with that title.
+    const removed = await Account.removeHistory(Account.history.filter((x) => x.title === h.title).map((x) => x.key));
+    toast(t('cw.removed'), 6000, { label: t('cw.undo'), onclick: () => Account.restoreHistory(removed) });
+  },
+
+  async clearRecent() {
+    const removed = await Account.removeHistory(Account.history.map((x) => x.key));
+    toast(t('cw.cleared'), 8000, { label: t('cw.undo'), onclick: () => Account.restoreHistory(removed) });
   },
 
   resume(h) {

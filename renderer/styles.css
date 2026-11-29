@@ -883,6 +883,26 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .cw-text small { font-size: 12px; color: var(--muted); }
 .cw-bar { position: absolute; bottom: 8px; inset-inline: 10px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.3); overflow: hidden; }
 .cw-bar i { display: block; height: 100%; background: var(--red); }
+/* Removing from Continue watching: an × on each card, "Clear all" that asks first */
+.cw-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; }
+.cw-actions { display: flex; align-items: center; gap: 8px; }
+.cw-ask { font-size: 13px; color: var(--muted); }
+.cw-clear { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--muted); background: rgb(var(--fg-rgb) / .05); border: 1px solid var(--line); transition: color var(--fast), background var(--fast), border-color var(--fast); }
+.cw-clear .ic { width: 15px; height: 15px; }
+.cw-clear:hover, .cw-clear:focus-visible { color: var(--text); border-color: var(--line-2); background: rgb(var(--fg-rgb) / .09); }
+.cw-clear.cw-yes { color: #fff; background: var(--red); border-color: transparent; }
+.cw-clear.cw-yes:hover, .cw-clear.cw-yes:focus-visible { background: #e23b32; }
+.cw-clear:focus-visible, .cw-remove:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.cw-item { position: relative; flex: none; scroll-snap-align: start; animation: card-in 520ms var(--ease) backwards; animation-delay: calc(var(--i, 0) * 50ms + 300ms); transition: opacity 200ms var(--ease), transform 200ms var(--ease); }
+.cw-item .cw-card { animation: none; }
+.cw-item.removing { opacity: 0; transform: scale(.9); }
+.cw-remove { position: absolute; top: 8px; inset-inline-end: 8px; z-index: 2; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(0, 0, 0, .62); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, .14); opacity: 0; transform: scale(.8); transition: opacity var(--fast), transform var(--fast) var(--ease), background var(--fast); }
+.cw-remove .ic { width: 15px; height: 15px; stroke-width: 2.4; }
+.cw-item:hover .cw-remove, .cw-item:focus-within .cw-remove { opacity: 1; transform: none; }
+.cw-remove:hover { background: var(--red); }
+@media (hover: none) { .cw-remove { opacity: 1; transform: none; } }
+.toast-action { margin-inline-start: 14px; font-weight: 700; color: var(--gold-ink, var(--gold)); }
+.toast-action:hover { text-decoration: underline; }
 
 /* Friends */
 #s-menu .start-foot { min-height: 0; }

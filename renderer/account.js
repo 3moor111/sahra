@@ -210,6 +210,25 @@ const Account = {
     try { this.history = JSON.parse(localStorage.getItem('sahra.history') || '[]'); } catch { this.history = []; }
   },
 
+  /** Take items off "Continue watching" (one of them, or all). Returns the removed rows, for Undo. */
+  async removeHistory(keys) {
+    const drop = new Set(keys);
+    const removed = this.history.filter((h) => drop.has(h.key));
+    this.history = this.history.filter((h) => !drop.has(h.key));
+    this.emit();
+    if (this.user && this.sb) await this.sb.from('watch_history').delete().eq('user_id', this.user.id).in('key', [...drop]);
+    else { try { localStorage.setItem('sahra.history', JSON.stringify(this.history)); } catch {} }
+    return removed;
+  },
+  async restoreHistory(rows) {
+    if (!rows.length) return;
+    const back = new Set(rows.map((r) => r.key));
+    this.history = [...rows, ...this.history.filter((h) => !back.has(h.key))].sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+    this.emit();
+    if (this.user && this.sb) await this.sb.from('watch_history').upsert(rows.map((r) => ({ key: r.key, kind: r.kind, title: r.title, source: r.source, position: r.position, duration: r.duration, updated_at: r.updated_at, user_id: this.user.id })), { onConflict: 'user_id,key' });
+    else { try { localStorage.setItem('sahra.history', JSON.stringify(this.history)); } catch {} }
+  },
+
   async saveProgress(source, position, duration) {
     const key = this.keyFor(source);
     if (!key || !source.title) return;

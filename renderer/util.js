@@ -24,9 +24,10 @@ function icon(id, cls = 'ic') {
 }
 
 let toastTimer;
-function toast(msg, ms = 2600) {
+function toast(msg, ms = 2600, action) {
   const t = $('#toast');
   t.textContent = msg;
+  if (action) t.append(el('button', { class: 'toast-action', type: 'button', onclick: () => { t.classList.add('hidden'); action.onclick(); } }, action.label));
   t.classList.remove('hidden');
   t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
   clearTimeout(toastTimer);
@@ -102,6 +103,7 @@ function greetingKey() {
 /* ---------- English / Arabic ---------- */
 const I18N = {
   ar: {
+    'cw.remove': 'إزالة', 'cw.clear': 'مسح الكل', 'cw.clearAsk': 'مسح القائمة كلها؟', 'cw.yes': 'نعم، امسح', 'cw.removed': 'أُزيل من متابعة المشاهدة', 'cw.cleared': 'تم مسح متابعة المشاهدة', 'cw.undo': 'تراجع',
     'common.menu': 'القائمة', 'common.or': 'أو ادخل برمز الغرفة', 'common.cancel': 'إلغاء',
     'greet.morning': 'صباح الخير', 'greet.afternoon': 'مساء الخير', 'greet.evening': 'سهرة سعيدة', 'greet.night': 'سهرة سعيدة',
     'auth.lede': 'شاهدوا معاً مع العائلة والأصدقاء أينما كانوا.', 'auth.signin': 'تسجيل الدخول', 'auth.signup': 'إنشاء حساب',
@@ -138,6 +140,7 @@ const I18N = {
     'screen.iptv': 'IPTV', 'screen.link': 'الروابط', 'screen.screen': 'مشاركة الشاشة', 'screen.file': 'ملف فيديو', 'screen.together': 'شاهدوا معاً', 'screen.player': 'قيد التشغيل', 'screen.playlists': 'قوائم التشغيل', 'screen.settings': 'الإعدادات',
   },
   en: {
+    'cw.remove': 'Remove', 'cw.clear': 'Clear all', 'cw.clearAsk': 'Clear the whole list?', 'cw.yes': 'Yes, clear', 'cw.removed': 'Removed from Continue watching', 'cw.cleared': 'Continue watching cleared', 'cw.undo': 'Undo',
     'greet.morning': 'Good morning', 'greet.afternoon': 'Good afternoon', 'greet.evening': 'Good evening', 'greet.night': 'Good evening',
     'acc.unlimited': 'Unlimited', 'room.inRoom': 'Room {code} · {n}',
     'auth.googleWait': 'Finish signing in in your browser…',
