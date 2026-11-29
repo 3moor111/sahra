@@ -207,6 +207,18 @@
         <div class="tv-body browse-mode" id="musicBody"></div>
       </section>
 
+      <section class="screen" id="s-youtube">
+        <header class="tv-nav">
+          <button class="back" data-home type="button" aria-label="Back to start"><svg class="ic"><use href="#i-back"/></svg></button>
+          <svg class="tv-logo" aria-hidden="true"><use href="#logo"/></svg>
+          <b class="tv-section">YouTube</b>
+          <label class="tv-search"><svg class="ic"><use href="#i-search"/></svg><input id="ytSearch" type="search" placeholder="Search YouTube" data-i18n-ph="yt.search" autocomplete="off" /></label>
+          <button id="ytWebsite" class="btn btn-ghost btn-sm" type="button" data-i18n="yt.website">YouTube website</button>
+          <button id="ytAccount" class="btn btn-ghost btn-sm yt-account" type="button">Sign in</button>
+        </header>
+        <div class="tv-body browse-mode" id="ytBody"></div>
+      </section>
+
       <!-- ============ LINK ============ -->
       <section class="screen" id="s-link">
         <div class="glow glow-gold" aria-hidden="true"></div>
@@ -400,6 +412,7 @@
   <script src="room.js"></script>
   <script src="account.js"></script>
   <script src="music.js"></script>
+  <script src="youtube.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -220,8 +220,15 @@ public class SahraWeb extends Plugin {
 
     @PluginMethod
     public void loadURL(PluginCall call) {
-        String id = call.getString("id"), url = call.getString("url", "");
-        getActivity().runOnUiThread(() -> { Site w = views.get(id); if (w != null) w.loadUrl(url); call.resolve(); });
+        String id = call.getString("id"), url = call.getString("url", ""), referer = call.getString("referer");
+        getActivity().runOnUiThread(() -> {
+            Site w = views.get(id);
+            if (w != null) {
+                if (referer != null && !referer.isEmpty()) { Map<String, String> h = new HashMap<>(); h.put("Referer", referer); w.loadUrl(url, h); }
+                else w.loadUrl(url);
+            }
+            call.resolve();
+        });
     }
 
     @PluginMethod

@@ -94,14 +94,23 @@ class WebAdapter {
     this.onNavigate = () => {};
     this.ready = false;
     this.last = { time: 0, paused: true, rate: 1, live: false };
-    const w = (this.view = el('webview', { src: url, allowpopups: true, partition: 'persist:web' }));
+    // YouTube's embedded player needs a site to be on (as for Music); if a video may not be embedded,
+    // the YouTube watch page opens instead.
+    this.embed = /youtube\.com\/embed\//.test(url);
+    const w = (this.view = el('webview', { src: url, allowpopups: true, partition: 'persist:web', httpreferrer: this.embed ? EMBED_REFERRER : undefined }));
     stage.append(w);
+    if (this.embed) this.watchdog = setTimeout(() => {
+      if (this.attached || !this.view.isConnected) return;
+      const id = /embed\/([^?]+)/.exec(url)?.[1];
+      if (id) { toast(t('yt.notEmbeddable'), 5000); this.view.loadURL('https://www.youtube.com/watch?v=' + id); }
+    }, 14000);
 
     w.addEventListener('dom-ready', () => { this.ready = true; try { this.wcId = w.getWebContentsId(); } catch {} });
     w.addEventListener('ipc-message', (e) => {
       const d = e.args[0] || {};
       if (e.channel === 'wt-state') this.last = { ...this.last, ...d };
       if (e.channel === 'wt-video') {
+        if (d.event === 'attached') this.attached = true;
         this.last = { ...this.last, ...d };
         if (d.event !== 'attached') this.onLocal(d.event, this.state());
       }
@@ -133,9 +142,12 @@ class WebAdapter {
     this.view.send('wt-cmd', { action: needSeek ? 'seek' : 'state', time: cmd.time, paused: cmd.paused, customSeek });
   }
 
-  navigate(url) { if (this.ready && this.view.getURL() !== url) this.view.loadURL(url); }
+  navigate(url) {
+    if (!this.ready || this.view.getURL() === url) return;
+    this.view.loadURL(url, /youtube\.com\/embed\//.test(url) ? { httpReferrer: EMBED_REFERRER } : undefined);
+  }
 
-  destroy() { this.view.remove(); }
+  destroy() { clearTimeout(this.watchdog); this.view.remove(); }
 }
 
 class StreamAdapter {
@@ -369,7 +381,7 @@ const Player = {
     $('#playerTitle').textContent = source.title || 'Playing';
     $('#s-player').classList.toggle('music-mode', kind === 'music');
     $('#s-player').classList.toggle('web-mode', kind === 'web');
-    $('#webUrl').classList.toggle('hidden', kind !== 'web');
+    $('#webUrl').classList.toggle('hidden', kind !== 'web' || !!source.yt); // a YouTube video shows its title, not an address
     if (kind === 'web') $('#webUrl').value = opts.url;
     const np = $('#nowPlaying');
     np.querySelector('.np-title').textContent = source.title || 'Playing';

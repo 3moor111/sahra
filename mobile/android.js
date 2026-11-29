@@ -67,7 +67,94 @@
     code ? w.resolve(code) : w.reject(new Error(err || 'Sign-in was cancelled.'));
   }
 
+  // ---------- YouTube account: Google's sign-in for TVs and phones (a code entered at google.com/device) ----------
+  // Only the refresh token is kept (Sahra's private storage), so the person signs in once.
+  const YT_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+  let ytAccess = null;
+  const ytStore = {
+    load: async () => { try { const { value } = await P().Preferences.get({ key: 'youtube' }); return value ? JSON.parse(value) : null; } catch { return null; } },
+    save: (d) => P().Preferences.set({ key: 'youtube', value: JSON.stringify(d) }),
+    clear: () => P().Preferences.remove({ key: 'youtube' }),
+  };
+  const form = (o) => Object.entries(o).map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&');
+  async function ytPost(url, params) {
+    const r = await P().CapacitorHttp.request({ url, method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: form(params), connectTimeout: 20000, readTimeout: 20000 });
+    const j = typeof r.data === 'string' ? (() => { try { return JSON.parse(r.data); } catch { return {}; } })() : (r.data || {});
+    return { status: r.status, j };
+  }
+  async function ytAccessToken(client) {
+    if (ytAccess && ytAccess.expires > Date.now() + 60000) return ytAccess.token;
+    const saved = await ytStore.load();
+    if (!saved?.refresh_token) throw new Error('signed-out');
+    const { status, j } = await ytPost('https://oauth2.googleapis.com/token', { client_id: client.clientId, client_secret: client.clientSecret, refresh_token: saved.refresh_token, grant_type: 'refresh_token' });
+    if (status >= 400) { if (j.error === 'invalid_grant') { await ytStore.clear(); throw new Error('signed-out'); } throw new Error(j.error_description || j.error || 'Google answered ' + status); }
+    ytAccess = { token: j.access_token, expires: Date.now() + (j.expires_in || 3600) * 1000 };
+    return ytAccess.token;
+  }
+  async function ytApi(resource, params, client) {
+    if (!/^[a-zA-Z]+$/.test(resource)) throw new Error('Bad YouTube request');
+    const url = `https://www.googleapis.com/youtube/v3/${resource}?` + new URLSearchParams(params || {});
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const r = await P().CapacitorHttp.request({ url, method: 'GET', headers: { Authorization: 'Bearer ' + (await ytAccessToken(client)) } });
+      if (r.status === 401 && attempt === 0) { ytAccess = null; continue; }
+      const j = typeof r.data === 'string' ? JSON.parse(r.data || '{}') : r.data;
+      if (r.status >= 400) throw new Error(j?.error?.message || 'YouTube answered ' + r.status);
+      return j;
+    }
+  }
+  let ytCancel = null;
+  const youtube = {
+    status: async () => { const s = await ytStore.load(); return s?.refresh_token ? { signedIn: true, profile: s.profile || null } : { signedIn: false }; },
+    api: ytApi,
+    signOut: async () => {
+      const s = await ytStore.load();
+      ytAccess = null;
+      await ytStore.clear();
+      if (s?.refresh_token) ytPost('https://oauth2.googleapis.com/revoke', { token: s.refresh_token }).catch(() => {});
+      return true;
+    },
+    cancel: () => { if (ytCancel) ytCancel(); },
+    // onCode({ code, url }) shows the code; resolves when the person has approved on their other device.
+    signIn: async (client, onCode) => {
+      if (!client?.clientId) throw new Error('YouTube sign-in is not set up yet.');
+      const start = await ytPost('https://oauth2.googleapis.com/device/code', { client_id: client.clientId, scope: YT_SCOPE });
+      if (start.status >= 400) throw new Error(start.j.error_description || start.j.error || 'Google answered ' + start.status);
+      const d = start.j;
+      onCode && onCode({ code: d.user_code, url: d.verification_url || 'https://www.google.com/device' });
+      let interval = (d.interval || 5) * 1000, cancelled = false;
+      ytCancel = () => { cancelled = true; };
+      const until = Date.now() + (d.expires_in || 1800) * 1000;
+      while (Date.now() < until) {
+        await new Promise((r) => setTimeout(r, interval));
+        if (cancelled) throw new Error('Sign-in was cancelled.');
+        const { status, j } = await ytPost('https://oauth2.googleapis.com/token', { client_id: client.clientId, client_secret: client.clientSecret, device_code: d.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' });
+        if (status < 400 && j.refresh_token) {
+          ytAccess = { token: j.access_token, expires: Date.now() + (j.expires_in || 3600) * 1000 };
+          await ytStore.save({ refresh_token: j.refresh_token });
+          let profile = null;
+          try { const me = await ytApi('channels', { part: 'snippet', mine: 'true' }, client); const sn = me.items?.[0]?.snippet; if (sn) profile = { name: sn.title, avatar: sn.thumbnails?.default?.url || '' }; } catch {}
+          await ytStore.save({ refresh_token: j.refresh_token, profile });
+          ytCancel = null;
+          return { signedIn: true, profile };
+        }
+        if (j.error === 'slow_down') interval += 5000;
+        else if (j.error === 'access_denied') throw new Error('Sign-in was cancelled.');
+        else if (j.error && j.error !== 'authorization_pending') throw new Error(j.error_description || j.error);
+      }
+      throw new Error('The code ran out. Try again.');
+    },
+  };
+
   window.sahra = {
+    youtube,
+    ytWeb: async (endpoint, body, hl, gl) => {
+      if (!/^(search|browse|next)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
+      return nativeHttp({
+        url: `https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/' },
+        data: { context: { client: { clientName: 'WEB', clientVersion: '2.20251110.00.00', hl: hl || 'en', gl: gl || 'US' } }, ...body },
+      });
+    },
     xtream: async ({ server, username, password, action, params }) => {
       const u = new URL(server.replace(/\/+$/, '') + '/player_api.php');
       u.searchParams.set('username', username);
@@ -205,7 +292,7 @@
         P().SahraWeb.destroy({ id: this._id });
       });
     }
-    loadURL(url) { this._url = url; return P().SahraWeb.loadURL({ id: this._id, url }); }
+    loadURL(url, opts) { this._url = url; return P().SahraWeb.loadURL({ id: this._id, url, referer: opts && opts.httpReferrer }); }
     getURL() { return this._url; }
     getWebContentsId() { return this._id; }
     async executeJavaScript(code) { const r = await P().SahraWeb.executeJavaScript({ id: this._id, code: String(code) }); try { return JSON.parse(r.json); } catch { return r.json; } }

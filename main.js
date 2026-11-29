@@ -366,3 +366,121 @@ ipcMain.handle('media:prepare', (_e, { url, referer, wcId }) => {
 
 ipcMain.handle('open-external', (_e, url) => { if (/^https?:/.test(url)) shell.openExternal(url); });
 ipcMain.handle('platform', () => process.platform);
+
+// ---------- YouTube account (official YouTube Data API) ----------
+// Google refuses sign-in inside embedded browsers, so YouTube sign-in happens in the person's own
+// browser (OAuth for installed apps: loopback redirect + PKCE). Sahra keeps only the refresh token,
+// encrypted with the OS keychain, so the person signs in once and stays signed in.
+const YT_FILE = () => path.join(app.getPath('userData'), 'youtube.json');
+const YT_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+let ytAccess = null; // { token, expires }
+function ytLoad() {
+  try {
+    const raw = fs.readFileSync(YT_FILE());
+    return JSON.parse(safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(raw) : raw.toString('utf8'));
+  } catch { return null; }
+}
+function ytSave(data) {
+  const json = JSON.stringify(data);
+  fs.writeFileSync(YT_FILE(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(json) : Buffer.from(json, 'utf8'));
+}
+async function ytTokenRequest(params) {
+  const res = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(j.error_description || j.error || `Google answered ${res.status}`); e.code = j.error; throw e; }
+  return j;
+}
+async function ytAccessToken(client) {
+  if (ytAccess && ytAccess.expires > Date.now() + 60000) return ytAccess.token;
+  const saved = ytLoad();
+  if (!saved?.refresh_token) throw new Error('signed-out');
+  try {
+    const j = await ytTokenRequest({ client_id: client.clientId, client_secret: client.clientSecret, refresh_token: saved.refresh_token, grant_type: 'refresh_token' });
+    ytAccess = { token: j.access_token, expires: Date.now() + (j.expires_in || 3600) * 1000 };
+    return ytAccess.token;
+  } catch (e) {
+    // Revoked, or the sign-in ran out: forget it so the screen offers to sign in again.
+    if (e.code === 'invalid_grant') { try { fs.unlinkSync(YT_FILE()); } catch {} throw new Error('signed-out'); }
+    throw e;
+  }
+}
+async function ytApi(resource, params, client) {
+  if (!/^[a-zA-Z]+$/.test(resource)) throw new Error('Bad YouTube request');
+  const url = `https://www.googleapis.com/youtube/v3/${resource}?` + new URLSearchParams(params || {});
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(url, { headers: { Authorization: 'Bearer ' + (await ytAccessToken(client)) } });
+    if (res.status === 401 && attempt === 0) { ytAccess = null; continue; }
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error?.message || `YouTube answered ${res.status}`);
+    return j;
+  }
+}
+ipcMain.handle('yt:status', () => { const s = ytLoad(); return s?.refresh_token ? { signedIn: true, profile: s.profile || null } : { signedIn: false }; });
+ipcMain.handle('yt:api', (_e, { path: resource, params, client }) => ytApi(resource, params, client));
+ipcMain.handle('yt:signout', async () => {
+  const s = ytLoad();
+  ytAccess = null;
+  try { fs.unlinkSync(YT_FILE()); } catch {}
+  if (s?.refresh_token) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(s.refresh_token), { method: 'POST' }).catch(() => {});
+  return true;
+});
+ipcMain.handle('yt:signin', (_e, { client }) => new Promise((resolve, reject) => {
+  if (!client?.clientId) return reject(new Error('YouTube sign-in is not set up yet.'));
+  const crypto = require('crypto');
+  const verifier = crypto.randomBytes(48).toString('base64url');
+  const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+  const state = crypto.randomBytes(16).toString('hex');
+  const page = (title, line) => `<!doctype html><meta charset="utf-8"><title>Sahra</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0b0e;color:#f3efe8;font:16px system-ui,sans-serif;text-align:center"><div><h1 style="font-weight:600;margin:0 0 8px">${title}</h1><p style="color:#a29d95;margin:0">${line}</p></div><script>setTimeout(()=>window.close(),1500)</script>`;
+  let done = false;
+  const server = http.createServer(async (req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1');
+    if (u.pathname !== '/') { res.writeHead(404); return res.end(); }
+    const code = u.searchParams.get('code');
+    const ok = !!code && u.searchParams.get('state') === state;
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(ok ? page('YouTube is connected', 'You can go back to Sahra now.') : page('Sign-in did not finish', 'Go back to Sahra and try again.'));
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    const redirect = `http://127.0.0.1:${server.address().port}`;
+    setTimeout(() => server.close(), 500);
+    if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+    if (!ok) return reject(new Error(u.searchParams.get('error') === 'access_denied' ? 'Sign-in was cancelled.' : 'Sign-in did not finish. Try again.'));
+    try {
+      const j = await ytTokenRequest({ client_id: client.clientId, client_secret: client.clientSecret, code, code_verifier: verifier, redirect_uri: redirect, grant_type: 'authorization_code' });
+      if (!j.refresh_token) throw new Error('Google did not allow staying signed in. Try again.');
+      ytAccess = { token: j.access_token, expires: Date.now() + (j.expires_in || 3600) * 1000 };
+      ytSave({ refresh_token: j.refresh_token });
+      let profile = null;
+      try {
+        const me = await ytApi('channels', { part: 'snippet', mine: 'true' }, client);
+        const sn = me.items?.[0]?.snippet;
+        if (sn) profile = { name: sn.title, avatar: sn.thumbnails?.default?.url || '' };
+      } catch {}
+      ytSave({ refresh_token: j.refresh_token, profile });
+      resolve({ signedIn: true, profile });
+    } catch (e) { reject(e); }
+  });
+  server.on('error', (e) => { if (!done) { done = true; reject(e); } });
+  const timer = setTimeout(() => { if (!done) { done = true; server.close(); reject(new Error('Sign-in timed out. Try again.')); } }, 5 * 60 * 1000);
+  server.listen(0, '127.0.0.1', () => {
+    const q = new URLSearchParams({ client_id: client.clientId, redirect_uri: `http://127.0.0.1:${server.address().port}`, response_type: 'code', scope: YT_SCOPE, code_challenge: challenge, code_challenge_method: 'S256', state, access_type: 'offline', prompt: 'consent select_account' });
+    shell.openExternal('https://accounts.google.com/o/oauth2/v2/auth?' + q);
+  });
+}));
+
+// YouTube search without an account: YouTube's own web API (metadata only; videos play in YouTube's player).
+ipcMain.handle('ytweb', async (_e, { endpoint, body, hl, gl }) => {
+  if (!/^(search|browse|next)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const res = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
+      method: 'POST', signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', 'User-Agent': chromeUA() },
+      body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20251110.00.00', hl: hl || 'en', gl: gl || 'US' } }, ...body }),
+    });
+    if (!res.ok) throw new Error(`YouTube answered ${res.status}`);
+    return await res.json();
+  } finally { clearTimeout(t); }
+});

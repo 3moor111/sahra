@@ -107,6 +107,7 @@ const App = {
     this.bindAuth();
     this.bindIptv();
     Music.bind();
+    YouTube.bind();
     this.bindLink();
     this.bindFile();
     this.bindTogether();
@@ -165,6 +166,7 @@ const App = {
     if (name === 'menu') this.renderMenu();
     if (name === 'iptv' && !this.tvRendered) this.setTab(this.tab);
     if (name === 'music') Music.enter();
+    if (name === 'youtube') YouTube.enter();
     if (name === 'screen') this.loadScreenSources();
     if (name === 'playlists') this.renderAccounts();
     if (name === 'settings') this.renderSettings();
@@ -255,7 +257,7 @@ const App = {
     card?.classList.add('picked');
     $('.cards').classList.add('leaving');
     await new Promise((r) => setTimeout(r, 160));
-    if (option === 'youtube') return this.openLink('https://www.youtube.com');
+    if (option === 'youtube') return this.go('youtube');
     if (option === 'music') return this.go('music');
     this.go(option);
   },
@@ -324,7 +326,7 @@ const App = {
           img ? null : el('span', { class: 'ph' }, shortLabel(h.title)),
           el('span', { class: 'cw-play', 'aria-hidden': 'true' }, icon('i-play')),
           pct ? el('i', { class: 'cw-bar' }, el('i', { style: `width:${pct}%` })) : null),
-        el('span', { class: 'cw-text' }, el('b', {}, h.title), el('small', {}, { iptv: 'IPTV', youtube: 'YouTube', music: t('card.musicT'), web: t('card.linkT') }[h.kind] || t('card.fileT')))),
+        el('span', { class: 'cw-text' }, el('b', {}, h.title), el('small', {}, h.source?.yt ? 'YouTube' : { iptv: 'IPTV', youtube: 'YouTube', music: t('card.musicT'), web: t('card.linkT') }[h.kind] || t('card.fileT')))),
       el('button', { class: 'cw-remove', type: 'button', title: t('cw.remove'), 'aria-label': `${t('cw.remove')}: ${h.title}`, onclick: () => this.removeRecent(h, item) }, icon('i-x')));
       return item;
     })));
@@ -350,6 +352,7 @@ const App = {
       if (!url) return toast('Add the playlist this came from to play it again.');
       this.startPlayback('media', s, { url, live: s.live }, !s.live && h.position > 5 ? h.position : 0);
     } else if (s.kind === 'music') Music.play([{ ...s }], 0);
+    else if (s.yt) YouTube.play({ videoId: s.yt, title: s.title, thumb: s.image });
     else if (s.url) this.openLink(s.url);
   },
 
