@@ -64,8 +64,24 @@ function fmtTime(sec) {
   return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
 }
 
+/** Runtime like "1h 52m" from "01:52:00" or minutes. */
+function fmtRuntime(v) {
+  const p = String(v).split(':').map(Number);
+  const mins = p.length >= 2 ? (p.length === 3 ? p[0] * 60 + p[1] : p[0]) : Number(v) || 0;
+  if (!mins) return '';
+  return mins >= 60 ? `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m` : `${mins}m`;
+}
+
+/** Placeholder label for a channel without a logo: initials for Latin names, the first word for Arabic. */
+function shortLabel(name) {
+  const s = String(name || '').replace(/^[^\p{L}\p{N}]+/u, '');
+  if (/[\u0600-\u06FF]/.test(s)) return s.split(/[\s|\-]+/)[0].slice(0, 8);
+  return initials(s);
+}
+
 function initials(name) {
   const parts = String(name || '?').trim().split(/\s+/);
+  if (/[\u0600-\u06FF]/.test(parts[0])) return parts[0][0]; // Arabic: one letter, never a joined pair
   return (parts.length > 1 ? parts[0][0] + parts[1][0] : parts[0].slice(0, 2)).toUpperCase();
 }
 

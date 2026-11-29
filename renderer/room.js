@@ -298,6 +298,7 @@ const Band = {
 const RoomUI = {
   render(newIds = []) {
     const inRoom = Room.inRoom;
+    $('#app').classList.toggle('in-room', inRoom);
     $('#roomPill').classList.toggle('hidden', !inRoom);
     $('#tgLobby').classList.toggle('hidden', inRoom);
     if (!inRoom) {
@@ -316,7 +317,7 @@ const RoomUI = {
     ul.innerHTML = '';
     for (const m of Room.members) {
       ul.append(el('li', { class: newIds.includes(m.id) ? 'new' : '' }, avatar({ name: m.name, color: m.color }, 'avatar-sm'),
-        el('div', {}, el('div', { class: 'nm' }, m.name + (m.id === Room.id ? ' (you)' : ''), m.host ? ' 👑' : ''), el('div', { class: 'rl' }, m.host ? 'Host' : 'Watching'))));
+        el('div', {}, el('div', { class: 'nm' }, m.name + (m.id === Room.id ? ' (you)' : '')), el('div', { class: 'rl' }, m.host ? 'Host' : 'Watching'))));
     }
     if (App.screen === 'menu') App.renderMenu();
   },

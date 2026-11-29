@@ -3,9 +3,17 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src * http: https: data: blob:; media-src * http: https: blob: data:; connect-src * http: https: ws: wss:; frame-src * http: https:; worker-src 'self' blob:" />
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src * http: https: data: blob:; media-src * http: https: blob: data:; connect-src * http: https: ws: wss:; frame-src * http: https:; worker-src 'self' blob:" />
   <title>Sahra</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap" />
+  <!-- Readex Pro bundled (Latin + Arabic) so the app looks right offline -->
+  <link rel="stylesheet" href="../node_modules/@fontsource/readex-pro/latin-400.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/readex-pro/latin-500.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/readex-pro/latin-600.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/readex-pro/latin-700.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/readex-pro/arabic-400.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/readex-pro/arabic-500.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/readex-pro/arabic-600.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/readex-pro/arabic-700.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>

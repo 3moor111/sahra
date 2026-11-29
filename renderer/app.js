@@ -175,7 +175,7 @@ const App = {
   },
 
   renderMenu() {
-    $('#greeting').textContent = `${t(greetingKey())}, ${Account.me.name}`;
+    $('#greeting').textContent = `${t(greetingKey())}${settings.get().lang === 'ar' ? '، ' : ', '}${Account.me.name}`;
     this.renderTogetherBar();
     this.renderCorner();
     const strip = $('#friendsStrip');
@@ -329,11 +329,13 @@ const App = {
     const key = kind + ':' + this.iptv.acc.id;
     const found = this.goodCats[key] || (this.goodCats[key] = []);
     if (found.length >= want) return found;
-    const cats = (await this.iptv.categories(kind)).slice(1);
-    for (const cat of cats.slice(found.done || 0, 14)) {
+    // Names providers use for notice boards rather than real content.
+    const NOTICE = /offer|review|contact|support|telegram|announce|notice|scam|info|whatsapp|renew|عرض|عروض|آراء|اراء|تواصل|تعليمات|إعلان|اعلان|هام|تيلجرام|تلجرام|جدول|دعم|تجديد/i;
+    const cats = (await this.iptv.categories(kind)).slice(1).filter((c) => !NOTICE.test(c.name));
+    for (const cat of cats.slice(found.done || 0, 16)) {
       found.done = (found.done || 0) + 1;
       const items = await this.iptv.items(kind, cat.id).catch(() => []);
-      if (items.length >= 6) found.push({ cat, items });
+      if (items.length >= 8) found.push({ cat, items });
       if (found.length >= want) break;
     }
     return found;
@@ -348,7 +350,6 @@ const App = {
     if (!backdrop) { bg.classList.add('blurred'); if (item.logo) hero.append(el('div', { class: 'hero-poster', style: `background-image:url("${item.logo.replace(/"/g, '%22')}")` })); }
     const meta = this.metaLine(info, item);
     hero.append(el('div', { class: 'hero-text' },
-      el('span', { class: 'hero-kicker' }, item.kind === 'series' ? 'Series' : 'Film'),
       el('h2', { class: 'hero-title' }, info.name || item.name),
       meta,
       info.plot || info.description ? el('p', { class: 'hero-plot' }, info.plot || info.description) : null,
@@ -361,9 +362,10 @@ const App = {
     const rating = parseFloat(info.rating || info.rating_5based * 2 || item.raw?.rating || 0);
     const year = (info.releasedate || info.releaseDate || info.release_date || item.raw?.year || '').toString().slice(0, 4);
     return el('div', { class: 'meta' },
+      el('span', { class: 'kind' }, item.kind === 'series' ? 'Series' : 'Film'),
       rating ? el('span', { class: 'badge badge-gold' }, icon('i-star'), rating.toFixed(1)) : null,
       year ? el('span', {}, year) : null,
-      info.duration ? el('span', {}, info.duration.replace(/^00:/, '').replace(/^0/, '')) : null,
+      info.duration ? el('span', {}, fmtRuntime(info.duration)) : null,
       info.genre ? el('span', {}, info.genre.split(/[,/]/).slice(0, 3).join(' · ')) : null);
   },
 
@@ -383,7 +385,7 @@ const App = {
     const strip = el('div', { class: 'strip' }, history.map((h, i) => {
       const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
       return el('button', { class: 'channel-card', type: 'button', style: `--i:${i}`, onclick: () => this.resume(h) },
-        el('div', { class: 'channel-img', style: h.source?.image ? `background:center/cover url("${h.source.image.replace(/"/g, '%22')}")` : '' }, h.source?.image ? null : el('span', { class: 'ph' }, initials(h.title)),
+        el('div', { class: 'channel-img', style: h.source?.image ? `background:center/cover url("${h.source.image.replace(/"/g, '%22')}")` : '' }, h.source?.image ? null : el('span', { class: 'ph' }, shortLabel(h.title)),
           pct ? el('i', { style: `position:absolute;inset:auto 0 0 0;height:4px;background:linear-gradient(90deg,var(--red) ${pct}%,rgba(255,255,255,.2) ${pct}%)` }) : null),
         el('span', { class: 'channel-name' }, h.title));
     }));
@@ -394,7 +396,7 @@ const App = {
     const img = (item.logo || '').replace(/"/g, '%22');
     if (item.kind === 'live') {
       return el('button', { class: 'channel-card', type: 'button', title: item.name, style: `--i:${i}`, onclick: () => this.playIptv(item) },
-        el('div', { class: 'channel-img' }, el('span', { class: 'badge badge-live' }, 'LIVE'), img ? el('img', { src: item.logo, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(el('span', { class: 'ph' }, initials(item.name))) }) : el('span', { class: 'ph' }, initials(item.name))),
+        el('div', { class: 'channel-img' }, el('span', { class: 'badge badge-live' }, 'LIVE'), img ? el('img', { src: item.logo, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(el('span', { class: 'ph' }, shortLabel(item.name))) }) : el('span', { class: 'ph' }, shortLabel(item.name))),
         el('span', { class: 'channel-name' }, item.name));
     }
     const rating = parseFloat(item.raw?.rating || 0);
@@ -416,7 +418,8 @@ const App = {
     const chips = el('div', { class: 'cat-chips' });
     const count = el('span', { class: 'count' });
     const grid = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') });
-    body.append(el('div', { class: 'browse-head' }, el('h2', {}, t('nav.' + kind)), chips, count), grid);
+    const nudge = (d) => chips.scrollBy({ left: (document.dir === 'rtl' ? -d : d) * chips.clientWidth * 0.7, behavior: 'smooth' });
+    body.append(el('div', { class: 'browse-head' }, el('h2', {}, t('nav.' + kind)), el('div', { class: 'chips-wrap' }, chips, el('div', { class: 'row-nav' }, el('button', { type: 'button', 'aria-label': 'Previous categories', onclick: () => nudge(-1) }, icon('i-back')), el('button', { type: 'button', 'aria-label': 'More categories', onclick: () => nudge(1) }, icon('i-chevron')))), count), grid);
     grid.replaceWith(this.skeletonRow(kind));
     let cats;
     try { cats = await this.iptv.categories(kind); } catch (e) { body.append(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); return; }
@@ -432,7 +435,7 @@ const App = {
     for (const c of cats) chips.append(el('button', { class: 'chip', type: 'button', 'data-id': c.id, onclick: () => open(c.id) }, c.name));
     if (!catId) catId = ((await this.goodCategories(kind, 1))[0]?.cat || cats[1] || cats[0]).id;
     open(catId);
-    setTimeout(() => chips.querySelector('.chip.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }), 50);
+    setTimeout(() => chips.querySelector('.chip.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }), 50);
   },
 
   async search(q) {
@@ -476,7 +479,6 @@ const App = {
       el('button', { class: 'back back-glass', type: 'button', 'aria-label': 'Back', onclick: () => this.closeDetail() }, icon('i-back')),
       el('div', { class: 'detail-inner' },
         el('div', { class: 'detail-info' },
-          el('span', { class: 'hero-kicker' }, isSeries ? 'Series' : 'Film'),
           el('h2', { class: 'detail-title' }, info.name || item.name),
           this.metaLine(info, item),
           chipList('Genres', info.genre),
@@ -486,7 +488,7 @@ const App = {
           el('div', { class: 'detail-actions' },
             el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => { const it = playItem || firstEp(); it && this.playIptv(it); } }, icon('i-play'), isSeries ? 'Play episode 1' : 'Play'),
             Room.inRoom ? null : el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => { if (await this.ensureRoom()) { const it = playItem || firstEp(); it && this.playIptv(it); } } }, icon('i-users'), 'Watch together'))),
-        isSeries ? this.episodePanel(item, info, seasons) : el('aside', { class: 'side-panel glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
+        isSeries ? this.episodePanel(item, info, seasons) : el('aside', { class: 'side-panel side-movie glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
           el('p', { class: 'muted small' }, 'Plays from your IPTV playlist. In a room, family without the playlist get your picture streamed to them.')))));
   },
 

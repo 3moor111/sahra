@@ -40,7 +40,7 @@ input { caret-color: var(--gold); }
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
-.micro { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); }
+.micro { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); }
 [dir="rtl"] .micro { letter-spacing: 0; text-transform: none; font-size: 12px; }
 .num { font-variant-numeric: tabular-nums; }
 .grow { flex: 1; min-width: 0; }
@@ -80,7 +80,7 @@ select.input { appearance: none; padding-inline-end: 34px; background-image: lin
 [dir="rtl"] select.input { background-position: 18px 52%, 13px 52%; }
 select.input option { background: var(--bg-2); }
 .select-quiet { width: auto; min-width: 150px; }
-.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .form { display: flex; flex-direction: column; gap: 14px; }
 .form-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -93,7 +93,7 @@ select.input option { background: var(--bg-2); }
 .chip { height: 34px; padding: 0 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); font-size: 13px; color: var(--text); transition: background var(--fast), border-color var(--fast); white-space: nowrap; }
 .chip:hover { background: rgba(255, 255, 255, 0.12); }
 .chip.active { background: var(--text); color: #111; border-color: transparent; font-weight: 600; }
-.switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: 13px; color: var(--muted); }
+.switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; color: var(--muted); }
 .switch input { position: absolute; opacity: 0; pointer-events: none; }
 .switch .track { width: 38px; height: 22px; border-radius: 22px; background: var(--bg-4); position: relative; transition: background var(--mid); flex-shrink: 0; }
 .switch .track i { position: absolute; top: 3px; inset-inline-start: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform var(--mid) var(--ease); }
@@ -205,7 +205,7 @@ main#screens { position: absolute; inset: 0; }
 
 /* ---------- IPTV: streaming app layout ---------- */
 #s-iptv { overflow: hidden; }
-.tv-nav { position: absolute; z-index: 15; top: 0; inset-inline: 0; height: 68px; display: flex; align-items: center; gap: 16px; padding: 0 20px; padding-inline-end: 190px; background: linear-gradient(rgba(11,11,14,0.92), rgba(11,11,14,0)); transition: background var(--mid); }
+.tv-nav { position: absolute; z-index: 15; top: 0; inset-inline: 0; height: 68px; display: flex; align-items: center; gap: 16px; padding: 0 20px; padding-inline-end: 76px; background: linear-gradient(rgba(11,11,14,0.92), rgba(11,11,14,0)); transition: background var(--mid); }
 .tv-nav.solid { background: rgba(11, 11, 14, 0.94); backdrop-filter: blur(16px); }
 .tv-logo { width: 30px; height: 30px; }
 .tv-tabs { display: flex; gap: 4px; }
@@ -349,14 +349,17 @@ main#screens { position: absolute; inset: 0; }
 .friend { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px; border-radius: 12px; }
 .friend:hover { background: rgba(255,255,255,0.05); }
 .friend-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.friend-status { font-size: 12px; color: var(--muted-2); display: flex; align-items: center; gap: 6px; }
+.friend-status { font-size: 13px; color: var(--muted-2); display: flex; align-items: center; gap: 6px; }
 .friend.online .friend-status { color: var(--ok); }
 .friend.inroom .friend-status { color: var(--gold); }
 .empty-note { color: var(--muted-2); font-size: 13px; padding: 8px; line-height: 1.5; }
 .swatches { display: flex; gap: 10px; }
 .swatches button { width: 30px; height: 30px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 2px rgba(0,0,0,0.25); transition: transform var(--fast) var(--ease), box-shadow var(--fast); }
 .swatches button[aria-pressed="true"] { transform: scale(1.15); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
-.advanced summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.advanced summary { cursor: pointer; color: var(--muted); font-size: 14px; list-style: none; display: inline-flex; align-items: center; gap: 8px; }
+.advanced summary::-webkit-details-marker { display: none; }
+.advanced summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform var(--mid) var(--ease); }
+.advanced[open] summary::before { transform: rotate(45deg); }
 .advanced[open] summary { margin-bottom: 12px; }
 .account-list { display: flex; flex-direction: column; gap: 8px; }
 .account-row { display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,0.04); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
@@ -390,14 +393,14 @@ main#screens { position: absolute; inset: 0; }
 .code-text { font-size: 24px; font-weight: 700; letter-spacing: 0.16em; font-variant-numeric: tabular-nums; }
 .people { display: flex; flex-direction: column; gap: 8px; }
 .people li { display: flex; align-items: center; gap: 10px; animation: item-in var(--slow) var(--ease); }
-.people li .nm { font-weight: 500; font-size: 14px; }
-.people li .rl { font-size: 12px; color: var(--muted-2); }
+.people li .nm { font-weight: 500; font-size: 15px; }
+.people li .rl { font-size: 13px; color: var(--muted); }
 .people li .crown { color: var(--gold); width: 14px; height: 14px; }
-.chat { flex: 1; min-height: 90px; max-height: 240px; overflow: auto; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.chat { flex: 1; min-height: 90px; max-height: 240px; overflow: auto; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
 .msg { animation: item-in var(--mid) var(--ease); line-height: 1.45; overflow-wrap: anywhere; }
 .msg b { font-weight: 600; margin-inline-end: 6px; }
 .msg.me b { color: var(--gold); }
-.msg.sys { color: var(--muted-2); font-size: 13px; }
+.msg.sys { color: var(--muted); font-size: 14px; }
 .reactions { display: flex; justify-content: space-between; }
 .reactions button { font-size: 20px; width: 40px; height: 40px; border-radius: 12px; transition: background var(--fast), transform var(--fast) var(--ease); }
 .reactions button:hover { background: rgba(255,255,255,0.08); transform: scale(1.15); }
@@ -458,3 +461,20 @@ main#screens { position: absolute; inset: 0; }
   .cards { grid-template-columns: repeat(6, minmax(0, 150px)); gap: 12px; }
   .card small { display: none; }
 }
+
+/* Provider text (Arabic or English) takes its own direction, whatever the UI language */
+.poster-name, .channel-name, .hero-title, .hero-plot, .detail-title, .detail-plot, .chip, .ep-title, .msg, .friend-name,
+.row-head h3, .np-title, .player-title, .channel-img .ph, .poster-img, .people .nm, .account-row b { unicode-bidi: plaintext; text-align: start; }
+.meta .kind { color: var(--text); font-weight: 600; }
+/* Films: the side panel fits its poster, no empty glass */
+.side-panel.side-movie { align-self: center; }
+.side-movie .sp-poster { max-height: 58vh; }
+/* Category chips: edge fade and arrows, like the rows */
+.chips-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.chips-wrap .cat-chips { flex: 1; min-width: 0; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); }
+[dir="rtl"] .chips-wrap .cat-chips { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - 48px), transparent); }
+.channel-img .ph { font-size: 20px; }
+/* Leave room in the IPTV bar for the corner pills while in a room; the now-playing pill hides there */
+.app.in-room .tv-nav { padding-inline-end: 280px; }
+.app[data-screen="iptv"] #nowPlaying { display: none !important; }
+.count, .tr-label, .room-pill, .status-pill, .friends-strip .f { unicode-bidi: plaintext; }

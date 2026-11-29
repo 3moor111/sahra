@@ -44,7 +44,7 @@ input { caret-color: var(--gold); }
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
-.micro { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); }
+.micro { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); }
 [dir="rtl"] .micro { letter-spacing: 0; text-transform: none; font-size: 12px; }
 .num { font-variant-numeric: tabular-nums; }
 .grow { flex: 1; min-width: 0; }
@@ -84,7 +84,7 @@ select.input { appearance: none; padding-inline-end: 34px; background-image: lin
 [dir="rtl"] select.input { background-position: 18px 52%, 13px 52%; }
 select.input option { background: var(--bg-2); }
 .select-quiet { width: auto; min-width: 150px; }
-.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .form { display: flex; flex-direction: column; gap: 14px; }
 .form-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -97,7 +97,7 @@ select.input option { background: var(--bg-2); }
 .chip { height: 34px; padding: 0 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); font-size: 13px; color: var(--text); transition: background var(--fast), border-color var(--fast); white-space: nowrap; }
 .chip:hover { background: rgba(255, 255, 255, 0.12); }
 .chip.active { background: var(--text); color: #111; border-color: transparent; font-weight: 600; }
-.switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: 13px; color: var(--muted); }
+.switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; color: var(--muted); }
 .switch input { position: absolute; opacity: 0; pointer-events: none; }
 .switch .track { width: 38px; height: 22px; border-radius: 22px; background: var(--bg-4); position: relative; transition: background var(--mid); flex-shrink: 0; }
 .switch .track i { position: absolute; top: 3px; inset-inline-start: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform var(--mid) var(--ease); }
@@ -209,7 +209,7 @@ main#screens { position: absolute; inset: 0; }
 
 /* ---------- IPTV: streaming app layout ---------- */
 #s-iptv { overflow: hidden; }
-.tv-nav { position: absolute; z-index: 15; top: 0; inset-inline: 0; height: 68px; display: flex; align-items: center; gap: 16px; padding: 0 20px; padding-inline-end: 190px; background: linear-gradient(rgba(11,11,14,0.92), rgba(11,11,14,0)); transition: background var(--mid); }
+.tv-nav { position: absolute; z-index: 15; top: 0; inset-inline: 0; height: 68px; display: flex; align-items: center; gap: 16px; padding: 0 20px; padding-inline-end: 76px; background: linear-gradient(rgba(11,11,14,0.92), rgba(11,11,14,0)); transition: background var(--mid); }
 .tv-nav.solid { background: rgba(11, 11, 14, 0.94); backdrop-filter: blur(16px); }
 .tv-logo { width: 30px; height: 30px; }
 .tv-tabs { display: flex; gap: 4px; }
@@ -353,14 +353,17 @@ main#screens { position: absolute; inset: 0; }
 .friend { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px; border-radius: 12px; }
 .friend:hover { background: rgba(255,255,255,0.05); }
 .friend-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.friend-status { font-size: 12px; color: var(--muted-2); display: flex; align-items: center; gap: 6px; }
+.friend-status { font-size: 13px; color: var(--muted-2); display: flex; align-items: center; gap: 6px; }
 .friend.online .friend-status { color: var(--ok); }
 .friend.inroom .friend-status { color: var(--gold); }
 .empty-note { color: var(--muted-2); font-size: 13px; padding: 8px; line-height: 1.5; }
 .swatches { display: flex; gap: 10px; }
 .swatches button { width: 30px; height: 30px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 2px rgba(0,0,0,0.25); transition: transform var(--fast) var(--ease), box-shadow var(--fast); }
 .swatches button[aria-pressed="true"] { transform: scale(1.15); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
-.advanced summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.advanced summary { cursor: pointer; color: var(--muted); font-size: 14px; list-style: none; display: inline-flex; align-items: center; gap: 8px; }
+.advanced summary::-webkit-details-marker { display: none; }
+.advanced summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform var(--mid) var(--ease); }
+.advanced[open] summary::before { transform: rotate(45deg); }
 .advanced[open] summary { margin-bottom: 12px; }
 .account-list { display: flex; flex-direction: column; gap: 8px; }
 .account-row { display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,0.04); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
@@ -394,14 +397,14 @@ main#screens { position: absolute; inset: 0; }
 .code-text { font-size: 24px; font-weight: 700; letter-spacing: 0.16em; font-variant-numeric: tabular-nums; }
 .people { display: flex; flex-direction: column; gap: 8px; }
 .people li { display: flex; align-items: center; gap: 10px; animation: item-in var(--slow) var(--ease); }
-.people li .nm { font-weight: 500; font-size: 14px; }
-.people li .rl { font-size: 12px; color: var(--muted-2); }
+.people li .nm { font-weight: 500; font-size: 15px; }
+.people li .rl { font-size: 13px; color: var(--muted); }
 .people li .crown { color: var(--gold); width: 14px; height: 14px; }
-.chat { flex: 1; min-height: 90px; max-height: 240px; overflow: auto; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.chat { flex: 1; min-height: 90px; max-height: 240px; overflow: auto; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
 .msg { animation: item-in var(--mid) var(--ease); line-height: 1.45; overflow-wrap: anywhere; }
 .msg b { font-weight: 600; margin-inline-end: 6px; }
 .msg.me b { color: var(--gold); }
-.msg.sys { color: var(--muted-2); font-size: 13px; }
+.msg.sys { color: var(--muted); font-size: 14px; }
 .reactions { display: flex; justify-content: space-between; }
 .reactions button { font-size: 20px; width: 40px; height: 40px; border-radius: 12px; transition: background var(--fast), transform var(--fast) var(--ease); }
 .reactions button:hover { background: rgba(255,255,255,0.08); transform: scale(1.15); }
@@ -462,6 +465,23 @@ main#screens { position: absolute; inset: 0; }
   .cards { grid-template-columns: repeat(6, minmax(0, 150px)); gap: 12px; }
   .card small { display: none; }
 }
+
+/* Provider text (Arabic or English) takes its own direction, whatever the UI language */
+.poster-name, .channel-name, .hero-title, .hero-plot, .detail-title, .detail-plot, .chip, .ep-title, .msg, .friend-name,
+.row-head h3, .np-title, .player-title, .channel-img .ph, .poster-img, .people .nm, .account-row b { unicode-bidi: plaintext; text-align: start; }
+.meta .kind { color: var(--text); font-weight: 600; }
+/* Films: the side panel fits its poster, no empty glass */
+.side-panel.side-movie { align-self: center; }
+.side-movie .sp-poster { max-height: 58vh; }
+/* Category chips: edge fade and arrows, like the rows */
+.chips-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.chips-wrap .cat-chips { flex: 1; min-width: 0; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); }
+[dir="rtl"] .chips-wrap .cat-chips { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - 48px), transparent); }
+.channel-img .ph { font-size: 20px; }
+/* Leave room in the IPTV bar for the corner pills while in a room; the now-playing pill hides there */
+.app.in-room .tv-nav { padding-inline-end: 280px; }
+.app[data-screen="iptv"] #nowPlaying { display: none !important; }
+.count, .tr-label, .room-pill, .status-pill, .friends-strip .f { unicode-bidi: plaintext; }
 
 /* preview frame */
 .app { height: 100%; }
@@ -832,8 +852,24 @@ function fmtTime(sec) {
   return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
 }
 
+/** Runtime like "1h 52m" from "01:52:00" or minutes. */
+function fmtRuntime(v) {
+  const p = String(v).split(':').map(Number);
+  const mins = p.length >= 2 ? (p.length === 3 ? p[0] * 60 + p[1] : p[0]) : Number(v) || 0;
+  if (!mins) return '';
+  return mins >= 60 ? `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m` : `${mins}m`;
+}
+
+/** Placeholder label for a channel without a logo: initials for Latin names, the first word for Arabic. */
+function shortLabel(name) {
+  const s = String(name || '').replace(/^[^\p{L}\p{N}]+/u, '');
+  if (/[\u0600-\u06FF]/.test(s)) return s.split(/[\s|\-]+/)[0].slice(0, 8);
+  return initials(s);
+}
+
 function initials(name) {
   const parts = String(name || '?').trim().split(/\s+/);
+  if (/[\u0600-\u06FF]/.test(parts[0])) return parts[0][0]; // Arabic: one letter, never a joined pair
   return (parts.length > 1 ? parts[0][0] + parts[1][0] : parts[0].slice(0, 2)).toUpperCase();
 }
 
@@ -1571,6 +1607,7 @@ const Band = {
 const RoomUI = {
   render(newIds = []) {
     const inRoom = Room.inRoom;
+    $('#app').classList.toggle('in-room', inRoom);
     $('#roomPill').classList.toggle('hidden', !inRoom);
     $('#tgLobby').classList.toggle('hidden', inRoom);
     if (!inRoom) {
@@ -1589,7 +1626,7 @@ const RoomUI = {
     ul.innerHTML = '';
     for (const m of Room.members) {
       ul.append(el('li', { class: newIds.includes(m.id) ? 'new' : '' }, avatar({ name: m.name, color: m.color }, 'avatar-sm'),
-        el('div', {}, el('div', { class: 'nm' }, m.name + (m.id === Room.id ? ' (you)' : ''), m.host ? ' 👑' : ''), el('div', { class: 'rl' }, m.host ? 'Host' : 'Watching'))));
+        el('div', {}, el('div', { class: 'nm' }, m.name + (m.id === Room.id ? ' (you)' : '')), el('div', { class: 'rl' }, m.host ? 'Host' : 'Watching'))));
     }
     if (App.screen === 'menu') App.renderMenu();
   },
@@ -2188,7 +2225,7 @@ const App = {
   },
 
   renderMenu() {
-    $('#greeting').textContent = `${t(greetingKey())}, ${Account.me.name}`;
+    $('#greeting').textContent = `${t(greetingKey())}${settings.get().lang === 'ar' ? '، ' : ', '}${Account.me.name}`;
     this.renderTogetherBar();
     this.renderCorner();
     const strip = $('#friendsStrip');
@@ -2342,11 +2379,13 @@ const App = {
     const key = kind + ':' + this.iptv.acc.id;
     const found = this.goodCats[key] || (this.goodCats[key] = []);
     if (found.length >= want) return found;
-    const cats = (await this.iptv.categories(kind)).slice(1);
-    for (const cat of cats.slice(found.done || 0, 14)) {
+    // Names providers use for notice boards rather than real content.
+    const NOTICE = /offer|review|contact|support|telegram|announce|notice|scam|info|whatsapp|renew|عرض|عروض|آراء|اراء|تواصل|تعليمات|إعلان|اعلان|هام|تيلجرام|تلجرام|جدول|دعم|تجديد/i;
+    const cats = (await this.iptv.categories(kind)).slice(1).filter((c) => !NOTICE.test(c.name));
+    for (const cat of cats.slice(found.done || 0, 16)) {
       found.done = (found.done || 0) + 1;
       const items = await this.iptv.items(kind, cat.id).catch(() => []);
-      if (items.length >= 6) found.push({ cat, items });
+      if (items.length >= 8) found.push({ cat, items });
       if (found.length >= want) break;
     }
     return found;
@@ -2361,7 +2400,6 @@ const App = {
     if (!backdrop) { bg.classList.add('blurred'); if (item.logo) hero.append(el('div', { class: 'hero-poster', style: `background-image:url("${item.logo.replace(/"/g, '%22')}")` })); }
     const meta = this.metaLine(info, item);
     hero.append(el('div', { class: 'hero-text' },
-      el('span', { class: 'hero-kicker' }, item.kind === 'series' ? 'Series' : 'Film'),
       el('h2', { class: 'hero-title' }, info.name || item.name),
       meta,
       info.plot || info.description ? el('p', { class: 'hero-plot' }, info.plot || info.description) : null,
@@ -2374,9 +2412,10 @@ const App = {
     const rating = parseFloat(info.rating || info.rating_5based * 2 || item.raw?.rating || 0);
     const year = (info.releasedate || info.releaseDate || info.release_date || item.raw?.year || '').toString().slice(0, 4);
     return el('div', { class: 'meta' },
+      el('span', { class: 'kind' }, item.kind === 'series' ? 'Series' : 'Film'),
       rating ? el('span', { class: 'badge badge-gold' }, icon('i-star'), rating.toFixed(1)) : null,
       year ? el('span', {}, year) : null,
-      info.duration ? el('span', {}, info.duration.replace(/^00:/, '').replace(/^0/, '')) : null,
+      info.duration ? el('span', {}, fmtRuntime(info.duration)) : null,
       info.genre ? el('span', {}, info.genre.split(/[,/]/).slice(0, 3).join(' · ')) : null);
   },
 
@@ -2396,7 +2435,7 @@ const App = {
     const strip = el('div', { class: 'strip' }, history.map((h, i) => {
       const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
       return el('button', { class: 'channel-card', type: 'button', style: `--i:${i}`, onclick: () => this.resume(h) },
-        el('div', { class: 'channel-img', style: h.source?.image ? `background:center/cover url("${h.source.image.replace(/"/g, '%22')}")` : '' }, h.source?.image ? null : el('span', { class: 'ph' }, initials(h.title)),
+        el('div', { class: 'channel-img', style: h.source?.image ? `background:center/cover url("${h.source.image.replace(/"/g, '%22')}")` : '' }, h.source?.image ? null : el('span', { class: 'ph' }, shortLabel(h.title)),
           pct ? el('i', { style: `position:absolute;inset:auto 0 0 0;height:4px;background:linear-gradient(90deg,var(--red) ${pct}%,rgba(255,255,255,.2) ${pct}%)` }) : null),
         el('span', { class: 'channel-name' }, h.title));
     }));
@@ -2407,7 +2446,7 @@ const App = {
     const img = (item.logo || '').replace(/"/g, '%22');
     if (item.kind === 'live') {
       return el('button', { class: 'channel-card', type: 'button', title: item.name, style: `--i:${i}`, onclick: () => this.playIptv(item) },
-        el('div', { class: 'channel-img' }, el('span', { class: 'badge badge-live' }, 'LIVE'), img ? el('img', { src: item.logo, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(el('span', { class: 'ph' }, initials(item.name))) }) : el('span', { class: 'ph' }, initials(item.name))),
+        el('div', { class: 'channel-img' }, el('span', { class: 'badge badge-live' }, 'LIVE'), img ? el('img', { src: item.logo, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(el('span', { class: 'ph' }, shortLabel(item.name))) }) : el('span', { class: 'ph' }, shortLabel(item.name))),
         el('span', { class: 'channel-name' }, item.name));
     }
     const rating = parseFloat(item.raw?.rating || 0);
@@ -2429,7 +2468,8 @@ const App = {
     const chips = el('div', { class: 'cat-chips' });
     const count = el('span', { class: 'count' });
     const grid = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') });
-    body.append(el('div', { class: 'browse-head' }, el('h2', {}, t('nav.' + kind)), chips, count), grid);
+    const nudge = (d) => chips.scrollBy({ left: (document.dir === 'rtl' ? -d : d) * chips.clientWidth * 0.7, behavior: 'smooth' });
+    body.append(el('div', { class: 'browse-head' }, el('h2', {}, t('nav.' + kind)), el('div', { class: 'chips-wrap' }, chips, el('div', { class: 'row-nav' }, el('button', { type: 'button', 'aria-label': 'Previous categories', onclick: () => nudge(-1) }, icon('i-back')), el('button', { type: 'button', 'aria-label': 'More categories', onclick: () => nudge(1) }, icon('i-chevron')))), count), grid);
     grid.replaceWith(this.skeletonRow(kind));
     let cats;
     try { cats = await this.iptv.categories(kind); } catch (e) { body.append(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); return; }
@@ -2445,7 +2485,7 @@ const App = {
     for (const c of cats) chips.append(el('button', { class: 'chip', type: 'button', 'data-id': c.id, onclick: () => open(c.id) }, c.name));
     if (!catId) catId = ((await this.goodCategories(kind, 1))[0]?.cat || cats[1] || cats[0]).id;
     open(catId);
-    setTimeout(() => chips.querySelector('.chip.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }), 50);
+    setTimeout(() => chips.querySelector('.chip.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }), 50);
   },
 
   async search(q) {
@@ -2489,7 +2529,6 @@ const App = {
       el('button', { class: 'back back-glass', type: 'button', 'aria-label': 'Back', onclick: () => this.closeDetail() }, icon('i-back')),
       el('div', { class: 'detail-inner' },
         el('div', { class: 'detail-info' },
-          el('span', { class: 'hero-kicker' }, isSeries ? 'Series' : 'Film'),
           el('h2', { class: 'detail-title' }, info.name || item.name),
           this.metaLine(info, item),
           chipList('Genres', info.genre),
@@ -2499,7 +2538,7 @@ const App = {
           el('div', { class: 'detail-actions' },
             el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => { const it = playItem || firstEp(); it && this.playIptv(it); } }, icon('i-play'), isSeries ? 'Play episode 1' : 'Play'),
             Room.inRoom ? null : el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => { if (await this.ensureRoom()) { const it = playItem || firstEp(); it && this.playIptv(it); } } }, icon('i-users'), 'Watch together'))),
-        isSeries ? this.episodePanel(item, info, seasons) : el('aside', { class: 'side-panel glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
+        isSeries ? this.episodePanel(item, info, seasons) : el('aside', { class: 'side-panel side-movie glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
           el('p', { class: 'muted small' }, 'Plays from your IPTV playlist. In a room, family without the playlist get your picture streamed to them.')))));
   },
 
