@@ -128,6 +128,29 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 
+// Website logins (YouTube, Google, Shahid…) live in the website profile's cookies. Chromium writes
+// them to disk only every so often, so save them when a login changes and before quitting;
+// otherwise closing the app soon after signing in can lose the login.
+let flushTimer;
+function flushWebLogins() {
+  const ses = session.fromPartition(WEB_PARTITION);
+  return Promise.all([ses.cookies.flushStore().catch(() => {}), Promise.resolve(ses.flushStorageData())]);
+}
+app.whenReady().then(() => {
+  session.fromPartition(WEB_PARTITION).cookies.on('changed', (_e, cookie) => {
+    if (!/(google|youtube)\.com$/.test(cookie.domain.replace(/^\./, ''))) return;
+    clearTimeout(flushTimer);
+    flushTimer = setTimeout(flushWebLogins, 1500);
+  });
+});
+let flushedOnQuit = false;
+app.on('before-quit', (e) => {
+  if (flushedOnQuit) return;
+  e.preventDefault();
+  flushedOnQuit = true;
+  Promise.race([flushWebLogins(), new Promise((r) => setTimeout(r, 1500))]).finally(() => app.quit());
+});
+
 // ---------- IPC ----------
 
 async function fetchText(url, timeoutMs = 20000) {
