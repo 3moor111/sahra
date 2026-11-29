@@ -11,7 +11,28 @@ const App = {
   stack: [],
   tab: 'home',
 
+  /** Opening: the crescent turns in, the Sadu band weaves up, the star lights, the name appears.
+   * Any key or click skips it. */
+  playIntro() {
+    const intro = $('#intro');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    intro.classList.add('play');
+    return new Promise((resolve) => {
+      const done = () => { clearTimeout(timer); removeEventListener('keydown', done); intro.removeEventListener('click', done); resolve(); };
+      const timer = setTimeout(done, reduce ? 500 : 2300);
+      addEventListener('keydown', done, { once: true });
+      intro.addEventListener('click', done, { once: true });
+    });
+  },
+  endIntro() {
+    const intro = $('#intro');
+    document.body.classList.add('revealing');
+    intro.classList.add('out');
+    setTimeout(() => { intro.remove(); document.body.classList.remove('revealing'); }, 700);
+  },
+
   async init() {
+    const introDone = this.playIntro();
     applyI18n();
     this.accounts = (await window.sahra.loadAccounts()) || [];
     this.bindShell();
@@ -32,7 +53,9 @@ const App = {
     RoomUI.render();
     let state = 'local';
     try { state = await Account.init(); } catch (e) { console.warn('Accounts unavailable', e); }
+    await introDone;
     this.go(state === 'signed-out' ? 'auth' : 'menu', { replace: true });
+    this.endIntro();
     setInterval(() => this.saveProgress(), 15000);
   },
 
