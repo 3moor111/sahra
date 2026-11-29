@@ -718,3 +718,22 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .chip-mine.active { background: var(--red); color: #fff; border-color: transparent; }
 .chip-sep { flex: none; width: 1px; align-self: stretch; margin: 6px 4px; background: var(--line-2); }
 .mylist-btn.on { color: var(--gold); }
+
+/* ---------- Link screen ---------- */
+#s-link .link-form { display: flex; gap: 10px; width: min(760px, 100%); }
+#s-link .link-form .input { flex: 1; }
+.link-perks { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: min(860px, 100%); text-align: start; }
+.link-perks li { display: grid; gap: 4px; padding: 14px 16px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); }
+.link-perks b { font-size: 15px; }
+.link-perks span { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.recent-links { width: min(860px, 100%); text-align: start; }
+.recent-links h3 { font-size: 14px; color: var(--muted); font-weight: 600; margin: 8px 0 10px; }
+.recent-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.recent-link { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--glass); border: 1px solid var(--line); text-align: start; transition: background var(--fast), transform var(--fast) var(--ease); }
+.recent-link:hover { background: var(--bg-4); transform: translateY(-2px); }
+.recent-link img { width: 28px; height: 28px; border-radius: 8px; flex: none; }
+.recent-link span { display: grid; min-width: 0; }
+.recent-link b, .recent-link small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recent-link b { font-size: 14px; }
+.found-btn { animation: vpMenu var(--mid) var(--ease); box-shadow: 0 8px 24px -8px rgba(212,45,37,.7); }
+@media (max-width: 900px) { .link-perks { grid-template-columns: 1fr; } }

@@ -716,7 +716,9 @@ const App = {
     let url = String(raw || '').trim();
     if (!url) return;
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
-    const source = MEDIA_EXT.test(url)
+    this.rememberLink(url);
+    let path = url; try { path = new URL(url).pathname; } catch {}
+    const source = MEDIA_EXT.test(path) // the file type of the address itself, not of a link inside its query
       ? { kind: 'media', url, title: decodeURIComponent(url.split('/').pop().split('?')[0]) || url, live: /\.m3u8/i.test(url) ? undefined : false }
       : { kind: 'web', url, title: hostOf(url).replace(/^www\./, '') };
     this.startPlayback(source.kind, source, { url, live: source.live });
@@ -725,6 +727,50 @@ const App = {
   bindLink() {
     $('#linkForm').addEventListener('submit', (e) => { e.preventDefault(); this.openLink($('#linkInput').value); $('#linkInput').value = ''; });
     $$('#s-link .chip').forEach((b) => b.addEventListener('click', () => this.openLink(b.dataset.url)));
+    $('#linkPaste').addEventListener('click', async () => {
+      try { const txt = (await navigator.clipboard.readText()).trim(); if (txt) { $('#linkInput').value = txt; this.openLink(txt); $('#linkInput').value = ''; } else toast(t('link.clipEmpty')); }
+      catch { $('#linkInput').focus(); }
+    });
+    // A page that loads a plain video stream: offer it in Sahra's own player.
+    window.sahra.onMediaFound?.((d) => {
+      const a = Player.adapter;
+      if (Player.kind !== 'web' || !a || (a.wcId && d.wcId !== a.wcId)) return;
+      if (a.found && (a.found.kind === 'hls' || d.kind !== 'hls')) return; // keep the first stream (HLS master first)
+      a.found = d;
+      this.showFound(d);
+    });
+    $('#playFound').addEventListener('click', () => this.playFound());
+    this.renderRecentLinks();
+  },
+
+  showFound(d) { $('#playFound').classList.toggle('hidden', !d); },
+
+  async playFound() {
+    const a = Player.adapter, d = a?.found;
+    if (!d) return;
+    await window.sahra.mediaPrepare({ url: d.url, referer: d.referer, wcId: d.wcId });
+    const title = (Player.source?.title || hostOf(d.page)).replace(/^www\./, '');
+    this.showFound(null);
+    this.startPlayback('media', { kind: 'media', url: d.url, title, referer: d.referer, live: undefined }, { url: d.url });
+  },
+
+  rememberLink(url, title) {
+    try {
+      const list = JSON.parse(localStorage.getItem('sahra.recentLinks') || '[]').filter((x) => x.url !== url);
+      list.unshift({ url, title: title || hostOf(url), at: Date.now() });
+      localStorage.setItem('sahra.recentLinks', JSON.stringify(list.slice(0, 8)));
+    } catch {}
+    this.renderRecentLinks();
+  },
+
+  renderRecentLinks() {
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem('sahra.recentLinks') || '[]'); } catch {}
+    const box = $('#recentLinks');
+    box.classList.toggle('hidden', !list.length);
+    $('#recentList').replaceChildren(...list.map((x) => el('button', { class: 'recent-link', type: 'button', title: x.url, onclick: () => this.openLink(x.url) },
+      el('img', { src: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostOf(x.url))}&sz=64`, alt: '', onerror: (e) => e.target.remove() }),
+      el('span', {}, el('b', {}, (x.title || hostOf(x.url)).replace(/^www\./, '')), el('small', { class: 'muted' }, x.url.replace(/^https?:\/\/(www\.)?/, ''))))));
   },
 
   async loadScreenSources() {
@@ -780,7 +826,9 @@ const App = {
         if (Player.kind === 'web' && Player.adapter) { Player.adapter.navigate(src.url); Player.source = src; $('#playerTitle').textContent = src.title; this.go('player'); }
         else Player.load('web', src, { url: src.url });
         break;
-      case 'media': Player.load('media', src, { url: src.url, live: src.live }); break;
+      case 'media':
+        if (src.referer) await window.sahra.mediaPrepare({ url: src.url, referer: src.referer });
+        Player.load('media', src, { url: src.url, live: src.live }); break;
       case 'music': Player.load('music', src, { source: src }); break;
       case 'screen':
       case 'file': Player.load('stream', src, { waitingText: `Connecting to ${Room.nameOf(src.ownerId)}'s stream…` }); break;

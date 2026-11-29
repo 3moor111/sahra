@@ -97,7 +97,7 @@ class WebAdapter {
     const w = (this.view = el('webview', { src: url, allowpopups: true, partition: 'persist:web' }));
     stage.append(w);
 
-    w.addEventListener('dom-ready', () => (this.ready = true));
+    w.addEventListener('dom-ready', () => { this.ready = true; try { this.wcId = w.getWebContentsId(); } catch {} });
     w.addEventListener('ipc-message', (e) => {
       const d = e.args[0] || {};
       if (e.channel === 'wt-state') this.last = { ...this.last, ...d };
@@ -106,7 +106,7 @@ class WebAdapter {
         if (d.event !== 'attached') this.onLocal(d.event, this.state());
       }
     });
-    const nav = (e) => this.onNavigate(e.url);
+    const nav = (e) => { this.found = null; App.showFound(null); this.onNavigate(e.url); };
     w.addEventListener('did-navigate', nav);
     w.addEventListener('did-navigate-in-page', (e) => e.isMainFrame && nav(e));
   }

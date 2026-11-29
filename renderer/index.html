@@ -189,14 +189,21 @@
           <p class="muted" data-i18n="link.sub">Shahid, Prime Video, any page with a video, or a direct .mp4 / .m3u8 link. Everyone opens it with their own account.</p>
           <form id="linkForm" class="link-form">
             <input id="linkInput" class="input input-xl" placeholder="https://" autocomplete="off" />
+            <button class="btn btn-glass btn-lg" type="button" id="linkPaste"><svg class="ic"><use href="#i-copy"/></svg><span data-i18n="link.paste">Paste</span></button>
             <button class="btn btn-primary btn-lg" type="submit"><svg class="ic"><use href="#i-play"/></svg><span data-i18n="link.open">Open</span></button>
           </form>
+          <ul class="link-perks">
+            <li><b data-i18n="link.perk1">No ads, no pop-ups</b><span data-i18n="link.perk1s">Ads and pop-up windows are blocked on every site.</span></li>
+            <li><b data-i18n="link.perk2">Video only</b><span data-i18n="link.perk2s">When a page plays a video, press “Play video only” to watch it in Sahra’s player.</span></li>
+            <li><b data-i18n="link.perk3">Together</b><span data-i18n="link.perk3s">With Watch together on, everyone opens the same page in sync.</span></li>
+          </ul>
           <div class="chip-row">
             <button class="chip" data-url="https://shahid.mbc.net" type="button">Shahid</button>
             <button class="chip" data-url="https://www.primevideo.com" type="button">Prime Video</button>
             <button class="chip" data-url="https://www.disneyplus.com" type="button">Disney+</button>
             <button class="chip" data-url="https://www.osnplus.com" type="button">OSN+</button>
           </div>
+          <div class="recent-links hidden" id="recentLinks"><h3 data-i18n="link.recent">Recent</h3><div id="recentList" class="recent-list"></div></div>
         </div>
       </section>
 
@@ -244,6 +251,7 @@
             <button class="back back-glass" id="playerBack" type="button" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
             <span id="playerTitle" class="player-title"></span>
             <input id="webUrl" class="input input-sm hidden" aria-label="Address" />
+            <button id="playFound" class="btn btn-primary btn-sm hidden found-btn" type="button"><svg class="ic"><use href="#i-play"/></svg><span data-i18n="link.found">Play video only</span></button>
             <span class="spacer"></span>
             <span id="syncBadge" class="status-pill hidden"><i class="dot"></i><span></span></span>
             <button id="btnResync" class="btn btn-glass btn-sm hidden" type="button"><svg class="ic"><use href="#i-sync"/></svg><span data-i18n="player.resync">Resync</span></button>

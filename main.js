@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const { autoUpdater } = require('electron-updater');
+const { ElectronBlocker } = require('@ghostery/adblocker-electron');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // Separate profile for testing (keeps the everyday sign-in and history untouched).
@@ -11,6 +12,7 @@ if (process.env.SAHRA_USER_DATA) app.setPath('userData', process.env.SAHRA_USER_
 const WEB_PARTITION = 'persist:web'; // YouTube / Netflix / websites keep their own logins here
 const ACCOUNTS_FILE = () => path.join(app.getPath('userData'), 'accounts.json');
 let win;
+const AUTH_HOSTS = /(^|\.)(accounts\.google\.com|google\.com|youtube\.com|appleid\.apple\.com|facebook\.com|login\.microsoftonline\.com|login\.live\.com)$/;
 let pendingSourceId = null;
 
 function chromeUA() {
@@ -67,8 +69,16 @@ function createWindow() {
     params.partition = WEB_PARTITION;
   });
   win.webContents.on('did-attach-webview', (_e, wc) => {
-    // Popups (e.g. "Sign in") open inside the same webview instead of new windows.
-    wc.setWindowOpenHandler(({ url }) => { wc.loadURL(url); return { action: 'deny' }; });
+    // Pop-ups: a sign-in window or a link on the same site opens inside the same view; anything else
+    // (ad pop-ups and pop-unders) is dropped.
+    wc.setWindowOpenHandler(({ url }) => {
+      try {
+        const to = new URL(url).hostname, from = new URL(wc.getURL()).hostname;
+        const site = (h) => h.split('.').slice(-2).join('.');
+        if (site(to) === site(from) || AUTH_HOSTS.test(to)) wc.loadURL(url);
+      } catch {}
+      return { action: 'deny' };
+    });
   });
 }
 
@@ -80,6 +90,12 @@ app.whenReady().then(() => {
   // requests so hls.js works and the video can be captured for room relay.
   session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
     if (!/^https?:/.test(details.url)) return cb({});
+    // A video taken from a website: its servers expect the site as origin, Sahra's player is a file page.
+    if (mediaHosts.has(hostOf(details.url))) {
+      const h = {};
+      for (const [k, v] of Object.entries(details.responseHeaders || {})) if (!/^access-control-allow-(origin|credentials)$/i.test(k)) h[k] = v;
+      return cb({ responseHeaders: { ...h, 'Access-Control-Allow-Origin': ['*'] } });
+    }
     // Only fill the gap: a server that already answers CORS (YouTube, Supabase…) is left alone,
     // because replacing its header with "*" breaks requests that carry cookies.
     const headers = details.responseHeaders || {};
@@ -88,7 +104,9 @@ app.whenReady().then(() => {
   });
   session.defaultSession.webRequest.onBeforeSendHeaders((details, cb) => {
     const h = details.requestHeaders;
-    if (/^https?:/.test(details.url)) h['User-Agent'] = 'IPTVSmartersPlayer';
+    const ref = mediaHosts.get(hostOf(details.url));
+    if (ref) { h['User-Agent'] = chromeUA(); h.Referer = ref; h.Origin = new URL(ref).origin; }
+    else if (/^https?:/.test(details.url)) h['User-Agent'] = 'IPTVSmartersPlayer';
     cb({ requestHeaders: h });
   });
 
@@ -102,6 +120,8 @@ app.whenReady().then(() => {
   });
 
   setupUpdates();
+  setupAdblock(session.fromPartition(WEB_PARTITION));
+  setupSniffer(session.fromPartition(WEB_PARTITION));
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
@@ -260,6 +280,52 @@ ipcMain.handle('update:check', async () => {
 ipcMain.handle('update:install', () => { if (updateState.state === 'ready') autoUpdater.quitAndInstall(false, true); });
 
 ipcMain.handle('window:fs', (_e, on) => { if (typeof on === 'boolean') win.setFullScreen(on); return win.isFullScreen(); });
+
+// ---------- Websites: ad blocking and "video only" ----------
+// Ads and trackers are blocked in the website profile with Ghostery's open-source engine and the
+// EasyList-based lists (kept on disk and refreshed online).
+function hostOf(u) { try { return new URL(u).hostname; } catch { return ''; } }
+async function setupAdblock(ses) {
+  const cache = path.join(app.getPath('userData'), 'adblock.bin');
+  try {
+    const blocker = await ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, { path: cache, read: fs.promises.readFile, write: fs.promises.writeFile });
+    blocker.enableBlockingInSession(ses);
+  } catch (e) { console.warn('Ad blocking unavailable:', e.message); }
+}
+// Video only: watch what each page loads; a plain stream (.m3u8 / .mp4, not YouTube or DRM
+// services) is offered to the window so it can play in Sahra's own player.
+const mediaHosts = new Map(); // host -> referer, for requests made by Sahra's player
+const pageMediaHosts = new Map(); // webContentsId -> Set(host) of media files the page loaded
+const NO_SNIFF = /(^|\.)(googlevideo\.com|youtube\.com|ytimg\.com|nflxvideo\.net|netflix\.com|primevideo\.com|aiv-cdn\.net|media-amazon\.com|disneyplus\.com|bamgrid\.com|dssott\.com|shahid\.net|mbc\.net)$/;
+function setupSniffer(ses) {
+  ses.webRequest.onResponseStarted({ urls: ['http://*/*', 'https://*/*'] }, (d) => {
+    if (!d.webContentsId || d.resourceType === 'mainFrame' || d.statusCode >= 400) return;
+    const host = hostOf(d.url);
+    if (!host || NO_SNIFF.test(host)) return;
+    const header = (n) => { const e = Object.entries(d.responseHeaders || {}).find(([k]) => k.toLowerCase() === n); return e ? String(e[1][0] || '').toLowerCase() : ''; };
+    const type = header('content-type');
+    const path_ = d.url.split('?')[0].toLowerCase();
+    const isHls = /\.m3u8$/.test(path_) || /mpegurl/.test(type);
+    const isSeg = /\.(ts|m4s|aac|key)$/.test(path_) || /mp2t/.test(type);
+    const isFile = (/^video\/(mp4|webm|x-matroska)/.test(type) || /\.(mp4|webm|mkv)$/.test(path_)) && !/text|json|html/.test(type);
+    if (!isHls && !isSeg && !isFile) return;
+    if (!pageMediaHosts.has(d.webContentsId)) pageMediaHosts.set(d.webContentsId, new Set());
+    pageMediaHosts.get(d.webContentsId).add(host);
+    if (isSeg) return;
+    const size = +header('content-length') || 0;
+    if (isFile && size && size < 3e6 && !/content-range/.test(JSON.stringify(d.responseHeaders || {}).toLowerCase())) return; // short clips are usually ads
+    let page = '';
+    try { page = require('electron').webContents.fromId(d.webContentsId)?.getURL() || ''; } catch {}
+    win?.webContents.send('media:found', { url: d.url, kind: isHls ? 'hls' : 'file', page, referer: d.referrer || page, wcId: d.webContentsId });
+  });
+}
+// Before Sahra's player opens a found video: send the page as referer to every media host it used.
+ipcMain.handle('media:prepare', (_e, { url, referer, wcId }) => {
+  const ref = referer || url;
+  mediaHosts.set(hostOf(url), ref);
+  for (const h of pageMediaHosts.get(wcId) || []) mediaHosts.set(h, ref);
+  return true;
+});
 
 ipcMain.handle('open-external', (_e, url) => { if (/^https?:/.test(url)) shell.openExternal(url); });
 ipcMain.handle('platform', () => process.platform);
