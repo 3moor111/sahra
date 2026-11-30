@@ -34,33 +34,136 @@ const Room = {
       const url = settings.get().server;
       let ws;
       try { ws = new WebSocket(url); } catch (e) { return reject(new Error('Bad server URL')); }
+      this.dropSocket();
       this.ws = ws;
-      const timer = setTimeout(() => { ws.close(); reject(new Error('Could not reach the room server at ' + url)); }, 8000);
+      const fail = () => reject(new Error('Could not reach the room server at ' + url));
+      const timer = setTimeout(() => { ws.close(); fail(); }, 8000);
       ws.onmessage = (e) => {
+        if (this.ws !== ws) return;
+        this.lastHeard = Date.now();
         const msg = JSON.parse(e.data);
         if (msg.type === 'hello') {
           clearTimeout(timer);
           this.id = msg.id;
+          this.token = msg.token || null;
           this.features = Array.isArray(msg.features) ? msg.features : [];
           this.clockOffset = msg.now - Date.now();
           resolve();
         }
         this.handle(msg);
       };
-      ws.onerror = () => { clearTimeout(timer); reject(new Error('Could not reach the room server at ' + url)); };
+      ws.onerror = () => { clearTimeout(timer); fail(); };
       ws.onclose = () => {
-        if (this.code) { RoomUI.system('Disconnected from server.'); this.reset(); }
+        clearTimeout(timer);
+        fail(); // no effect once connected
+        if (this.ws === ws && this.code) this.lost();
       };
     });
+  },
+
+  /** Forget the current socket without triggering "connection lost". keepOpen: don't close it yet. */
+  dropSocket(keepOpen) {
+    const ws = this.ws;
+    this.ws = null;
+    if (!ws) return null;
+    ws.onmessage = ws.onclose = ws.onerror = null;
+    if (!keepOpen) try { ws.close(); } catch {}
+    return ws;
   },
 
   send(msg) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(msg)); },
 
   async create() { await this.connect(); this.send({ type: 'create', name: Account.me.name, color: Account.me.color }); },
   async join(code) { await this.connect(); this.send({ type: 'join', code: code.trim().toUpperCase(), name: Account.me.name, color: Account.me.color }); },
-  leave() { this.send({ type: 'leave' }); this.ws?.close(); this.reset(); },
+  leave() { this.reconnecting = false; this.send({ type: 'leave' }); this.dropSocket(); this.reset(); },
+
+  // ---------- Staying connected ----------
+  // A connection can die without closing (an Android permission dialog, the tablet sleeping, Wi-Fi
+  // switching). The app pings every 4 s; if the server is silent for 11 s, it reconnects and takes its
+  // old place back in the same room (host, what it shares, voice) with a private resume token.
+
+  startWatch() {
+    clearInterval(this.watchTimer);
+    this.lastHeard = Date.now();
+    this.watchTimer = setInterval(() => this.checkAlive(), 4000);
+  },
+
+  checkAlive() {
+    if (!this.code || this.reconnecting || !this.features.includes('ping')) return;
+    if (Date.now() - this.lastHeard > 11000) return this.lost();
+    this.send({ type: 'ping' });
+  },
+
+  /** Back in the app (screen on, a system dialog closed, network back): check at once. */
+  pokeAlive() {
+    if (!this.code || this.reconnecting || !this.features.includes('ping')) return;
+    const asked = Date.now();
+    this.send({ type: 'ping' });
+    setTimeout(() => { if (this.code && !this.reconnecting && this.lastHeard < asked) this.lost(); }, 3500);
+  },
+
+  async lost() {
+    if (this.reconnecting || !this.code) return;
+    if (!this.features.includes('resume')) { RoomUI.system('Disconnected from server.'); this.dropSocket(); return this.reset(); }
+    this.reconnecting = true;
+    const back = { code: this.code, resume: { id: this.id, token: this.token }, voice: Voice.active };
+    // Don't close the old connection yet: if the close reached the server first, it would remove us
+    // and the resume would find no place to take back. The server drops it when we resume.
+    const stale = this.dropSocket(true);
+    const closeStale = () => { try { stale?.close(); } catch {} };
+    setTimeout(closeStale, 30000);
+    Voice.leave(false); // calls are tied to the old connection; rejoined below
+    this.stopBroadcast();
+    this.closeInPeer();
+    clearInterval(this.hb);
+    RoomUI.system(t('room.reconnecting'));
+    RoomUI.render();
+    for (let i = 0; i < 10 && this.reconnecting; i++) {
+      try {
+        await this.connect();
+        this.rejoin = back;
+        this.send({ type: 'join', code: back.code, name: Account.me.name, color: Account.me.color, resume: back.resume });
+        const result = await new Promise((done) => { this.joinWait = done; setTimeout(() => done('timeout'), 8000); });
+        this.joinWait = null;
+        if (result === 'joined') return closeStale();
+        if (result === 'error') break; // the room is gone
+      } catch {}
+      if (!this.reconnecting) return;
+      await new Promise((r) => setTimeout(r, Math.min(15000, 1000 * 2 ** i)));
+    }
+    closeStale();
+    if (!this.reconnecting) return;
+    this.reconnecting = false;
+    this.rejoin = null;
+    RoomUI.system(t('room.lostRoom'));
+    this.dropSocket();
+    this.reset();
+  },
+
+  /** Back in the room after a dropped connection: pick up where we were without restarting playback. */
+  resumed(msg, back) {
+    this.reconnecting = false;
+    RoomUI.system(t('room.reconnected'));
+    const bare = (s) => s && JSON.stringify({ ...s, ownerId: undefined });
+    const prev = this.source;
+    const changed = bare(msg.source) !== bare(prev);
+    this.source = msg.source;
+    if (!msg.source) { if (prev) Player.stop(); }
+    else if (changed || Player.kind === 'stream') {
+      App.playRoomSource(msg.source).then(() => msg.state && setTimeout(() => this.applyState(msg.state), 1500));
+    } else if (msg.state) this.applyState(msg.state);
+    // I share the picture: send it again to everyone (their old links were to my dead connection).
+    if (this.isOwner) {
+      if (Player.kind === 'preview' && Player.adapter?.stream) this.startBroadcast(Player.adapter.stream);
+      else if (this.source.relay === 'all') this.relayMyPlayer('all');
+    }
+    if (back.voice) Voice.join();
+  },
 
   reset() {
+    clearInterval(this.watchTimer);
+    this.reconnecting = false;
+    this.rejoin = null;
     Voice.leave(false);
     if (VoiceNote.recording) VoiceNote.cancel();
     NotePlayer.stopAll();
@@ -77,15 +180,29 @@ const Room = {
   handle(msg) {
     switch (msg.type) {
       case 'error':
+        if (this.joinWait) { this.joinWait('error'); break; }
         RoomUI.error(msg.message);
         this.ws?.close();
         break;
-      case 'joined':
+      case 'pong':
+        break;
+      case 'joined': {
         this.code = msg.code;
         this.hostId = msg.hostId;
         this.members = msg.members;
         this.guestControl = msg.guestControl;
+        clearInterval(this.hb);
         this.hb = setInterval(() => this.heartbeat(), 2000);
+        this.startWatch();
+        const back = this.rejoin;
+        if (back) {
+          this.rejoin = null;
+          this.joinWait?.('joined');
+          RoomUI.render();
+          Account.setPresence(this.code);
+          this.resumed(msg, back);
+          break;
+        }
         RoomUI.render(msg.members.map((m) => m.id));
         Account.setPresence(this.code);
         Band.shuttle();
@@ -98,10 +215,22 @@ const Room = {
           this.shareCurrent(); // already watching something: bring it into the new room
         }
         break;
+      }
       case 'members': {
         const leftName = msg.left ? this.nameOf(msg.left) : '';
+        const wasHost = this.isHost;
         this.members = msg.members;
         if (msg.hostId) this.hostId = msg.hostId;
+        if (msg.resumed) {
+          // Someone's connection dropped and came back: same person, new id. No "left / joined".
+          const { from, to } = msg.resumed;
+          this.closeOutPeer(from);
+          Voice.closePeer(from); // they rejoin voice themselves and call us again
+          if (this.source?.ownerId === from) this.source.ownerId = to;
+          if (this.isOwner && this.outStream && this.source.relay === 'all') this.offerTo(to);
+          RoomUI.render();
+          break;
+        }
         if (msg.joined) {
           RoomUI.system(`${msg.joined.name} joined.`);
           Band.shuttle();
@@ -109,7 +238,7 @@ const Room = {
         }
         if (msg.left) {
           RoomUI.system(`${leftName} left.`);
-          if (msg.hostId === this.id) RoomUI.system('You are now the host.');
+          if (msg.hostId === this.id && !wasHost) RoomUI.system('You are now the host.');
           this.closeOutPeer(msg.left);
           Voice.onMemberLeft(msg.left);
           if (this.source?.ownerId === msg.left && ['screen', 'file'].includes(this.source.kind)) RoomUI.system('The person sharing left.');
@@ -309,6 +438,11 @@ const Room = {
   },
   closeInPeer() { this.inPeer?.close(); this.inPeer = null; },
 };
+
+// Coming back to the app or the network: make sure the room connection is still alive.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) Room.pokeAlive(); });
+window.addEventListener('focus', () => Room.pokeAlive());
+window.addEventListener('online', () => Room.pokeAlive());
 
 /* Room activity pulse (the corner room pill). */
 const Band = {

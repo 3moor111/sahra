@@ -103,7 +103,8 @@ function greetingKey() {
 /* ---------- English / Arabic ---------- */
 const I18N = {
   ar: {
-    'voice.settings': 'الصوت', 'voice.input': 'الميكروفون', 'voice.output': 'السماعات', 'voice.default': 'الافتراضي في النظام', 'voice.micN': 'ميكروفون {n}', 'voice.spkN': 'سماعة {n}', 'voice.test': 'اختبار الميكروفون', 'voice.stopTest': 'إيقاف الاختبار', 'voice.allowMic': 'اسمح بالميكروفون لرؤية اسمه',
+    'room.reconnecting': 'انقطع الاتصال. جارٍ إعادة الاتصال…', 'room.reconnected': 'عاد الاتصال.', 'room.lostRoom': 'تعذّرت إعادة الاتصال، فخرجت من الغرفة.',
+    'voice.settings': 'الصوت','voice.input': 'الميكروفون', 'voice.output': 'السماعات', 'voice.default': 'الافتراضي في النظام', 'voice.micN': 'ميكروفون {n}', 'voice.spkN': 'سماعة {n}', 'voice.test': 'اختبار الميكروفون', 'voice.stopTest': 'إيقاف الاختبار', 'voice.allowMic': 'اسمح بالميكروفون لرؤية اسمه',
     'voice.mode': 'طريقة الإدخال', 'voice.vad': 'عند التحدث', 'voice.ptt': 'اضغط للتحدث', 'voice.pttKey': 'مفتاح الضغط للتحدث', 'voice.pressKey': 'اضغط مفتاحاً…', 'voice.pttHint': 'اضغط عليه مطولاً وسهرة هي النافذة النشطة. انقر لاختيار مفتاح آخر.', 'voice.pttTitle': 'اضغط للتحدث: {key}',
     'voice.title': 'الصوت','voice.join': 'انضم للمكالمة الصوتية', 'voice.joining': 'جارٍ الاتصال…', 'voice.count': '{n} في المكالمة', 'voice.empty': 'لا أحد في المكالمة بعد', 'voice.inVoice': 'في المكالمة',
     'voice.mute': 'كتم الميكروفون', 'voice.unmute': 'إلغاء كتم الميكروفون', 'voice.deafen': 'كتم الصوت', 'voice.undeafen': 'إلغاء كتم الصوت', 'voice.leave': 'مغادرة المكالمة', 'voice.muted': 'الميكروفون مكتوم', 'voice.deafened': 'الصوت مكتوم', 'voice.connecting': 'جارٍ الاتصال', 'voice.volumeOf': 'مستوى صوت {name}',
@@ -151,7 +152,8 @@ const I18N = {
     'screen.iptv': 'IPTV', 'screen.link': 'الروابط', 'screen.screen': 'مشاركة الشاشة', 'screen.file': 'ملف فيديو', 'screen.together': 'شاهدوا معاً', 'screen.player': 'قيد التشغيل', 'screen.playlists': 'قوائم التشغيل', 'screen.settings': 'الإعدادات',
   },
   en: {
-    'voice.default': 'System default', 'voice.micN': 'Microphone {n}', 'voice.spkN': 'Speakers {n}', 'voice.test': 'Test microphone', 'voice.stopTest': 'Stop test', 'voice.pressKey': 'Press a key…', 'voice.pttTitle': 'Push to talk: {key}',
+    'room.reconnecting': 'Connection lost. Reconnecting…', 'room.reconnected': 'Reconnected.', 'room.lostRoom': "Couldn't reconnect, so you left the room.",
+    'voice.default': 'System default','voice.micN': 'Microphone {n}', 'voice.spkN': 'Speakers {n}', 'voice.test': 'Test microphone', 'voice.stopTest': 'Stop test', 'voice.pressKey': 'Press a key…', 'voice.pttTitle': 'Push to talk: {key}',
     'voice.join': 'Join voice','voice.joining': 'Connecting…', 'voice.count': '{n} in voice', 'voice.empty': 'No one in voice yet', 'voice.inVoice': 'In voice',
     'voice.mute': 'Mute', 'voice.unmute': 'Unmute', 'voice.deafen': 'Deafen', 'voice.undeafen': 'Undeafen', 'voice.leave': 'Leave voice', 'voice.muted': 'Muted', 'voice.deafened': 'Deafened', 'voice.connecting': 'Connecting', 'voice.volumeOf': 'Volume for {name}',
     'voice.record': 'Record a voice message', 'voice.play': 'Play', 'voice.pause': 'Pause', 'voice.position': 'Playback position', 'voice.you': 'You',

@@ -6,7 +6,8 @@ const crypto = require('crypto');
 
 const PORT = process.env.PORT || 8787;
 const rooms = new Map(); // code -> { code, hostId, members: Map(id -> {ws,name,color,voice}), source, state }
-const FEATURES = ['voice', 'voice-msg']; // clients hide voice UI on servers that don't announce these
+// Clients only use what the server announces: voice UI, keep-alive pings, and resuming a room after a dropped connection.
+const FEATURES = ['voice', 'voice-msg', 'ping', 'resume'];
 const VOICE_MSG_MAX = 700 * 1024; // base64 audio (~60 s of Opus at 24 kbps is ~240 KB)
 const VOICE_MIME = /^audio\/(webm|ogg|mp4|aac)(;\s*codecs=[\w."]+)?$/;
 
@@ -54,11 +55,12 @@ const voiceState = (msg) => ({ muted: !!msg.muted, deafened: !!msg.deafened });
 
 wss.on('connection', (ws) => {
   const id = newId();
+  const token = crypto.randomBytes(12).toString('hex'); // private: lets this person resume their place after a dropped connection
   let room = null;
   let lastVoiceMsg = 0;
   ws.isAlive = true;
   ws.on('pong', () => (ws.isAlive = true));
-  send(ws, { type: 'hello', id, now: Date.now(), features: FEATURES });
+  send(ws, { type: 'hello', id, token, now: Date.now(), features: FEATURES });
 
   ws.on('message', (raw) => {
     let msg;
@@ -72,7 +74,7 @@ wss.on('connection', (ws) => {
         const code = newCode();
         room = { code, hostId: id, members: new Map(), source: null, state: null, guestControl: true };
         rooms.set(code, room);
-        room.members.set(id, { ws, name, color });
+        room.members.set(id, { ws, name, color, token });
         send(ws, { type: 'joined', code, you: id, hostId: id, members: memberList(room), source: null, state: null, guestControl: true });
         break;
       }
@@ -81,11 +83,29 @@ wss.on('connection', (ws) => {
         const r = rooms.get(String(msg.code || '').toUpperCase());
         if (!r) return send(ws, { type: 'error', message: 'Room not found' });
         room = r;
-        room.members.set(id, { ws, name, color });
-        send(ws, { type: 'joined', code: room.code, you: id, hostId: room.hostId, members: memberList(room), source: room.source, state: room.state, guestControl: room.guestControl });
-        broadcast(room, { type: 'members', members: memberList(room), joined: { id, name, color } }, id);
+        clearTimeout(room.emptyTimer);
+        // Coming back after a dropped connection: take over the old (dead) connection's place,
+        // including host and the source they own, without a "left / joined" for everyone.
+        const oldId = String(msg.resume?.id || '');
+        const old = room.members.get(oldId);
+        const resumed = !!(old && msg.resume?.token && old.token === String(msg.resume.token));
+        if (resumed) {
+          old.replaced = true;
+          room.members.delete(oldId);
+          if (room.hostId === oldId) room.hostId = id;
+          if (room.source?.ownerId === oldId) room.source.ownerId = id;
+          try { old.ws.terminate(); } catch {}
+        }
+        room.members.set(id, { ws, name, color, token });
+        send(ws, { type: 'joined', code: room.code, you: id, hostId: room.hostId, members: memberList(room), source: room.source, state: room.state, guestControl: room.guestControl, resumed });
+        broadcast(room, resumed
+          ? { type: 'members', members: memberList(room), hostId: room.hostId, resumed: { from: oldId, to: id } }
+          : { type: 'members', members: memberList(room), joined: { id, name, color } }, id);
         break;
       }
+      case 'ping': // keep-alive: lets the app notice a connection that died without closing
+        send(ws, { type: 'pong' });
+        break;
       case 'source': // host (or allowed guest) sets what the room watches
         if (!room || !canControl(room, id)) return;
         room.source = msg.source || null;
@@ -147,16 +167,21 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'leave':
-        leave();
+        leave(true);
         break;
     }
   });
 
-  function leave() {
+  function leave(intentional) {
     if (!room) return;
+    if (!room.members.has(id)) { room = null; return; } // this connection was taken over by a resume
     room.members.delete(id);
-    if (room.members.size === 0) rooms.delete(room.code);
-    else {
+    if (room.members.size === 0) {
+      // A dropped connection may come back: keep an empty room for 2 minutes unless it was a real "Leave".
+      const r = room;
+      if (intentional === true) rooms.delete(r.code);
+      else r.emptyTimer = setTimeout(() => { if (r.members.size === 0) rooms.delete(r.code); }, 120000);
+    } else {
       if (room.hostId === id) room.hostId = room.members.keys().next().value; // hand host to next member
       broadcast(room, { type: 'members', members: memberList(room), left: id, hostId: room.hostId });
     }
