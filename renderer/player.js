@@ -152,10 +152,17 @@ class WebAdapter {
 
 class StreamAdapter {
   // Shows a live WebRTC stream from another member (screen share or relayed video).
-  constructor(stage, { waitingText }) {
+  constructor(stage, { waitingText, ownCopy }) {
     this.onLocal = () => {};
     this.video = el('video', { autoplay: true, playsinline: true });
     this.msg = el('div', { class: 'overlay-msg' }, waitingText || 'Waiting for the stream…');
+    if (ownCopy) {
+      // Best quality: play your own copy of the same file instead of the host's stream.
+      const pick = el('input', { type: 'file', accept: 'video/*,audio/*,.mkv', class: 'hidden' });
+      pick.addEventListener('change', () => pick.files[0] && ownCopy(pick.files[0]));
+      this.ownBtn = el('button', { class: 'btn btn-glass btn-sm own-copy', type: 'button', onclick: () => pick.click() }, icon('o-file', 'ic'), t('room.ownCopy'));
+      stage.append(pick, this.ownBtn);
+    }
     stage.append(this.video, this.msg);
     this.controls = new VideoControls(stage, this.video, { live: true, canSeek: false });
   }
@@ -166,7 +173,7 @@ class StreamAdapter {
   }
   state() { return { time: 0, paused: false, live: true }; }
   apply() {}
-  destroy() { this.controls?.destroy(); this.video.srcObject = null; this.video.remove(); this.msg.remove(); }
+  destroy() { this.controls?.destroy(); this.video.srcObject = null; this.video.remove(); this.msg.remove(); this.ownBtn?.remove(); }
 }
 
 class LocalPreviewAdapter extends StreamAdapter {
@@ -317,7 +324,7 @@ class MusicAdapter {
     if (this.tab !== 'lyrics') return;
     if (!this.lyrics) return this.panel.replaceChildren(el('p', { class: 'np-note' }, this.lyrics === null ? 'No lyrics found for this song.' : 'Looking for lyrics…'));
     if (!this.lines.length) return this.panel.replaceChildren(el('div', { class: 'np-plain' }, this.lyrics.plain || 'No lyrics found for this song.'));
-    this.lineEls = this.lines.map((l, i) => el('p', { class: 'lyric', onclick: () => this.seekTo(l.t) }, l.line));
+    this.lineEls = this.lines.map((l, i) => el('p', { class: 'lyric', dir: 'auto', onclick: () => this.seekTo(l.t) }, l.line));
     this.panel.replaceChildren(el('div', { class: 'lyrics' }, this.lineEls));
     this.cur = -1;
     this.highlight();
@@ -332,7 +339,12 @@ class MusicAdapter {
     this.lineEls[this.cur]?.classList.remove('now');
     this.cur = i;
     const elx = this.lineEls[i];
-    if (elx) { elx.classList.add('now'); elx.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+    if (elx) {
+      elx.classList.add('now');
+      const box = this.panel; // the lyrics list scrolls, never the music screen around it
+      const pr = box.getBoundingClientRect(), er = elx.getBoundingClientRect();
+      box.scrollTo({ top: box.scrollTop + (er.top - pr.top) - (box.clientHeight - er.height) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
   }
 
   renderQueue() {
@@ -341,7 +353,8 @@ class MusicAdapter {
     if (!leading) return this.panel.replaceChildren(el('p', { class: 'np-note' }, `${Room.nameOf(Room.source?.ownerId)} is choosing the music. You'll hear each song as it starts.`));
     const items = Music.queue.map((s, i) => Music.songRow(s, i, () => Music.jump(i), i === Music.index));
     this.panel.replaceChildren(items.length ? el('ol', { class: 'song-list compact' }, items) : el('p', { class: 'np-note' }, 'Nothing queued.'));
-    this.panel.querySelector('.song-row.active')?.scrollIntoView({ block: 'nearest' });
+    const row = this.panel.querySelector('.song-row.active');
+    if (row) { const pr = this.panel.getBoundingClientRect(), r = row.getBoundingClientRect(); if (r.top < pr.top || r.bottom > pr.bottom) this.panel.scrollTop += r.top - pr.top - 8; }
   }
 
   destroy() { this.engine.destroy(); this.root.remove(); }

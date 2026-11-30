@@ -96,7 +96,7 @@ select.input option { background: var(--bg-2); }
 .chip-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .chip { height: 34px; padding: 0 14px; border-radius: 999px; background: rgb(var(--fg-rgb) / 0.06); border: 1px solid var(--line); font-size: 13px; color: var(--text); transition: background var(--fast), border-color var(--fast); white-space: nowrap; }
 .chip:hover { background: rgb(var(--fg-rgb) / 0.12); }
-.chip.active { background: var(--text); color: #111; border-color: transparent; font-weight: 600; }
+.chip.active { background: var(--text); color: var(--bg); border-color: transparent; font-weight: 600; }
 .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; color: var(--muted); }
 .switch input { position: absolute; opacity: 0; pointer-events: none; }
 .switch .track { width: 38px; height: 22px; border-radius: 22px; background: var(--bg-4); position: relative; transition: background var(--mid); flex-shrink: 0; }
@@ -257,7 +257,7 @@ main#screens { position: absolute; inset: 0; }
 .poster-img::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1px solid rgb(var(--fg-rgb) / 0.08); }
 .poster-card:hover .poster-img { transform: scale(1.05); box-shadow: 0 18px 40px -14px rgba(0,0,0,0.9); }
 .poster-play { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,0.35); opacity: 0; transition: opacity var(--mid); }
-.poster-play span { width: 48px; height: 48px; border-radius: 50%; background: rgb(var(--fg-rgb) / 0.92); color: #111; display: grid; place-items: center; transform: scale(0.8); transition: transform var(--mid) var(--ease); }
+.poster-play span { width: 48px; height: 48px; border-radius: 50%; background: rgb(var(--fg-rgb) / 0.92); color: var(--bg); display: grid; place-items: center; transform: scale(0.8); transition: transform var(--mid) var(--ease); }
 .poster-card:hover .poster-play { opacity: 1; }
 .poster-card:hover .poster-play span { transform: none; }
 .poster-rating { position: absolute; top: 8px; inset-inline-start: 8px; z-index: 1; }
@@ -536,7 +536,7 @@ main#screens { position: absolute; inset: 0; }
 /* Now playing (music) */
 #s-player.music-mode .player-top { background: none; }
 #s-player.music-mode #playerTitle { visibility: hidden; }
-.np-music { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
+.np-music { position: absolute; inset: 0; overflow: hidden; overflow: clip; background: var(--bg); }
 .np-bg { position: absolute; inset: -80px; background: center / cover no-repeat; filter: blur(60px) saturate(1.4) brightness(0.5); animation: np-drift 24s ease-in-out infinite alternate; }
 .np-music.paused .np-bg { animation-play-state: paused; }
 @keyframes np-drift { from { transform: scale(1.15) rotate(0deg); } to { transform: scale(1.35) rotate(8deg); } }
@@ -842,8 +842,8 @@ body.revealing .app { animation: appReveal .55s ease both; }
 #s-menu .together-bar { padding: 10px 12px 10px 20px; border-radius: 999px; background: rgb(var(--fg-rgb) / .06); backdrop-filter: blur(16px); }
 #s-menu .together-bar.on { background: rgba(212, 45, 37, .12); border-color: rgba(212, 45, 37, .45); }
 #s-menu .tick-text b { font-size: 16px; }
-.switch { position: relative; flex: none; width: 50px; height: 30px; border-radius: 999px; background: rgb(var(--fg-rgb) / .18); transition: background var(--mid) var(--ease); }
-.switch i { position: absolute; top: 3px; inset-inline-start: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); transition: inset-inline-start var(--mid) var(--ease); }
+.together-bar .switch { position: relative; flex: none; width: 50px; height: 30px; border-radius: 999px; background: rgb(var(--fg-rgb) / .18); transition: background var(--mid) var(--ease); }
+.together-bar .switch i { position: absolute; top: 3px; inset-inline-start: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); transition: inset-inline-start var(--mid) var(--ease); }
 #togetherToggle:checked ~ .switch { background: var(--red); }
 #togetherToggle:checked ~ .switch i { inset-inline-start: 23px; }
 #togetherToggle:focus-visible ~ .switch { outline: 2px solid var(--gold); outline-offset: 3px; }
@@ -919,8 +919,9 @@ body.revealing .app { animation: appReveal .55s ease both; }
 #s-player:not(.vfull):not(.web-mode):not(.music-mode) .stage { inset: 76px 32px 32px; border-radius: 18px; overflow: hidden; background: #000; box-shadow: 0 30px 80px -30px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.06); transition: inset var(--slow) var(--ease), border-radius var(--slow) var(--ease); }
 #s-player:not(.vfull):not(.web-mode):not(.music-mode) .player-top { background: none; opacity: 1; }
 #s-player.vfull .stage { inset: 0; border-radius: 0; transition: inset var(--slow) var(--ease), border-radius var(--slow) var(--ease); }
-.app[data-screen="player"]:has(#s-player.vfull) .corner,
-.app[data-screen="player"]:has(#s-player.vfull) #roomDrawer { display: none !important; }
+.app[data-screen="player"]:has(#s-player.vfull) .corner { display: none !important; }
+/* The room panel opens over the picture from the player's own Watch party button */
+.app[data-screen="player"] #roomDrawer { z-index: 40; }
 @media (prefers-reduced-motion: reduce) { #s-player .stage { transition: none !important; } }
 
 /* =====================================================================
@@ -983,3 +984,13 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .update-text { display: grid; gap: 2px; min-width: 220px; }
 .update-bar { display: block; height: 4px; margin-top: 6px; border-radius: 4px; overflow: hidden; background: rgb(var(--fg-rgb) / .14); }
 .update-bar i { display: block; height: 100%; background: var(--red); border-radius: inherit; transition: width 400ms var(--ease); }
+
+/* Room panel: two-line switch, and "Open my own copy" on a shared file */
+.switch-2line { align-items: flex-start; }
+.switch-2line .track { margin-top: 2px; }
+.switch-2line > span:last-child { display: grid; gap: 3px; }
+.switch-2line small { font-size: 12px; line-height: 1.45; }
+.own-copy { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 6; }
+
+/* Arabic lyric lines grow from their own start (the right), so the highlighted line is never cut off */
+.lyric:dir(rtl) { transform-origin: right center; }

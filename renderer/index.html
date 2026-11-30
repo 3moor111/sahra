@@ -294,6 +294,7 @@
             <span class="spacer"></span>
             <span id="syncBadge" class="status-pill hidden"><i class="dot"></i><span></span></span>
             <button id="btnResync" class="btn btn-glass btn-sm hidden" type="button"><svg class="ic"><use href="#i-sync"/></svg><span data-i18n="player.resync">Resync</span></button>
+            <button id="playerRoomBtn" class="btn btn-glass btn-sm hidden" type="button" aria-label="Room"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="party.title">Watch party</span></button>
           </div>
           <div class="reactions-layer" id="reactionsLayer" aria-hidden="true"></div>
         </div>
@@ -387,6 +388,7 @@
       <ul id="drawerMembers" class="people"></ul>
       <ul id="memberList" class="hidden"></ul><b id="roomCode" class="hidden"></b>
       <label id="guestCtlRow" class="switch"><input type="checkbox" id="guestCtl" checked /><span class="track"><i></i></span><span data-i18n="room.guestCtl">Guests can pause and seek</span></label>
+      <label id="shareIptvRow" class="switch switch-2line"><input type="checkbox" id="shareIptv" /><span class="track"><i></i></span><span><span data-i18n="room.shareIptv">Guests play my IPTV directly</span><small class="muted" data-i18n="room.shareIptvSub">Full quality, not limited by your internet. Uses your IPTV login on their devices, so check how many screens your plan allows.</small></span></label>
       <span class="micro" data-i18n="party.chat">Chat</span>
       <div id="chatLog" class="chat" aria-live="polite"></div>
       <div class="reactions" id="reactions">

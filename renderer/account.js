@@ -232,6 +232,7 @@ const Account = {
   async saveProgress(source, position, duration) {
     const key = this.keyFor(source);
     if (!key || !source.title) return;
+    if (source.direct) { source = { ...source }; delete source.direct; } // the host's IPTV login stays out of history
     const row = { key, kind: source.kind, title: source.title, source, position: Math.floor(position || 0), duration: Number.isFinite(duration) ? Math.floor(duration) : null, updated_at: new Date().toISOString() };
     this.history = [row, ...this.history.filter((h) => h.key !== key)].slice(0, 12);
     if (this.user && this.sb) {

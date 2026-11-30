@@ -201,6 +201,7 @@ const App = {
       if (this.screen !== 'menu' && this.screen !== 'auth') this.back();
     });
     $('#roomPill').addEventListener('click', () => this.toggleDrawer());
+    $('#playerRoomBtn').addEventListener('click', () => this.toggleDrawer());
     $('#closeDrawer').addEventListener('click', () => this.toggleDrawer(false));
     $('#nowPlaying').addEventListener('click', () => this.go('player'));
     $('#profileBtn').addEventListener('click', () => this.go('settings'));
@@ -785,6 +786,8 @@ const App = {
   playIptv(item) {
     const url = this.iptv.streamUrl(item);
     const source = { ...this.iptv.roomSource(item), relay: 'ondemand', image: item.logo || undefined };
+    this.iptvUrl = url; // kept so "Guests play my IPTV directly" can be switched on mid-show
+    if (settings.get().shareIptv) source.direct = url;
     this.startPlayback('media', source, { url, live: item.kind === 'live' });
   },
 
@@ -908,15 +911,25 @@ const App = {
         if (src.referer) await window.sahra.mediaPrepare({ url: src.url, referer: src.referer });
         Player.load('media', src, { url: src.url, live: src.live }); break;
       case 'music': Player.load('music', src, { source: src }); break;
-      case 'screen':
-      case 'file': Player.load('stream', src, { waitingText: `Connecting to ${Room.nameOf(src.ownerId)}'s stream…` }); break;
+      case 'screen': Player.load('stream', src, { waitingText: `Connecting to ${Room.nameOf(src.ownerId)}'s stream…` }); break;
+      // A video file: watch the host's stream, or open your own copy of the same file for full quality.
+      case 'file': Player.load('stream', src, { waitingText: `Connecting to ${Room.nameOf(src.ownerId)}'s stream…`, ownCopy: (file) => this.playOwnCopy(file, src) }); break;
       case 'iptv': {
+        if (src.direct) { Player.load('media', src, { url: src.direct, live: src.live }); toast(t('room.directPlaying')); break; }
         const url = IPTV.resolveForGuest(src, this.accounts);
         if (url) { Player.load('media', src, { url, live: src.live }); toast('Playing with your own IPTV login.'); }
         else { Player.load('stream', src, { waitingText: `Streaming from ${Room.nameOf(src.ownerId)}…` }); Room.signal(src.ownerId, { kind: 'want-stream' }); }
         break;
       }
     }
+  },
+
+  /** A guest plays their own copy of the file the host shares; the room keeps it in sync. */
+  playOwnCopy(file, src) {
+    Room.closeInPeer();
+    Player.load('media', src, { file });
+    toast(t('room.ownCopyPlaying'));
+    setTimeout(() => Room.resync?.(), 800);
   },
 
   onWebNavigate(url) {
@@ -946,6 +959,18 @@ const App = {
     $('#btnLeave').addEventListener('click', () => { Room.leave(); $('#chatLog').innerHTML = ''; });
     $('#copyCode').addEventListener('click', () => navigator.clipboard.writeText(Room.code).then(() => toast('Room code copied'), () => toast('Room code: ' + Room.code)));
     $('#guestCtl').addEventListener('change', (e) => Room.send({ type: 'settings', guestControl: e.target.checked }));
+    $('#shareIptv').checked = !!settings.get().shareIptv;
+    $('#shareIptv').addEventListener('change', (e) => {
+      settings.set({ shareIptv: e.target.checked });
+      // Already showing IPTV to the room: switch everyone over now.
+      const s = Player.source;
+      if (Room.inRoom && Room.isOwner && s?.kind === 'iptv' && this.iptvUrl) {
+        const next = { ...s };
+        if (e.target.checked) next.direct = this.iptvUrl; else delete next.direct;
+        delete next.ownerId;
+        Room.setSource(next);
+      }
+    });
     $('#addFriendForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!Account.signedIn) return toast(t('friends.signin'));
@@ -991,6 +1016,7 @@ const App = {
     setInterval(() => {
       const show = Room.inRoom && !!Player.source;
       $('#syncBadge').classList.toggle('hidden', !show);
+      $('#playerRoomBtn').classList.toggle('hidden', !Room.inRoom);
       $('#btnResync').classList.toggle('hidden', !show || !['media', 'web', 'music'].includes(Player.kind) || Room.isHost);
       if (show) $('#syncBadge').lastChild.textContent = `In sync · ${Room.members.length}`;
     }, 1000);
