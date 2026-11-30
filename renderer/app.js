@@ -213,6 +213,7 @@ const App = {
       $('#chatInput').value = '';
     });
     $$('#reactions button').forEach((b) => b.addEventListener('click', () => Room.send({ type: 'chat', text: b.textContent })));
+    VoiceUI.bind();
   },
 
   toggleDrawer(force) {
@@ -842,14 +843,42 @@ const App = {
     this.renderRecentLinks();
   },
 
+  recentLinks() { try { return JSON.parse(localStorage.getItem('sahra.recentLinks') || '[]'); } catch { return []; } },
+  saveRecentLinks(list) { try { localStorage.setItem('sahra.recentLinks', JSON.stringify(list.slice(0, 8))); } catch {} this.renderRecentLinks(); },
+
+  /** "Paste a link": recent sites, like Continue watching: × on each, "Clear all" asks first, both can be undone. */
   renderRecentLinks() {
-    let list = [];
-    try { list = JSON.parse(localStorage.getItem('sahra.recentLinks') || '[]'); } catch {}
+    const list = this.recentLinks();
     const box = $('#recentLinks');
     box.classList.toggle('hidden', !list.length);
-    $('#recentList').replaceChildren(...list.map((x) => el('button', { class: 'recent-link', type: 'button', title: x.url, onclick: () => this.openLink(x.url) },
-      el('img', { src: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostOf(x.url))}&sz=64`, alt: '', onerror: (e) => e.target.remove() }),
-      el('span', {}, el('b', {}, (x.title || hostOf(x.url)).replace(/^www\./, '')), el('small', { class: 'muted' }, x.url.replace(/^https?:\/\/(www\.)?/, ''))))));
+    const actions = $('#recentActions');
+    const showClear = () => actions.replaceChildren(el('button', { class: 'cw-clear', type: 'button', onclick: askClear }, icon('i-trash'), t('cw.clear')));
+    const askClear = () => {
+      const no = el('button', { class: 'cw-clear', type: 'button', onclick: showClear }, t('common.cancel'));
+      actions.replaceChildren(el('span', { class: 'cw-ask' }, t('link.clearAsk')),
+        el('button', { class: 'cw-clear cw-yes', type: 'button', onclick: () => {
+          const old = this.recentLinks();
+          this.saveRecentLinks([]);
+          toast(t('link.cleared'), 8000, { label: t('cw.undo'), onclick: () => this.saveRecentLinks(old) });
+        } }, t('cw.yes')), no);
+      no.focus();
+    };
+    showClear();
+    $('#recentList').replaceChildren(...list.map((x) => {
+      const item = el('div', { class: 'rl-item' });
+      item.append(el('button', { class: 'recent-link', type: 'button', title: x.url, onclick: () => this.openLink(x.url) },
+        el('img', { src: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostOf(x.url))}&sz=64`, alt: '', onerror: (e) => e.target.remove() }),
+        el('span', {}, el('b', {}, (x.title || hostOf(x.url)).replace(/^www\./, '')), el('small', { class: 'muted' }, x.url.replace(/^https?:\/\/(www\.)?/, '')))),
+      el('button', { class: 'cw-remove rl-remove', type: 'button', title: t('cw.remove'), 'aria-label': `${t('cw.remove')}: ${x.title || hostOf(x.url)}`, onclick: () => {
+        item.classList.add('removing');
+        setTimeout(() => {
+          const old = this.recentLinks();
+          this.saveRecentLinks(old.filter((y) => y.url !== x.url));
+          toast(t('link.removed'), 6000, { label: t('cw.undo'), onclick: () => this.saveRecentLinks(old) });
+        }, 200);
+      } }, icon('i-x')));
+      return item;
+    }));
   },
 
   async loadScreenSources() {
@@ -1076,6 +1105,7 @@ const App = {
   // ---------- Profile & settings ----------
   renderSettings() {
     const s = settings.get(), me = Account.me;
+    VoiceSettings.render();
     $('#meAvatar').replaceWith(Object.assign(avatar(me, 'avatar-lg'), { id: 'meAvatar' }));
     $('#meName').textContent = me.name;
     $('#meStatus').textContent = Account.signedIn ? '@' + me.username + ' · ' + t('status.online') : t('status.localOnly');

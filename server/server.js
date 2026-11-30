@@ -1,11 +1,14 @@
-// WatchTogether room server: rooms, playback sync, chat and WebRTC signaling.
+// WatchTogether room server: rooms, playback sync, chat, voice messages, voice calls and WebRTC signaling.
 // Run: node server/server.js   (PORT env var, default 8787)
 const http = require('http');
 const { WebSocketServer } = require('ws');
 const crypto = require('crypto');
 
 const PORT = process.env.PORT || 8787;
-const rooms = new Map(); // code -> { code, hostId, members: Map(id -> {ws,name}), source, state }
+const rooms = new Map(); // code -> { code, hostId, members: Map(id -> {ws,name,color,voice}), source, state }
+const FEATURES = ['voice', 'voice-msg']; // clients hide voice UI on servers that don't announce these
+const VOICE_MSG_MAX = 700 * 1024; // base64 audio (~60 s of Opus at 24 kbps is ~240 KB)
+const VOICE_MIME = /^audio\/(webm|ogg|mp4|aac)(;\s*codecs=[\w."]+)?$/;
 
 // Public pages: Google's sign-in screen links to the home page and privacy policy.
 const PAGE = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
@@ -33,7 +36,7 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': 'text/plain' });
   res.end(`WatchTogether server OK - ${rooms.size} room(s)\n`);
 });
-const wss = new WebSocketServer({ server, maxPayload: 256 * 1024 });
+const wss = new WebSocketServer({ server, maxPayload: 1024 * 1024 });
 
 const newId = () => crypto.randomBytes(6).toString('hex');
 function newCode() {
@@ -46,14 +49,16 @@ const send = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)
 function broadcast(room, msg, exceptId) {
   for (const [id, m] of room.members) if (id !== exceptId) send(m.ws, msg);
 }
-const memberList = (room) => [...room.members].map(([id, m]) => ({ id, name: m.name, color: m.color, host: id === room.hostId }));
+const memberList = (room) => [...room.members].map(([id, m]) => ({ id, name: m.name, color: m.color, host: id === room.hostId, voice: m.voice || null }));
+const voiceState = (msg) => ({ muted: !!msg.muted, deafened: !!msg.deafened });
 
 wss.on('connection', (ws) => {
   const id = newId();
   let room = null;
+  let lastVoiceMsg = 0;
   ws.isAlive = true;
   ws.on('pong', () => (ws.isAlive = true));
-  send(ws, { type: 'hello', id, now: Date.now() });
+  send(ws, { type: 'hello', id, now: Date.now(), features: FEATURES });
 
   ws.on('message', (raw) => {
     let msg;
@@ -103,6 +108,38 @@ wss.on('connection', (ws) => {
         if (!room) return;
         broadcast(room, { type: 'chat', from: id, name: room.members.get(id)?.name, text: String(msg.text || '').slice(0, 1000), at: Date.now() });
         break;
+      case 'voice-msg': { // recorded voice note: relayed to the others, never stored
+        if (!room) return;
+        const data = typeof msg.data === 'string' ? msg.data : '';
+        const mime = String(msg.mime || '');
+        const duration = Number(msg.duration);
+        if (!data || data.length > VOICE_MSG_MAX || !/^[A-Za-z0-9+/=]+$/.test(data) || !VOICE_MIME.test(mime)) return;
+        if (!(duration > 0 && duration <= 61)) return;
+        const now = Date.now();
+        if (now - lastVoiceMsg < 1500) return;
+        lastVoiceMsg = now;
+        const peaks = Array.isArray(msg.peaks) ? msg.peaks.slice(0, 64).map((p) => Math.max(0, Math.min(15, p | 0))) : [];
+        broadcast(room, { type: 'voice-msg', from: id, name: room.members.get(id)?.name, mime, duration, peaks, data, at: now }, id);
+        break;
+      }
+      case 'voice': { // voice call: join / leave / mute or deafen state
+        if (!room) return;
+        const me = room.members.get(id);
+        if (!me) return;
+        if (msg.action === 'join') {
+          const peers = [...room.members].filter(([pid, m]) => pid !== id && m.voice).map(([pid]) => pid);
+          me.voice = voiceState(msg);
+          send(ws, { type: 'voice-joined', peers }); // the newcomer calls everyone already in voice (no glare)
+        } else if (msg.action === 'leave') {
+          if (!me.voice) return;
+          me.voice = null;
+        } else if (msg.action === 'state') {
+          if (!me.voice) return;
+          me.voice = voiceState(msg);
+        } else return;
+        broadcast(room, { type: 'voice', id, voice: me.voice });
+        break;
+      }
       case 'signal': { // WebRTC offer/answer/ice, or relay requests, addressed to one peer
         if (!room) return;
         const target = room.members.get(msg.to);

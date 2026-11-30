@@ -255,7 +255,12 @@ class VideoControls {
   levels() {
     const h = this.opts.hls;
     if (!h || !h.levels || h.levels.length < 2) return [];
-    return [{ id: -1, label: 'Auto', on: h.autoLevelEnabled }, ...h.levels.map((l, i) => ({ id: i, label: l.height ? `${l.height}p` : `${Math.round(l.bitrate / 1000)} kbps`, on: !h.autoLevelEnabled && h.currentLevel === i })).reverse()];
+    const name = (l) => (l?.height ? `${l.height}p` : l ? `${Math.round(l.bitrate / 1000)} kbps` : '');
+    // What the person chose counts, not the level still playing: a switch takes a moment to happen.
+    const sel = this.chosenLevel ?? (h.autoLevelEnabled ? -1 : h.loadLevel);
+    const playing = h.levels[h.currentLevel];
+    return [{ id: -1, label: sel === -1 && playing ? `Auto (${name(playing)})` : 'Auto', on: sel === -1 },
+      ...h.levels.map((l, i) => ({ id: i, label: name(l), on: sel === i })).reverse()];
   }
 
   menu(kind, anchor) {
@@ -284,7 +289,7 @@ class VideoControls {
         list('Settings', rows);
       },
       speed: () => list('Speed', [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((r) => item(r === 1 ? 'Normal' : `${r}×`, this.v.playbackRate === r, () => { this.v.playbackRate = r; VP_PREFS.set({ rate: r }); render.speed(); })), () => render.settings()),
-      quality: () => list('Quality', this.levels().map((l) => item(l.label, l.on, () => { this.opts.hls.currentLevel = l.id; setTimeout(render.quality, 50); })), () => render.settings()),
+      quality: () => list('Quality', this.levels().map((l) => item(l.label, l.on, () => { this.chosenLevel = l.id; this.opts.hls.currentLevel = l.id; render.quality(); })), () => render.settings()),
       audio: () => list('Audio', this.audioTracks().map((a) => item(a.label, a.on, () => { this.setAudio(a.id); setTimeout(render.audio, 50); })), () => render.settings()),
     };
     render[kind]();

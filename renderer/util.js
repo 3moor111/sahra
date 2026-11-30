@@ -103,6 +103,13 @@ function greetingKey() {
 /* ---------- English / Arabic ---------- */
 const I18N = {
   ar: {
+    'voice.settings': 'الصوت', 'voice.input': 'الميكروفون', 'voice.output': 'السماعات', 'voice.default': 'الافتراضي في النظام', 'voice.micN': 'ميكروفون {n}', 'voice.spkN': 'سماعة {n}', 'voice.test': 'اختبار الميكروفون', 'voice.stopTest': 'إيقاف الاختبار', 'voice.allowMic': 'اسمح بالميكروفون لرؤية اسمه',
+    'voice.mode': 'طريقة الإدخال', 'voice.vad': 'عند التحدث', 'voice.ptt': 'اضغط للتحدث', 'voice.pttKey': 'مفتاح الضغط للتحدث', 'voice.pressKey': 'اضغط مفتاحاً…', 'voice.pttHint': 'اضغط عليه مطولاً وسهرة هي النافذة النشطة. انقر لاختيار مفتاح آخر.', 'voice.pttTitle': 'اضغط للتحدث: {key}',
+    'voice.title': 'الصوت','voice.join': 'انضم للمكالمة الصوتية', 'voice.joining': 'جارٍ الاتصال…', 'voice.count': '{n} في المكالمة', 'voice.empty': 'لا أحد في المكالمة بعد', 'voice.inVoice': 'في المكالمة',
+    'voice.mute': 'كتم الميكروفون', 'voice.unmute': 'إلغاء كتم الميكروفون', 'voice.deafen': 'كتم الصوت', 'voice.undeafen': 'إلغاء كتم الصوت', 'voice.leave': 'مغادرة المكالمة', 'voice.muted': 'الميكروفون مكتوم', 'voice.deafened': 'الصوت مكتوم', 'voice.connecting': 'جارٍ الاتصال', 'voice.volumeOf': 'مستوى صوت {name}',
+    'voice.record': 'تسجيل رسالة صوتية', 'voice.recording': 'جارٍ التسجيل…', 'voice.play': 'تشغيل', 'voice.pause': 'إيقاف مؤقت', 'voice.position': 'موضع التشغيل', 'voice.you': 'أنت',
+    'voice.serverOld': 'خادم الغرف لا يدعم الصوت بعد. حدّث الخادم ثم أعد الدخول للغرفة.', 'voice.micBlocked': 'لا يمكن الوصول إلى الميكروفون. اسمح لسهرة باستخدامه من إعدادات النظام.', 'voice.noMic': 'لم يُعثر على ميكروفون.', 'voice.tooShort': 'الرسالة قصيرة جداً. اضغط مرة وتحدّث ثم أرسل.', 'voice.tooBig': 'الرسالة الصوتية كبيرة جداً.', 'voice.cantPlay': 'تعذّر تشغيل هذه الرسالة الصوتية.',
+    'link.clearAsk': 'مسح كل الروابط الأخيرة؟', 'link.cleared': 'تم مسح الروابط الأخيرة', 'link.removed': 'أُزيل الرابط من الأخيرة',
     'room.shareIptv': 'الضيوف يشغّلون IPTV الخاص بي مباشرة', 'room.shareIptvSub': 'جودة كاملة لا تعتمد على سرعة إنترنتك. يستخدم حساب IPTV الخاص بك على أجهزتهم، فتأكد من عدد الشاشات المسموح بها في اشتراكك.', 'room.directPlaying': 'يعمل مباشرة بجودة كاملة.', 'room.ownCopy': 'فتح نسختي من الملف', 'room.ownCopyPlaying': 'تعمل نسختك من الملف بجودة كاملة ومتزامنة مع الغرفة.',
     'upd.cardDownloading': 'جارٍ تنزيل سهرة {v}', 'upd.cardDownloadingSub': '{p}٪ · يمكنك متابعة المشاهدة', 'upd.cardAvailable': 'صدر سهرة {v}', 'upd.cardAvailableSub': 'نزّله من صفحة الإصدار.',
     'music.likedSongs': 'أغانٍ أعجبتك', 'music.yourPlaylists': 'قوائمك', 'music.yourArtists': 'فنانون تتابعهم', 'music.artist': 'فنان',
@@ -144,6 +151,12 @@ const I18N = {
     'screen.iptv': 'IPTV', 'screen.link': 'الروابط', 'screen.screen': 'مشاركة الشاشة', 'screen.file': 'ملف فيديو', 'screen.together': 'شاهدوا معاً', 'screen.player': 'قيد التشغيل', 'screen.playlists': 'قوائم التشغيل', 'screen.settings': 'الإعدادات',
   },
   en: {
+    'voice.default': 'System default', 'voice.micN': 'Microphone {n}', 'voice.spkN': 'Speakers {n}', 'voice.test': 'Test microphone', 'voice.stopTest': 'Stop test', 'voice.pressKey': 'Press a key…', 'voice.pttTitle': 'Push to talk: {key}',
+    'voice.join': 'Join voice','voice.joining': 'Connecting…', 'voice.count': '{n} in voice', 'voice.empty': 'No one in voice yet', 'voice.inVoice': 'In voice',
+    'voice.mute': 'Mute', 'voice.unmute': 'Unmute', 'voice.deafen': 'Deafen', 'voice.undeafen': 'Undeafen', 'voice.leave': 'Leave voice', 'voice.muted': 'Muted', 'voice.deafened': 'Deafened', 'voice.connecting': 'Connecting', 'voice.volumeOf': 'Volume for {name}',
+    'voice.record': 'Record a voice message', 'voice.play': 'Play', 'voice.pause': 'Pause', 'voice.position': 'Playback position', 'voice.you': 'You',
+    'voice.serverOld': "The room server doesn't support voice yet. Update the server, then rejoin the room.", 'voice.micBlocked': "Sahra can't use the microphone. Allow it in your system settings.", 'voice.noMic': 'No microphone found.', 'voice.tooShort': 'Too short. Tap once, talk, then send.', 'voice.tooBig': 'That voice message is too large.', 'voice.cantPlay': "This voice message can't play.",
+    'link.clearAsk': 'Clear all recent links?', 'link.cleared': 'Recent links cleared', 'link.removed': 'Link removed from Recent',
     'room.shareIptv': 'Guests play my IPTV directly', 'room.shareIptvSub': 'Full quality, not limited by your internet. Uses your IPTV login on their devices, so check how many screens your plan allows.', 'room.directPlaying': 'Playing directly at full quality.', 'room.ownCopy': 'Open my own copy', 'room.ownCopyPlaying': 'Your copy plays at full quality, in sync with the room.',
     'upd.cardDownloading': 'Downloading Sahra {v}', 'upd.cardDownloadingSub': '{p}% · you can keep watching', 'upd.cardAvailable': 'Sahra {v} is out', 'upd.cardAvailableSub': 'Download it from the release page.',
     'music.likedSongs': 'Songs you liked', 'music.yourPlaylists': 'Your playlists', 'music.yourArtists': 'Artists you follow', 'music.artist': 'Artist',

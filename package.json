@@ -1,7 +1,7 @@
 {
   "name": "sahra",
   "productName": "Sahra",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Watch together: IPTV (Xtream / M3U), YouTube, music with synced lyrics, video files, screen share and any website, in sync for everyone in the room.",
   "main": "main.js",
   "scripts": {
@@ -58,7 +58,7 @@
       ],
       "category": "public.app-category.entertainment",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Sahra uses the microphone only if you share audio.",
+        "NSMicrophoneUsageDescription": "Sahra uses the microphone for voice calls and voice messages in your room.",
         "NSCameraUsageDescription": "Sahra does not use the camera."
       },
       "icon": "build/icon.png",

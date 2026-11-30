@@ -7,7 +7,7 @@ const R = (f) => fs.readFileSync(path.join(__dirname, '..', 'renderer', f), 'utf
 const html = R('index.html');
 const body = html.split('<body>')[1].split('<script')[0];
 const css = R('styles.css');
-const scripts = ['util.js', 'iptv.js', 'vplayer.js', 'player.js', 'room.js', 'account.js', 'music.js'].map(R);
+const scripts = ['util.js', 'iptv.js', 'vplayer.js', 'player.js', 'room.js', 'voice.js', 'account.js', 'music.js'].map(R);
 const demo = fs.readFileSync(path.join(__dirname, 'demo.js'), 'utf8');
 const app = R('app.js');
 

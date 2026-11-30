@@ -21,6 +21,7 @@ const Room = {
   outPeers: new Map(), // peers I stream to
   inPeer: null, // peer I receive from
   outStream: null,
+  features: [], // what the room server supports ('voice', 'voice-msg'), from its hello
 
   get inRoom() { return !!this.code; },
   get isHost() { return this.id === this.hostId; },
@@ -40,6 +41,7 @@ const Room = {
         if (msg.type === 'hello') {
           clearTimeout(timer);
           this.id = msg.id;
+          this.features = Array.isArray(msg.features) ? msg.features : [];
           this.clockOffset = msg.now - Date.now();
           resolve();
         }
@@ -59,6 +61,9 @@ const Room = {
   leave() { this.send({ type: 'leave' }); this.ws?.close(); this.reset(); },
 
   reset() {
+    Voice.leave(false);
+    if (VoiceNote.recording) VoiceNote.cancel();
+    NotePlayer.stopAll();
     this.stopBroadcast();
     this.closeInPeer();
     clearInterval(this.hb);
@@ -106,6 +111,7 @@ const Room = {
           RoomUI.system(`${leftName} left.`);
           if (msg.hostId === this.id) RoomUI.system('You are now the host.');
           this.closeOutPeer(msg.left);
+          Voice.onMemberLeft(msg.left);
           if (this.source?.ownerId === msg.left && ['screen', 'file'].includes(this.source.kind)) RoomUI.system('The person sharing left.');
         }
         RoomUI.render(msg.joined ? [msg.joined.id] : []);
@@ -135,6 +141,24 @@ const Room = {
       case 'chat':
         RoomUI.chat(msg.name, msg.text, msg.from === this.id);
         break;
+      case 'voice-msg':
+        if (!/^audio\//.test(msg.mime || '') || typeof msg.data !== 'string') break;
+        try {
+          VoiceUI.note({ name: msg.name || this.nameOf(msg.from), mine: false, blob: base64ToBlob(msg.data, msg.mime), duration: Number(msg.duration) || 0, peaks: Array.isArray(msg.peaks) ? msg.peaks : [] });
+        } catch (e) { console.warn('bad voice message', e); }
+        break;
+      case 'voice-joined':
+        Voice.onJoined(msg.peers || []);
+        break;
+      case 'voice': {
+        const m = this.members.find((x) => x.id === msg.id);
+        if (!m) break;
+        const was = m.voice;
+        m.voice = msg.voice || null;
+        Voice.onState(msg.id, m.voice, was);
+        RoomUI.render();
+        break;
+      }
       case 'signal':
         this.onSignal(msg.from, msg.data);
         break;
@@ -246,6 +270,7 @@ const Room = {
   signal(to, data) { this.send({ type: 'signal', to, data }); },
 
   async onSignal(from, data) {
+    if (typeof data?.kind === 'string' && data.kind.startsWith('v-')) return Voice.onSignal(from, data);
     if (data.kind === 'want-stream') {
       if (this.isOwner) this.relayMyPlayer('one', from);
     } else if (data.kind === 'offer') {
@@ -303,6 +328,7 @@ const RoomUI = {
     $('#tgLobby').classList.toggle('hidden', inRoom);
     if (!inRoom) {
       $('#roomDrawer').classList.add('hidden');
+      VoiceUI.render();
       if (App.screen === 'menu') App.renderMenu();
       return;
     }
@@ -316,9 +342,13 @@ const RoomUI = {
     const ul = $('#drawerMembers');
     ul.innerHTML = '';
     for (const m of Room.members) {
-      ul.append(el('li', { class: newIds.includes(m.id) ? 'new' : '' }, avatar({ name: m.name, color: m.color }, 'avatar-sm'),
-        el('div', {}, el('div', { class: 'nm' }, m.name + (m.id === Room.id ? ' (you)' : '')), el('div', { class: 'rl' }, m.host ? 'Host' : 'Watching'))));
+      const role = m.host ? 'Host' : 'Watching';
+      const li = el('li', { class: newIds.includes(m.id) ? 'new' : '' }, avatar({ name: m.name, color: m.color }, 'avatar-sm'),
+        el('div', { class: 'who' }, el('div', { class: 'nm' }, m.name + (m.id === Room.id ? ' (you)' : '')), el('div', { class: 'rl' }, m.voice ? `${role} · ${t('voice.inVoice')}` : role)));
+      VoiceUI.memberRow(li, m);
+      ul.append(li);
     }
+    VoiceUI.render();
     if (App.screen === 'menu') App.renderMenu();
   },
   error(text) { $('#roomErr').textContent = text; },

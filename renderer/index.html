@@ -57,6 +57,13 @@
       <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v2.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V16"/></symbol>
       <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.2A2.5 2.5 0 0 1 4 13.5z"/></symbol>
       <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" fill="currentColor" stroke="none"/></symbol>
+      <!-- Voice -->
+      <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+      <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="M15 9.5V6a3 3 0 0 0-5.8-1.1M9 9v2a3 3 0 0 0 4.6 2.5"/><path d="M18.5 11a6.5 6.5 0 0 1-1 3.4M5.5 11a6.5 6.5 0 0 0 10 5.5M12 17.5V21M4 4l16 16"/></symbol>
+      <symbol id="i-headset" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4.5" height="6.5" rx="2"/><rect x="16" y="14" width="4.5" height="6.5" rx="2"/></symbol>
+      <symbol id="i-headset-off" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 12.7-6.5M19.6 9.5c.3.8.4 1.6.4 2.5v3"/><rect x="3.5" y="14" width="4.5" height="6.5" rx="2"/><path d="M16 19.5V18M20.5 16v2.5a2 2 0 0 1-1.2 1.8M4 4l16 16"/></symbol>
+      <symbol id="i-phone-off" viewBox="0 0 24 24"><path d="M3.2 13.6c-.5-.5-.5-1.3 0-1.8C5.8 9.3 8.8 8 12 8s6.2 1.3 8.8 3.8c.5.5.5 1.3 0 1.8l-1.7 1.7c-.4.4-1.1.5-1.6.2l-2.1-1.2a1.2 1.2 0 0 1-.6-1.1V11.4a11 11 0 0 0-5.6 0v1.8c0 .5-.2.9-.6 1.1l-2.1 1.2c-.5.3-1.2.2-1.6-.2z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
     </defs>
   </svg>
 
@@ -82,6 +89,12 @@
     <!-- Always-visible corner: now playing, room, profile -->
     <div class="corner">
       <button id="nowPlaying" class="np-pill hidden" type="button"><span class="np-eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="np-title"></span></button>
+      <div id="voiceDock" class="voice-dock hidden" role="group" aria-label="Voice">
+        <button id="vdPeople" class="vd-people" type="button"></button>
+        <button id="vdMute" class="vbtn" type="button" aria-pressed="false" aria-label="Mute"><svg class="ic"><use href="#i-mic"/></svg></button>
+        <button id="vdDeaf" class="vbtn" type="button" aria-pressed="false" aria-label="Deafen"><svg class="ic"><use href="#i-headset"/></svg></button>
+        <button id="vdLeave" class="vbtn vbtn-end" type="button" aria-label="Leave voice"><svg class="ic"><use href="#i-phone-off"/></svg></button>
+      </div>
       <button id="roomPill" class="room-pill hidden" type="button"><i class="dot"></i><span id="roomPillText"></span></button>
       <button id="profileBtn" class="profile-btn" type="button" aria-label="Profile and settings"><span class="avatar avatar-sm" id="cornerAvatar"></span></button>
     </div>
@@ -242,7 +255,7 @@
             <button class="chip" data-url="https://www.disneyplus.com" type="button">Disney+</button>
             <button class="chip" data-url="https://www.osnplus.com" type="button">OSN+</button>
           </div>
-          <div class="recent-links hidden" id="recentLinks"><h3 data-i18n="link.recent">Recent</h3><div id="recentList" class="recent-list"></div></div>
+          <div class="recent-links hidden" id="recentLinks"><div class="cw-head"><h3 data-i18n="link.recent">Recent</h3><div class="cw-actions" id="recentActions"></div></div><div id="recentList" class="recent-list"></div></div>
         </div>
       </section>
 
@@ -369,6 +382,25 @@
                 <button id="updInstall" class="btn btn-primary hidden" type="button" data-i18n="upd.restart">Restart to update</button>
               </div>
             </section>
+            <section class="panel glass form" id="voiceSettings">
+              <div class="side-head"><h3 data-i18n="voice.settings">Voice</h3></div>
+              <label class="field"><span data-i18n="voice.input">Microphone</span><select id="setMicIn" class="input"></select></label>
+              <div class="mic-test">
+                <button id="micTest" class="btn btn-sm" type="button" data-i18n="voice.test">Test microphone</button>
+                <span id="micMeter" class="mic-meter hidden" aria-hidden="true"><i id="micLevel"></i></span>
+                <button id="micAllow" class="link-btn hidden" type="button" data-i18n="voice.allowMic">Allow the microphone to see its name</button>
+              </div>
+              <label class="field" id="spkField"><span data-i18n="voice.output">Speakers</span><select id="setSpkOut" class="input"></select></label>
+              <div class="field"><span data-i18n="voice.mode">Input mode</span>
+                <div class="seg" id="setVoiceMode" role="group">
+                  <button class="tab" type="button" data-mode="vad" data-i18n="voice.vad">Voice activity</button>
+                  <button class="tab" type="button" data-mode="ptt" data-i18n="voice.ptt">Push to talk</button>
+                </div>
+              </div>
+              <div class="field" id="pttField"><span data-i18n="voice.pttKey">Push-to-talk key</span>
+                <div class="ptt-row"><button id="setPttKey" class="btn key-cap" type="button">`</button><small class="muted" data-i18n="voice.pttHint">Hold it while Sahra is the active window. Click to choose another key.</small></div>
+              </div>
+            </section>
           </div>
         </div>
       </section>
@@ -386,6 +418,10 @@
       </div>
       <span class="micro" data-i18n="party.people">People</span>
       <ul id="drawerMembers" class="people"></ul>
+      <div id="voicePanel" class="voice-panel hidden">
+        <div><b data-i18n="voice.title">Voice</b><span id="voiceCount" class="muted small"></span></div>
+        <button id="voiceJoin" class="btn btn-sm voice-join" type="button"><svg class="ic"><use href="#i-headset"/></svg><span id="voiceJoinText">Join voice</span></button>
+      </div>
       <ul id="memberList" class="hidden"></ul><b id="roomCode" class="hidden"></b>
       <label id="guestCtlRow" class="switch"><input type="checkbox" id="guestCtl" checked /><span class="track"><i></i></span><span data-i18n="room.guestCtl">Guests can pause and seek</span></label>
       <label id="shareIptvRow" class="switch switch-2line"><input type="checkbox" id="shareIptv" /><span class="track"><i></i></span><span><span data-i18n="room.shareIptv">Guests play my IPTV directly</span><small class="muted" data-i18n="room.shareIptvSub">Full quality, not limited by your internet. Uses your IPTV login on their devices, so check how many screens your plan allows.</small></span></label>
@@ -394,7 +430,12 @@
       <div class="reactions" id="reactions">
         <button type="button">😂</button><button type="button">😮</button><button type="button">😱</button><button type="button">❤️</button><button type="button">🔥</button><button type="button">👏</button>
       </div>
-      <form id="chatForm" class="chat-form"><input id="chatInput" class="input" placeholder="Say something…" data-i18n-ph="room.msgPh" autocomplete="off" aria-label="Message" /><button class="icon-btn icon-btn-solid" aria-label="Send"><svg class="ic"><use href="#i-send"/></svg></button></form>
+      <form id="chatForm" class="chat-form"><input id="chatInput" class="input" placeholder="Say something…" data-i18n-ph="room.msgPh" autocomplete="off" aria-label="Message" /><button id="noteBtn" class="icon-btn" type="button" aria-label="Record a voice message" title="Record a voice message"><svg class="ic"><use href="#i-mic"/></svg></button><button class="icon-btn icon-btn-solid" aria-label="Send"><svg class="ic"><use href="#i-send"/></svg></button></form>
+      <div id="recBar" class="rec-bar hidden" role="status">
+        <button id="recCancel" class="icon-btn" type="button" aria-label="Discard recording" title="Discard"><svg class="ic"><use href="#i-trash"/></svg></button>
+        <span id="recLeft" class="rec-meter"><i class="rec-dot"></i><span id="recTime">0:00</span><span class="muted small" data-i18n="voice.recording">Recording…</span></span>
+        <button id="recSend" class="icon-btn icon-btn-solid" type="button" aria-label="Send voice message" title="Send"><svg class="ic"><use href="#i-send"/></svg></button>
+      </div>
       <button id="btnLeave" class="link-btn" type="button" data-i18n="room.leave">Leave room</button>
     </aside>
   </div>
@@ -402,6 +443,7 @@
   <div id="inviteToast" class="invite glass hidden" role="alert"></div>
   <input id="fileInput" type="file" accept="video/*,audio/*,.mkv" class="hidden" />
   <div id="toast" class="toast hidden" role="status"></div>
+  <div id="voiceAudio" hidden></div>
 
   <script src="../node_modules/hls.js/dist/hls.min.js"></script>
   <script src="../node_modules/mpegts.js/dist/mpegts.js"></script>
@@ -413,6 +455,7 @@
   <script src="vplayer.js"></script>
   <script src="player.js"></script>
   <script src="room.js"></script>
+  <script src="voice.js"></script>
   <script src="account.js"></script>
   <script src="music.js"></script>
   <script src="youtube.js"></script>
