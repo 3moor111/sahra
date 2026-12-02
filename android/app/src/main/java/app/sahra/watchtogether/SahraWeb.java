@@ -10,6 +10,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -129,6 +130,9 @@ public class SahraWeb extends Plugin {
             s.setLoadWithOverviewMode(true);
             s.setUseWideViewPort(true);
             s.setTextZoom(100);
+            // Streaming sites refuse to play in a page that calls itself an embedded web view ("; wv" and
+            // "Version/4.0"): present as Chrome for Android, which the view is.
+            s.setUserAgentString(s.getUserAgentString().replace("; wv)", ")").replaceAll(" Version/[0-9.]+", ""));
             CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
             w.setBackgroundColor(0xFF000000);
             w.addJavascriptInterface(new Host(id), "SahraHost");
@@ -160,6 +164,15 @@ public class SahraWeb extends Plugin {
                 }
             });
             w.setWebChromeClient(new WebChromeClient() {
+                // Protected video (Widevine): Netflix, Shahid, OSN+, Disney+… ask for it; Android refuses unless
+                // the app approves. Only that permission, only for secure pages; camera, microphone and the rest stay off.
+                @Override public void onPermissionRequest(PermissionRequest r) {
+                    boolean secure = "https".equals(r.getOrigin().getScheme());
+                    boolean onlyMedia = r.getResources().length > 0;
+                    for (String res : r.getResources()) if (!PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID.equals(res)) onlyMedia = false;
+                    if (secure && onlyMedia) r.grant(new String[] { PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID });
+                    else r.deny();
+                }
                 // Pop-ups: a sign-in window or a page of the same site opens in the same view; ads are dropped.
                 @Override public boolean onCreateWindow(WebView v, boolean dialog, boolean user, Message msg) {
                     WebView probe = new WebView(getContext());

@@ -39,6 +39,25 @@
   }
 
   setInterval(() => attach(pickVideo()), 1000);
+
+  // Streaming platforms: what is playing (title, picture, page), for Continue watching. Same as the desktop.
+  if (/(^|\.)(netflix\.com|mbc\.net|shahid\.net|osnplus\.com|disneyplus\.com|primevideo\.com|amazon\.com|watchit\.com|yango\.com|apple\.com)$/i.test(location.hostname)) {
+    const metaOf = (n) => (document.querySelector(`meta[property="${n}"], meta[name="${n}"]`) || {}).content || '';
+    const NAME = /^\s*(netflix|shahid|شاهد|mbc شاهد|osn\+?|disney\+?|prime video|amazon prime video|watch ?it|yango play|apple tv\+?)\s*$/i;
+    const clean = (t) => String(t || '').replace(/\s+/g, ' ').replace(/\s*[|\-–—]\s*(netflix|shahid|شاهد|mbc شاهد|osn\+?|disney\+?|prime video|watch ?it|yango play|apple tv\+?)\s*$/i, '').trim();
+    const useful = (t) => (t = clean(t)) && t.length <= 120 && !NAME.test(t) ? t : '';
+    const sendMeta = () => {
+      if (!video || video.paused) return;
+      const ms = navigator.mediaSession && navigator.mediaSession.metadata;
+      const shown = [...document.querySelectorAll('[class*="content-title" i], [class*="video-title" i], [class*="player-title" i], [class*="title" i], h1')].find((n) => n.offsetWidth > 0 && useful(n.textContent));
+      const title = useful(ms && ms.title) || useful(metaOf('og:title')) || useful(shown && shown.textContent) || useful(document.title);
+      if (!title) return;
+      const art = ms && ms.artwork && ms.artwork.length ? ms.artwork[ms.artwork.length - 1].src : '';
+      sendToHost('wt-meta', { url: location.href, title, image: art || metaOf('og:image') || metaOf('twitter:image') || video.poster || '', duration: Number.isFinite(video.duration) ? video.duration : null });
+    };
+    setInterval(sendMeta, 20000);
+    document.addEventListener('play', () => setTimeout(sendMeta, 1500), true);
+  }
   setInterval(() => {
     if (video) sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration });
   }, 500);
