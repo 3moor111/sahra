@@ -207,8 +207,13 @@
     },
     fullscreen: async () => true,
     onFullscreen: () => {},
-    onMediaFound: () => {},
-    mediaPrepare: (info) => P().SahraNative.mediaPrepare(info),
+    // "Play video only": the native website view reports plain video streams it loads (SahraWeb.java).
+    onMediaFound: (fn) => mediaFound.push(fn),
+    // The page goes as Referer to the stream and to every host its pieces came from, like the desktop.
+    mediaPrepare: async (info) => {
+      await P().SahraNative.mediaPrepare(info);
+      for (const h of lastMediaHosts) await P().SahraNative.mediaPrepare({ url: 'https://' + h + '/', referer: info.referer || info.url });
+    },
     openExternal: (url) => P().SahraNative.openExternal({ url }),
     platform: async () => 'android',
   };
@@ -321,6 +326,8 @@
   addEventListener('resize', place);
 
   // ---------- Native events ----------
+  const mediaFound = [];
+  let lastMediaHosts = [];
   function hookNative() {
     const p = P();
     if (!p.SahraWeb || hookNative.done) return;
@@ -328,6 +335,11 @@
     p.SahraWeb.addListener('event', (d) => {
       const v = views.get(d.id);
       if (!v) return;
+      if (d.type === 'media-found') {
+        lastMediaHosts = Array.isArray(d.hosts) ? d.hosts : [];
+        for (const fn of mediaFound) { try { fn({ url: d.url, kind: d.kind, page: d.page, referer: d.referer, wcId: d.id }); } catch {} }
+        return;
+      }
       if (d.url) v._url = d.url;
       const ev = new Event(d.type);
       Object.assign(ev, { channel: d.channel, args: d.args || [], url: d.url, isMainFrame: d.isMainFrame !== false });

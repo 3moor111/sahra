@@ -925,7 +925,9 @@ const App = {
     this.showFound(null);
     const from = Player.source?.platform && Player.adapter?.meta ? { ...Player.adapter.meta, platform: Player.source.platform, site: Player.source.site } : undefined;
     const onDead = from && ((pos) => { toast(t('link.expired'), 6000); this.openLink(from.url, from.title, { resumeAt: pos, resumeDur: from.duration }); });
-    this.startPlayback('media', { kind: 'media', url: d.url, title: from?.title || title, referer: d.referer, live: undefined, page: from }, { url: d.url, onDead });
+    // Carry on from the minute the page was at (the stream itself starts from the beginning).
+    const at = Player.adapter?.last && !Player.adapter.last.live ? Player.adapter.last.time : 0;
+    this.startPlayback('media', { kind: 'media', url: d.url, title: from?.title || title, referer: d.referer, live: undefined, page: from }, { url: d.url, onDead }, at > 5 ? at : 0);
   },
 
   rememberLink(url, title) {

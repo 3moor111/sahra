@@ -34,6 +34,8 @@ import java.io.ByteArrayInputStream;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /**
@@ -53,6 +55,10 @@ public class SahraWeb extends Plugin {
         + "hilltopads\\.net|a-ads\\.com|mgid\\.com|revcontent\\.com|zedo\\.com|pubmatic\\.com|rubiconproject\\.com|openx\\.net|smartadserver\\.com|"
         + "scorecardresearch\\.com|quantserve\\.com|moatads\\.com|adform\\.net|yieldmo\\.com|media\\.net|bidswitch\\.net|casalemedia\\.com|"
         + "sharethrough\\.com|teads\\.tv|33across\\.com|adcash\\.com|admaven\\.com|realsrv\\.com|tsyndicate\\.com|whos\\.amung\\.us)$");
+    // "Play video only": plain video streams a page loads (not YouTube or the DRM services, which cannot play outside
+    // their page), like the desktop app's sniffer in main.js.
+    private static final Pattern NO_SNIFF = Pattern.compile("(^|[.])(googlevideo[.]com|youtube[.]com|ytimg[.]com|nflxvideo[.]net|netflix[.]com|primevideo[.]com|aiv-cdn[.]net|media-amazon[.]com|disneyplus[.]com|bamgrid[.]com|dssott[.]com|shahid[.]net|mbc[.]net)$");
+    private static final Pattern HLS = Pattern.compile("[.]m3u8$"), SEG = Pattern.compile("[.](ts|m4s|aac|key)$"), FILE = Pattern.compile("[.](mp4|webm|mkv)$");
     private static final Pattern AUTH = Pattern.compile("(^|\\.)(accounts\\.google\\.com|accounts\\.youtube\\.com|appleid\\.apple\\.com|facebook\\.com|login\\.live\\.com)$");
 
     private String script;
@@ -90,6 +96,7 @@ public class SahraWeb extends Plugin {
     class Site extends WebView {
         final String id;
         String url = "";
+        final Set<String> mediaHosts = ConcurrentHashMap.newKeySet(), found = ConcurrentHashMap.newKeySet();
         Site(Context c, String id) { super(c); this.id = id; }
 
         @Override
@@ -141,6 +148,8 @@ public class SahraWeb extends Plugin {
             w.setWebViewClient(new WebViewClient() {
                 @Override public void onPageStarted(WebView v, String u, Bitmap f) {
                     w.url = u;
+                    w.found.clear();
+                    w.mediaHosts.clear();
                     JSObject x = new JSObject(); x.put("url", u); emit(id, "did-navigate", x);
                 }
                 @Override public void onPageFinished(WebView v, String u) {
@@ -156,6 +165,20 @@ public class SahraWeb extends Plugin {
                 @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                     String h = r.getUrl().getHost();
                     if (h != null && ADS.matcher(h).find()) return new WebResourceResponse("text/plain", "utf-8", 204, "No Content", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
+                    String path = r.getUrl().getPath() == null ? "" : r.getUrl().getPath().toLowerCase();
+                    if (h != null && !r.isForMainFrame() && !NO_SNIFF.matcher(h).find()) {
+                        boolean hls = HLS.matcher(path).find(), seg = SEG.matcher(path).find(), file = FILE.matcher(path).find();
+                        if (hls || seg || file) w.mediaHosts.add(h);
+                        if ((hls || file) && w.found.add(r.getUrl().toString())) {
+                            JSObject x = new JSObject();
+                            x.put("url", r.getUrl().toString());
+                            x.put("kind", hls ? "hls" : "file");
+                            x.put("page", w.url);
+                            x.put("referer", w.url);
+                            x.put("hosts", new JSONArray(w.mediaHosts));
+                            emit(id, "media-found", x);
+                        }
+                    }
                     return null;
                 }
                 @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
