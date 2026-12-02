@@ -402,6 +402,7 @@ const App = {
       const st = Player.adapter.state();
       if (st.time < 5) return;
       const dur = Player.adapter.video ? Player.adapter.video.duration : (page.duration ?? st.duration);
+      if (!(dur >= 300)) return; // trailers, previews and adverts that play on the platform's pages are not saved
       Account.saveProgress({ kind: 'web', url: page.url, title: page.title, image: page.image || undefined, platform: page.platform, site: page.site }, st.time, dur).catch(() => {});
       return;
     }
@@ -907,6 +908,8 @@ const App = {
     window.sahra.onMediaFound?.((d) => {
       const a = Player.adapter;
       if (Player.kind !== 'web' || !a || (a.wcId && d.wcId !== a.wcId)) return;
+      // Protected video (Widevine) cannot play outside its page, and a piece of a DASH stream is not a whole video.
+      if (a.last?.protected || /init[-_.]|stream_type=dash|\.m4s(\?|$)|\/segment/i.test(d.url)) return;
       if (a.found && (a.found.kind === 'hls' || d.kind !== 'hls')) return; // keep the first stream (HLS master first)
       a.found = d;
       this.showFound(d);
@@ -923,7 +926,17 @@ const App = {
     await window.sahra.mediaPrepare({ url: d.url, referer: d.referer, wcId: d.wcId });
     const title = (Player.source?.title || hostOf(d.page)).replace(/^www\./, '');
     this.showFound(null);
-    const from = Player.source?.platform && Player.adapter?.meta ? { ...Player.adapter.meta, platform: Player.source.platform, site: Player.source.site } : undefined;
+    // A streaming platform: know the episode (title, picture, page) before leaving its page, so Continue
+    // watching saves the episode and not a video address that expires. Ask the page if it has not said yet.
+    if (Player.source?.platform && !a.meta) {
+      try { a.view.send('wt-cmd', { action: 'meta' }); } catch {}
+      for (let i = 0; i < 15 && !a.meta && Player.adapter === a; i++) await new Promise((r) => setTimeout(r, 200));
+    }
+    if (Player.adapter !== a) return;
+    let pageUrl = ''; try { pageUrl = a.view.getURL(); } catch {}
+    const from = Player.source?.platform
+      ? { ...(a.meta || { url: pageUrl || Player.source.url, title: Player.source.title }), platform: Player.source.platform, site: Player.source.site }
+      : undefined;
     const onDead = from && ((pos) => { toast(t('link.expired'), 6000); this.openLink(from.url, from.title, { resumeAt: pos, resumeDur: from.duration }); });
     // Carry on from the minute the page was at (the stream itself starts from the beginning).
     const at = Player.adapter?.last && !Player.adapter.last.live ? Player.adapter.last.time : 0;

@@ -1134,3 +1134,8 @@ body.revealing .app { animation: appReveal .55s ease both; }
 @media (max-width: 760px) { .stream-wrap { padding: 0 16px; } .stream-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } .st-mark { width: 64px; height: 64px; border-radius: 18px; } .stream-head h2 { font-size: 24px; } }
 @media (hover: none) { .st-open { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .stream-tile .st-art, .stream-tile .st-mark { transition: none; } }
+
+/* A website's own fullscreen (its player's button): the video takes the whole screen, Sahra's bar and corner step aside */
+#s-player.web-mode.site-full .stage { top: 0; }
+#s-player.site-full .player-top { display: none; }
+.app.site-full .corner, .app.site-full #roomDrawer { display: none !important; }

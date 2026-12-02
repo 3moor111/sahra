@@ -10,6 +10,7 @@
 
   let video = null;
   let suppressUntil = 0;
+  let metaNow = () => {}; // streaming platforms: report the episode now (asked before "Play video only")
   // The browser's own seek, kept from before the page runs: some players (WATCH IT on tablets) put their own
   // currentTime on the video element that ignores outside jumps.
   const nativeSeek = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime').set;
@@ -48,15 +49,16 @@
   if (/(^|\.)(netflix\.com|mbc\.net|shahid\.net|osnplus\.com|disneyplus\.com|primevideo\.com|amazon\.com|watchit\.com|yango\.com|apple\.com)$/i.test(location.hostname)) {
     const metaOf = (n) => (document.querySelector(`meta[property="${n}"], meta[name="${n}"]`) || {}).content || '';
     const NAME = /^\s*(netflix|shahid|شاهد|mbc شاهد|osn\+?|disney\+?|prime video|amazon prime video|watch ?it|yango play|apple tv\+?)\s*$/i;
-    const clean = (t) => String(t || '').replace(/\s+/g, ' ').replace(/\s*[|\-–—]\s*(netflix|shahid|شاهد|mbc شاهد|osn\+?|disney\+?|prime video|watch ?it|yango play|apple tv\+?)\s*$/i, '').trim();
+    const clean = (t) => String(t || '').replace(/\s+/g, ' ').replace(/\s*[|\-–—]\s*(netflix|shahid|شاهد|mbc شاهد|osn\+?|disney\+?|prime video|watch ?it|yango play|apple tv\+?)\s*$/i, '').replace(/\s*[–—-]\s*(watch( online| now)?|مشاهدة( اونلاين| أونلاين)?)\s*$/i, '').trim();
     const PLATFORM_IN = /(netflix|shahid|شاهد|osn\+|disney\+|prime video|watch ?it|yango play|apple tv)/i;
     const strong = (t) => (t = useful(t)) && !PLATFORM_IN.test(t) ? t : '';
     const useful = (t) => (t = clean(t)) && t.length <= 120 && !NAME.test(t) ? t : '';
-    const sendMeta = () => {
-      if (!video || video.paused) return;
+    const sendMeta = (force) => {
+      if (!video || (video.paused && !force)) return;
       const ms = navigator.mediaSession && navigator.mediaSession.metadata;
       const shown = [...document.querySelectorAll('[class*="content-title" i], [class*="video-title" i], [class*="player-title" i], [class*="title" i], h1')].find((n) => n.offsetWidth > 0 && useful(n.textContent) && !PLATFORM_IN.test(n.textContent));
-      const title = strong(ms && ms.title) || strong(metaOf('og:title')) || strong(shown && shown.textContent) || strong(document.title)
+      const logo = [...document.querySelectorAll('img[class*="logo" i][alt], [class*="meta" i] img[alt], [class*="title" i] img[alt]')].find((n) => n.offsetWidth > 0 && strong(n.alt));
+      const title = strong(ms && ms.title) || strong(logo && logo.alt) || strong(metaOf('og:title')) || strong(shown && shown.textContent) || strong(document.title)
         || useful(ms && ms.title) || useful(metaOf('og:title')) || useful(document.title);
       if (!title) return;
       const art = ms && ms.artwork && ms.artwork.length ? ms.artwork[ms.artwork.length - 1].src : '';
@@ -64,12 +66,14 @@
     };
     setInterval(sendMeta, 20000);
     document.addEventListener('play', () => setTimeout(sendMeta, 1500), true);
+    metaNow = () => sendMeta(true);
   }
   setInterval(() => {
-    if (video) sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration });
+    if (video) sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration, protected: !!video.mediaKeys });
   }, 500);
 
   window.__sahraRecv = async (channel, cmd) => {
+    if (channel === 'wt-cmd' && cmd && cmd.action === 'meta') return metaNow();
     if (channel !== 'wt-cmd' || !video || !cmd) return;
     suppressUntil = Date.now() + 700;
     try {

@@ -352,7 +352,10 @@
     });
     p.App?.addListener('appUrlOpen', onAppUrl);
     // Back (phone gesture or the remote's Back): the same as Escape in the desktop app; on the start screen, leave.
-    p.App?.addListener('backButton', () => {
+    p.App?.addListener('backButton', async () => {
+      // A website's fullscreen video: Back leaves fullscreen first, as in Chrome.
+      const full = await p.SahraWeb?.exitFullscreen?.().catch(() => null);
+      if (full?.left) return;
       const screenName = document.getElementById('app')?.dataset.screen;
       const drawerOpen = !document.getElementById('roomDrawer')?.classList.contains('hidden');
       const openMenu = document.querySelector('.vp-pop:not(.hidden)');

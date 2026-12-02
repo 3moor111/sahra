@@ -9,6 +9,7 @@ let suppressUntil = 0;
 const nativeSeek = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime').set;
 const seekTo = (v, t) => nativeSeek.call(v, t);
 let onAttach = () => {}; // set below on streaming platforms
+let metaNow = () => {}; // streaming platforms: report the episode now (asked before "Play video only")
 
 function pickVideo() {
   const vids = [...document.querySelectorAll('video')].filter((v) => v.offsetWidth > 0 || v.readyState > 0);
@@ -49,10 +50,11 @@ setInterval(() => attach(pickVideo()), 1000);
 
 // Periodic state so the app can send heartbeats / correct drift.
 setInterval(() => {
-  if (video) ipcRenderer.sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration });
+  if (video) ipcRenderer.sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration, protected: !!video.mediaKeys });
 }, 500);
 
 ipcRenderer.on('wt-cmd', async (_e, cmd) => {
+  if (cmd?.action === 'meta') return metaNow();
   if (!video) return;
   suppressUntil = Date.now() + 700;
   try {
@@ -72,7 +74,7 @@ if (STREAM_SITE.test(location.hostname)) {
   // title element (WATCH IT shows the show's name only there), then the tab title. A value that is just the
   // platform's name says nothing, so it is skipped.
   const PLATFORM_NAME = /^\s*(netflix|shahid|شاهد|mbc شاهد|osn\+?|disney\+?|prime video|amazon prime video|watch ?it|yango play|apple tv\+?)\s*$/i;
-  const clean = (t) => String(t || '').replace(/\s+/g, ' ').replace(/\s*[|\-–—]\s*(netflix|shahid|شاهد|mbc شاهد|osn\+?|disney\+?|prime video|watch ?it|yango play|apple tv\+?)\s*$/i, '').trim();
+  const clean = (t) => String(t || '').replace(/\s+/g, ' ').replace(/\s*[|\-–—]\s*(netflix|shahid|شاهد|mbc شاهد|osn\+?|disney\+?|prime video|watch ?it|yango play|apple tv\+?)\s*$/i, '').replace(/\s*[–—-]\s*(watch( online| now)?|مشاهدة( اونلاين| أونلاين)?)\s*$/i, '').trim();
   const PLATFORM_IN = /(netflix|shahid|شاهد|osn\+|disney\+|prime video|watch ?it|yango play|apple tv)/i;
   const useful = (t) => (t = clean(t)) && t.length <= 120 && !PLATFORM_NAME.test(t) ? t : '';
   const pageTitle = () => {
@@ -81,7 +83,9 @@ if (STREAM_SITE.test(location.hostname)) {
       .find((n) => n.offsetWidth > 0 && useful(n.textContent) && !PLATFORM_IN.test(n.textContent));
     // A title still naming the platform is usually the site's tagline ("WATCH IT: Drama, Movies"): last choice.
     const strong = (t) => (t = useful(t)) && !PLATFORM_IN.test(t) ? t : '';
-    const show = strong(ms?.title) || strong(metaOf('og:title')) || strong(shown?.textContent) || strong(document.title)
+    // The player often shows the title as a logo picture whose text is the name (Yango Play).
+    const logo = [...document.querySelectorAll('img[class*="logo" i][alt], [class*="meta" i] img[alt], [class*="title" i] img[alt]')].find((n) => n.offsetWidth > 0 && strong(n.alt));
+    const show = strong(ms?.title) || strong(logo?.alt) || strong(metaOf('og:title')) || strong(shown?.textContent) || strong(document.title)
       || useful(ms?.title) || useful(metaOf('og:title')) || useful(document.title);
     const ep = ms?.title && ms?.album && useful(ms.album) && useful(ms.album) !== useful(ms.title) ? `${useful(ms.album)} · ${useful(ms.title)}` : '';
     return ep || show;
@@ -90,13 +94,14 @@ if (STREAM_SITE.test(location.hostname)) {
     const art = navigator.mediaSession?.metadata?.artwork;
     return (art && art.length ? art[art.length - 1].src : '') || metaOf('og:image') || metaOf('twitter:image') || video?.poster || '';
   };
-  const sendMeta = () => {
-    if (!video || video.paused) return;
+  const sendMeta = (force) => {
+    if (!video || (video.paused && !force)) return;
     const title = pageTitle();
     if (!title) return;
     ipcRenderer.sendToHost('wt-meta', { url: location.href, title, image: pageImage(), duration: Number.isFinite(video.duration) ? video.duration : null });
   };
   onAttach = () => setTimeout(sendMeta, 1500);
+  metaNow = () => sendMeta(true);
   setInterval(sendMeta, 20000);
   document.addEventListener('play', () => setTimeout(sendMeta, 1500), true);
   const FIELD = 'input[type="email"], input[autocomplete~="username"], input[autocomplete~="email"], input[name="userLoginId"], input[name*="email" i], input[id*="email" i], input[name*="login" i][type="text"], input[type="tel"][autocomplete~="username"]';

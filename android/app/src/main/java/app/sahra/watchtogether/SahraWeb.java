@@ -47,6 +47,10 @@ import java.util.regex.Pattern;
 public class SahraWeb extends Plugin {
     private final Map<String, Site> views = new HashMap<>();
     private FrameLayout layer;
+    // A website's own fullscreen video (its player's fullscreen button): Android hands over a view to show full screen.
+    private View fullView;
+    private WebChromeClient.CustomViewCallback fullDone;
+    private String fullId;
 
     // A small built-in list of ad and tracking servers (the desktop app uses the full EasyList engine).
     private static final Pattern ADS = Pattern.compile("(^|\\.)(doubleclick\\.net|googlesyndication\\.com|googleadservices\\.com|adservice\\.google\\.com|"
@@ -139,7 +143,14 @@ public class SahraWeb extends Plugin {
             s.setTextZoom(100);
             // Streaming sites refuse to play in a page that calls itself an embedded web view ("; wv" and
             // "Version/4.0"): present as Chrome for Android, which the view is.
-            s.setUserAgentString(s.getUserAgentString().replace("; wv)", ")").replaceAll(" Version/[0-9.]+", ""));
+            String ua = s.getUserAgentString().replace("; wv)", ")").replaceAll(" Version/[0-9.]+", "");
+            // Tablets and TVs get the desktop version of sites, as Chrome does on large screens: some platforms
+            // (Yango Play) have no player on their phone site and send people to their app instead.
+            if (getContext().getResources().getConfiguration().smallestScreenWidthDp >= 600) {
+                java.util.regex.Matcher m = Pattern.compile("Chrome/[0-9.]+").matcher(ua);
+                ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) " + (m.find() ? m.group() : "Chrome/130.0.0.0") + " Safari/537.36";
+            }
+            s.setUserAgentString(ua);
             CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
             w.setBackgroundColor(0xFF000000);
             w.addJavascriptInterface(new Host(id), "SahraHost");
@@ -189,6 +200,14 @@ public class SahraWeb extends Plugin {
             w.setWebChromeClient(new WebChromeClient() {
                 // Protected video (Widevine): Netflix, Shahid, OSN+, Disney+… ask for it; Android refuses unless
                 // the app approves. Only that permission, only for secure pages; camera, microphone and the rest stay off.
+                @Override public void onShowCustomView(View view, CustomViewCallback done) {
+                    if (fullView != null) { done.onCustomViewHidden(); return; }
+                    fullView = view; fullDone = done; fullId = id;
+                    view.setBackgroundColor(0xFF000000);
+                    ((ViewGroup) getActivity().getWindow().getDecorView()).addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                    emit(id, "enter-html-full-screen", null);
+                }
+                @Override public void onHideCustomView() { leaveFull(); }
                 @Override public void onPermissionRequest(PermissionRequest r) {
                     boolean secure = "https".equals(r.getOrigin().getScheme());
                     boolean onlyMedia = r.getResources().length > 0;
@@ -226,6 +245,27 @@ public class SahraWeb extends Plugin {
     }
 
     /** Where the page's element is (CSS pixels of Sahra's page) and whether it shows. */
+    private void leaveFull() {
+        if (fullView == null) return;
+        ((ViewGroup) getActivity().getWindow().getDecorView()).removeView(fullView);
+        WebChromeClient.CustomViewCallback done = fullDone;
+        String id = fullId;
+        fullView = null; fullDone = null; fullId = null;
+        if (done != null) done.onCustomViewHidden();
+        emit(id, "leave-html-full-screen", null);
+    }
+
+    /** Leave a website's fullscreen video (Android's Back button). Resolves { left: true } if one was showing. */
+    @PluginMethod
+    public void exitFullscreen(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            JSObject r = new JSObject();
+            r.put("left", fullView != null);
+            leaveFull();
+            call.resolve(r);
+        });
+    }
+
     @PluginMethod
     public void setBounds(PluginCall call) {
         String id = call.getString("id");

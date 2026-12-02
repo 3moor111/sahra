@@ -30,6 +30,7 @@ class MediaAdapter {
         if (d.type === Hls.ErrorTypes.NETWORK_ERROR && onDead && (this.netFails = (this.netFails || 0) + 1) >= 3) { onDead(v.currentTime); return; }
         if (d.type === Hls.ErrorTypes.NETWORK_ERROR) this.hls.startLoad();
         else if (d.type === Hls.ErrorTypes.MEDIA_ERROR) this.hls.recoverMediaError();
+        else if (onDead) onDead(v.currentTime || 0);
         else toast('Stream error: ' + d.details);
       });
     } else if (/\.ts(\?|$)/i.test(url) && window.mpegts && mpegts.isSupported()) {
@@ -41,6 +42,8 @@ class MediaAdapter {
       v.src = url;
     }
     v.addEventListener('error', () => {
+      // A video taken from a platform's page that Sahra's player cannot play: back to the page, same minute.
+      if (onDead) return onDead(v.currentTime || 0);
       if (!this.hls && !this.mpegts) toast('This video format could not be played.');
     });
     this.controls = new VideoControls(stage, v, { live, hls: this.hls });
@@ -115,7 +118,11 @@ class WebAdapter {
     w.addEventListener('ipc-message', (e) => {
       const d = e.args[0] || {};
       // A length known later means it is not live (it can be unknown for a moment when the video first appears).
-      if (e.channel === 'wt-state') { this.last = { ...this.last, ...d, ...(d.duration !== undefined ? { live: !Number.isFinite(d.duration) } : {}) }; this.tryResume(); }
+      if (e.channel === 'wt-state') {
+        this.last = { ...this.last, ...d, ...(d.duration !== undefined ? { live: !Number.isFinite(d.duration) } : {}) };
+        if (d.protected && this.found) { this.found = null; App.showFound(null); } // protected: no "Play video only"
+        this.tryResume();
+      }
       if (e.channel === 'wt-meta') this.meta = d; // streaming platforms: the episode or film on screen
       if (e.channel === 'wt-video') {
         if (d.event === 'attached') this.attached = true;
@@ -132,6 +139,11 @@ class WebAdapter {
       if (at > 5) this.resume = { at, dur, until: Date.now() + 120000 };
       setTimeout(() => { try { page ? this.view.loadURL(page) : this.view.reload(); } catch {} }, 800);
     });
+    // The site's own fullscreen (its player's button): the video takes the whole screen, without Sahra's bar.
+    const siteFull = (on) => { $('#s-player').classList.toggle('site-full', on); $('#app').classList.toggle('site-full', on); };
+    w.addEventListener('enter-html-full-screen', () => siteFull(true));
+    w.addEventListener('leave-html-full-screen', () => siteFull(false));
+    this.siteFull = siteFull;
     const nav = (e) => { this.found = null; App.showFound(null); this.onNavigate(e.url); };
     w.addEventListener('did-navigate', nav);
     w.addEventListener('did-navigate-in-page', (e) => e.isMainFrame && nav(e));
@@ -185,7 +197,7 @@ class WebAdapter {
     this.view.loadURL(url, /youtube\.com\/embed\//.test(url) ? { httpReferrer: EMBED_REFERRER } : undefined);
   }
 
-  destroy() { clearTimeout(this.watchdog); this.view.remove(); }
+  destroy() { clearTimeout(this.watchdog); this.siteFull?.(false); this.view.remove(); }
 }
 
 class StreamAdapter {
