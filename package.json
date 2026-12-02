@@ -1,7 +1,7 @@
 {
   "name": "sahra",
   "productName": "Sahra",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Watch together: IPTV (Xtream / M3U), YouTube, music with synced lyrics, video files, screen share and any website, in sync for everyone in the room.",
   "main": "main.js",
   "scripts": {
@@ -15,6 +15,11 @@
   "build": {
     "appId": "app.sahra.watchtogether",
     "productName": "Sahra",
+    "electronVersion": "45.2.1+wvcus",
+    "electronDownload": {
+      "mirror": "https://github.com/castlabs/electron-releases/releases/download/"
+    },
+    "afterPack": "build/vmp-sign.js",
     "files": [
       "main.js",
       "preload.js",
@@ -104,7 +109,7 @@
     "@capacitor/core": "^8.6.3",
     "@capacitor/preferences": "^8.0.1",
     "@capacitor/screen-orientation": "^8.0.2",
-    "electron": "^45.5.0",
+    "electron": "github:castlabs/electron-releases#v45.2.1+wvcus",
     "electron-builder": "^26.18.0"
   },
   "repository": {

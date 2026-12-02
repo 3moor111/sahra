@@ -31,7 +31,8 @@
       <symbol id="o-file" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="24" width="46" height="30" rx="6"/><path d="M9 17l44-7 1.5 9-44 7z"/><path d="M28 32v14l11-7z" fill="currentColor"/></symbol>
       <symbol id="o-screen" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="10" width="50" height="34" rx="6"/><path d="M24 54h16M32 44v10"/><path d="M19 36a12 12 0 0 1 12-12M19 29a5 5 0 0 1 5-5"/></symbol>
       <symbol id="o-link" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path d="M28 36a10 10 0 0 0 14 0l8-8a10 10 0 0 0-14-14l-3 3"/><path d="M36 28a10 10 0 0 0-14 0l-8 8a10 10 0 0 0 14 14l3-3"/></symbol>
-      <symbol id="o-together" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="23" cy="24" r="8"/><circle cx="44" cy="26" r="6"/><path d="M8 52a15 15 0 0 1 30 0M38 46a11 11 0 0 1 18 6"/></symbol>
+      <symbol id="o-stream" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="21" height="21" rx="6"/><rect x="35" y="8" width="21" height="21" rx="6"/><rect x="8" y="35" width="21" height="21" rx="6"/><rect x="35" y="35" width="21" height="21" rx="6"/><path d="M42.5 40.5v10l8-5z" fill="currentColor"/></symbol>
+      <symbol id="o-together"viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="23" cy="24" r="8"/><circle cx="44" cy="26" r="6"/><path d="M8 52a15 15 0 0 1 30 0M38 46a11 11 0 0 1 18 6"/></symbol>
       <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14" /><path d="M19 5v14L8 12z" fill="currentColor"/></symbol>
       <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14" /><path d="M5 5v14l11-7z" fill="currentColor"/></symbol>
       <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/></symbol>
@@ -160,6 +161,10 @@
               <span class="card-art"><svg><use href="#o-iptv"/></svg></span>
               <b>IPTV</b><small data-i18n="card.iptv">Live TV, movies, series</small>
             </button>
+            <button class="card" data-pick="streaming" style="--c1:#6D6BFF;--c2:#2A237A" type="button" role="listitem">
+              <span class="card-art"><svg><use href="#o-stream"/></svg></span>
+              <b data-i18n="card.streamT">Streaming</b><small data-i18n="card.stream">Netflix, Shahid, OSN+ and more</small>
+            </button>
             <button class="card" data-pick="youtube" style="--c1:#FF5A36;--c2:#D81F3C" type="button" role="listitem">
               <span class="card-art"><svg><use href="#o-youtube"/></svg></span>
               <b>YouTube</b><small data-i18n="card.youtube">Videos and live streams</small>
@@ -178,7 +183,7 @@
             </button>
             <button class="card" data-pick="link" style="--c1:#F2B22C;--c2:#E5702A" type="button" role="listitem">
               <span class="card-art"><svg><use href="#o-link"/></svg></span>
-              <b data-i18n="card.linkT">Any link</b><small data-i18n="card.link">Shahid, Prime, any site</small>
+              <b data-i18n="card.linkT">Any link</b><small data-i18n="card.link">Any site or video link</small>
             </button>
           </div>
 
@@ -230,6 +235,24 @@
           <button id="ytAccount" class="btn btn-ghost btn-sm yt-account" type="button">Sign in</button>
         </header>
         <div class="tv-body browse-mode" id="ytBody"></div>
+      </section>
+
+      <!-- ============ STREAMING PLATFORMS ============ -->
+      <section class="screen" id="s-streaming">
+        <header class="tv-nav">
+          <button class="back" data-home type="button" aria-label="Back to start"><svg class="ic"><use href="#i-back"/></svg></button>
+          <svg class="tv-logo" aria-hidden="true"><use href="#logo"/></svg>
+          <b class="tv-section" data-i18n="screen.streaming">Streaming platforms</b>
+        </header>
+        <div class="tv-body browse-mode" id="streamBody">
+          <div class="stream-wrap">
+            <div class="stream-head">
+              <h2 data-i18n="stream.title">Streaming platforms</h2>
+              <p class="muted" data-i18n="stream.sub">Each one opens inside Sahra with your own account. Sign in once and it stays signed in. With Watch together on, everyone in your room opens the same page.</p>
+            </div>
+            <div class="stream-grid" id="streamGrid" role="list"></div>
+          </div>
+        </div>
       </section>
 
       <!-- ============ LINK ============ -->

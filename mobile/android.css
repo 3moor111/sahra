@@ -35,6 +35,8 @@ html.touch .vp[data-skip="fwd"]::after { right: 0; }
   #s-menu .together-bar { width: 100%; padding: 8px 10px 8px 16px; }
   #s-menu .tick-text small { display: none; }
   #s-menu .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; }
+  #s-menu .cards { display: grid; max-width: none; }
+  #s-menu .cards > .card:last-child:nth-child(odd) { grid-column: 1 / -1; }
   #s-menu .card { padding: 18px 10px 14px; border-radius: 22px; }
   #s-menu .card-art { width: 60px; height: 60px; border-radius: 19px; margin-bottom: 10px; }
   #s-menu .card-art svg { width: 34px; height: 34px; }
@@ -87,7 +89,8 @@ html.touch .vp[data-skip="fwd"]::after { right: 0; }
   #s-menu .hero-logo { flex-direction: row; gap: 14px; }
   #s-menu .big-logo { width: 56px; height: 56px; }
   #s-menu .wordmark { font-size: 30px; }
-  #s-menu .cards { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+  #s-menu .cards { display: grid; max-width: none; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+  #s-menu .cards > .card:last-child:nth-child(odd) { grid-column: auto; }
   #s-menu .card small { display: none; }
   .player-top { padding: 8px 14px; }
   .vp-bottom { padding: 40px 18px 8px; }
@@ -105,7 +108,7 @@ html.tv body { cursor: none; }
 html.tv .screen:not(#s-player) { padding-inline: 24px; }
 html.tv #s-menu .start { padding-top: 40px; }
 html.tv #s-menu .card[data-pick="screen"] { display: none; } /* a TV has no screen of its own to share */
-html.tv #s-menu .cards { grid-template-columns: repeat(5, minmax(0, 200px)); }
+html.tv #s-menu .cards { display: grid; max-width: none; grid-template-columns: repeat(6, minmax(0, 200px)); }
 html.tv :focus { outline: none; }
 html.tv :focus-visible, html.tv .tv-focus:focus { outline: 4px solid var(--gold) !important; outline-offset: 4px; }
 html.tv button:focus-visible, html.tv a:focus-visible, html.tv label:focus-visible { box-shadow: 0 0 0 10px rgba(232, 185, 49, .18); border-radius: 14px; }

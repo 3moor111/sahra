@@ -2,7 +2,24 @@
  * a streaming-app style IPTV screen (hero, rows, detail pages), and the other option screens. */
 const MEDIA_EXT = /\.(mp4|m4v|webm|mkv|mov|m3u8|ts|mp3|aac)(\?|$)/i;
 const GRID_MAX = 300;
-const TITLES = { music: 'screen.music', link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
+/** Streaming platforms: each opens in the in-app web view with the viewer's own account.
+ *  `ar` marks platforms with a mainly Arabic catalogue; b1/b2 tint the tile, the mark is the site's own icon. */
+const PLATFORMS = [
+  { id: 'netflix', name: 'Netflix', url: 'https://www.netflix.com/browse', b1: '#E50914', b2: '#3B0306' },
+  { id: 'shahid', name: 'Shahid', url: 'https://shahid.mbc.net', b1: '#2FB86A', b2: '#0B3B2A', ar: true },
+  { id: 'osn', name: 'OSN+', url: 'https://www.osnplus.com', b1: '#C1308F', b2: '#2C0B3F', ar: true },
+  { id: 'disney', name: 'Disney+', url: 'https://www.disneyplus.com', b1: '#1F6BFF', b2: '#0A1A4A' },
+  { id: 'prime', name: 'Prime Video', url: 'https://www.primevideo.com', b1: '#1AA3E8', b2: '#0B2233' },
+  { id: 'watchit', name: 'WATCH IT', url: 'https://www.watchit.com', b1: '#F5A524', b2: '#4A2A05', ar: true },
+  { id: 'yango', name: 'Yango Play', url: 'https://play.yango.com', b1: '#8B3DFF', b2: '#250B4D', ar: true },
+  { id: 'apple', name: 'Apple TV', url: 'https://tv.apple.com', b1: '#9AA0A6', b2: '#16171A' },
+];
+const siteOf = (h) => String(h || '').toLowerCase().split('.').slice(-2).join('.');
+const PLATFORM_SITES = { 'amazon.com': 'prime', 'shahid.net': 'shahid' };
+/** The streaming platform a web address belongs to (its own site, or a sign-in site it uses), if any. */
+const platformOf = (url) => { const s = siteOf(hostOf(url)); return PLATFORMS.find((p) => siteOf(hostOf(p.url)) === s || PLATFORM_SITES[s] === p.id) || null; };
+const platformIcon = (p) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostOf(p.url))}&sz=128`;
+const TITLES = { streaming:'screen.streaming', music: 'screen.music',link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
 
 const App = {
   accounts: [],
@@ -133,6 +150,11 @@ const App = {
     try { state = await Account.init(); } catch (e) { console.warn('Accounts unavailable', e); }
     await introDone;
     this.go(state === 'signed-out' ? 'auth' : 'menu', { replace: true });
+    // Back after a crash of the interface: carry on with what was playing a moment ago.
+    if (await window.sahra.recovered?.()) {
+      const last = Account.history[0];
+      if (last && Date.now() - Date.parse(last.updated_at) < 3 * 60000) { toast(t('app.recovered'), 6000); setTimeout(() => this.resume(last), 2600); }
+    }
     this.endIntro();
     setInterval(() => this.saveProgress(), 15000);
   },
@@ -170,6 +192,7 @@ const App = {
   onEnter(name) {
     if (name === 'menu') this.renderMenu();
     if (name === 'iptv' && !this.tvRendered) this.setTab(this.tab);
+    if (name === 'streaming') { this.renderStreaming(); this.loadStreamLogins(); }
     if (name === 'music') Music.enter();
     if (name === 'youtube') YouTube.enter();
     if (name === 'screen') this.loadScreenSources();
@@ -291,6 +314,12 @@ const App = {
     this.renderTogetherBar();
     this.renderCorner();
     this.renderSideRecent();
+    // Fetch the streaming platforms' icons while the start screen is idle, so that tab opens complete.
+    if (!this.iconsWarm) {
+      this.iconsWarm = true;
+      const warm = () => PLATFORMS.forEach((p) => { new Image().src = platformIcon(p); });
+      window.requestIdleCallback ? requestIdleCallback(warm, { timeout: 4000 }) : setTimeout(warm, 1500);
+    }
     const strip = $('#friendsStrip');
     strip.innerHTML = '';
     if (!Account.signedIn) return;
@@ -333,7 +362,7 @@ const App = {
           img ? null : el('span', { class: 'ph' }, shortLabel(h.title)),
           el('span', { class: 'cw-play', 'aria-hidden': 'true' }, icon('i-play')),
           pct ? el('i', { class: 'cw-bar' }, el('i', { style: `width:${pct}%` })) : null),
-        el('span', { class: 'cw-text' }, el('b', {}, h.title), el('small', {}, h.source?.yt ? 'YouTube' : { iptv: 'IPTV', youtube: 'YouTube', music: t('card.musicT'), web: t('card.linkT') }[h.kind] || t('card.fileT')))),
+        el('span', { class: 'cw-text' }, el('b', {}, h.title), el('small', {}, h.source?.site ? h.source.site : h.source?.yt ? 'YouTube' : { iptv: 'IPTV', youtube: 'YouTube', music: t('card.musicT'), web: t('card.linkT') }[h.kind] || t('card.fileT')))),
       el('button', { class: 'cw-remove', type: 'button', title: t('cw.remove'), 'aria-label': `${t('cw.remove')}: ${h.title}`, onclick: () => this.removeRecent(h, item) }, icon('i-x')));
       return item;
     })));
@@ -360,11 +389,22 @@ const App = {
       this.startPlayback('media', s, { url, live: s.live }, !s.live && h.position > 5 ? h.position : 0);
     } else if (s.kind === 'music') Music.play([{ ...s }], 0);
     else if (s.yt) YouTube.play({ videoId: s.yt, title: s.title, thumb: s.image });
-    else if (s.url) this.openLink(s.url);
+    else if (s.url) this.openLink(s.url, s.platform ? s.title : undefined, s.platform && h.position > 5 ? { resumeAt: h.position, resumeDur: h.duration } : undefined);
   },
 
   saveProgress() {
     if (!Player.source || !['media', 'web', 'music'].includes(Player.kind) || !Player.adapter) return;
+    // Streaming platforms: remember the episode or film page itself (its address, title and picture), not the
+    // platform's home page or a video address whose token expires, so Continue watching opens it again.
+    const page = Player.source.page || (Player.source.platform && Player.adapter.meta && { ...Player.adapter.meta, platform: Player.source.platform, site: Player.source.site });
+    if (page || Player.source.platform) {
+      if (!page?.url || !page.title) return; // browsing, nothing played yet
+      const st = Player.adapter.state();
+      if (st.time < 5) return;
+      const dur = Player.adapter.video ? Player.adapter.video.duration : (page.duration ?? st.duration);
+      Account.saveProgress({ kind: 'web', url: page.url, title: page.title, image: page.image || undefined, platform: page.platform, site: page.site }, st.time, dur).catch(() => {});
+      return;
+    }
     const st = Player.adapter.state();
     if (st.paused && st.time === 0) return;
     Account.saveProgress(Player.source, st.time, Player.adapter.video ? Player.adapter.video.duration : NaN).catch(() => {});
@@ -792,16 +832,68 @@ const App = {
     this.startPlayback('media', source, { url, live: item.kind === 'live' });
   },
 
-  openLink(raw) {
+  // ---------- Streaming platforms ----------
+  /** Built once per language: eight tiles, nothing to fetch but each site's icon (cached by the browser). */
+  renderStreaming() {
+    // Redrawn only when the language or a saved sign-in changes.
+    const logins = this.streamLogins || {};
+    const key = settings.get().lang + JSON.stringify(logins);
+    if (this.streamKey === key) return;
+    this.streamKey = key;
+    $('#streamGrid').replaceChildren(...PLATFORMS.map((p, i) => {
+      // The initial shows until the icon arrives (or for good, offline); the icon fades in over it.
+      const mark = el('span', { class: 'st-mark' }, el('span', { class: 'st-initial', 'aria-hidden': 'true' }, p.name.slice(0, 1)));
+      const img = el('img', { src: platformIcon(p), alt: '', decoding: 'async', draggable: 'false', onerror: () => img.remove() });
+      const shown = () => mark.classList.add('has-icon');
+      img.addEventListener('load', shown, { once: true });
+      mark.append(img);
+      if (img.complete && img.naturalWidth) shown();
+      const email = logins[p.id];
+      const tile = el('button', { class: 'stream-tile', type: 'button', 'data-platform': p.id, title: p.name, onclick: () => this.openPlatform(p) },
+        el('span', { class: 'st-art' }, mark,
+          p.ar ? el('span', { class: 'st-badge' }, t('stream.arabic')) : null,
+          el('span', { class: 'st-open', 'aria-hidden': 'true' }, icon('i-play'), t('stream.open'))),
+        el('span', { class: 'st-text' }, el('b', {}, p.name), el('small', {}, t('pf.' + p.id))));
+      // The email this platform was signed in with: shown under the tile, with a way to forget it.
+      const acct = email ? el('div', { class: 'st-acct' },
+        el('i', { class: 'dot dot-on', 'aria-hidden': 'true' }),
+        el('span', { class: 'st-email', title: email }, email),
+        el('button', { class: 'st-forget', type: 'button', title: t('stream.forget'), 'aria-label': `${t('stream.forget')}: ${p.name}`, onclick: () => this.forgetPlatformLogin(p) }, icon('i-x'))) : null;
+      return el('div', { class: 'stream-item', role: 'listitem', style: `--b1:${p.b1};--b2:${p.b2};--i:${i}` }, tile, acct);
+    }));
+  },
+
+  /** Saved sign-in emails per platform (kept encrypted by the app; the sites keep the login itself). */
+  async loadStreamLogins() {
+    const S = window.sahra.streamLogins;
+    if (!S) return;
+    if (!this.streamLoginsBound) { this.streamLoginsBound = true; S.on((map) => { this.streamLogins = map || {}; if (this.screen === 'streaming') this.renderStreaming(); }); }
+    this.streamLogins = (await S.get().catch(() => ({}))) || {};
+    if (this.screen === 'streaming') this.renderStreaming();
+  },
+
+  async forgetPlatformLogin(p) {
+    const old = this.streamLogins?.[p.id];
+    this.streamLogins = await window.sahra.streamLogins.forget(p.id);
+    this.renderStreaming();
+    toast(t('stream.forgotten', { name: p.name }), 6000);
+    return old;
+  },
+
+  openPlatform(p) { this.openLink(p.url, p.name); },
+
+  openLink(raw, name, resume) {
     let url = String(raw || '').trim();
     if (!url) return;
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
-    this.rememberLink(url);
+    this.rememberLink(url, name);
     let path = url; try { path = new URL(url).pathname; } catch {}
     const source = MEDIA_EXT.test(path) // the file type of the address itself, not of a link inside its query
       ? { kind: 'media', url, title: decodeURIComponent(url.split('/').pop().split('?')[0]) || url, live: /\.m3u8/i.test(url) ? undefined : false }
-      : { kind: 'web', url, title: hostOf(url).replace(/^www\./, '') };
-    this.startPlayback(source.kind, source, { url, live: source.live });
+      : { kind: 'web', url, title: name || hostOf(url).replace(/^www\./, '') };
+    const pf = source.kind === 'web' && platformOf(url);
+    if (pf) { source.platform = pf.id; source.site = pf.name; if (!name) source.title = pf.name; }
+    this.startPlayback(source.kind, source, { url, live: source.live, ...resume });
   },
 
   bindLink() {
@@ -831,7 +923,9 @@ const App = {
     await window.sahra.mediaPrepare({ url: d.url, referer: d.referer, wcId: d.wcId });
     const title = (Player.source?.title || hostOf(d.page)).replace(/^www\./, '');
     this.showFound(null);
-    this.startPlayback('media', { kind: 'media', url: d.url, title, referer: d.referer, live: undefined }, { url: d.url });
+    const from = Player.source?.platform && Player.adapter?.meta ? { ...Player.adapter.meta, platform: Player.source.platform, site: Player.source.site } : undefined;
+    const onDead = from && ((pos) => { toast(t('link.expired'), 6000); this.openLink(from.url, from.title, { resumeAt: pos, resumeDur: from.duration }); });
+    this.startPlayback('media', { kind: 'media', url: d.url, title: from?.title || title, referer: d.referer, live: undefined, page: from }, { url: d.url, onDead });
   },
 
   rememberLink(url, title) {

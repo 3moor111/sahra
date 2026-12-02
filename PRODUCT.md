@@ -19,7 +19,7 @@ One app where an IPTV subscription, YouTube, Netflix-style sites, a local file o
 Evenings at home: a laptop or PC in a dim living room, often connected to a TV over HDMI, watched from a sofa distance. People in the room may be in different countries. Sessions start with picking content, sharing a 6-letter room code over WhatsApp or similar, then long uninterrupted viewing with occasional chat, pause and seek.
 
 ## Capabilities and Constraints
-- Sources: IPTV (Xtream Codes, M3U), any website in an embedded webview (YouTube works; Netflix/Prime/Shahid need a Widevine build), direct .mp4/.m3u8/.ts links, local video files, screen/window share.
+- Sources: IPTV (Xtream Codes, M3U), any website in an embedded webview (YouTube works; Netflix, Shahid, OSN+, Disney+, Prime and others play through Widevine from castlabs' Electron, VMP-signed at build time), direct .mp4/.m3u8/.ts links, local video files, screen/window share.
 - Rooms: create/join by 6-letter code, host plus optional guest control, play/pause/seek sync with drift correction, chat, automatic host hand-off.
 - Hosted room server: wss://sahra-rooms.onrender.com (free plan; first join after idle can take ~50 s).
 - Provider catalogs are large (e.g. 162 live categories, hundreds of movies per category) with provider-supplied names in mixed Arabic and English.

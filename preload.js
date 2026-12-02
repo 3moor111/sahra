@@ -30,4 +30,10 @@ contextBridge.exposeInMainWorld('sahra', {
   mediaPrepare: (info) => ipcRenderer.invoke('media:prepare', info),
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   platform: () => ipcRenderer.invoke('platform'),
+  recovered: () => ipcRenderer.invoke('app:recovered'),
+  streamLogins: {
+    get: () => ipcRenderer.invoke('stream:logins'),
+    forget: (id) => ipcRenderer.invoke('stream:forget', id),
+    on: (fn) => ipcRenderer.on('stream:logins', (_e, map) => fn(map)),
+  },
 });

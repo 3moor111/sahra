@@ -7,7 +7,7 @@
 
 class MediaAdapter {
   // Direct media: IPTV streams (.m3u8 / .ts), .mp4 links, local files.
-  constructor(stage, { url, file, live, title }) {
+  constructor(stage, { url, file, live, title, onDead }) {
     this.live = !!live;
     this.suppressUntil = 0;
     this.onLocal = () => {};
@@ -22,8 +22,12 @@ class MediaAdapter {
       this.hls = new Hls({ enableWorker: true, lowLatencyMode: live });
       this.hls.loadSource(url);
       this.hls.attachMedia(v);
+      // A video taken from a streaming platform's page uses an address that expires after a while: when it
+      // keeps failing, hand back to the page (onDead) instead of retrying on a frozen picture.
+      this.hls.on(Hls.Events.FRAG_LOADED, () => { this.netFails = 0; });
       this.hls.on(Hls.Events.ERROR, (_e, d) => {
         if (!d.fatal) return;
+        if (d.type === Hls.ErrorTypes.NETWORK_ERROR && onDead && (this.netFails = (this.netFails || 0) + 1) >= 3) { onDead(v.currentTime); return; }
         if (d.type === Hls.ErrorTypes.NETWORK_ERROR) this.hls.startLoad();
         else if (d.type === Hls.ErrorTypes.MEDIA_ERROR) this.hls.recoverMediaError();
         else toast('Stream error: ' + d.details);
@@ -89,9 +93,11 @@ class MediaAdapter {
 
 class WebAdapter {
   // Any website in a <webview>: YouTube, Netflix, Shahid… Each viewer uses their own login.
-  constructor(stage, { url }) {
+  constructor(stage, { url, resumeAt, resumeDur }) {
     this.onLocal = () => {};
     this.onNavigate = () => {};
+    // Continue watching: once the episode's own video is playing, move it to where it was left.
+    this.resume = resumeAt > 5 ? { at: resumeAt, dur: resumeDur, until: Date.now() + 120000 } : null;
     this.ready = false;
     this.last = { time: 0, paused: true, rate: 1, live: false };
     // YouTube's embedded player needs a site to be on (as for Music); if a video may not be embedded,
@@ -108,16 +114,41 @@ class WebAdapter {
     w.addEventListener('dom-ready', () => { this.ready = true; try { this.wcId = w.getWebContentsId(); } catch {} });
     w.addEventListener('ipc-message', (e) => {
       const d = e.args[0] || {};
-      if (e.channel === 'wt-state') this.last = { ...this.last, ...d };
+      if (e.channel === 'wt-state') { this.last = { ...this.last, ...d }; this.tryResume(); }
+      if (e.channel === 'wt-meta') this.meta = d; // streaming platforms: the episode or film on screen
       if (e.channel === 'wt-video') {
         if (d.event === 'attached') this.attached = true;
         this.last = { ...this.last, ...d };
         if (d.event !== 'attached') this.onLocal(d.event, this.state());
       }
     });
+    // The website's page crashed (out of memory, a player fault): load it again and go back to the same minute.
+    w.addEventListener('render-process-gone', () => {
+      if (!this.view.isConnected) return;
+      const at = this.last.time, dur = this.last.duration, page = this.meta?.url;
+      toast(t('web.crashed'), 6000);
+      this.ready = false;
+      if (at > 5) this.resume = { at, dur, until: Date.now() + 120000 };
+      setTimeout(() => { try { page ? this.view.loadURL(page) : this.view.reload(); } catch {} }, 800);
+    });
     const nav = (e) => { this.found = null; App.showFound(null); this.onNavigate(e.url); };
     w.addEventListener('did-navigate', nav);
     w.addEventListener('did-navigate-in-page', (e) => e.isMainFrame && nav(e));
+  }
+
+  /** Seek once to the saved position, only on a video of the right length (not a trailer or an advert that
+   *  plays first), and only if the site did not already resume there by itself. */
+  tryResume() {
+    const r = this.resume, d = this.last.duration;
+    if (!r || !this.ready) return;
+    if (Date.now() > r.until) { this.resume = null; return; }
+    if (!Number.isFinite(d) || d < r.at + 5) return;
+    if (r.dur && Math.abs(d - r.dur) > Math.max(60, r.dur * 0.1)) return;
+    if (this.last.time < 0.5 && this.last.paused) return; // wait until it really plays
+    this.resume = null;
+    // Only move forward: a site that resumed later than the saved minute knows something newer (watched on
+    // another device, or after the last save), so its position is kept.
+    if (r.at - this.last.time > 15) this.apply({ time: r.at, paused: false });
   }
 
   get isNetflix() { return /netflix\.com$/i.test(hostOf(this.view.getURL?.() || '')); }

@@ -446,7 +446,7 @@
     function move(dir) {
       const list = candidates();
       const cur = document.activeElement && document.activeElement !== document.body && list.includes(document.activeElement) ? document.activeElement : null;
-      if (!cur) { const first = list.find((n) => n.matches('.card, .channel-card, .tile, button.btn-primary')) || list[0]; return first && focus(first); }
+      if (!cur) { const first = list.find((n) => n.matches('.card, .stream-tile, .channel-card, .tile, button.btn-primary')) || list[0]; return first && focus(first); }
       const a = cur.getBoundingClientRect();
       const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
       let best = null, bestScore = Infinity;
@@ -538,7 +538,7 @@
         const ae = document.activeElement;
         if (ae && ae !== document.body && ae.closest('.screen.active')) return;
         const list = candidates();
-        const first = list.find((n) => n.matches('.card, .channel-card, .poster, .cw-card, .tile')) || list.find((n) => n.matches('.btn-primary')) || list[0];
+        const first = list.find((n) => n.matches('.card, .stream-tile, .channel-card, .poster, .cw-card, .tile')) || list.find((n) => n.matches('.btn-primary')) || list[0];
         if (first) focus(first);
       }, 350)).observe(app, { attributes: true, attributeFilter: ['data-screen'] });
     });

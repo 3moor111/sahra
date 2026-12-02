@@ -43,6 +43,7 @@ On a Mac, new versions are downloaded from the Releases page (updating itself ne
 | | |
 |---|---|
 | **IPTV** | Xtream Codes (server + username + password) or an M3U link. Live TV, Movies and Series with categories, search, posters, ratings, cast and seasons. Logins are stored **encrypted on your computer** and never sent to a room. |
+| **Streaming** | Netflix, Shahid, OSN+, Disney+, Prime Video, WATCH IT, Yango Play and Apple TV in one tab, each opened inside the app with your own account. Sign-ins are kept, and the email you sign in with is remembered (encrypted on your computer) and filled in for you. |
 | **YouTube** | The real YouTube site inside the app, with your own account. |
 | **Music** | Search songs and artists, quick picks and mixes, a full *Now playing* screen with **synced lyrics** (Arabic too) and *Up next*. |
 | **Video file** | Any file from your computer. |
@@ -120,6 +121,15 @@ npm start
 | `npm run dist:mac` | Build the macOS app (on a Mac). |
 | Push a tag `vX.Y.Z` | GitHub builds Windows **and** Mac and publishes both to the release (`.github/workflows/release.yml`). |
 | `node mobile/build-web.js` then `npx cap sync android` | Prepare the Android app from `renderer/` (Capacitor). Build in `android/` with `gradlew assembleRelease`; the signing key is read from `~/.sahra/keystore.properties` (never committed). |
+
+**Protected video (Widevine):** Sahra runs on [castlabs' Electron](https://github.com/castlabs/electron-releases), which brings Widevine so Netflix, Shahid, OSN+, Disney+ and the other streaming platforms can play their shows. Release builds must also be VMP-signed by castlabs; `build/vmp-sign.js` does this automatically while packaging once the build machine has a free castlabs EVS account (set `SAHRA_REQUIRE_VMP=1` to make a build fail if signing is missing):
+
+```powershell
+python -m pip install --upgrade castlabs-evs
+```
+```powershell
+python -m castlabs_evs.account signup
+```
 
 **Publishing an update:** raise `version` in `package.json`, then run `npm run release:win`. The release must include `latest.yml`, the installer and its `.blockmap`; electron-builder uploads all three.
 

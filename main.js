@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, desktopCapturer, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session, desktopCapturer, safeStorage, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -14,6 +14,23 @@ const ACCOUNTS_FILE = () => path.join(app.getPath('userData'), 'accounts.json');
 let win;
 const AUTH_HOSTS = /(^|\.)(accounts\.google\.com|google\.com|youtube\.com|appleid\.apple\.com|facebook\.com|login\.microsoftonline\.com|login\.live\.com)$/;
 let pendingSourceId = null;
+
+// ---------- Diagnostics: a short log of crashes and reloads (userData/diagnostics.log) ----------
+// Kept small (the last ~200 KB) so a playback drop can be traced afterwards. No addresses with tokens.
+function diag(...parts) {
+  try {
+    const file = path.join(app.getPath('userData'), 'diagnostics.log');
+    try { if (fs.statSync(file).size > 200 * 1024) fs.writeFileSync(file, fs.readFileSync(file, 'utf8').slice(-100 * 1024)); } catch {}
+    const clean = (v) => String(typeof v === 'object' ? JSON.stringify(v) : v).replace(/([?&][^=&]*(token|sig|key|auth)[^=&]*=)[^&\s"]+/gi, '$1…');
+    fs.appendFileSync(file, `${new Date().toISOString()} ${parts.map(clean).join(' ')}\n`);
+  } catch {}
+}
+let recovered = false; // the window was reloaded after its page crashed: the interface carries on playing
+// Streaming platforms (the Streaming tab). Their sign-in and account pages also live on these sites.
+const STREAM_SITES = { 'netflix.com': 'netflix', 'mbc.net': 'shahid', 'shahid.net': 'shahid', 'osnplus.com': 'osn', 'disneyplus.com': 'disney',
+  'primevideo.com': 'prime', 'amazon.com': 'prime', 'watchit.com': 'watchit', 'yango.com': 'yango', 'apple.com': 'apple' };
+const siteOf = (h) => String(h || '').toLowerCase().split('.').slice(-2).join('.');
+const streamIdOf = (u) => { try { return STREAM_SITES[siteOf(new URL(u).hostname)] || null; } catch { return null; } };
 
 function chromeUA() {
   // Streaming and Google sign-in pages reject Electron's user agent: present as plain Chrome.
@@ -53,6 +70,17 @@ function createWindow() {
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.key === 'F11') e.preventDefault();
   });
+  // If the interface itself crashes, bring it back and continue what was playing instead of leaving a
+  // blank window (the start screen then resumes the last item, see App.init).
+  win.webContents.on('render-process-gone', (_e, d) => {
+    diag('window page gone', d.reason, 'exit', d.exitCode);
+    if (d.reason === 'clean-exit' || win.isDestroyed()) return;
+    recovered = true;
+    setTimeout(() => { if (!win.isDestroyed()) win.reload(); }, 500);
+  });
+  win.webContents.on('unresponsive', () => diag('window page unresponsive'));
+  win.webContents.on('responsive', () => diag('window page responsive again'));
+  win.webContents.on('did-start-navigation', (d) => { if (d.isMainFrame && d.url.startsWith('file:')) diag('window loaded', recovered ? '(after crash)' : ''); });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url);
@@ -78,10 +106,40 @@ function createWindow() {
       } catch {}
       return { action: 'deny' };
     });
+    // Streaming platforms keep their sign-in in cookies or in the page's own storage (WATCH IT keeps a token
+    // there). Write both to disk soon after each page change and every minute while one is open, so a
+    // sign-in is never lost if Sahra is closed suddenly.
+    let saveSoon;
+    const onStream = () => !!streamIdOf(wc.getURL());
+    const save = () => { clearTimeout(saveSoon); saveSoon = setTimeout(() => { if (!wc.isDestroyed() && onStream()) flushWebLogins(); }, 3000); };
+    wc.on('did-navigate', save);
+    wc.on('did-navigate-in-page', save);
+    const every = setInterval(() => { if (wc.isDestroyed()) return clearInterval(every); if (onStream()) flushWebLogins(); }, 60000);
+    wc.once('destroyed', () => { clearInterval(every); clearTimeout(saveSoon); flushWebLogins(); });
   });
 }
 
-app.whenReady().then(() => {
+// Protected video (Netflix, Shahid, OSN+, Disney+…): Sahra runs on castlabs' Electron, which brings
+// Google's Widevine module. It is installed (or updated) in the background on first start and then kept;
+// wait for it before the window opens so streaming pages find it, but never block the app on it:
+// offline on the very first start, Sahra still opens (protected video then waits for the next start).
+function widevineReady() {
+  const { components } = require('electron');
+  if (!components) return Promise.resolve(); // stock Electron (no Widevine)
+  return Promise.race([
+    components.whenReady().catch((e) => console.warn('Widevine not ready:', e?.message || e)),
+    new Promise((r) => setTimeout(r, 15000)),
+  ]);
+}
+
+app.whenReady().then(widevineReady).then(() => {
+  // No application menu: Sahra has its own controls, and the default menu's Reload (Ctrl+R / F5) and Close
+  // (Ctrl+W) shortcuts work even inside a website, so a stray key press could restart the app mid-film.
+  // macOS keeps its standard app and Edit menus (Quit, copy and paste).
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
+  diag('start', app.getVersion(), 'electron', process.versions.electron, 'widevine', require('electron').components ? 'yes' : 'no');
+  app.on('render-process-gone', (_e, wc, d) => { if (wc.getType() !== 'window') diag(wc.getType(), 'page gone', d.reason, 'exit', d.exitCode, siteOf(hostOf(wc.getURL()))); });
+  app.on('child-process-gone', (_e, d) => diag('process gone', d.type, d.reason, d.name || '', 'exit', d.exitCode));
   const ua = chromeUA();
   session.fromPartition(WEB_PARTITION).setUserAgent(ua);
 
@@ -137,7 +195,8 @@ function flushWebLogins() {
 }
 app.whenReady().then(() => {
   session.fromPartition(WEB_PARTITION).cookies.on('changed', (_e, cookie) => {
-    if (!/(google|youtube)\.com$/.test(cookie.domain.replace(/^\./, ''))) return;
+    const d = cookie.domain.replace(/^\./, '');
+    if (!/(google|youtube)\.com$/.test(d) && !STREAM_SITES[siteOf(d)]) return;
     clearTimeout(flushTimer);
     flushTimer = setTimeout(flushWebLogins, 1500);
   });
@@ -149,6 +208,35 @@ app.on('before-quit', (e) => {
   flushedOnQuit = true;
   Promise.race([flushWebLogins(), new Promise((r) => setTimeout(r, 1500))]).finally(() => app.quit());
 });
+
+// ---------- Streaming platforms: the email each one was signed in with ----------
+// Only the email (or phone number) typed into a platform's own sign-in form is kept, never a password,
+// encrypted like the IPTV logins. The site is taken from the page that sent it, not from the message.
+const STREAM_FILE = () => path.join(app.getPath('userData'), 'stream-logins.json');
+function loadStreamLogins() {
+  try {
+    const raw = fs.readFileSync(STREAM_FILE());
+    return JSON.parse(safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(raw) : raw.toString('utf8')) || {};
+  } catch { return {}; }
+}
+function saveStreamLogins(map) {
+  const json = JSON.stringify(map);
+  fs.writeFileSync(STREAM_FILE(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(json) : Buffer.from(json, 'utf8'));
+  win?.webContents.send('stream:logins', map);
+}
+const LOGIN_ID = /^(?:[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}|\+?[0-9][0-9 ()-]{6,19})$/;
+ipcMain.on('stream:email', (e, email) => {
+  const id = streamIdOf(e.sender.getURL());
+  email = String(email || '').trim();
+  if (!id || !LOGIN_ID.test(email)) return;
+  const map = loadStreamLogins();
+  if (map[id] === email) return;
+  map[id] = email;
+  saveStreamLogins(map);
+});
+ipcMain.handle('stream:email:get', (e) => { const id = streamIdOf(e.sender.getURL()); return id ? loadStreamLogins()[id] || null : null; });
+ipcMain.handle('stream:logins', () => loadStreamLogins());
+ipcMain.handle('stream:forget', (_e, id) => { const map = loadStreamLogins(); delete map[id]; saveStreamLogins(map); return map; });
 
 // ---------- IPC ----------
 
@@ -321,11 +409,17 @@ async function setupAdblock(ses) {
     // styles. Google refuses to sign in ("This browser or app may not be secure") on a page that was altered.
     const SIGN_IN = /^(accounts\.google\.[a-z.]+|accounts\.youtube\.com|myaccount\.google\.com|appleid\.apple\.com|login\.live\.com|login\.microsoftonline\.com)$/;
     const pageHost = (wcId) => { try { return hostOf(require('electron').webContents.fromId(wcId)?.getURL() || ''); } catch { return ''; } };
-    const onSignIn = (d) => SIGN_IN.test(hostOf(d.url)) || (d.webContentsId && SIGN_IN.test(pageHost(d.webContentsId))) || SIGN_IN.test(hostOf(d.referrer || ''));
+    // Paid streaming platforms are left exactly as they are too: their apps break when their own
+    // analytics or player scripts are blocked (Shahid shows "page not found"), and they carry no ad pop-ups.
+    const isStream = (h) => !!STREAM_SITES[siteOf(h)];
+    const onSignIn = (d) => {
+      const page = d.webContentsId ? pageHost(d.webContentsId) : '';
+      return SIGN_IN.test(hostOf(d.url)) || SIGN_IN.test(page) || SIGN_IN.test(hostOf(d.referrer || '')) || isStream(page) || isStream(hostOf(d.referrer || ''));
+    };
     const { onBeforeRequest, onHeadersReceived, onInjectCosmeticFilters } = blocker;
     blocker.onBeforeRequest = (d, cb) => (onSignIn(d) ? cb({}) : onBeforeRequest(d, cb));
     blocker.onHeadersReceived = (d, cb) => (onSignIn(d) ? cb({}) : onHeadersReceived(d, cb));
-    blocker.onInjectCosmeticFilters = (e, url, msg) => (SIGN_IN.test(hostOf(url)) ? undefined : onInjectCosmeticFilters(e, url, msg));
+    blocker.onInjectCosmeticFilters = (e, url, msg) => (SIGN_IN.test(hostOf(url)) || isStream(hostOf(url)) ? undefined : onInjectCosmeticFilters(e, url, msg));
     blocker.enableBlockingInSession(ses);
   } catch (e) { console.warn('Ad blocking unavailable:', e.message); }
 }
@@ -366,6 +460,7 @@ ipcMain.handle('media:prepare', (_e, { url, referer, wcId }) => {
 
 ipcMain.handle('open-external', (_e, url) => { if (/^https?:/.test(url)) shell.openExternal(url); });
 ipcMain.handle('platform', () => process.platform);
+ipcMain.handle('app:recovered', () => { const r = recovered; recovered = false; return r; });
 
 // ---------- YouTube account (official YouTube Data API) ----------
 // Google refuses sign-in inside embedded browsers, so YouTube sign-in happens in the person's own
