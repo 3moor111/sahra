@@ -4,6 +4,10 @@ const { ipcRenderer } = require('electron');
 
 let video = null;
 let suppressUntil = 0;
+// The browser's own seek, kept from before the page runs: some players (WATCH IT on tablets) put their own
+// currentTime on the video element that ignores outside jumps.
+const nativeSeek = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime').set;
+const seekTo = (v, t) => nativeSeek.call(v, t);
 let onAttach = () => {}; // set below on streaming platforms
 
 function pickVideo() {
@@ -52,7 +56,7 @@ ipcRenderer.on('wt-cmd', async (_e, cmd) => {
   if (!video) return;
   suppressUntil = Date.now() + 700;
   try {
-    if (cmd.action === 'seek' && !cmd.customSeek) video.currentTime = cmd.time;
+    if (cmd.action === 'seek' && !cmd.customSeek) seekTo(video, cmd.time);
     if (cmd.action === 'play' || (cmd.paused === false && video.paused)) await video.play();
     if (cmd.action === 'pause' || (cmd.paused === true && !video.paused)) video.pause();
   } catch { /* autoplay blocked or player busy */ }
@@ -69,12 +73,16 @@ if (STREAM_SITE.test(location.hostname)) {
   // platform's name says nothing, so it is skipped.
   const PLATFORM_NAME = /^\s*(netflix|shahid|شاهد|mbc شاهد|osn\+?|disney\+?|prime video|amazon prime video|watch ?it|yango play|apple tv\+?)\s*$/i;
   const clean = (t) => String(t || '').replace(/\s+/g, ' ').replace(/\s*[|\-–—]\s*(netflix|shahid|شاهد|mbc شاهد|osn\+?|disney\+?|prime video|watch ?it|yango play|apple tv\+?)\s*$/i, '').trim();
+  const PLATFORM_IN = /(netflix|shahid|شاهد|osn\+|disney\+|prime video|watch ?it|yango play|apple tv)/i;
   const useful = (t) => (t = clean(t)) && t.length <= 120 && !PLATFORM_NAME.test(t) ? t : '';
   const pageTitle = () => {
     const ms = navigator.mediaSession?.metadata;
     const shown = [...document.querySelectorAll('[class*="content-title" i], [class*="video-title" i], [class*="player-title" i], [class*="title" i], h1')]
-      .find((n) => n.offsetWidth > 0 && useful(n.textContent));
-    const show = useful(ms?.title) || useful(metaOf('og:title')) || useful(shown?.textContent) || useful(document.title);
+      .find((n) => n.offsetWidth > 0 && useful(n.textContent) && !PLATFORM_IN.test(n.textContent));
+    // A title still naming the platform is usually the site's tagline ("WATCH IT: Drama, Movies"): last choice.
+    const strong = (t) => (t = useful(t)) && !PLATFORM_IN.test(t) ? t : '';
+    const show = strong(ms?.title) || strong(metaOf('og:title')) || strong(shown?.textContent) || strong(document.title)
+      || useful(ms?.title) || useful(metaOf('og:title')) || useful(document.title);
     const ep = ms?.title && ms?.album && useful(ms.album) && useful(ms.album) !== useful(ms.title) ? `${useful(ms.album)} · ${useful(ms.title)}` : '';
     return ep || show;
   };

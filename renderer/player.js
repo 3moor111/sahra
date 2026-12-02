@@ -114,7 +114,8 @@ class WebAdapter {
     w.addEventListener('dom-ready', () => { this.ready = true; try { this.wcId = w.getWebContentsId(); } catch {} });
     w.addEventListener('ipc-message', (e) => {
       const d = e.args[0] || {};
-      if (e.channel === 'wt-state') { this.last = { ...this.last, ...d }; this.tryResume(); }
+      // A length known later means it is not live (it can be unknown for a moment when the video first appears).
+      if (e.channel === 'wt-state') { this.last = { ...this.last, ...d, ...(d.duration !== undefined ? { live: !Number.isFinite(d.duration) } : {}) }; this.tryResume(); }
       if (e.channel === 'wt-meta') this.meta = d; // streaming platforms: the episode or film on screen
       if (e.channel === 'wt-video') {
         if (d.event === 'attached') this.attached = true;
@@ -139,6 +140,12 @@ class WebAdapter {
   /** Seek once to the saved position, only on a video of the right length (not a trailer or an advert that
    *  plays first), and only if the site did not already resume there by itself. */
   tryResume() {
+    // After a jump: some players move back to their own remembered minute a moment later; jump again (twice at most).
+    const c = this.resumeCheck;
+    if (c && Date.now() > c.at) {
+      this.resumeCheck = null;
+      if (c.to - this.last.time > 15 && c.tries < 3) { this.apply({ time: c.to, paused: false }); this.resumeCheck = { to: c.to, at: Date.now() + 4000, tries: c.tries + 1 }; }
+    }
     const r = this.resume, d = this.last.duration;
     if (!r || !this.ready) return;
     if (Date.now() > r.until) { this.resume = null; return; }
@@ -148,7 +155,7 @@ class WebAdapter {
     this.resume = null;
     // Only move forward: a site that resumed later than the saved minute knows something newer (watched on
     // another device, or after the last save), so its position is kept.
-    if (r.at - this.last.time > 15) this.apply({ time: r.at, paused: false });
+    if (r.at - this.last.time > 15) { this.apply({ time: r.at, paused: false }); this.resumeCheck = { to: r.at, at: Date.now() + 4000, tries: 1 }; }
   }
 
   get isNetflix() { return /netflix\.com$/i.test(hostOf(this.view.getURL?.() || '')); }

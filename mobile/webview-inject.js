@@ -10,6 +10,10 @@
 
   let video = null;
   let suppressUntil = 0;
+  // The browser's own seek, kept from before the page runs: some players (WATCH IT on tablets) put their own
+  // currentTime on the video element that ignores outside jumps.
+  const nativeSeek = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime').set;
+  const seekTo = (v, t) => nativeSeek.call(v, t);
 
   function pickVideo() {
     const vids = [...document.querySelectorAll('video')].filter((v) => v.offsetWidth > 0 || v.readyState > 0);
@@ -45,12 +49,15 @@
     const metaOf = (n) => (document.querySelector(`meta[property="${n}"], meta[name="${n}"]`) || {}).content || '';
     const NAME = /^\s*(netflix|shahid|شاهد|mbc شاهد|osn\+?|disney\+?|prime video|amazon prime video|watch ?it|yango play|apple tv\+?)\s*$/i;
     const clean = (t) => String(t || '').replace(/\s+/g, ' ').replace(/\s*[|\-–—]\s*(netflix|shahid|شاهد|mbc شاهد|osn\+?|disney\+?|prime video|watch ?it|yango play|apple tv\+?)\s*$/i, '').trim();
+    const PLATFORM_IN = /(netflix|shahid|شاهد|osn\+|disney\+|prime video|watch ?it|yango play|apple tv)/i;
+    const strong = (t) => (t = useful(t)) && !PLATFORM_IN.test(t) ? t : '';
     const useful = (t) => (t = clean(t)) && t.length <= 120 && !NAME.test(t) ? t : '';
     const sendMeta = () => {
       if (!video || video.paused) return;
       const ms = navigator.mediaSession && navigator.mediaSession.metadata;
-      const shown = [...document.querySelectorAll('[class*="content-title" i], [class*="video-title" i], [class*="player-title" i], [class*="title" i], h1')].find((n) => n.offsetWidth > 0 && useful(n.textContent));
-      const title = useful(ms && ms.title) || useful(metaOf('og:title')) || useful(shown && shown.textContent) || useful(document.title);
+      const shown = [...document.querySelectorAll('[class*="content-title" i], [class*="video-title" i], [class*="player-title" i], [class*="title" i], h1')].find((n) => n.offsetWidth > 0 && useful(n.textContent) && !PLATFORM_IN.test(n.textContent));
+      const title = strong(ms && ms.title) || strong(metaOf('og:title')) || strong(shown && shown.textContent) || strong(document.title)
+        || useful(ms && ms.title) || useful(metaOf('og:title')) || useful(document.title);
       if (!title) return;
       const art = ms && ms.artwork && ms.artwork.length ? ms.artwork[ms.artwork.length - 1].src : '';
       sendToHost('wt-meta', { url: location.href, title, image: art || metaOf('og:image') || metaOf('twitter:image') || video.poster || '', duration: Number.isFinite(video.duration) ? video.duration : null });
@@ -66,7 +73,7 @@
     if (channel !== 'wt-cmd' || !video || !cmd) return;
     suppressUntil = Date.now() + 700;
     try {
-      if (cmd.action === 'seek' && !cmd.customSeek) video.currentTime = cmd.time;
+      if (cmd.action === 'seek' && !cmd.customSeek) seekTo(video, cmd.time);
       if (cmd.action === 'play' || (cmd.paused === false && video.paused)) await video.play();
       if (cmd.action === 'pause' || (cmd.paused === true && !video.paused)) video.pause();
     } catch (e) { /* autoplay blocked or player busy */ }
