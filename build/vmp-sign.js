@@ -15,10 +15,9 @@ const PYTHON = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 
 exports.default = async function vmpSign(context) {
   const { appOutDir, electronPlatformName } = context;
   if (!['win32', 'darwin'].includes(electronPlatformName)) return;
-  // On macOS the signature goes on the .app bundle, before Apple code signing (which runs after this hook).
-  const target = electronPlatformName === 'darwin'
-    ? path.join(appOutDir, `${context.packager.appInfo.productFilename}.app`)
-    : appOutDir;
+  // castlabs' tool takes the folder that holds the app (Sahra.exe on Windows, Sahra.app on macOS) and finds the
+  // executable itself. On macOS this runs before Apple code signing, as castlabs requires.
+  const target = appOutDir;
   try {
     execFileSync(PYTHON, ['-m', 'castlabs_evs.vmp', 'sign-pkg', target], { stdio: 'inherit' });
     execFileSync(PYTHON, ['-m', 'castlabs_evs.vmp', 'verify-pkg', target], { stdio: 'inherit' });
