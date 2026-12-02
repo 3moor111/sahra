@@ -38,8 +38,24 @@ jobs:
         run: printf '%s\n' "$SAHRA_OAUTH_JS" > renderer/oauth.js
         env:
           SAHRA_OAUTH_JS: ${{ secrets.SAHRA_OAUTH_JS }}
+      # Widevine: castlabs VMP-signs the app while it is packaged (build/vmp-sign.js). Needs the castlabs EVS
+      # account in the EVS_ACCOUNT_NAME and EVS_PASSWD repository secrets; the build fails rather than publish
+      # an unsigned app (SAHRA_REQUIRE_VMP).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: castlabs EVS sign-in
+        shell: bash
+        run: |
+          python -m pip install --upgrade castlabs-evs
+          python -m castlabs_evs.account -n reauth -A "$EVS_ACCOUNT_NAME" -P "$EVS_PASSWD"
+        env:
+          EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
+          EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
       - run: npx electron-builder --win --publish always
         env:
+          SAHRA_REQUIRE_VMP: '1'
+          PYTHON: python
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   mac:
@@ -58,7 +74,23 @@ jobs:
         run: printf '%s\n' "$SAHRA_OAUTH_JS" > renderer/oauth.js
         env:
           SAHRA_OAUTH_JS: ${{ secrets.SAHRA_OAUTH_JS }}
+      # Widevine: castlabs VMP-signs the app while it is packaged (build/vmp-sign.js). Needs the castlabs EVS
+      # account in the EVS_ACCOUNT_NAME and EVS_PASSWD repository secrets; the build fails rather than publish
+      # an unsigned app (SAHRA_REQUIRE_VMP).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: castlabs EVS sign-in
+        shell: bash
+        run: |
+          python -m pip install --upgrade castlabs-evs
+          python -m castlabs_evs.account -n reauth -A "$EVS_ACCOUNT_NAME" -P "$EVS_PASSWD"
+        env:
+          EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
+          EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
       - run: npx electron-builder --mac --publish always
         env:
+          SAHRA_REQUIRE_VMP: '1'
+          PYTHON: python
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false' # not signed with an Apple Developer ID yet
