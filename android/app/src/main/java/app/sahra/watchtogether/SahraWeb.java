@@ -62,7 +62,9 @@ public class SahraWeb extends Plugin {
     // "Play video only": plain video streams a page loads (not YouTube or the DRM services, which cannot play outside
     // their page), like the desktop app's sniffer in main.js.
     private static final Pattern NO_SNIFF = Pattern.compile("(^|[.])(googlevideo[.]com|youtube[.]com|ytimg[.]com|nflxvideo[.]net|netflix[.]com|primevideo[.]com|aiv-cdn[.]net|media-amazon[.]com|disneyplus[.]com|bamgrid[.]com|dssott[.]com|shahid[.]net|mbc[.]net)$");
-    private static final Pattern HLS = Pattern.compile("[.]m3u8$"), SEG = Pattern.compile("[.](ts|m4s|aac|key)$"), FILE = Pattern.compile("[.](mp4|webm|mkv)$");
+    // The streaming platforms of the Streaming tab (and the sign-in site Prime Video uses).
+    private static final Pattern STREAM = Pattern.compile("(^|[.])(netflix[.]com|mbc[.]net|shahid[.]net|osnplus[.]com|disneyplus[.]com|primevideo[.]com|amazon[.]com|watchit[.]com|yango[.]com|apple[.]com)$");
+    private static final Pattern HLS =Pattern.compile("[.]m3u8$"), SEG = Pattern.compile("[.](ts|m4s|aac|key)$"), FILE = Pattern.compile("[.](mp4|webm|mkv)$");
     private static final Pattern AUTH = Pattern.compile("(^|\\.)(accounts\\.google\\.com|accounts\\.youtube\\.com|appleid\\.apple\\.com|facebook\\.com|login\\.live\\.com)$");
 
     private String script;
@@ -144,9 +146,19 @@ public class SahraWeb extends Plugin {
             // Streaming sites refuse to play in a page that calls itself an embedded web view ("; wv" and
             // "Version/4.0"): present as Chrome for Android, which the view is.
             String ua = s.getUserAgentString().replace("; wv)", ")").replaceAll(" Version/[0-9.]+", "");
-            // Tablets and TVs get the desktop version of sites, as Chrome does on large screens: some platforms
-            // (Yango Play) have no player on their phone site and send people to their app instead.
-            if (getContext().getResources().getConfiguration().smallestScreenWidthDp >= 600) {
+            // Tablets and TVs get the desktop version of sites, as Chrome does on large screens. Phones get it too for
+            // the streaming platforms only: their phone sites (Yango Play, Netflix, Disney+, Prime Video) have no
+            // player and send people to their app instead. Other sites keep their phone version on phones.
+            boolean large = getContext().getResources().getConfiguration().smallestScreenWidthDp >= 600;
+            Uri start = Uri.parse(url);
+            boolean platform = start.getHost() != null && STREAM.matcher(start.getHost()).find();
+            if (platform && !large) {
+                // A computer page on a phone screen: let people pinch to zoom.
+                s.setSupportZoom(true);
+                s.setBuiltInZoomControls(true);
+                s.setDisplayZoomControls(false);
+            }
+            if (large || platform) {
                 java.util.regex.Matcher m = Pattern.compile("Chrome/[0-9.]+").matcher(ua);
                 ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) " + (m.find() ? m.group() : "Chrome/130.0.0.0") + " Safari/537.36";
             }
