@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const PORT = process.env.PORT || 8787;
 const rooms = new Map(); // code -> { code, hostId, members: Map(id -> {ws,name,color,voice}), source, state }
 // Clients only use what the server announces: voice UI, keep-alive pings, and resuming a room after a dropped connection.
-const FEATURES = ['voice', 'voice-msg', 'ping', 'resume'];
+const FEATURES = ['voice', 'voice-msg', 'ping', 'resume', 'clock', 'ice'];
 const VOICE_MSG_MAX = 700 * 1024; // base64 audio (~60 s of Opus at 24 kbps is ~240 KB)
 // Limits on what one connection may send (a client can be anything, not only the Sahra app).
 const CHAT_MAX = 1000;
@@ -52,6 +52,46 @@ function cleanSource(s, depth = 0) {
   return o;
 }
 const VOICE_MIME = /^audio\/(webm|ogg|mp4|aac)(;\s*codecs=[\w."]+)?$/;
+
+// TURN relay for people behind strict networks (mobile carriers' CGNAT, office firewalls), where a direct
+// WebRTC link fails. Credentials are short-lived and only handed to people in a room. Two setups:
+//  - Cloudflare Realtime TURN: CF_TURN_KEY_ID + CF_TURN_API_TOKEN
+//  - Your own coturn with use-auth-secret: TURN_URLS (comma separated) + TURN_SECRET
+// With neither set, rooms work as before (STUN only).
+const ICE_TTL = 24 * 3600; // seconds a credential stays valid
+let iceCache = null; // { servers, until }
+let iceLoading = null;
+async function turnServers() {
+  if (iceCache && Date.now() < iceCache.until) return iceCache.servers;
+  if (iceLoading) return iceLoading;
+  iceLoading = (async () => {
+    let servers = [];
+    try {
+      if (process.env.CF_TURN_KEY_ID && process.env.CF_TURN_API_TOKEN) {
+        const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(process.env.CF_TURN_KEY_ID)}/credentials/generate-ice-servers`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${process.env.CF_TURN_API_TOKEN}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ ttl: ICE_TTL }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!r.ok) throw new Error('Cloudflare TURN ' + r.status);
+        const j = await r.json();
+        servers = (Array.isArray(j.iceServers) ? j.iceServers : [j.iceServers]).filter(Boolean)
+          // Port 53 is blocked by browsers (and pointless for us): keep the other addresses.
+          .map((s) => ({ ...s, urls: [].concat(s.urls).filter((u) => !/:53(\?|$)/.test(u)) }))
+          .filter((s) => s.urls.length);
+      } else if (process.env.TURN_URLS && process.env.TURN_SECRET) {
+        const username = `${Math.floor(Date.now() / 1000) + ICE_TTL}:sahra`;
+        const credential = crypto.createHmac('sha1', process.env.TURN_SECRET).update(username).digest('base64');
+        servers = [{ urls: process.env.TURN_URLS.split(',').map((u) => u.trim()).filter(Boolean), username, credential }];
+      }
+    } catch (e) { console.error('TURN credentials:', e && e.message); }
+    // Reuse for half their life; after a failure try again in a minute.
+    iceCache = { servers, until: Date.now() + (servers.length ? (ICE_TTL / 2) * 1000 : 60000) };
+    return servers;
+  })();
+  try { return await iceLoading; } finally { iceLoading = null; }
+}
 
 // Public pages: Google's sign-in screen links to the home page and privacy policy.
 const PAGE = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
@@ -157,7 +197,12 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'ping': // keep-alive: lets the app notice a connection that died without closing
-        send(ws, { type: 'pong' });
+        // Echo the sender's time with ours, so the app can measure the round trip and the clock difference.
+        send(ws, Number.isFinite(msg.t) ? { type: 'pong', t: msg.t, now: Date.now() } : { type: 'pong' });
+        break;
+      case 'ice': // TURN credentials, only for people in a room
+        if (!room) return;
+        turnServers().then((servers) => send(ws, { type: 'ice', iceServers: servers }));
         break;
       case 'source': // host (or allowed guest) sets what the room watches
         if (!room || !canControl(room, id)) return;
@@ -171,7 +216,13 @@ wss.on('connection', (ws) => {
         if (!SYNC_ACTIONS.includes(msg.action)) return;
         if (msg.action !== 'heartbeat' && !canControl(room, id)) return;
         if (msg.action === 'heartbeat' && id !== room.hostId) return;
-        room.state = { paused: !!msg.paused, time: num(msg.time, 0, TIME_MAX, 0), at: Date.now(), rate: num(msg.rate, RATE_MIN, RATE_MAX, 1) };
+      { // The sender says when (on the server's clock) its player was at `time`; trust it if within the last 5 s,
+        // so the trip from the sender to here is not counted as playback.
+        const now = Date.now();
+        const sent = Number(msg.at);
+        const at = Number.isFinite(sent) && now - sent < 5000 && sent - now < 1000 ? Math.min(sent, now) : now;
+        room.state = { paused: !!msg.paused, time: num(msg.time, 0, TIME_MAX, 0), at, rate: num(msg.rate, RATE_MIN, RATE_MAX, 1) };
+      }
         broadcast(room, { type: 'sync', action: msg.action, paused: room.state.paused, time: room.state.time, rate: room.state.rate, at: room.state.at, from: id }, id);
         break;
       case 'settings':
