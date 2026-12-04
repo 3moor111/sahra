@@ -2,7 +2,10 @@
  *
  * Sync model
  *  - Anyone allowed to control sends play/pause/seek; everyone applies it.
- *  - The host sends a heartbeat every 2s; others correct drift > 2s (VOD only, not live TV).
+ *  - The host sends a heartbeat every 2s, stamped with the moment (server clock) its player was there.
+ *    Others close a small drift (0.08–2 s) by playing up to 5% faster or slower, and jump for a larger
+ *    one (VOD only, not live TV).
+ *  - The server clock is learned from ping/pong round trips: the sample with the shortest trip wins.
  * Streaming model (WebRTC, one-to-many from the "owner" of the source)
  *  - screen share and local files: owner streams to everyone.
  *  - IPTV: guests who have their own login on the same server play it directly;
@@ -17,6 +20,8 @@ const Room = {
   guestControl: false, // the host switches it on; the server starts every room with it off
   source: null,
   clockOffset: 0,
+  clockSamples: [], // { rtt, offset } from recent pongs
+  turn: [], // TURN servers from the room server (short-lived credentials)
   quietUntil: 0,
   outPeers: new Map(), // peers I stream to
   inPeer: null, // peer I receive from
@@ -49,7 +54,9 @@ const Room = {
           this.id = msg.id;
           this.token = msg.token || null;
           this.features = Array.isArray(msg.features) ? msg.features : [];
-          this.clockOffset = msg.now - Date.now();
+          this.clockOffset = msg.now - Date.now(); // rough until the first pongs come back
+          this.clockSamples = [];
+          if (this.features.includes('clock')) for (let i = 0; i < 5; i++) setTimeout(() => this.ws === ws && this.ping(), 150 + i * 250);
           resolve();
         }
         this.handle(msg);
@@ -83,6 +90,28 @@ const Room = {
 
   send(msg) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(msg)); },
 
+  /** Keep-alive ping that also measures the server clock (the server echoes `t` with its own time). */
+  ping() { this.send({ type: 'ping', t: Date.now() }); },
+
+  onPong(msg) {
+    if (!Number.isFinite(msg.t) || !Number.isFinite(msg.now)) return;
+    const rtt = Date.now() - msg.t;
+    if (rtt < 0 || rtt > 10000) return;
+    // The server read its clock about halfway through the trip.
+    this.clockSamples.push({ rtt, offset: msg.now - (msg.t + rtt / 2) });
+    if (this.clockSamples.length > 12) this.clockSamples.shift();
+    // The quickest trip is the least skewed by one-way delays (Wi-Fi bursts, a busy server).
+    this.clockOffset = this.clockSamples.reduce((a, b) => (b.rtt < a.rtt ? b : a)).offset;
+  },
+
+  serverNow() { return Date.now() + this.clockOffset; },
+
+  /** TURN servers arrive just after joining; WebRTC links made before then wait for them (briefly). */
+  iceWait() {
+    if (!this.features.includes('ice') || this.iceReady) return Promise.resolve();
+    return new Promise((r) => { const done = () => { clearTimeout(t); r(); }; const t = setTimeout(done, 3000); (this.iceWaiters ||= []).push(done); });
+  },
+
   async create() { await this.connect(); this.send({ type: 'create', name: Account.me.name, color: Account.me.color }); },
   /** Resolves when the server has put us in the room; rejects with its message (e.g. 'Room not found'). */
   async join(code) {
@@ -110,14 +139,14 @@ const Room = {
   checkAlive() {
     if (!this.code || this.reconnecting || !this.features.includes('ping')) return;
     if (Date.now() - this.lastHeard > 11000) return this.lost();
-    this.send({ type: 'ping' });
+    this.ping();
   },
 
   /** Back in the app (screen on, a system dialog closed, network back): check at once. */
   pokeAlive() {
     if (!this.code || this.reconnecting || !this.features.includes('ping')) return;
     const asked = Date.now();
-    this.send({ type: 'ping' });
+    this.ping();
     setTimeout(() => { if (this.code && !this.reconnecting && this.lastHeard < asked) this.lost(); }, 3500);
   },
 
@@ -192,6 +221,8 @@ const Room = {
     this.code = null;
     this.source = null;
     this.members = [];
+    this.lastState = null;
+    this.turn = []; this.iceReady = false; // fresh credentials for the next room
     $('#chatLog').replaceChildren(); // the next room starts with an empty chat
     Account.setPresence('');
     RoomUI.render();
@@ -206,9 +237,18 @@ const Room = {
         this.ws?.close();
         break;
       case 'pong':
+        this.onPong(msg);
+        break;
+      case 'ice':
+        this.turn = Array.isArray(msg.iceServers)
+          ? msg.iceServers.filter((s) => s && (typeof s.urls === 'string' || Array.isArray(s.urls)))
+          : [];
+        this.iceReady = true;
+        (this.iceWaiters || []).splice(0).forEach((f) => f());
         break;
       case 'joined': {
         this.firstJoin?.resolve();
+        if (this.features.includes('ice') && !this.iceReady) this.send({ type: 'ice' });
         this.code = msg.code;
         this.hostId = msg.hostId;
         this.members = msg.members;
@@ -261,7 +301,10 @@ const Room = {
         }
         if (msg.left) {
           RoomUI.system(t('room.leftN', { n: leftName }));
-          if (msg.hostId === this.id && !wasHost) RoomUI.system(t('room.nowHost'));
+          if (msg.hostId === this.id && !wasHost) {
+            RoomUI.system(t('room.nowHost'));
+            Player.adapter?.setSyncRate?.(this.lastState?.rate || 1, false); // I lead now: drop any catch-up speed
+          }
           this.closeOutPeer(msg.left);
           Voice.onMemberLeft(msg.left);
           // Watching their stream: it cannot come back, so stop waiting on it.
@@ -335,29 +378,59 @@ const Room = {
     }
     this.quietUntil = Date.now() + 3000;
     Band.shuttle();
-    this.send({ type: 'sync', action, paused: st.paused, time: st.time, rate: st.rate });
+    const rate = this.baseRate(st);
+    Player.adapter?.setSyncRate?.(rate, false); // my own press: no catch-up speed left over
+    this.send({ type: 'sync', action, paused: st.paused, time: st.time, rate, at: this.serverNow() });
   },
 
   heartbeat() {
     if (!this.inRoom || !this.isHost || !Player.adapter || !['media', 'web', 'music'].includes(Player.kind)) return;
     const st = Player.adapter.state();
-    this.send({ type: 'sync', action: 'heartbeat', paused: st.paused, time: st.time, rate: st.rate });
+    this.send({ type: 'sync', action: 'heartbeat', paused: st.paused, time: st.time, rate: this.baseRate(st), at: this.serverNow() });
   },
 
+  /** The speed the person chose, without any catch-up nudge on top. */
+  baseRate(st) { return Player.adapter?.syncBase || st.rate || 1; },
+
   expectedTime(state) {
-    const serverNow = Date.now() + this.clockOffset;
-    return state.paused ? state.time : state.time + ((serverNow - state.at) / 1000) * (state.rate || 1);
+    return state.paused ? state.time : state.time + ((this.serverNow() - state.at) / 1000) * (state.rate || 1);
   },
 
   applyState(state, isHeartbeat) {
     const a = Player.adapter;
     if (!a || !['media', 'web', 'music'].includes(Player.kind)) return;
     const cur = a.state();
+    const live = cur.live || this.source?.live;
     const target = this.expectedTime(state);
-    const drift = Math.abs(cur.time - target);
-    if (isHeartbeat && drift < 2 && cur.paused === state.paused) return;
-    a.apply({ paused: state.paused, time: cur.live || this.source?.live ? undefined : target });
+    const ahead = cur.time - target; // seconds I am ahead of the room (negative: behind)
     this.lastState = state;
+    if (isHeartbeat && cur.paused === state.paused) {
+      // Still loading after a jump (or a network hiccup): leave it alone. Another jump now would throw
+      // away what is loading and start over, so the player would never catch up. Give up waiting after 10 s.
+      if (cur.waiting && !state.paused) {
+        this.waitingSince ||= Date.now();
+        if (Date.now() - this.waitingSince < 10000) return;
+      } else this.waitingSince = 0;
+      // Playing again after a jump: learn how long loading took, to aim that far ahead next time.
+      if (this.jumped && !cur.waiting && !live) {
+        this.jumped = false;
+        this.seekLead = Math.max(0, Math.min(8, (this.seekLead ?? 1) - ahead));
+      }
+      if (live || Math.abs(ahead) < 2) {
+        // Small drift: play a little faster or slower until it closes, instead of a visible jump.
+        if (!live) a.setSyncRate?.(state.rate || 1, !state.paused && Math.abs(ahead) >= 0.08, ahead);
+        return;
+      }
+    }
+    a.setSyncRate?.(state.rate || 1, false);
+    let time = live ? undefined : target;
+    // Jumping forward to a part not loaded yet: it plays only once loaded, so aim that much further.
+    if (time !== undefined && isHeartbeat && !state.paused && ahead < 0 && a.isBuffered && !a.isBuffered(target)) {
+      time += this.seekLead ?? 1;
+      this.jumped = true;
+    }
+    this.waitingSince = 0;
+    a.apply({ paused: state.paused, time });
   },
 
   resync() { if (this.lastState) this.applyState(this.lastState); },
@@ -386,7 +459,7 @@ const Room = {
   // ---------- WebRTC ----------
 
   iceServers() {
-    const list = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
+    const list = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, ...this.turn];
     const t = settings.get().turn.trim();
     const m = t.match(/^(turns?):([^:@]+):([^@]+)@(.+)$/);
     if (m) list.push({ urls: `${m[1]}:${m[4]}`, username: m[2], credential: m[3] });
@@ -413,6 +486,8 @@ const Room = {
 
   async offerTo(peerId) {
     if (!this.outStream) return;
+    await this.iceWait();
+    if (!this.outStream) return;
     this.closeOutPeer(peerId);
     const pc = new RTCPeerConnection({ iceServers: this.iceServers() });
     this.outPeers.set(peerId, pc);
@@ -434,6 +509,8 @@ const Room = {
       if (this.isOwner) this.relayMyPlayer('one', from);
     } else if (data.kind === 'offer') {
       // Only the person sharing what the room watches may send us a picture.
+      // No waiting for TURN here: the sender's candidates follow this offer at once and need the link to
+      // exist. The sender waited for its own TURN relay, and one relayed side is enough to connect.
       if (!this.source || from !== this.source.ownerId) return;
       this.closeInPeer();
       const pc = (this.inPeer = new RTCPeerConnection({ iceServers: this.iceServers() }));

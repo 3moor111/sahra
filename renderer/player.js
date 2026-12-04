@@ -5,6 +5,12 @@
  *   destroy()
  */
 
+/** Catch-up speed for room sync: proportional to the drift, at most 5% either way (barely audible). */
+function syncRate(base, nudge, ahead) {
+  const k = nudge ? Math.max(-0.05, Math.min(0.05, -ahead / 4)) : 0;
+  return Math.round(base * (1 + k) * 1000) / 1000;
+}
+
 class MediaAdapter {
   // Direct media: IPTV streams (.m3u8 / .ts), .mp4 links, local files.
   constructor(stage, { url, file, live, title, onDead }) {
@@ -64,7 +70,15 @@ class MediaAdapter {
 
   state() {
     const v = this.video;
-    return { time: v.currentTime, paused: v.paused, rate: v.playbackRate, live: this.live || !Number.isFinite(v.duration) };
+    return { time: v.currentTime, paused: v.paused, rate: v.playbackRate, live: this.live || !Number.isFinite(v.duration),
+      waiting: !v.paused && v.readyState < 3 && !v.ended };
+  }
+
+  /** Is this moment of the video already loaded (a jump there plays at once)? */
+  isBuffered(t) {
+    const b = this.video.buffered;
+    for (let i = 0; i < b.length; i++) if (t >= b.start(i) && t < b.end(i) - 0.5) return true;
+    return false;
   }
 
   async apply(cmd) {
@@ -75,6 +89,16 @@ class MediaAdapter {
       if (cmd.paused === false && v.paused) await v.play();
       if (cmd.paused === true && !v.paused) v.pause();
     } catch { /* autoplay may need a click */ }
+  }
+
+  /** Room sync: play at the room's speed, nudged up to 5% faster or slower to close a small drift.
+   *  `ahead` is how many seconds this player is ahead of the room. Live TV is left alone. */
+  setSyncRate(base, nudge, ahead = 0) {
+    if (this.live) return;
+    const r = syncRate(base, nudge, ahead);
+    this.syncBase = nudge ? base : null;
+    this.video.sahraBaseRate = this.syncBase; // the speed menu shows the chosen speed, not the nudge
+    if (Math.abs(this.video.playbackRate - r) > 0.001) this.video.playbackRate = r;
   }
 
   captureStream() {
@@ -122,6 +146,7 @@ class WebAdapter {
       // A length known later means it is not live (it can be unknown for a moment when the video first appears).
       if (e.channel === 'wt-state') {
         this.last = { ...this.last, ...d, ...(d.duration !== undefined ? { live: !Number.isFinite(d.duration) } : {}) };
+        this.lastAt = performance.now();
         if (d.protected && this.found) { this.found = null; App.showFound(null); } // protected: no "Play video only"
         this.page.update(d);
         this.tryResume();
@@ -139,6 +164,7 @@ class WebAdapter {
       if (e.channel === 'wt-video') {
         if (d.event === 'attached') this.attached = true;
         this.last = { ...this.last, ...d };
+        this.lastAt = performance.now();
         if (d.event !== 'attached') this.onLocal(d.event, this.state());
       }
     });
@@ -302,7 +328,24 @@ class WebAdapter {
 
   get isNetflix() { return /netflix\.com$/i.test(hostOf(this.view.getURL?.() || '')); }
 
-  state() { return { ...this.last }; }
+  /** The page reports twice a second: add the time played since its last report while it plays. */
+  state() {
+    const s = { ...this.last };
+    if (!s.paused && !s.live && !s.waiting && this.lastAt) s.time += Math.min(1, (performance.now() - this.lastAt) / 1000) * (s.rate || 1);
+    return s;
+  }
+
+  /** Loaded ahead of the current moment, as the page last reported it. */
+  isBuffered(t) { return t >= this.last.time && t < (this.last.bufEnd || 0) - 0.5; }
+
+  /** Room sync speed (see MediaAdapter.setSyncRate). Not on Netflix, whose player reacts badly to it. */
+  setSyncRate(base, nudge, ahead = 0) {
+    if (!this.ready || this.last.live || this.isNetflix) return;
+    const r = syncRate(base, nudge, ahead);
+    this.syncBase = nudge ? base : null;
+    this.page.sahraBaseRate = this.syncBase;
+    if (Math.abs((this.last.rate || 1) - r) > 0.001) this.doUser('rate', r);
+  }
 
   async apply(cmd) {
     if (!this.ready) return;

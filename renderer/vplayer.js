@@ -286,7 +286,7 @@ class VideoControls {
         list(t('vp.subs'), [item(t('vp.off'), !tr.some((t) => t.on), () => { this.setSub(-1); render.cc(); }), ...tr.map((t) => item(t.label, t.on, () => { this.setSub(t.id); render.cc(); }))]);
       },
       settings: () => {
-        const rate = this.v.playbackRate;
+        const rate = this.v.sahraBaseRate || this.v.playbackRate; // without the room's catch-up nudge
         const lv = this.levels(), au = this.audioTracks();
         const rows = [];
         if (!this.isLive) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.speed() }, el('span', { class: 'vp-check' }), el('span', {}, t('vp.speed')), el('span', { class: 'vp-sub' }, rate === 1 ? t('vp.normal') : `${rate}×`), vpIcon('chevron')));
@@ -296,7 +296,7 @@ class VideoControls {
         if (!rows.length) rows.push(el('p', { class: 'vp-empty' }, t('vp.nothing')));
         list(t('vp.settings'), rows);
       },
-      speed: () => list(t('vp.speed'), [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((r) => item(r === 1 ? t('vp.normal') : `${r}×`, this.v.playbackRate === r, () => { this.v.playbackRate = r; VP_PREFS.set({ rate: r }); render.speed(); })), () => render.settings()),
+      speed: () => list(t('vp.speed'), [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((r) => item(r === 1 ? t('vp.normal') : `${r}×`, (this.v.sahraBaseRate || this.v.playbackRate) === r, () => { this.v.playbackRate = r; VP_PREFS.set({ rate: r }); render.speed(); })), () => render.settings()),
       quality: () => list(t('vp.quality'), this.levels().map((l) => item(l.label, l.on, () => { this.chosenLevel = l.id; this.opts.hls.currentLevel = l.id; render.quality(); })), () => render.settings()),
       audio: () => list(t('vp.audio'), this.audioTracks().map((a) => item(a.label, a.on, () => { this.setAudio(a.id); setTimeout(render.audio, 50); })), () => render.settings()),
     };
