@@ -12,6 +12,9 @@ contextBridge.exposeInMainWorld('sahra', {
     signOut: (client) => ipcRenderer.invoke('yt:signout', { client }),
   },
   lyrics: (track) => ipcRenderer.invoke('lyrics', track),
+  // Opt-in audio-only music: Innertube /player as visionOS (see main.js). Returns
+  // { url, itag, mimeType, bitrate, duration, loudnessDb, opus, hlsUrl, client }.
+  audio: (videoId, want) => ipcRenderer.invoke('ytm:audio', { videoId, want }),
   loadAccounts: () => ipcRenderer.invoke('accounts:load'),
   saveAccounts: (list) => ipcRenderer.invoke('accounts:save', list),
   screenSources: () => ipcRenderer.invoke('screen:sources'),

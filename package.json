@@ -1,7 +1,7 @@
 {
   "name": "sahra",
   "productName": "Sahra",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "description": "Watch together: IPTV (Xtream / M3U), YouTube, music with synced lyrics, video files, screen share and any website, in sync for everyone in the room.",
   "main": "main.js",
   "scripts": {
@@ -24,6 +24,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "turnstile-preload.js",
       "webview-preload.js",
       "renderer/**",
       "node_modules/hls.js/dist/hls.min.js",
