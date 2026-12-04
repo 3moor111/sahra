@@ -9,6 +9,48 @@ const rooms = new Map(); // code -> { code, hostId, members: Map(id -> {ws,name,
 // Clients only use what the server announces: voice UI, keep-alive pings, and resuming a room after a dropped connection.
 const FEATURES = ['voice', 'voice-msg', 'ping', 'resume'];
 const VOICE_MSG_MAX = 700 * 1024; // base64 audio (~60 s of Opus at 24 kbps is ~240 KB)
+// Limits on what one connection may send (a client can be anything, not only the Sahra app).
+const CHAT_MAX = 1000;
+const CHAT_BURST = 8, CHAT_WINDOW_MS = 5000; // at most 8 chat messages per 5 s
+const MSG_BURST = 250, MSG_WINDOW_MS = 5000; // at most 250 messages of any kind per 5 s
+const TIME_MAX = 1e6; // seconds (about 11 days)
+const RATE_MIN = 0.1, RATE_MAX = 4;
+const SYNC_ACTIONS = ['play', 'pause', 'seek', 'heartbeat'];
+const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const num = (v, min, max, fallback) => { const n = typeof v === 'number' ? v : Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback; };
+
+// What the server will relay as "what the room is watching". Only known kinds and fields, http(s) addresses only.
+const SOURCE_KINDS = ['web', 'media', 'music', 'screen', 'file', 'iptv'];
+function httpUrl(v) {
+  if (typeof v !== 'string' || v.length > 2048) return null;
+  try { const u = new URL(v); return u.protocol === 'http:' || u.protocol === 'https:' ? v : null; } catch { return null; }
+}
+function cleanSource(s, depth = 0) {
+  if (!s || typeof s !== 'object' || Array.isArray(s) || !SOURCE_KINDS.includes(s.kind)) return undefined;
+  const o = { kind: s.kind };
+  const text = (k, max = 300) => { const v = str(s[k], max); if (v) o[k] = v; };
+  const link = (k) => { const v = httpUrl(s[k]); if (v) o[k] = v; };
+  text('title'); text('ownerId', 64); link('image');
+  if (s.relay === 'all' || s.relay === 'ondemand') o.relay = s.relay;
+  if (typeof s.live === 'boolean') o.live = s.live;
+  switch (s.kind) {
+    case 'web': link('url'); if (!o.url) return undefined; text('yt', 32); text('platform', 100); text('site', 100); break;
+    case 'media': {
+      link('url'); if (!o.url) return undefined; link('referer');
+      if (s.page && depth === 0) { const pg = cleanSource(s.page, 1); if (pg) o.page = pg; }
+      break;
+    }
+    case 'music': text('videoId', 32); text('artist'); text('album'); link('art'); if (Number.isFinite(s.duration)) o.duration = num(s.duration, 0, TIME_MAX, 0); break;
+    case 'iptv': {
+      text('host', 253); if (['live', 'movies', 'episode'].includes(s.streamType)) o.streamType = s.streamType;
+      if (typeof s.streamId === 'string' || typeof s.streamId === 'number') o.streamId = String(s.streamId).slice(0, 40);
+      const ext = str(s.ext, 10); if (/^\w+$/.test(ext)) o.ext = ext;
+      if (s.relayOnly === true) o.relayOnly = true;
+      break; // never 'direct': it carried the host's login
+    }
+  }
+  return o;
+}
 const VOICE_MIME = /^audio\/(webm|ogg|mp4|aac)(;\s*codecs=[\w."]+)?$/;
 
 // Public pages: Google's sign-in screen links to the home page and privacy policy.
@@ -58,37 +100,48 @@ wss.on('connection', (ws) => {
   const token = crypto.randomBytes(12).toString('hex'); // private: lets this person resume their place after a dropped connection
   let room = null;
   let lastVoiceMsg = 0;
+  let winStart = 0, winCount = 0, chatTimes = [];
   ws.isAlive = true;
   ws.on('pong', () => (ws.isAlive = true));
+  ws.on('error', () => {});
   send(ws, { type: 'hello', id, token, now: Date.now(), features: FEATURES });
 
   ws.on('message', (raw) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
-    const name = String(msg.name || 'Guest').slice(0, 32);
-    const color = /^#[0-9a-f]{6}$/i.test(msg.color || '') ? msg.color : '#B3261E';
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return; // `null`, numbers, strings, arrays
+    const t = Date.now();
+    if (t - winStart > MSG_WINDOW_MS) { winStart = t; winCount = 0; }
+    if (++winCount > MSG_BURST) return; // flooding: drop
+    try { handle(msg); } catch (e) { console.error('bad message ignored:', e && e.message); }
+  });
+
+  function handle(msg) {
+    const name = str(msg.name, 32) || 'Guest';
+    const color = typeof msg.color === 'string' && /^#[0-9a-f]{6}$/i.test(msg.color) ? msg.color : '#B3261E';
 
     switch (msg.type) {
       case 'create': {
         if (room) return;
         const code = newCode();
-        room = { code, hostId: id, members: new Map(), source: null, state: null, guestControl: true };
+        room = { code, hostId: id, members: new Map(), source: null, state: null, guestControl: false };
         rooms.set(code, room);
         room.members.set(id, { ws, name, color, token });
-        send(ws, { type: 'joined', code, you: id, hostId: id, members: memberList(room), source: null, state: null, guestControl: true });
+        send(ws, { type: 'joined', code, you: id, hostId: id, members: memberList(room), source: null, state: null, guestControl: false });
         break;
       }
       case 'join': {
         if (room) return;
-        const r = rooms.get(String(msg.code || '').toUpperCase());
+        const r = rooms.get(str(msg.code, 16).toUpperCase());
         if (!r) return send(ws, { type: 'error', message: 'Room not found' });
         room = r;
         clearTimeout(room.emptyTimer);
         // Coming back after a dropped connection: take over the old (dead) connection's place,
         // including host and the source they own, without a "left / joined" for everyone.
-        const oldId = String(msg.resume?.id || '');
+        const rs = msg.resume && typeof msg.resume === 'object' ? msg.resume : {};
+        const oldId = str(rs.id, 64);
         const old = room.members.get(oldId);
-        const resumed = !!(old && msg.resume?.token && old.token === String(msg.resume.token));
+        const resumed = !!(old && typeof rs.token === 'string' && rs.token && old.token === rs.token);
         if (resumed) {
           old.replaced = true;
           room.members.delete(oldId);
@@ -108,15 +161,17 @@ wss.on('connection', (ws) => {
         break;
       case 'source': // host (or allowed guest) sets what the room watches
         if (!room || !canControl(room, id)) return;
-        room.source = msg.source || null;
+        if (msg.source === null || msg.source === undefined) room.source = null;
+        else { const clean = cleanSource(msg.source); if (!clean) return; room.source = clean; }
         room.state = null;
         broadcast(room, { type: 'source', source: room.source, from: id }, id);
         break;
       case 'sync': // play / pause / seek / heartbeat
         if (!room) return;
+        if (!SYNC_ACTIONS.includes(msg.action)) return;
         if (msg.action !== 'heartbeat' && !canControl(room, id)) return;
         if (msg.action === 'heartbeat' && id !== room.hostId) return;
-        room.state = { paused: !!msg.paused, time: Number(msg.time) || 0, at: Date.now(), rate: Number(msg.rate) || 1 };
+        room.state = { paused: !!msg.paused, time: num(msg.time, 0, TIME_MAX, 0), at: Date.now(), rate: num(msg.rate, RATE_MIN, RATE_MAX, 1) };
         broadcast(room, { type: 'sync', action: msg.action, paused: room.state.paused, time: room.state.time, rate: room.state.rate, at: room.state.at, from: id }, id);
         break;
       case 'settings':
@@ -126,7 +181,14 @@ wss.on('connection', (ws) => {
         break;
       case 'chat':
         if (!room) return;
-        broadcast(room, { type: 'chat', from: id, name: room.members.get(id)?.name, text: String(msg.text || '').slice(0, 1000), at: Date.now() });
+      { const text = str(msg.text, CHAT_MAX);
+        if (!text.trim()) return;
+        const n = Date.now();
+        chatTimes = chatTimes.filter((x) => n - x < CHAT_WINDOW_MS);
+        if (chatTimes.length >= CHAT_BURST) return; // chat flood: drop
+        chatTimes.push(n);
+        broadcast(room, { type: 'chat', from: id, name: room.members.get(id)?.name, text, at: n });
+        break; }
         break;
       case 'voice-msg': { // recorded voice note: relayed to the others, never stored
         if (!room) return;
@@ -162,6 +224,8 @@ wss.on('connection', (ws) => {
       }
       case 'signal': { // WebRTC offer/answer/ice, or relay requests, addressed to one peer
         if (!room) return;
+        if (typeof msg.to !== 'string' || !msg.data || typeof msg.data !== 'object') return;
+        if (JSON.stringify(msg.data).length > 100000) return;
         const target = room.members.get(msg.to);
         if (target) send(target.ws, { type: 'signal', from: id, data: msg.data });
         break;
@@ -170,12 +234,14 @@ wss.on('connection', (ws) => {
         leave(true);
         break;
     }
-  });
+  }
 
   function leave(intentional) {
     if (!room) return;
     if (!room.members.has(id)) { room = null; return; } // this connection was taken over by a resume
     room.members.delete(id);
+    // Their screen, file or relayed stream left with them: late joiners must not wait on it.
+    if (room.source?.ownerId === id && (['screen', 'file'].includes(room.source.kind) || room.source.relayOnly)) { room.source = null; room.state = null; }
     if (room.members.size === 0) {
       // A dropped connection may come back: keep an empty room for 2 minutes unless it was a real "Leave".
       const r = room;
@@ -201,3 +267,7 @@ setInterval(() => {
 }, 30000);
 
 server.listen(PORT, () => console.log(`WatchTogether server listening on :${PORT}`));
+
+// Last line of defence: one bad connection must never take every room down.
+process.on('uncaughtException', (e) => console.error('uncaught:', e && e.stack || e));
+process.on('unhandledRejection', (e) => console.error('unhandled rejection:', e));
