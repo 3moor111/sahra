@@ -153,6 +153,60 @@ ipcRenderer.on('wt-cmd', async (_e, cmd) => {
   } catch { /* autoplay blocked or player busy */ }
 });
 
+// ---------- Netflix's home page: details first, and back to the same place ----------
+if (IS_NETFLIX) {
+  // A click on the picture of Netflix's hover preview plays episode 1 at once. Open the title's details
+  // instead (its own "more info" button), as a click on the poster does; the preview's Play button still plays.
+  document.addEventListener('click', (e) => {
+    if (!e.isTrusted) return;
+    const area = e.target.closest?.('[data-uia="previewModal--player_container"]');
+    if (!area || e.target.closest('button, a, [role="button"]')) return;
+    const more = area.closest('[data-uia^="modal-motion-container-MINI_MODAL"]')?.querySelector('[data-uia="expand-to-detail-button"]');
+    if (!more) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    more.click();
+  }, true);
+
+  // Leaving a film for the home page draws the home page anew at its top. Keep where each list page was
+  // scrolled to, and on coming back from the player scroll there again once its rows are drawn (they come
+  // in as the page grows). Netflix keeps the place itself when the title's details are open (?jbv=).
+  const KEY = 'sahra.nfScroll';
+  const saved = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch { return {}; } };
+  const isList = () => !location.pathname.startsWith('/watch') && !/[?&]jbv=/.test(location.search)
+    && !document.querySelector('[data-uia^="modal-motion-container-DETAIL_MODAL"]');
+  let restoring = null, lastPath = location.pathname;
+  const stopRestore = () => { clearInterval(restoring); restoring = null; };
+  const restore = (y) => {
+    stopRestore();
+    const until = Date.now() + 8000;
+    restoring = setInterval(() => {
+      if (!isList() || Date.now() > until) return stopRestore();
+      const max = document.documentElement.scrollHeight - innerHeight;
+      scrollTo(0, Math.min(y, max));
+      if (max >= y && Math.abs(scrollY - y) < 4) stopRestore();
+    }, 200);
+  };
+  // Checked before each scroll is kept: the home page jumps to its top as it comes back, which must not
+  // replace the place it is to return to.
+  const checkPath = () => {
+    const p = location.pathname;
+    if (p === lastPath) return;
+    const fromPlayer = lastPath.startsWith('/watch');
+    lastPath = p;
+    const y = saved()[p];
+    if (fromPlayer && y > 0 && isList()) restore(y);
+  };
+  setInterval(checkPath, 250);
+  addEventListener('popstate', checkPath);
+  addEventListener('scroll', () => {
+    checkPath();
+    if (!isList() || restoring) return;
+    try { sessionStorage.setItem(KEY, JSON.stringify({ ...saved(), [location.pathname]: scrollY })); } catch {}
+  }, { passive: true });
+  for (const ev of ['wheel', 'keydown', 'touchstart', 'mousedown']) addEventListener(ev, (e) => { if (e.isTrusted) stopRestore(); }, { capture: true, passive: true });
+}
+
 // ---------- Streaming platforms: remember the email you sign in with, fill it in next time ----------
 // Only on the platforms in the Streaming tab, only the email / phone field, never a password.
 const STREAM_SITE = /(^|\.)(netflix\.com|mbc\.net|shahid\.net|osnplus\.com|disneyplus\.com|primevideo\.com|amazon\.com|watchit\.com|yango\.com|apple\.com)$/i;
