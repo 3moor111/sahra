@@ -8,6 +8,22 @@ const { ElectronBlocker } = require('@ghostery/adblocker-electron');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // Separate profile for testing (keeps the everyday sign-in and history untouched).
 if (process.env.SAHRA_USER_DATA) app.setPath('userData', process.env.SAHRA_USER_DATA);
+// Running from source (npm start) gets its own profile, so it never shares the installed app's
+// sign-in: two copies refreshing the same Supabase token make Supabase cancel the login.
+else if (!app.isPackaged) app.setPath('userData', app.getPath('userData') + ' Dev');
+
+// Only one Sahra at a time (per profile). A second copy, from a double-click or the installer's
+// "Run Sahra" after an update, would refresh the same sign-in token and get the account signed out.
+if (!app.requestSingleInstanceLock()) {
+  app.exit(0);
+} else {
+  app.on('second-instance', () => {
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+}
 
 const WEB_PARTITION = 'persist:web'; // YouTube / Netflix / websites keep their own logins here
 const ACCOUNTS_FILE = () => path.join(app.getPath('userData'), 'accounts.json');
@@ -391,7 +407,8 @@ ipcMain.handle('update:check', async () => {
   return updateState;
 });
 ipcMain.handle('update:install', () => {
-  if (updateState.state === 'ready') autoUpdater.quitAndInstall(false, true);
+  // Silent install (no setup wizard), then Sahra starts again by itself, once.
+  if (updateState.state === 'ready') autoUpdater.quitAndInstall(true, true);
   else if (updateState.state === 'available') shell.openExternal('https://github.com/3moor111/sahra/releases/latest');
 });
 
@@ -447,7 +464,9 @@ function setupSniffer(ses) {
     if (isFile && size && size < 3e6 && !/content-range/.test(JSON.stringify(d.responseHeaders || {}).toLowerCase())) return; // short clips are usually ads
     let page = '';
     try { page = require('electron').webContents.fromId(d.webContentsId)?.getURL() || ''; } catch {}
-    win?.webContents.send('media:found', { url: d.url, kind: isHls ? 'hls' : 'file', page, referer: d.referrer || page, wcId: d.webContentsId });
+    // The whole file's size (a byte-range answer names it after the slash), shown in the list of videos.
+    const total = +(/\/(\d+)\s*$/.exec(header('content-range'))?.[1] || 0) || (isFile ? size : 0);
+    win?.webContents.send('media:found', { url: d.url, kind: isHls ? 'hls' : 'file', page, referer: d.referrer || page, wcId: d.webContentsId, size: total || undefined });
   });
 }
 // Before Sahra's player opens a found video: send the page as referer to every media host it used.

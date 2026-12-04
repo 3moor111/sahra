@@ -1,7 +1,7 @@
 {
   "name": "sahra",
   "productName": "Sahra",
-  "version": "0.3.4",
+  "version": "0.3.7",
   "description": "Watch together: IPTV (Xtream / M3U), YouTube, music with synced lyrics, video files, screen share and any website, in sync for everyone in the room.",
   "main": "main.js",
   "scripts": {
@@ -20,6 +20,7 @@
       "mirror": "https://github.com/castlabs/electron-releases/releases/download/"
     },
     "afterPack": "build/vmp-sign.js",
+    "afterSign": "build/vmp-sign-win.js",
     "files": [
       "main.js",
       "preload.js",

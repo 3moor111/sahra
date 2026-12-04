@@ -99,6 +99,7 @@ class WebAdapter {
   constructor(stage, { url, resumeAt, resumeDur }) {
     this.onLocal = () => {};
     this.onNavigate = () => {};
+    this.onHistory = () => {};
     // Continue watching: once the episode's own video is playing, move it to where it was left.
     this.resume = resumeAt > 5 ? { at: resumeAt, dur: resumeDur, until: Date.now() + 120000 } : null;
     this.ready = false;
@@ -111,10 +112,10 @@ class WebAdapter {
     if (this.embed) this.watchdog = setTimeout(() => {
       if (this.attached || !this.view.isConnected) return;
       const id = /embed\/([^?]+)/.exec(url)?.[1];
-      if (id) { toast(t('yt.notEmbeddable'), 5000); this.view.loadURL('https://www.youtube.com/watch?v=' + id); }
+      if (id) { toast(t('yt.notEmbeddable'), 5000); this.ready = false; this.view.loadURL('https://www.youtube.com/watch?v=' + id); }
     }, 14000);
 
-    w.addEventListener('dom-ready', () => { this.ready = true; try { this.wcId = w.getWebContentsId(); } catch {} });
+    w.addEventListener('dom-ready', () => { this.ready = true; try { this.wcId = w.getWebContentsId(); } catch {} this.onHistory(); });
     w.addEventListener('ipc-message', (e) => {
       const d = e.args[0] || {};
       // A length known later means it is not live (it can be unknown for a moment when the video first appears).
@@ -144,7 +145,19 @@ class WebAdapter {
     w.addEventListener('enter-html-full-screen', () => siteFull(true));
     w.addEventListener('leave-html-full-screen', () => siteFull(false));
     this.siteFull = siteFull;
-    const nav = (e) => { this.found = null; App.showFound(null); this.onNavigate(e.url); };
+    // Page history, for the "previous page" button: Electron's webview knows it; the Android view does not
+    // say, so the pages opened are kept here. Until the first page is ready, a new address is a redirect of
+    // that first page, not another page.
+    this.trail = [url];
+    this.ahead = []; // pages left with "previous page", for "next page"
+    const nav = (e) => {
+      const tr = this.trail;
+      if (this.goingBack) { this.goingBack = false; if (tr.length > 1) this.ahead.push(tr.pop()); }
+      else if (this.goingForward) { this.goingForward = false; tr.push(this.ahead.pop() || e.url); }
+      else if (!this.ready) tr[tr.length - 1] = e.url;
+      else if (e.url !== tr[tr.length - 1]) { tr.push(e.url); this.ahead = []; }
+      this.found = null; App.showFound(null); this.onNavigate(e.url); this.onHistory();
+    };
     w.addEventListener('did-navigate', nav);
     w.addEventListener('did-navigate-in-page', (e) => e.isMainFrame && nav(e));
   }
@@ -168,6 +181,46 @@ class WebAdapter {
     // Only move forward: a site that resumed later than the saved minute knows something newer (watched on
     // another device, or after the last save), so its position is kept.
     if (r.at - this.last.time > 15) { this.apply({ time: r.at, paused: false }); this.resumeCheck = { to: r.at, at: Date.now() + 4000, tries: 1 }; }
+  }
+
+  canGoBack() {
+    if (!this.ready) return false;
+    try { if (typeof this.view.canGoBack === 'function') return this.view.canGoBack(); } catch {}
+    return this.trail.length > 1;
+  }
+
+  /** Back one page inside the website, without leaving it. */
+  goBack() {
+    if (!this.canGoBack()) return false;
+    if (typeof this.view.goBack === 'function') this.view.goBack();
+    else {
+      this.goingBack = true;
+      this.goingForward = false;
+      clearTimeout(this.backTimer);
+      this.backTimer = setTimeout(() => { this.goingBack = false; }, 4000); // the page did not move
+      this.view.executeJavaScript('history.back()').catch(() => { this.goingBack = false; });
+    }
+    return true;
+  }
+
+  canGoForward() {
+    if (!this.ready) return false;
+    try { if (typeof this.view.canGoForward === 'function') return this.view.canGoForward(); } catch {}
+    return this.ahead.length > 0;
+  }
+
+  /** Forward again to a page left with "previous page". */
+  goForward() {
+    if (!this.canGoForward()) return false;
+    if (typeof this.view.goForward === 'function') this.view.goForward();
+    else {
+      this.goingForward = true;
+      this.goingBack = false;
+      clearTimeout(this.backTimer);
+      this.backTimer = setTimeout(() => { this.goingForward = false; }, 4000);
+      this.view.executeJavaScript('history.forward()').catch(() => { this.goingForward = false; });
+    }
+    return true;
   }
 
   get isNetflix() { return /netflix\.com$/i.test(hostOf(this.view.getURL?.() || '')); }
@@ -215,15 +268,18 @@ class StreamAdapter {
     }
     stage.append(this.video, this.msg);
     this.controls = new VideoControls(stage, this.video, { live: true, canSeek: false });
+    // No picture after a while: say so instead of "Connecting…" forever.
+    this.slowTimer = setTimeout(() => { if (!this.video.srcObject) this.msg.textContent = t('room.streamSlow'); }, 30000);
   }
   setStream(stream) {
+    clearTimeout(this.slowTimer);
     this.video.srcObject = stream;
     this.video.play().catch(() => {});
     this.msg.remove();
   }
   state() { return { time: 0, paused: false, live: true }; }
   apply() {}
-  destroy() { this.controls?.destroy(); this.video.srcObject = null; this.video.remove(); this.msg.remove(); this.ownBtn?.remove(); }
+  destroy() { clearTimeout(this.slowTimer); this.controls?.destroy(); this.video.srcObject = null; this.video.remove(); this.msg.remove(); this.ownBtn?.remove(); }
 }
 
 class LocalPreviewAdapter extends StreamAdapter {
@@ -431,6 +487,7 @@ const Player = {
 
   load(kind, source, opts) {
     this.stop(true);
+    App.showFound?.(null); // the "Play video only" button and its list belong to the page that was showing
     const stage = $('#stage');
     stage.innerHTML = '';
     const map = { media: MediaAdapter, web: WebAdapter, stream: StreamAdapter, preview: LocalPreviewAdapter, music: MusicAdapter };
@@ -440,6 +497,10 @@ const Player = {
     this.source = source;
     this.adapter.onLocal = (ev, st) => this.onLocal(ev, st);
     if (kind === 'web') this.adapter.onNavigate = (url) => { $('#webUrl').value = url; this.onNavigate(url); };
+    if (kind === 'web') this.adapter.onHistory = () => this.updateWebBack();
+    $('#webBack').classList.toggle('hidden', kind !== 'web');
+    $('#webFwd').classList.toggle('hidden', kind !== 'web');
+    this.updateWebBack();
 
     $('#playerTitle').textContent = source.title || 'Playing';
     $('#s-player').classList.toggle('music-mode', kind === 'music');
@@ -464,6 +525,19 @@ const Player = {
       $('#playerTitle').textContent = t('player.nothing');
       $('#nowPlaying').classList.add('hidden');
       $('#webUrl').classList.add('hidden');
+      $('#webBack').classList.add('hidden');
+      $('#webFwd').classList.add('hidden');
     }
+  },
+
+  updateWebBack() {
+    const b = $('#webBack');
+    b.disabled = !(this.kind === 'web' && this.adapter?.canGoBack?.());
+    b.title = t('web.back');
+    b.setAttribute('aria-label', t('web.back'));
+    const f = $('#webFwd');
+    f.disabled = !(this.kind === 'web' && this.adapter?.canGoForward?.());
+    f.title = t('web.forward');
+    f.setAttribute('aria-label', t('web.forward'));
   },
 };

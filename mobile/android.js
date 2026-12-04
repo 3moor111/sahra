@@ -315,6 +315,8 @@
       // The room panel opens over the video: let it show.
       const drawer = document.getElementById('roomDrawer');
       if (shown && drawer && !drawer.classList.contains('hidden') && drawer.checkVisibility()) shown = false;
+      // The list of videos found on the page opens over it too.
+      if (shown && document.querySelector('.found-menu')) shown = false;
       const focus = TV && shown && !!v.closest('#s-player.web-mode');
       const key = [r.left, r.top, r.width, r.height, shown, focus].map((n) => (typeof n === 'number' ? Math.round(n) : n)).join(',');
       if (key === v._key) continue;
@@ -337,7 +339,7 @@
       if (!v) return;
       if (d.type === 'media-found') {
         lastMediaHosts = Array.isArray(d.hosts) ? d.hosts : [];
-        for (const fn of mediaFound) { try { fn({ url: d.url, kind: d.kind, page: d.page, referer: d.referer, wcId: d.id }); } catch {} }
+        for (const fn of mediaFound) { try { fn({ url: d.url, kind: d.kind, page: d.page, referer: d.referer, wcId: d.id, size: d.size || undefined }); } catch {} }
         return;
       }
       if (d.url) v._url = d.url;
@@ -361,7 +363,9 @@
       const openMenu = document.querySelector('.vp-pop:not(.hidden)');
       if (openMenu) return openMenu.classList.add('hidden');
       if (!drawerOpen && (screenName === 'menu' || screenName === 'auth')) return p.SahraNative.minimize();
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+      esc.sahraBack = true; // the phone's Back, not a key: on a website it goes to the previous page first
+      document.dispatchEvent(esc);
     });
     setTimeout(checkUpdate, 8000);
     setInterval(checkUpdate, 6 * 3600 * 1000);

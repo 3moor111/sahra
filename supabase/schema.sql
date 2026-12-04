@@ -14,13 +14,19 @@ alter table public.profiles enable row level security;
 
 drop policy if exists "profiles are readable" on public.profiles;
 create policy "profiles are readable" on public.profiles
-  for select to anon, authenticated using (true);
+  for select to authenticated using (true);
 
 drop policy if exists "update own profile" on public.profiles;
 create policy "update own profile" on public.profiles
   for update to authenticated using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
 
-grant select on public.profiles to anon, authenticated;
+grant select on public.profiles to authenticated;
+-- Sign-up asks only "is this username taken?" (profiles stay private to signed-in people).
+create or replace function public.username_taken(u text)
+returns boolean language sql security definer set search_path = '' stable
+as $$ select exists (select 1 from public.profiles where username = lower(trim(u))); $$;
+revoke all on function public.username_taken(text) from public;
+grant execute on function public.username_taken(text) to anon, authenticated;
 grant update (display_name, color) on public.profiles to authenticated;
 
 -- Create the profile when someone signs up (username/name/colour come from sign-up metadata).
@@ -114,3 +120,23 @@ create policy "own history" on public.watch_history
 
 grant select, insert, update, delete on public.watch_history to authenticated;
 create index if not exists watch_history_recent on public.watch_history (user_id, updated_at desc);
+
+-- ---------- Private inboxes for invites and friend requests (Realtime Authorization) ----------
+-- Channel sahra-inbox-<user id>: only that user reads it; only people linked by a friendship row write to it.
+drop policy if exists "sahra read own inbox" on realtime.messages;
+create policy "sahra read own inbox" on realtime.messages
+  for select to authenticated
+  using (realtime.messages.extension = 'broadcast' and realtime.topic() = 'sahra-inbox-' || (select auth.uid())::text);
+
+drop policy if exists "sahra write to friends inbox" on realtime.messages;
+create policy "sahra write to friends inbox" on realtime.messages
+  for insert to authenticated
+  with check (
+    realtime.messages.extension = 'broadcast'
+    and realtime.topic() like 'sahra-inbox-%'
+    and exists (
+      select 1 from public.friendships f
+      where (f.user_id = (select auth.uid()) and f.friend_id::text = substring(realtime.topic() from 13))
+         or (f.friend_id = (select auth.uid()) and f.user_id::text = substring(realtime.topic() from 13))
+    )
+  );

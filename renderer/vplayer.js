@@ -57,29 +57,29 @@ class VideoControls {
     // Centre: buffering ring and the play/pause flash
     this.spinner = el('div', { class: 'vp-spinner', 'aria-hidden': 'true' });
     this.flash = el('div', { class: 'vp-flash', 'aria-hidden': 'true' });
-    this.bigPlay = el('button', { class: 'vp-bigplay', type: 'button', 'aria-label': 'Play', onclick: (e) => { e.stopPropagation(); this.toggle(); } }, vpIcon('play'));
+    this.bigPlay = el('button', { class: 'vp-bigplay', type: 'button', 'aria-label': t('vp.play'), onclick: (e) => { e.stopPropagation(); this.toggle(); } }, vpIcon('play'));
 
     // Seek bar
     this.buf = el('div', { class: 'vp-buf' });
     this.fill = el('div', { class: 'vp-fill' });
     this.knob = el('div', { class: 'vp-knob' });
     this.tip = el('div', { class: 'vp-tip num' });
-    this.bar = el('div', { class: 'vp-bar', role: 'slider', tabindex: '0', 'aria-label': 'Seek' }, el('div', { class: 'vp-track' }, this.buf, this.fill), this.knob, this.tip);
+    this.bar = el('div', { class: 'vp-bar', role: 'slider', tabindex: '0', 'aria-label': t('vp.seek') }, el('div', { class: 'vp-track' }, this.buf, this.fill), this.knob, this.tip);
 
     // Buttons
-    this.playBtn = btn('play', 'Play (Space)', () => this.toggle());
-    this.backBtn = btn('back10', 'Back 10 seconds (←)', () => this.skip(-10));
-    this.fwdBtn = btn('fwd10', 'Forward 10 seconds (→)', () => this.skip(10));
-    this.volBtn = btn('vol', 'Mute (M)', () => this.setMuted(!this.v.muted));
-    this.volRange = el('input', { class: 'vp-vol', type: 'range', min: 0, max: 1, step: 0.02, 'aria-label': 'Volume' });
+    this.playBtn = btn('play', t('vp.playKey'), () => this.toggle());
+    this.backBtn = btn('back10', t('vp.back10'), () => this.skip(-10));
+    this.fwdBtn = btn('fwd10', t('vp.fwd10'), () => this.skip(10));
+    this.volBtn = btn('vol', t('vp.mute'), () => this.setMuted(!this.v.muted));
+    this.volRange = el('input', { class: 'vp-vol', type: 'range', min: 0, max: 1, step: 0.02, 'aria-label': t('vp.volume') });
     this.volRange.addEventListener('input', () => { this.v.volume = +this.volRange.value; this.setMuted(+this.volRange.value === 0); });
     this.volRange.addEventListener('click', (e) => e.stopPropagation());
     this.time = el('span', { class: 'vp-time num' });
-    this.liveBadge = el('button', { class: 'vp-live', type: 'button', onclick: (e) => { e.stopPropagation(); this.goLive(); } }, el('i'), 'LIVE');
-    this.ccBtn = btn('cc', 'Subtitles (C)', (e) => this.menu('cc', e.currentTarget));
-    this.gearBtn = btn('gear', 'Settings', (e) => this.menu('settings', e.currentTarget));
-    this.pipBtn = btn('pip', 'Picture in picture', () => this.pip());
-    this.fullBtn = btn('full', 'Fullscreen (F)', () => this.fullscreen());
+    this.liveBadge = el('button', { class: 'vp-live', type: 'button', onclick: (e) => { e.stopPropagation(); this.goLive(); } }, el('i'), t('vp.live'));
+    this.ccBtn = btn('cc', t('vp.subsKey'), (e) => this.menu('cc', e.currentTarget));
+    this.gearBtn = btn('gear', t('vp.settings'), (e) => this.menu('settings', e.currentTarget));
+    this.pipBtn = btn('pip', t('vp.pip'), () => this.pip());
+    this.fullBtn = btn('full', t('vp.fullKey'), () => this.fullscreen());
     this.pop = el('div', { class: 'vp-menu hidden', role: 'menu' });
     this.pop.addEventListener('click', (e) => e.stopPropagation());
 
@@ -151,7 +151,7 @@ class VideoControls {
     this.v.play().catch(() => {});
   }
   async pip() {
-    try { document.pictureInPictureElement ? await document.exitPictureInPicture() : await this.v.requestPictureInPicture(); } catch { toast('Picture in picture is not available for this video.'); }
+    try { document.pictureInPictureElement ? await document.exitPictureInPicture() : await this.v.requestPictureInPicture(); } catch { toast(t('vp.pipNo')); }
   }
   /** The app window always stays fullscreen. This only changes the size of the picture:
    * framed (with the title bar around it) or the video alone, edge to edge. Remembered. */
@@ -224,8 +224,8 @@ class VideoControls {
   // ---------- Subtitles, audio, quality, speed ----------
   subTracks() {
     const h = this.opts.hls;
-    if (h && h.subtitleTracks && h.subtitleTracks.length) return h.subtitleTracks.map((t, i) => ({ id: i, label: t.name || t.lang || `Track ${i + 1}`, on: h.subtitleTrack === i && h.subtitleDisplay !== false }));
-    return [...this.v.textTracks].filter((t) => /subtitles|captions/.test(t.kind)).map((t, i) => ({ id: i, label: t.label || t.language || `Track ${i + 1}`, on: t.mode === 'showing' }));
+    if (h && h.subtitleTracks && h.subtitleTracks.length) return h.subtitleTracks.map((tr, i) => ({ id: i, label: tr.name || tr.lang || t('vp.track', { n: i + 1 }), on: h.subtitleTrack === i && h.subtitleDisplay !== false }));
+    return [...this.v.textTracks].filter((t) => /subtitles|captions/.test(t.kind)).map((tr, i) => ({ id: i, label: tr.label || tr.language || t('vp.track', { n: i + 1 }), on: tr.mode === 'showing' }));
   }
   setSub(id) {
     const h = this.opts.hls;
@@ -235,16 +235,16 @@ class VideoControls {
   }
   toggleSubs() {
     const tr = this.subTracks();
-    if (!tr.length) return toast('This video has no subtitles.');
+    if (!tr.length) return toast(t('vp.noSubs'));
     const on = tr.findIndex((t) => t.on);
     this.setSub(on >= 0 ? -1 : 0);
-    toast(on >= 0 ? 'Subtitles off' : `Subtitles: ${tr[0].label}`);
+    toast(on >= 0 ? t('vp.subsOff') : t('vp.subsOn', { l: tr[0].label }));
   }
   audioTracks() {
     const h = this.opts.hls;
-    if (h && h.audioTracks && h.audioTracks.length > 1) return h.audioTracks.map((t, i) => ({ id: i, label: t.name || t.lang || `Audio ${i + 1}`, on: h.audioTrack === i }));
+    if (h && h.audioTracks && h.audioTracks.length > 1) return h.audioTracks.map((tr, i) => ({ id: i, label: tr.name || tr.lang || t('vp.audioN', { n: i + 1 }), on: h.audioTrack === i }));
     const a = this.v.audioTracks;
-    if (a && a.length > 1) return [...a].map((t, i) => ({ id: i, label: t.label || t.language || `Audio ${i + 1}`, on: t.enabled }));
+    if (a && a.length > 1) return [...a].map((tr, i) => ({ id: i, label: tr.label || tr.language || t('vp.audioN', { n: i + 1 }), on: tr.enabled }));
     return [];
   }
   setAudio(id) {
@@ -259,7 +259,7 @@ class VideoControls {
     // What the person chose counts, not the level still playing: a switch takes a moment to happen.
     const sel = this.chosenLevel ?? (h.autoLevelEnabled ? -1 : h.loadLevel);
     const playing = h.levels[h.currentLevel];
-    return [{ id: -1, label: sel === -1 && playing ? `Auto (${name(playing)})` : 'Auto', on: sel === -1 },
+    return [{ id: -1, label: sel === -1 && playing ? t('vp.autoQ', { q: name(playing) }) : t('vp.auto'), on: sel === -1 },
       ...h.levels.map((l, i) => ({ id: i, label: name(l), on: sel === i })).reverse()];
   }
 
@@ -269,33 +269,35 @@ class VideoControls {
     const item = (label, on, fn, sub) => el('button', { class: 'vp-item' + (on ? ' on' : ''), type: 'button', role: 'menuitemradio', 'aria-checked': on ? 'true' : 'false', onclick: fn },
       el('span', { class: 'vp-check' }, on ? vpIcon('check') : null), el('span', {}, label), sub ? el('span', { class: 'vp-sub' }, sub) : null);
     const list = (title, items, back) => {
-      const head = el('div', { class: 'vp-head' }, back ? el('button', { class: 'vp-backbtn', type: 'button', 'aria-label': 'Back', onclick: back }, vpIcon('chevron')) : null, title);
+      const head = el('div', { class: 'vp-head' }, back ? el('button', { class: 'vp-backbtn', type: 'button', 'aria-label': t('vp.backMenu'), onclick: back }, vpIcon('chevron')) : null, title);
       this.pop.replaceChildren(head, ...items);
     };
     const render = {
       cc: () => {
         const tr = this.subTracks();
-        if (!tr.length) return list('Subtitles', [el('p', { class: 'vp-empty' }, 'This video has no subtitles.')]);
-        list('Subtitles', [item('Off', !tr.some((t) => t.on), () => { this.setSub(-1); render.cc(); }), ...tr.map((t) => item(t.label, t.on, () => { this.setSub(t.id); render.cc(); }))]);
+        if (!tr.length) return list(t('vp.subs'), [el('p', { class: 'vp-empty' }, t('vp.noSubs'))]);
+        list(t('vp.subs'), [item(t('vp.off'), !tr.some((t) => t.on), () => { this.setSub(-1); render.cc(); }), ...tr.map((t) => item(t.label, t.on, () => { this.setSub(t.id); render.cc(); }))]);
       },
       settings: () => {
         const rate = this.v.playbackRate;
         const lv = this.levels(), au = this.audioTracks();
         const rows = [];
-        if (!this.isLive) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.speed() }, el('span', { class: 'vp-check' }), el('span', {}, 'Speed'), el('span', { class: 'vp-sub' }, rate === 1 ? 'Normal' : `${rate}×`), vpIcon('chevron')));
-        if (lv.length) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.quality() }, el('span', { class: 'vp-check' }), el('span', {}, 'Quality'), el('span', { class: 'vp-sub' }, (lv.find((l) => l.on) || lv[0]).label), vpIcon('chevron')));
-        if (au.length) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.audio() }, el('span', { class: 'vp-check' }), el('span', {}, 'Audio'), el('span', { class: 'vp-sub' }, (au.find((a) => a.on) || au[0]).label), vpIcon('chevron')));
-        if (!rows.length) rows.push(el('p', { class: 'vp-empty' }, 'Nothing to change for this stream.'));
-        list('Settings', rows);
+        if (!this.isLive) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.speed() }, el('span', { class: 'vp-check' }), el('span', {}, t('vp.speed')), el('span', { class: 'vp-sub' }, rate === 1 ? t('vp.normal') : `${rate}×`), vpIcon('chevron')));
+        if (lv.length) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.quality() }, el('span', { class: 'vp-check' }), el('span', {}, t('vp.quality')), el('span', { class: 'vp-sub' }, (lv.find((l) => l.on) || lv[0]).label), vpIcon('chevron')));
+        if (au.length) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.audio() }, el('span', { class: 'vp-check' }), el('span', {}, t('vp.audio')), el('span', { class: 'vp-sub' }, (au.find((a) => a.on) || au[0]).label), vpIcon('chevron')));
+        if (!rows.length) rows.push(el('p', { class: 'vp-empty' }, t('vp.nothing')));
+        list(t('vp.settings'), rows);
       },
-      speed: () => list('Speed', [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((r) => item(r === 1 ? 'Normal' : `${r}×`, this.v.playbackRate === r, () => { this.v.playbackRate = r; VP_PREFS.set({ rate: r }); render.speed(); })), () => render.settings()),
-      quality: () => list('Quality', this.levels().map((l) => item(l.label, l.on, () => { this.chosenLevel = l.id; this.opts.hls.currentLevel = l.id; render.quality(); })), () => render.settings()),
-      audio: () => list('Audio', this.audioTracks().map((a) => item(a.label, a.on, () => { this.setAudio(a.id); setTimeout(render.audio, 50); })), () => render.settings()),
+      speed: () => list(t('vp.speed'), [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((r) => item(r === 1 ? t('vp.normal') : `${r}×`, this.v.playbackRate === r, () => { this.v.playbackRate = r; VP_PREFS.set({ rate: r }); render.speed(); })), () => render.settings()),
+      quality: () => list(t('vp.quality'), this.levels().map((l) => item(l.label, l.on, () => { this.chosenLevel = l.id; this.opts.hls.currentLevel = l.id; render.quality(); })), () => render.settings()),
+      audio: () => list(t('vp.audio'), this.audioTracks().map((a) => item(a.label, a.on, () => { this.setAudio(a.id); setTimeout(render.audio, 50); })), () => render.settings()),
     };
     render[kind]();
     this.pop.classList.remove('hidden');
     const r = anchor.getBoundingClientRect(), hr = this.ui.getBoundingClientRect();
-    this.pop.style.insetInlineEnd = Math.max(12, hr.right - r.right - 40) + 'px';
+    // Measured from the side the menu is anchored to: the right edge in English, the left edge in Arabic.
+    const rtl = getComputedStyle(this.ui).direction === 'rtl';
+    this.pop.style.insetInlineEnd = Math.max(12, (rtl ? r.left - hr.left : hr.right - r.right) - 40) + 'px';
   }
 
   render() {
@@ -304,13 +306,13 @@ class VideoControls {
     this.ui.classList.toggle('is-live', live);
     this.ui.classList.toggle('paused', v.paused);
     this.setIcon(this.playBtn, v.paused ? 'play' : 'pause');
-    this.playBtn.setAttribute('aria-label', v.paused ? 'Play (Space)' : 'Pause (Space)');
+    this.playBtn.setAttribute('aria-label', v.paused ? t('vp.playKey') : t('vp.pauseKey'));
     this.setIcon(this.volBtn, v.muted || v.volume === 0 ? 'mute' : v.volume < 0.5 ? 'volLow' : 'vol');
     this.volRange.value = v.muted ? 0 : v.volume;
     this.volRange.style.setProperty('--p', (v.muted ? 0 : v.volume) * 100 + '%');
     const fs = this.isFull;
     this.setIcon(this.fullBtn, fs ? 'exitFull' : 'full');
-    this.fullBtn.setAttribute('aria-label', fs ? 'Exit fullscreen (F)' : 'Fullscreen (F)');
+    this.fullBtn.setAttribute('aria-label', fs ? t('vp.exitFullKey') : t('vp.fullKey'));
     this.pipBtn.classList.toggle('hidden', !document.pictureInPictureEnabled || !!v.srcObject && !v.videoWidth);
     this.ccBtn.classList.toggle('hidden', !this.subTracks().length);
     const d = v.duration;

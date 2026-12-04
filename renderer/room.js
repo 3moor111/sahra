@@ -14,7 +14,7 @@ const Room = {
   code: null,
   hostId: null,
   members: [],
-  guestControl: true,
+  guestControl: false, // the host switches it on; the server starts every room with it off
   source: null,
   clockOffset: 0,
   quietUntil: 0,
@@ -27,7 +27,7 @@ const Room = {
   get isHost() { return this.id === this.hostId; },
   get canControl() { return !this.inRoom || this.isHost || this.guestControl; },
   get isOwner() { return this.source && this.source.ownerId === this.id; },
-  nameOf(id) { return this.members.find((m) => m.id === id)?.name || 'Someone'; },
+  nameOf(id) { return this.members.find((m) => m.id === id)?.name || t('room.someone'); },
 
   connect() {
     return new Promise((resolve, reject) => {
@@ -36,14 +36,16 @@ const Room = {
       try { ws = new WebSocket(url); } catch (e) { return reject(new Error('Bad server URL')); }
       this.dropSocket();
       this.ws = ws;
-      const fail = () => reject(new Error('Could not reach the room server at ' + url));
-      const timer = setTimeout(() => { ws.close(); fail(); }, 8000);
+      const fail = () => reject(new Error(t('room.unreachable', { url })));
+      // A free server asleep takes up to ~50 s to wake: wait for it, and say so instead of failing.
+      const slow = setTimeout(() => toast(t('room.waking')), 4000);
+      const timer = setTimeout(() => { ws.close(); fail(); }, 60000);
       ws.onmessage = (e) => {
         if (this.ws !== ws) return;
         this.lastHeard = Date.now();
         const msg = JSON.parse(e.data);
         if (msg.type === 'hello') {
-          clearTimeout(timer);
+          clearTimeout(timer); clearTimeout(slow);
           this.id = msg.id;
           this.token = msg.token || null;
           this.features = Array.isArray(msg.features) ? msg.features : [];
@@ -52,13 +54,21 @@ const Room = {
         }
         this.handle(msg);
       };
-      ws.onerror = () => { clearTimeout(timer); fail(); };
+      ws.onerror = () => { clearTimeout(timer); clearTimeout(slow); fail(); };
       ws.onclose = () => {
-        clearTimeout(timer);
+        clearTimeout(timer); clearTimeout(slow);
         fail(); // no effect once connected
         if (this.ws === ws && this.code) this.lost();
       };
     });
+  },
+
+  /** Wake the room server early (a free host sleeps when idle), so creating or joining a room is quick. */
+  warm() {
+    if (this.ws || Date.now() - (this.warmedAt || 0) < 5 * 60000) return;
+    this.warmedAt = Date.now();
+    const url = String(settings.get().server || '').replace(/^ws/i, 'http');
+    if (url.startsWith('http://') || url.startsWith('https://')) fetch(url, { mode: 'no-cors', cache: 'no-store' }).catch(() => {});
   },
 
   /** Forget the current socket without triggering "connection lost". keepOpen: don't close it yet. */
@@ -74,7 +84,16 @@ const Room = {
   send(msg) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(msg)); },
 
   async create() { await this.connect(); this.send({ type: 'create', name: Account.me.name, color: Account.me.color }); },
-  async join(code) { await this.connect(); this.send({ type: 'join', code: code.trim().toUpperCase(), name: Account.me.name, color: Account.me.color }); },
+  /** Resolves when the server has put us in the room; rejects with its message (e.g. 'Room not found'). */
+  async join(code) {
+    await this.connect();
+    const answer = new Promise((resolve, reject) => {
+      this.firstJoin = { resolve, reject };
+      setTimeout(() => reject(new Error(t('room.noAnswer'))), 8000);
+    });
+    this.send({ type: 'join', code: code.trim().toUpperCase(), name: Account.me.name, color: Account.me.color });
+    try { await answer; } finally { this.firstJoin = null; }
+  },
   leave() { this.reconnecting = false; this.send({ type: 'leave' }); this.dropSocket(); this.reset(); },
 
   // ---------- Staying connected ----------
@@ -104,7 +123,7 @@ const Room = {
 
   async lost() {
     if (this.reconnecting || !this.code) return;
-    if (!this.features.includes('resume')) { RoomUI.system('Disconnected from server.'); this.dropSocket(); return this.reset(); }
+    if (!this.features.includes('resume')) { RoomUI.system(t('room.disconnected')); this.dropSocket(); return this.reset(); }
     this.reconnecting = true;
     const back = { code: this.code, resume: { id: this.id, token: this.token }, voice: Voice.active };
     // Don't close the old connection yet: if the close reached the server first, it would remove us
@@ -173,6 +192,7 @@ const Room = {
     this.code = null;
     this.source = null;
     this.members = [];
+    $('#chatLog').replaceChildren(); // the next room starts with an empty chat
     Account.setPresence('');
     RoomUI.render();
   },
@@ -181,12 +201,14 @@ const Room = {
     switch (msg.type) {
       case 'error':
         if (this.joinWait) { this.joinWait('error'); break; }
+        if (this.firstJoin) { this.firstJoin.reject(new Error(msg.message || 'Could not join')); this.dropSocket(); break; }
         RoomUI.error(msg.message);
         this.ws?.close();
         break;
       case 'pong':
         break;
       case 'joined': {
+        this.firstJoin?.resolve();
         this.code = msg.code;
         this.hostId = msg.hostId;
         this.members = msg.members;
@@ -207,9 +229,10 @@ const Room = {
         Account.setPresence(this.code);
         Band.shuttle();
         App.toggleDrawer(true);
-        RoomUI.system(msg.hostId === this.id ? 'Room created. Share the code!' : 'You joined the room.');
+        RoomUI.system(msg.hostId === this.id ? t('room.created') : t('room.youJoined'));
         if (msg.source) {
           this.source = msg.source;
+          this.sourceAt = Date.now();
           App.playRoomSource(msg.source).then(() => msg.state && setTimeout(() => this.applyState(msg.state), 1500));
         } else if (this.isHost && Player.source) {
           this.shareCurrent(); // already watching something: bring it into the new room
@@ -232,16 +255,20 @@ const Room = {
           break;
         }
         if (msg.joined) {
-          RoomUI.system(`${msg.joined.name} joined.`);
+          RoomUI.system(t('room.joinedN', { n: msg.joined.name }));
           Band.shuttle();
           if (this.isOwner && this.outStream && this.source.relay === 'all') this.offerTo(msg.joined.id);
         }
         if (msg.left) {
-          RoomUI.system(`${leftName} left.`);
-          if (msg.hostId === this.id && !wasHost) RoomUI.system('You are now the host.');
+          RoomUI.system(t('room.leftN', { n: leftName }));
+          if (msg.hostId === this.id && !wasHost) RoomUI.system(t('room.nowHost'));
           this.closeOutPeer(msg.left);
           Voice.onMemberLeft(msg.left);
-          if (this.source?.ownerId === msg.left && ['screen', 'file'].includes(this.source.kind)) RoomUI.system('The person sharing left.');
+          // Watching their stream: it cannot come back, so stop waiting on it.
+          if (this.source?.ownerId === msg.left && (Player.kind === 'stream' || ['screen', 'file'].includes(this.source.kind))) {
+            if (Player.kind === 'stream') { this.closeInPeer(); Player.stop(); }
+            RoomUI.system(t('room.sharerLeft'));
+          }
         }
         RoomUI.render(msg.joined ? [msg.joined.id] : []);
         break;
@@ -252,10 +279,11 @@ const Room = {
         break;
       case 'source':
         this.source = msg.source;
+        this.sourceAt = Date.now();
         this.stopBroadcast();
         this.closeInPeer();
-        if (!msg.source) { Player.stop(); RoomUI.system(`${this.nameOf(msg.from)} stopped playback.`); break; }
-        RoomUI.system(`${this.nameOf(msg.from)} is playing: ${msg.source.title || msg.source.url || msg.source.kind}`);
+        if (!msg.source) { Player.stop(); RoomUI.system(t('room.stoppedN', { n: this.nameOf(msg.from) })); break; }
+        RoomUI.system(t('room.playingN', { n: this.nameOf(msg.from), s: msg.source.title || msg.source.url || msg.source.kind }));
         App.playRoomSource(msg.source);
         break;
       case 'sync':
@@ -264,7 +292,7 @@ const Room = {
           this.quietUntil = Date.now() + 3000;
           this.applyState(msg);
           Band.shuttle();
-          if (msg.action !== 'seek') RoomUI.system(`${this.nameOf(msg.from)} ${msg.paused ? 'paused' : 'pressed play'}.`);
+          if (msg.action !== 'seek') RoomUI.system(t(msg.paused ? 'room.pausedN' : 'room.playedN', { n: this.nameOf(msg.from) }));
         }
         break;
       case 'chat':
@@ -299,8 +327,10 @@ const Room = {
   /** Local user played/paused/seeked. */
   onLocal(action, st) {
     if (!this.inRoom || !Player.source || ['screen', 'stream'].includes(Player.kind)) return;
+    // A guest's player starts by itself when the host's video loads: that is not the guest pressing play.
+    if (!this.isHost && action === 'play' && Date.now() - (this.sourceAt || 0) < 8000) return;
     if (!this.canControl) {
-      toast('The host has turned off guest controls.');
+      toast(t('room.noGuestCtl'));
       return;
     }
     this.quietUntil = Date.now() + 3000;
@@ -337,7 +367,7 @@ const Room = {
   /** I started playing something locally: tell the room. */
   setSource(source) {
     if (!this.inRoom) return false;
-    if (!this.canControl) { toast('Only the host can change what plays.'); return false; }
+    if (!this.canControl) { toast(t('room.onlyHost')); return false; }
     this.stopBroadcast();
     this.closeInPeer();
     this.source = { ...source, ownerId: this.id };
@@ -403,6 +433,8 @@ const Room = {
     if (data.kind === 'want-stream') {
       if (this.isOwner) this.relayMyPlayer('one', from);
     } else if (data.kind === 'offer') {
+      // Only the person sharing what the room watches may send us a picture.
+      if (!this.source || from !== this.source.ownerId) return;
       this.closeInPeer();
       const pc = (this.inPeer = new RTCPeerConnection({ iceServers: this.iceServers() }));
       pc.ontrack = (e) => {
@@ -426,6 +458,7 @@ const Room = {
         sender.setParameters(p).catch(() => {});
       }
     } else if (data.kind === 'ice') {
+      if (data.dir === 'toViewer' && from !== this.source?.ownerId) return;
       const pc = data.dir === 'toViewer' ? this.inPeer : this.outPeers.get(from);
       try { await pc?.addIceCandidate(data.candidate); } catch {}
     }
@@ -441,7 +474,7 @@ const Room = {
 
 // Coming back to the app or the network: make sure the room connection is still alive.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) Room.pokeAlive(); });
-window.addEventListener('focus', () => Room.pokeAlive());
+window.addEventListener('focus', () => { Room.pokeAlive(); Room.warm(); });
 window.addEventListener('online', () => Room.pokeAlive());
 
 /* Room activity pulse (the corner room pill). */
@@ -476,7 +509,7 @@ const RoomUI = {
     const ul = $('#drawerMembers');
     ul.innerHTML = '';
     for (const m of Room.members) {
-      const role = m.host ? 'Host' : 'Watching';
+      const role = m.host ? t('room.host') : t('room.watching');
       const li = el('li', { class: newIds.includes(m.id) ? 'new' : '' }, avatar({ name: m.name, color: m.color }, 'avatar-sm'),
         el('div', { class: 'who' }, el('div', { class: 'nm' }, m.name + (m.id === Room.id ? ' (you)' : '')), el('div', { class: 'rl' }, m.voice ? `${role} · ${t('voice.inVoice')}` : role)));
       VoiceUI.memberRow(li, m);

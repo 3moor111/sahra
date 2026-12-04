@@ -64,11 +64,11 @@ class IPTV {
     if (this.isXtream) {
       const action = { live: 'get_live_categories', movies: 'get_vod_categories', series: 'get_series_categories' }[kind];
       const cats = await this.cached('cats:' + kind, () => this.api(action));
-      return [{ id: 'all', name: 'All' }, ...(cats || []).map((c) => ({ id: String(c.category_id), name: c.category_name }))];
+      return [{ id: 'all', name: t('iptv.all') }, ...(cats || []).map((c) => ({ id: String(c.category_id), name: c.category_name }))];
     }
     const entries = (await this.loadM3U()).filter((e) => e.kind === kind);
     const groups = [...new Set(entries.map((e) => e.group))];
-    return [{ id: 'all', name: 'All' }, ...groups.map((g) => ({ id: g, name: g }))];
+    return [{ id: 'all', name: t('iptv.all') }, ...groups.map((g) => ({ id: g, name: g }))];
   }
 
   /** Items in a category → [{ id, name, logo, ext, kind, raw }] */

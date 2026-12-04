@@ -119,6 +119,7 @@ const App = {
   },
 
   async init() {
+    Room.warm(); // the room server may be asleep: start waking it now
     const introDone = this.playIntro();
     applyI18n();
     this.accounts = (await window.sahra.loadAccounts()) || [];
@@ -184,6 +185,8 @@ const App = {
   },
 
   back() {
+    // A video played from a page with "Play video only": Back returns to that page.
+    if (this.screen === 'player' && this.isFoundPlayback()) return this.stop();
     // The film/series details panel lives inside the IPTV screen: close it only when that screen is showing.
     if (this.screen === 'iptv' && !$('#detail').classList.contains('hidden')) return this.closeDetail();
     this.go(this.stack.pop() || 'menu', { replace: true });
@@ -211,6 +214,9 @@ const App = {
   bindShell() {
     $('#btnBack').addEventListener('click', () => this.back());
     $('#playerBack').addEventListener('click', () => (Player.kind === 'music' ? this.back() : this.stop()));
+    // The previous page inside the website, staying on the site (the button before it leaves the site).
+    $('#webBack').addEventListener('click', () => { if (Player.kind === 'web') Player.adapter?.goBack(); });
+    $('#webFwd').addEventListener('click', () => { if (Player.kind === 'web') Player.adapter?.goForward(); });
     document.addEventListener('click', (e) => {
       const g = e.target.closest('[data-go]');
       if (g) this.go(g.dataset.go);
@@ -218,7 +224,10 @@ const App = {
     });
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+      if (this.foundMenu) return this.closeFoundMenu();
       if (!$('#roomDrawer').classList.contains('hidden')) return this.toggleDrawer(false);
+      // The phone's Back on a website steps back through the site first, as in a browser.
+      if (e.sahraBack && this.screen === 'player' && Player.kind === 'web' && Player.adapter?.goBack()) return;
       // Escape first shrinks a full-size picture; only the next Escape leaves the video.
       if (this.screen === 'player' && Player.adapter?.controls?.isFull) return Player.adapter.controls.fullscreen(false);
       if (this.screen !== 'menu' && this.screen !== 'auth') this.back();
@@ -261,7 +270,7 @@ const App = {
     $('#quickJoin').addEventListener('submit', (e) => {
       e.preventDefault();
       const code = $('#quickJoinCode').value.trim();
-      if (code.length < 4) return toast('Enter the 6-letter room code.');
+      if (code.length < 4) return toast(t('room.enterCode'));
       this.joinRoom(code);
     });
     $$('.card[data-pick]').forEach((c) => c.addEventListener('click', () => this.pick(c.dataset.pick, c)));
@@ -295,7 +304,7 @@ const App = {
   /** With "Watch together" ticked, make sure we're in a room before anything plays. */
   async ensureRoom() {
     if (Room.inRoom) return true;
-    toast('Starting your room…', 8000);
+    toast(t('room.starting'), 8000);
     try {
       await Room.create();
       await new Promise((r) => { const t0 = Date.now(); const w = () => (Room.inRoom || Date.now() - t0 > 8000 ? r() : setTimeout(w, 100)); w(); });
@@ -331,10 +340,10 @@ const App = {
       const st = Account.statusOf(f.id);
       strip.append(el('button', {
         class: 'f ' + st.key, type: 'button', title: st.text,
-        onclick: () => (st.room && st.room !== Room.code ? this.joinRoom(st.room) : Room.inRoom ? Account.invite(f.id, Room.code).then(() => toast(`Invited ${f.display_name}`)) : this.go('settings')),
-      }, avatar({ name: f.display_name || f.username, color: f.color }, 'avatar-sm'), f.display_name || f.username, el('span', { class: 'st' }, st.room ? t('friend.join') : Room.inRoom ? t('friend.invite') : '●')));
+        onclick: () => (st.inRoom ? Account.askJoin(f.id) : Room.inRoom ? this.inviteFriend(f) : this.go('settings')),
+      }, avatar({ name: f.display_name || f.username, color: f.color }, 'avatar-sm'), f.display_name || f.username, el('span', { class: 'st' }, st.inRoom ? t('friend.join') : Room.inRoom ? t('friend.invite') : '●')));
     }
-    for (const f of incoming) strip.append(el('button', { class: 'f', type: 'button', onclick: () => Account.acceptFriend(f.id) }, avatar({ name: f.display_name, color: f.color }, 'avatar-sm'), `${f.display_name} · ${t('friend.accept')}`));
+    for (const f of incoming) strip.append(el('button', { class: 'f', type: 'button', onclick: () => Account.acceptFriend(f.id).catch((e) => toast(e.message)) }, avatar({ name: f.display_name, color: f.color }, 'avatar-sm'), `${f.display_name} · ${t('friend.accept')}`));
   },
 
   /** Start screen: a "Continue watching" row, like the streaming apps, one click to carry on.
@@ -604,7 +613,7 @@ const App = {
     return el('section', { class: 'row' },
       el('div', { class: 'row-head' }, el('h3', {}, title),
         el('div', { class: 'row-nav' },
-          el('button', { class: 'see', type: 'button', onclick: onSee }, 'See all'),
+          el('button', { class: 'see', type: 'button', onclick: onSee }, t('iptv.seeAll')),
           el('button', { type: 'button', 'aria-label': 'Scroll back', onclick: () => scroll(-1) }, icon('i-back')),
           el('button', { type: 'button', 'aria-label': 'Scroll forward', onclick: () => scroll(1) }, icon('i-chevron')))),
       strip);
@@ -828,8 +837,6 @@ const App = {
   playIptv(item) {
     const url = this.iptv.streamUrl(item);
     const source = { ...this.iptv.roomSource(item), relay: 'ondemand', image: item.logo || undefined };
-    this.iptvUrl = url; // kept so "Guests play my IPTV directly" can be switched on mid-show
-    if (settings.get().shareIptv) source.direct = url;
     this.startPlayback('media', source, { url, live: item.kind === 'live' });
   },
 
@@ -910,18 +917,79 @@ const App = {
       if (Player.kind !== 'web' || !a || (a.wcId && d.wcId !== a.wcId)) return;
       // Protected video (Widevine) cannot play outside its page, and a piece of a DASH stream is not a whole video.
       if (a.last?.protected || /init[-_.]|stream_type=dash|\.m4s(\?|$)|\/segment/i.test(d.url)) return;
-      if (a.found && (a.found.kind === 'hls' || d.kind !== 'hls')) return; // keep the first stream (HLS master first)
-      a.found = d;
-      this.showFound(d);
+      if (this.addFound(a, d)) this.showFound(a.found);
     });
-    $('#playFound').addEventListener('click', () => this.playFound());
+    $('#playFound').addEventListener('click', (e) => { e.stopPropagation(); this.playFound(); });
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.found-menu, #playFound')) this.closeFoundMenu(); }, true);
     this.renderRecentLinks();
   },
 
-  showFound(d) { $('#playFound').classList.toggle('hidden', !d); },
+  /** Every video the page loads is kept (a page can hold several); false when it is one already known. */
+  addFound(a, d) {
+    const list = a.found || (a.found = []);
+    const parts = (u) => { try { const x = new URL(u); return { host: x.host, path: x.pathname, dir: x.host + x.pathname.replace(/[^/]*$/, ''), full: x.origin + x.pathname + x.search }; } catch { return { host: '', path: u, dir: u, full: u }; } };
+    const p = parts(d.url);
+    // The same file asked for again (another byte range or a fresh token) is the same video: keep the newest address.
+    const same = list.find((x) => { const q = parts(x.url); return q.full === p.full || (d.kind === 'file' && x.kind === 'file' && q.host === p.host && q.path === p.path && /\.(mp4|webm|mkv)$/i.test(p.path)); });
+    if (same) { Object.assign(same, { url: d.url, referer: d.referer, size: d.size || same.size }); return false; }
+    // An HLS quality list inside a master playlist already found (same folder or below it) is that same video.
+    if (d.kind === 'hls' && list.some((x) => x.kind === 'hls' && p.dir.startsWith(parts(x.url).dir))) return false;
+    if (list.length >= 12) return false;
+    list.push({ ...d, n: list.length + 1 });
+    return true;
+  },
 
-  async playFound() {
-    const a = Player.adapter, d = a?.found;
+  showFound(list) {
+    const n = list?.length || 0, btn = $('#playFound');
+    btn.classList.toggle('hidden', !n);
+    let badge = btn.querySelector('.found-count');
+    if (!badge) btn.append(badge = el('span', { class: 'found-count' }));
+    badge.textContent = n > 1 ? String(n) : '';
+    badge.classList.toggle('hidden', n < 2);
+    btn.title = n > 1 ? t('link.foundMany', { n }) : '';
+    if (!n) this.closeFoundMenu();
+    else if (this.foundMenu) this.openFoundMenu(); // a new video turned up while the list is open
+  },
+
+  closeFoundMenu() { this.foundMenu?.remove(); this.foundMenu = null; $('#playFound')?.setAttribute('aria-expanded', 'false'); },
+
+  /** Several videos on the page: a list to pick from, newest first (usually the one just started). */
+  openFoundMenu() {
+    const a = Player.adapter, list = a?.found || [];
+    this.foundMenu?.remove();
+    const btn = $('#playFound'), box = btn.closest('.player');
+    const newest = list[list.length - 1];
+    const fmtSize = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB');
+    const item = (d) => {
+      let name = '', host = '';
+      try { const u = new URL(d.url); host = u.host.replace(/^www\./, ''); name = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || ''); } catch {}
+      const ext = (/\.([a-z0-9]{2,4})$/i.exec(name)?.[1] || '').toUpperCase();
+      const kind = d.kind === 'hls' ? t('link.stream') + ' · HLS' : ext || 'Video';
+      const sub = [kind, d.size ? fmtSize(d.size) : '', host].filter(Boolean).join(' · ');
+      return el('button', { class: 'vp-item found-item', type: 'button', role: 'menuitem', title: d.url, onclick: () => { this.closeFoundMenu(); this.playFound(d); } },
+        el('span', { class: 'found-num' }, String(d.n)),
+        el('span', { class: 'found-text' }, el('b', {}, t('link.videoN', { n: d.n }), d === newest ? el('em', { class: 'found-new' }, t('link.latest')) : ''), el('small', {}, sub)),
+        icon('i-play', 'ic'));
+    };
+    const menu = (this.foundMenu = el('div', { class: 'vp-menu found-menu', role: 'menu' },
+      el('div', { class: 'vp-head' }, t('link.choose')), ...list.slice().reverse().map(item)));
+    box.append(menu);
+    // Under the button, kept inside the player.
+    const b = btn.getBoundingClientRect(), r = box.getBoundingClientRect();
+    menu.style.top = Math.round(b.bottom - r.top + 8) + 'px';
+    const left = Math.min(Math.max(12, b.left - r.left), r.width - menu.offsetWidth - 12);
+    menu.style.left = Math.round(Math.max(12, left)) + 'px';
+    btn.setAttribute('aria-expanded', 'true');
+    menu.querySelector('.found-item')?.focus();
+  },
+
+  /** True while the player shows a video taken from a page with "Play video only". */
+  isFoundPlayback() { return !!(this.foundBack && Player.kind === 'media' && Player.source?.url === this.foundBack.media); },
+
+  async playFound(pick) {
+    const a = Player.adapter, list = a?.found || [];
+    if (!pick && list.length > 1) return this.foundMenu ? this.closeFoundMenu() : this.openFoundMenu();
+    const d = pick || list[0];
     if (!d) return;
     await window.sahra.mediaPrepare({ url: d.url, referer: d.referer, wcId: d.wcId });
     const title = (Player.source?.title || hostOf(d.page)).replace(/^www\./, '');
@@ -940,7 +1008,21 @@ const App = {
     const onDead = from && ((pos) => { toast(t('link.expired'), 6000); this.openLink(from.url, from.title, { resumeAt: pos, resumeDur: from.duration }); });
     // Carry on from the minute the page was at (the stream itself starts from the beginning).
     const at = Player.adapter?.last && !Player.adapter.last.live ? Player.adapter.last.time : 0;
+    // Back from this video returns to the page it came from, not to the screen before the page.
+    const back = { source: { ...Player.source }, url: pageUrl || Player.source?.url, media: d.url };
     this.startPlayback('media', { kind: 'media', url: d.url, title: from?.title || title, referer: d.referer, live: undefined, page: from }, { url: d.url, onDead }, at > 5 ? at : 0);
+    if (Player.source?.url === d.url) this.foundBack = back;
+  },
+
+  /** Leave a "Play video only" video for the page it came from, at the same minute when the page's video allows. */
+  backToFoundPage() {
+    const fb = this.foundBack;
+    this.foundBack = null;
+    const v = Player.adapter?.video;
+    const at = v && Number.isFinite(v.duration) ? v.currentTime : 0;
+    this.saveProgress();
+    this.startPlayback('web', { ...fb.source, kind: 'web', url: fb.url }, { url: fb.url, resumeAt: at, resumeDur: at ? v.duration : undefined });
+    return Player.kind === 'web';
   },
 
   rememberLink(url, title) {
@@ -1032,6 +1114,8 @@ const App = {
   },
 
   stop() {
+    if (this.screen === 'player' && this.isFoundPlayback() && this.backToFoundPage()) return;
+    this.foundBack = null;
     this.saveProgress();
     Player.stop();
     if (Room.inRoom && Room.canControl && Room.isOwner) { Room.source = null; Room.stopBroadcast(); Room.send({ type: 'source', source: null }); }
@@ -1040,6 +1124,9 @@ const App = {
 
   // ---------- What the room tells us to play ----------
   async playRoomSource(src) {
+    // Only open web addresses (the room server checks too, but a custom server might not).
+    const web = (u) => typeof u === 'string' && /^https?:\/\//i.test(u);
+    if (((src.kind === 'web' || src.kind === 'media') && !web(src.url)) || (src.referer && !web(src.referer))) { toast(t('room.blockedSrc')); return; }
     switch (src.kind) {
       case 'web':
         if (Player.kind === 'web' && Player.adapter) { Player.adapter.navigate(src.url); Player.source = src; $('#playerTitle').textContent = src.title; this.go('player'); }
@@ -1049,14 +1136,13 @@ const App = {
         if (src.referer) await window.sahra.mediaPrepare({ url: src.url, referer: src.referer });
         Player.load('media', src, { url: src.url, live: src.live }); break;
       case 'music': Player.load('music', src, { source: src }); break;
-      case 'screen': Player.load('stream', src, { waitingText: `Connecting to ${Room.nameOf(src.ownerId)}'s stream…` }); break;
+      case 'screen': Player.load('stream', src, { waitingText: t('room.connectingTo', { n: Room.nameOf(src.ownerId) }) }); break;
       // A video file: watch the host's stream, or open your own copy of the same file for full quality.
-      case 'file': Player.load('stream', src, { waitingText: `Connecting to ${Room.nameOf(src.ownerId)}'s stream…`, ownCopy: (file) => this.playOwnCopy(file, src) }); break;
+      case 'file': Player.load('stream', src, { waitingText: t('room.connectingTo', { n: Room.nameOf(src.ownerId) }), ownCopy: (file) => this.playOwnCopy(file, src) }); break;
       case 'iptv': {
-        if (src.direct) { Player.load('media', src, { url: src.direct, live: src.live }); toast(t('room.directPlaying')); break; }
         const url = IPTV.resolveForGuest(src, this.accounts);
-        if (url) { Player.load('media', src, { url, live: src.live }); toast('Playing with your own IPTV login.'); }
-        else { Player.load('stream', src, { waitingText: `Streaming from ${Room.nameOf(src.ownerId)}…` }); Room.signal(src.ownerId, { kind: 'want-stream' }); }
+        if (url) { Player.load('media', src, { url, live: src.live }); toast(t('room.ownLogin')); }
+        else { Player.load('stream', src, { waitingText: t('room.streamingFrom', { n: Room.nameOf(src.ownerId) }) }); Room.signal(src.ownerId, { kind: 'want-stream' }); }
         break;
       }
     }
@@ -1088,27 +1174,18 @@ const App = {
       $('#togetherToggle').checked = true;
       settings.set({ together: true });
       this.toggleDrawer(true);
-    } catch (e) { RoomUI.error(e.message); toast(e.message); }
+    } catch (e) {
+      const msg = e.message === 'Room not found' ? t('room.notFound') : e.message;
+      RoomUI.error(msg); toast(msg);
+    }
   },
 
   bindTogether() {
     $('#btnCreate').addEventListener('click', async () => { $('#btnCreate').disabled = true; if (await this.ensureRoom()) { $('#togetherToggle').checked = true; settings.set({ together: true }); this.go('menu'); } $('#btnCreate').disabled = false; });
-    $('#joinForm').addEventListener('submit', (e) => { e.preventDefault(); const c = $('#joinCode').value.trim(); if (c.length < 4) return RoomUI.error('Enter the 6-letter room code.'); this.joinRoom(c); });
+    $('#joinForm').addEventListener('submit', (e) => { e.preventDefault(); const c = $('#joinCode').value.trim(); if (c.length < 4) return RoomUI.error(t('room.enterCode')); this.joinRoom(c); });
     $('#btnLeave').addEventListener('click', () => { Room.leave(); $('#chatLog').innerHTML = ''; });
-    $('#copyCode').addEventListener('click', () => navigator.clipboard.writeText(Room.code).then(() => toast('Room code copied'), () => toast('Room code: ' + Room.code)));
+    $('#copyCode').addEventListener('click', () => navigator.clipboard.writeText(Room.code).then(() => toast(t('room.codeCopied')), () => toast(t('room.code') + ': ' + Room.code)));
     $('#guestCtl').addEventListener('change', (e) => Room.send({ type: 'settings', guestControl: e.target.checked }));
-    $('#shareIptv').checked = !!settings.get().shareIptv;
-    $('#shareIptv').addEventListener('change', (e) => {
-      settings.set({ shareIptv: e.target.checked });
-      // Already showing IPTV to the room: switch everyone over now.
-      const s = Player.source;
-      if (Room.inRoom && Room.isOwner && s?.kind === 'iptv' && this.iptvUrl) {
-        const next = { ...s };
-        if (e.target.checked) next.direct = this.iptvUrl; else delete next.direct;
-        delete next.ownerId;
-        Room.setSource(next);
-      }
-    });
     $('#addFriendForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!Account.signedIn) return toast(t('friends.signin'));
@@ -1118,13 +1195,17 @@ const App = {
     });
   },
 
+  inviteFriend(f) {
+    Account.invite(f.id, Room.code).then(() => toast(t('friend.invited', { n: f.display_name || f.username })), (e) => toast(e.message));
+  },
+
   showInvite(p) {
     const box = $('#inviteToast');
     box.innerHTML = '';
-    box.append(avatar({ name: p.name, color: p.color }), el('div', {}, el('b', {}, p.name), el('div', { class: 'muted small' }, `invited you to room ${p.code}`)),
+    box.append(avatar({ name: p.name, color: p.color }), el('div', {}, el('b', {}, p.name), el('div', { class: 'muted small' }, t('invite.text', { code: p.code }))),
       el('div', { class: 'inv-actions' },
-        el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => box.classList.add('hidden') }, 'Not now'),
-        el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => { box.classList.add('hidden'); this.joinRoom(p.code); } }, 'Join')));
+        el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => box.classList.add('hidden') }, t('invite.notNow')),
+        el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => { box.classList.add('hidden'); this.joinRoom(p.code); } }, t('friend.join'))));
     box.classList.remove('hidden');
     clearTimeout(this.inviteTimer);
     this.inviteTimer = setTimeout(() => box.classList.add('hidden'), 30000);
@@ -1193,16 +1274,16 @@ const App = {
   renderAccounts() {
     const list = $('#accountList');
     list.innerHTML = '';
-    if (!this.accounts.length) list.append(el('p', { class: 'empty-note' }, 'No playlists yet. Add your IPTV login below.'));
+    if (!this.accounts.length) list.append(el('p', { class: 'empty-note' }, t('pl.none')));
     const activeId = this.iptv?.acc.id;
     for (const a of this.accounts) {
       const info = a.id === activeId && this.accInfo?.user_info;
       list.append(el('div', { class: 'account-row' + (a.id === activeId ? ' active' : '') },
-        el('div', { class: 'grow' }, el('b', {}, a.name), el('div', { class: 'muted small' }, a.type === 'xtream' ? `${hostOf(a.server)} · ${a.username}` : 'M3U playlist',
-          info ? ` · ${info.status} · expires ${fmtDate(info.exp_date)} · ${info.active_cons}/${info.max_connections} connections` : '')),
-        a.id === activeId ? el('span', { class: 'status-pill' }, el('i', { class: 'dot' }), 'In use') : el('button', { class: 'btn btn-sm', type: 'button', onclick: async () => { await this.activate(a.id); this.renderAccounts(); } }, 'Use'),
-        el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Remove ' + a.name, onclick: async () => {
-          if (!confirm(`Remove "${a.name}"?`)) return;
+        el('div', { class: 'grow' }, el('b', {}, a.name), el('div', { class: 'muted small' }, a.type === 'xtream' ? `${hostOf(a.server)} · ${a.username}` : t('pl.m3u'),
+          info ? ` · ${info.status} · ${t('pl.expires', { d: fmtDate(info.exp_date) })} · ${t('pl.cons', { a: info.active_cons, m: info.max_connections })}` : '')),
+        a.id === activeId ? el('span', { class: 'status-pill' }, el('i', { class: 'dot' }), t('pl.inUse')) : el('button', { class: 'btn btn-sm', type: 'button', onclick: async () => { await this.activate(a.id); this.renderAccounts(); } }, t('pl.use')),
+        el('button', { class: 'icon-btn', type: 'button', 'aria-label': t('pl.remove', { n: a.name }), onclick: async () => {
+          if (!confirm(t('pl.removeQ', { n: a.name }))) return;
           this.accounts = this.accounts.filter((x) => x !== a);
           await window.sahra.saveAccounts(this.accounts);
           await this.activate(localStorage.getItem('sahra.active'));
@@ -1237,8 +1318,15 @@ const App = {
       const st = Account.statusOf(f.id);
       let action = null;
       if (f.state === 'incoming') action = el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => Account.acceptFriend(f.id).catch((e) => toast(e.message)) }, t('friend.accept'));
-      else if (st.room && st.room !== Room.code) action = el('button', { class: 'btn btn-sm', type: 'button', onclick: () => this.joinRoom(st.room) }, t('friend.join'));
-      else if (st.key !== 'offline' && Room.inRoom) action = el('button', { class: 'btn btn-sm', type: 'button', onclick: () => Account.invite(f.id, Room.code).then(() => toast(`Invited ${f.display_name}`)) }, t('friend.invite'));
+      else if (st.inRoom && f.state === 'accepted') action = el('button', { class: 'btn btn-sm', type: 'button', onclick: () => Account.askJoin(f.id) }, t('friend.join'));
+      else if (st.key !== 'offline' && Room.inRoom && f.state === 'accepted') action = el('button', { class: 'btn btn-sm', type: 'button', onclick: () => this.inviteFriend(f) }, t('friend.invite'));
+      // Decline a request, cancel yours, or remove a friend.
+      const label = f.state === 'incoming' ? t('friend.decline') : f.state === 'outgoing' ? t('friend.cancel') : t('friend.remove');
+      const remove = el('button', { class: 'btn btn-ghost btn-sm friend-remove', type: 'button', title: label, 'aria-label': label, onclick: () => {
+        if (f.state === 'accepted' && !window.confirm(t('friend.removeQ', { n: f.display_name || f.username }))) return;
+        Account.removeFriend(f.id).catch((e) => toast(e.message));
+      } }, '✕');
+      action = el('span', { class: 'friend-actions' }, action, remove);
       ul.append(el('li', { class: `friend ${st.key}` }, avatar({ name: f.display_name || f.username, color: f.color }, 'avatar-sm'),
         el('div', { style: 'min-width:0' }, el('div', { class: 'friend-name' }, f.display_name || f.username), el('div', { class: 'friend-status' }, f.state === 'outgoing' ? t('friend.pending') : f.state === 'incoming' ? '@' + f.username : [el('i', { class: 'dot' + (st.key === 'offline' ? '' : ' dot-on') }), st.text])),
         action));

@@ -38,7 +38,9 @@ const Account = {
 
   async signUp(username, password, displayName) {
     const uname = username.trim().toLowerCase();
-    const { data: taken } = await this.sb.from('profiles').select('id').eq('username', uname).maybeSingle();
+    // Profiles are private to signed-in people; this one question is answered for anyone (supabase/schema.sql).
+    let { data: taken, error: rpcErr } = await this.sb.rpc('username_taken', { u: uname });
+    if (rpcErr) ({ data: taken } = await this.sb.from('profiles').select('id').eq('username', uname).maybeSingle()); // database not updated yet
     if (taken) throw new Error('That username is taken. Try another one.');
     const { data, error } = await this.sb.auth.signUp({
       email: this.emailFor(uname), password,
@@ -148,10 +150,24 @@ const Account = {
     this.emit();
   },
 
+  async declineFriend(id) { return this.removeFriend(id); },
+
+  /** Remove a friend, cancel your request, or decline theirs. */
+  async removeFriend(id) {
+    const me = this.user.id;
+    const { error } = await this.sb.from('friendships').delete().or(`and(user_id.eq.${me},friend_id.eq.${id}),and(user_id.eq.${id},friend_id.eq.${me})`);
+    if (error) throw error;
+    await this.loadFriends();
+    this.emit();
+  },
+
+  isFriend(id) { return this.friends.some((f) => f.id === id && f.state === 'accepted'); },
+
   statusOf(id) {
     const o = this.online.get(id);
     if (!o) return { key: 'offline', text: t('status.offline') };
-    if (o.room) return { key: 'inroom', text: t('status.inRoom', { code: o.room }), room: o.room };
+    // Presence only says "in a room": the code itself goes to friends privately (askJoin).
+    if (o.inRoom || o.room) return { key: 'inroom', text: t('status.inRoom'), inRoom: true };
     return { key: 'online', text: t('status.online') };
   },
 
@@ -166,32 +182,57 @@ const Account = {
       this.emit();
     });
     this.lobby.subscribe((s) => { if (s === 'SUBSCRIBED') this.setPresence(Room.code || ''); });
-    this.inbox = this.sb.channel('sahra-user-' + me);
+    // Invites and friend requests: a private channel only you can read and only people on your
+    // friends list can write to (policies in supabase/schema.sql).
+    this.inbox = this.sb.channel('sahra-inbox-' + me, { config: { private: true } });
     this.inbox.on('broadcast', { event: '*' }, ({ event, payload }) => this.onPing(event, payload));
-    this.inbox.subscribe();
+    Promise.resolve(this.sb.realtime.setAuth?.()).catch(() => {}).finally(() => this.inbox.subscribe());
     this.channels = [this.lobby, this.inbox];
   },
 
   async setPresence(room) {
     if (!this.lobby) return;
     if (room === null) return this.lobby.untrack();
-    await this.lobby.track({ room: room || '', name: this.me.name, at: Date.now() });
+    await this.lobby.track({ inRoom: !!room, name: this.me.name, at: Date.now() });
   },
 
   async ping(userId, event, payload) {
     if (!this.sb) return;
-    const ch = this.sb.channel('sahra-user-' + userId);
-    await new Promise((res) => ch.subscribe((s) => s === 'SUBSCRIBED' && res()));
-    await ch.send({ type: 'broadcast', event, payload: { ...payload, from: this.user.id, name: this.me.name, color: this.me.color } });
-    this.sb.removeChannel(ch);
+    // Sent over HTTP without joining their channel (so we never need to read it), with a time limit.
+    const ch = this.sb.channel('sahra-inbox-' + userId, { config: { private: true } });
+    try {
+      await ch.httpSend(event, { ...payload, from: this.user.id, name: this.me.name, color: this.me.color }, { timeout: 10000 });
+    } catch (e) {
+      console.warn('ping failed', e);
+      throw new Error(t('friends.sendFailed'));
+    } finally { this.sb.removeChannel(ch); }
   },
 
   invite(userId, code) { return this.ping(userId, 'invite', { code }); },
 
+  /** Ask a friend who is in a room for its code; their app answers with an invite, and we join. */
+  askJoin(userId) {
+    this.asking = { id: userId, at: Date.now() };
+    toast(t('friend.asking'));
+    return this.ping(userId, 'ask-join', {}).catch((e) => { this.asking = null; toast(e.message); });
+  },
+
   onPing(event, p) {
-    if (event === 'invite') App.showInvite(p);
-    if (event === 'friend-request') { toast(`${p.name} wants to be friends`); this.loadFriends().then(() => this.emit()); }
-    if (event === 'friend-accepted') { toast(`${p.name} accepted your request`); this.loadFriends().then(() => this.emit()); }
+    if (!p || typeof p.from !== 'string') return;
+    if (event === 'ask-join') {
+      // Only friends get the code, and only while we are in a room.
+      if (this.isFriend(p.from) && Room.inRoom) this.ping(p.from, 'invite', { code: Room.code }).catch(() => {});
+      return;
+    }
+    if (event === 'invite') {
+      if (!this.isFriend(p.from) || typeof p.code !== 'string') return;
+      const asked = this.asking && this.asking.id === p.from && Date.now() - this.asking.at < 30000;
+      this.asking = null;
+      if (p.code === Room.code) return toast(t('friend.sameRoom'));
+      return asked ? App.joinRoom(p.code) : App.showInvite(p);
+    }
+    if (event === 'friend-request') { toast(t('friend.wants', { n: p.name })); this.loadFriends().then(() => this.emit()); }
+    if (event === 'friend-accepted') { toast(t('friend.accepted', { n: p.name })); this.loadFriends().then(() => this.emit()); }
   },
 
   // ---------- Watch history ----------

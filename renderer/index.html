@@ -49,6 +49,8 @@
       <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 21v-5h-5"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
       <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+      <symbol id="i-arrow-back" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></symbol>
+      <symbol id="i-arrow-forward" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
       <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></symbol>
       <symbol id="i-user-plus" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></symbol>
@@ -325,6 +327,8 @@
           <div class="player-top">
             <button class="back back-glass" id="playerBack" type="button" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
             <span id="playerTitle" class="player-title"></span>
+            <button class="back back-glass web-back hidden" id="webBack" type="button" disabled aria-label="Previous page" title="Previous page"><svg class="ic"><use href="#i-arrow-back"/></svg></button>
+            <button class="back back-glass web-back hidden" id="webFwd" type="button" disabled aria-label="Next page" title="Next page"><svg class="ic"><use href="#i-arrow-forward"/></svg></button>
             <input id="webUrl" class="input input-sm hidden" aria-label="Address" />
             <button id="playFound" class="btn btn-primary btn-sm hidden found-btn" type="button"><svg class="ic"><use href="#i-play"/></svg><span data-i18n="link.found">Play video only</span></button>
             <span class="spacer"></span>
@@ -446,8 +450,7 @@
         <button id="voiceJoin" class="btn btn-sm voice-join" type="button"><svg class="ic"><use href="#i-headset"/></svg><span id="voiceJoinText">Join voice</span></button>
       </div>
       <ul id="memberList" class="hidden"></ul><b id="roomCode" class="hidden"></b>
-      <label id="guestCtlRow" class="switch"><input type="checkbox" id="guestCtl" checked /><span class="track"><i></i></span><span data-i18n="room.guestCtl">Guests can pause and seek</span></label>
-      <label id="shareIptvRow" class="switch switch-2line"><input type="checkbox" id="shareIptv" /><span class="track"><i></i></span><span><span data-i18n="room.shareIptv">Guests play my IPTV directly</span><small class="muted" data-i18n="room.shareIptvSub">Full quality, not limited by your internet. Uses your IPTV login on their devices, so check how many screens your plan allows.</small></span></label>
+      <label id="guestCtlRow" class="switch"><input type="checkbox" id="guestCtl" /><span class="track"><i></i></span><span data-i18n="room.guestCtl">Guests can pause and seek</span></label>
       <span class="micro" data-i18n="party.chat">Chat</span>
       <div id="chatLog" class="chat" aria-live="polite"></div>
       <div class="reactions" id="reactions">

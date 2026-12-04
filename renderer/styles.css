@@ -351,6 +351,9 @@ main#screens { position: absolute; inset: 0; }
 .friends { display: flex; flex-direction: column; gap: 2px; }
 .friend { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px; border-radius: 12px; }
 .friend:hover { background: rgb(var(--fg-rgb) / 0.05); }
+.friend-actions { display: flex; align-items: center; gap: 6px; }
+.friend-remove { min-width: 30px; padding-inline: 8px; color: var(--muted-2); opacity: .7; }
+.friend-remove:hover { opacity: 1; color: rgb(var(--fg-rgb)); }
 .friend-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .friend-status { font-size: 13px; color: var(--muted-2); display: flex; align-items: center; gap: 6px; }
 .friend.online .friend-status { color: var(--ok); }
@@ -723,7 +726,7 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .vp-btn:active { transform: scale(.92); }
 .vp-btn .ic { width: 24px; height: 24px; stroke-width: 1.9; }
 .vp-row > .vp-btn:first-child .ic { width: 28px; height: 28px; }
-.vp-time { font-size: 15px; font-weight: 500; color: rgb(var(--fg-rgb) / .9); margin-inline-start: 10px; letter-spacing: .01em; }
+.vp-time { direction: ltr; unicode-bidi: isolate; font-size: 15px; font-weight: 500; color: rgb(var(--fg-rgb) / .9); margin-inline-start: 10px; letter-spacing: .01em; }
 .vp-volwrap { display: flex; align-items: center; }
 .vp-vol { width: 0; opacity: 0; transition: width var(--mid) var(--ease), opacity var(--mid); -webkit-appearance: none; appearance: none; height: 4px; border-radius: 4px; background: linear-gradient(to right, #fff var(--p, 100%), rgb(var(--fg-rgb) / .28) var(--p, 100%)); cursor: pointer; }
 [dir="rtl"] .vp-vol { background: linear-gradient(to left, #fff var(--p, 100%), rgb(var(--fg-rgb) / .28) var(--p, 100%)); }
@@ -809,7 +812,21 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .recent-link span { display: grid; min-width: 0; }
 .recent-link b, .recent-link small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .recent-link b { font-size: 14px; }
+.web-back:disabled { opacity: .35; cursor: default; }
 .found-btn { animation: vpMenu var(--mid) var(--ease); box-shadow: 0 8px 24px -8px rgba(212,45,37,.7); }
+.found-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; background: rgba(255,255,255,.95); color: var(--red); }
+/* Several videos on one page: the list under "Play video only" */
+.found-menu { bottom: auto; inset-inline-end: auto; width: min(340px, calc(100% - 24px)); z-index: 6; }
+[dir="rtl"] .found-menu { direction: rtl; }
+.found-item { gap: 12px; }
+.found-item:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
+.found-num { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: rgb(var(--fg-rgb) / .1); }
+.found-text { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.found-text b { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.found-text small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.found-new { font-style: normal; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 6px; background: var(--red); color: #fff; }
+.found-item > .ic { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.found-item:hover > .ic { color: var(--fg, #fff); }
 @media (max-width: 900px) { .link-perks { grid-template-columns: 1fr; } }
 
 
@@ -850,6 +867,7 @@ body.revealing .app { animation: appReveal .55s ease both; }
 :root[data-theme="light"] .hero-bg::after, :root[data-theme="light"] .detail::before { opacity: 0.9; }
 :root[data-theme="light"] .input { background: #fff; }
 :root[data-theme="light"] .btn-white { background: var(--text); color: #fff; }
+:root[data-theme="light"] .hero-plot, :root[data-theme="light"] .detail-plot { color: #3b342d; }
 :root[data-theme="light"] .big-logo { filter: drop-shadow(0 16px 30px rgba(212, 45, 37, 0.25)); }
 
 /* =====================================================================
