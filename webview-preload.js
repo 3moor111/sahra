@@ -1,6 +1,6 @@
 // Injected into every <webview> (YouTube, Netflix, any site). Finds the main
 // <video> on the page, reports play/pause/seek to the app and applies remote commands.
-const { ipcRenderer } = require('electron');
+const { ipcRenderer, webFrame } = require('electron');
 
 let video = null;
 let suppressUntil = 0;
@@ -50,8 +50,97 @@ setInterval(() => attach(pickVideo()), 1000);
 
 // Periodic state so the app can send heartbeats / correct drift.
 setInterval(() => {
-  if (video) ipcRenderer.sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration, protected: !!video.mediaKeys });
+  if (!video) return;
+  const b = video.buffered;
+  let bufEnd = 0;
+  for (let i = 0; i < b.length; i++) if (b.start(i) <= video.currentTime + 1) bufEnd = Math.max(bufEnd, b.end(i));
+  ipcRenderer.sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration, protected: !!video.mediaKeys,
+    volume: video.volume, muted: video.muted, bufEnd, waiting: video.readyState < 3 && !video.ended, prompt: sitePrompt() });
 }, 500);
+
+// ---------- Clean view: Sahra's own controls over a streaming platform's video ----------
+// The person's presses on Sahra's bar arrive here. Unlike remote commands they are reported to the room
+// as the person's own play, pause and seek. Netflix is driven through its player (setting currentTime
+// crashes it); other sites through the video element.
+const IS_NETFLIX = /(^|\.)netflix\.com$/i.test(location.hostname);
+const nf = (body) => webFrame.executeJavaScript(`(() => { try {
+    const vp = netflix.appContext.state.playerApp.getAPI().videoPlayer, ids = vp.getAllPlayerSessionIds();
+    const p = vp.getVideoPlayerBySessionId(ids[ids.length - 1]);
+    ${body}
+  } catch (e) { return null; } })()`).catch(() => null);
+
+// Subtitles and dubbing. Netflix: its own lists (what its menu shows). Elsewhere: the video's standard
+// subtitle and audio tracks, when the site uses them; an empty list sends the person to the site's menu.
+async function tracks() {
+  if (IS_NETFLIX) {
+    const r = await nf(`const s = p.getTimedTextTrack(), a = p.getAudioTrack();
+      return {
+        subs: p.getTimedTextTrackList().filter((t) => !t.isNoneTrack && !t.isForcedNarrative)
+          .map((t) => ({ id: t.trackId, label: t.displayName + (/closedcaptions/i.test(t.rawTrackType || '') || t.trackType === 'ASSISTIVE' ? ' (CC)' : ''), on: !!s && s.trackId === t.trackId })),
+        audio: p.getAudioTrackList().map((t) => ({ id: t.trackId, label: t.displayName, on: !!a && a.trackId === t.trackId })),
+      };`);
+    if (r) return r;
+  }
+  const v = video;
+  if (!v) return { subs: [], audio: [] };
+  const subs = [...v.textTracks].filter((t) => /subtitles|captions/.test(t.kind))
+    .map((t, i) => ({ id: i, label: t.label || t.language || String(i + 1), on: t.mode === 'showing' }));
+  const audio = v.audioTracks && v.audioTracks.length > 1 ? [...v.audioTracks].map((t, i) => ({ id: i, label: t.label || t.language || String(i + 1), on: t.enabled })) : [];
+  return { subs, audio };
+}
+
+async function doUser(op, val) {
+  if (!video) return;
+  const v = video;
+  if (op === 'play') { if (IS_NETFLIX && await nf('p.play(); return 1;')) return; return v.play().catch(() => {}); }
+  if (op === 'pause') { if (IS_NETFLIX && await nf('p.pause(); return 1;')) return; return v.pause(); }
+  if (op === 'seek') {
+    const t = Math.max(0, Math.min(Number(val) || 0, (v.duration || 0) - 0.5));
+    if (IS_NETFLIX) return nf(`p.seek(${Math.round(t * 1000)}); return 1;`);
+    return seekTo(v, t);
+  }
+  if (op === 'volume') { v.volume = Math.max(0, Math.min(1, Number(val))); return; }
+  if (op === 'muted') { v.muted = !!val; return; }
+  if (op === 'rate') { v.playbackRate = Number(val) || 1; return; }
+  if (op === 'sub') {
+    if (IS_NETFLIX) {
+      return nf(`const l = p.getTimedTextTrackList(), id = ${JSON.stringify(val)};
+        p.setTimedTextTrack(id === -1 ? l.find((t) => t.isNoneTrack) : l.find((t) => t.trackId === id)); return 1;`);
+    }
+    [...v.textTracks].filter((t) => /subtitles|captions/.test(t.kind)).forEach((t, i) => { t.mode = i === val ? 'showing' : 'disabled'; });
+    return;
+  }
+  if (op === 'audio') {
+    if (IS_NETFLIX) return nf(`p.setAudioTrack(p.getAudioTrackList().find((t) => t.trackId === ${JSON.stringify(val)})); return 1;`);
+    if (v.audioTracks) [...v.audioTracks].forEach((t, i) => { t.enabled = i === val; });
+  }
+}
+
+ipcRenderer.on('wt-do', async (_e, { op, val } = {}) => {
+  await doUser(op, val);
+  if (op === 'tracks' || op === 'sub' || op === 'audio') {
+    if (op !== 'tracks') await new Promise((r) => setTimeout(r, 400)); // the player takes a moment to switch
+    ipcRenderer.sendToHost('wt-tracks', await tracks());
+  }
+});
+
+// A question from the site over its video ("Are you still watching?", "Next episode", a sign-in or
+// age prompt): clean view steps aside while it is up, so the person can answer it on the site itself.
+const PROMPT = '[role="alertdialog"], [role="dialog"][aria-modal="true"], [data-uia="interrupt-autoplay-continue"], [data-uia="interrupter"], [data-uia*="next-episode-seamless"]';
+function sitePrompt() {
+  return [...document.querySelectorAll(PROMPT)].some((n) => n.offsetWidth > 0 && n.offsetHeight > 0 && getComputedStyle(n).visibility !== 'hidden');
+}
+
+// In clean view the site's own picture-covering layers stay out of sight (its controls do not show at all,
+// as the page never gets the mouse). Netflix: the title card it lays over a paused video.
+let cleanStyle = null;
+ipcRenderer.on('wt-clean', (_e, on) => {
+  if (!on) { cleanStyle?.remove(); cleanStyle = null; return; }
+  if (cleanStyle) return;
+  cleanStyle = document.createElement('style');
+  cleanStyle.textContent = IS_NETFLIX ? '.watch-video--evidence-overlay-container, [data-uia="evidence-overlay"] { display: none !important; }' : '';
+  (document.head || document.documentElement).append(cleanStyle);
+});
 
 ipcRenderer.on('wt-cmd', async (_e, cmd) => {
   if (cmd?.action === 'meta') return metaNow();
@@ -94,13 +183,32 @@ if (STREAM_SITE.test(location.hostname)) {
     const art = navigator.mediaSession?.metadata?.artwork;
     return (art && art.length ? art[art.length - 1].src : '') || metaOf('og:image') || metaOf('twitter:image') || video?.poster || '';
   };
-  const sendMeta = (force) => {
+  // Netflix's watch page names nothing (its tab says "Netflix", there is no media session) and shows the
+  // title only while its controls are up: ask its player for the show, the episode and a picture.
+  const netflixMeta = () => (/(^|\.)netflix\.com$/i.test(location.hostname) && location.pathname.startsWith('/watch/')
+    ? webFrame.executeJavaScript(`(() => { try {
+        const pa = netflix.appContext.state.playerApp, vp = pa.getAPI().videoPlayer;
+        const ids = vp.getAllPlayerSessionIds(), p = vp.getVideoPlayerBySessionId(ids[ids.length - 1]);
+        const vm = pa.getState().videoPlayer.videoMetadata, md = vm[p.getMovieId()] || Object.values(vm)[0];
+        const top = md._metadataObject?.video || {}, cur = md.getCurrentVideo?.(), ep = cur?._video || {};
+        const pic = (a) => (Array.isArray(a) && a.length ? a[a.length - 1].url : '');
+        let title = md.getTitle?.() || top.title || '';
+        if (top.type === 'show' && ep.title && ep.title !== title) {
+          const s = cur?._season?._season?.seq;
+          title += ' · ' + (s ? 'S' + s + ':' : '') + (ep.seq ? 'E' + ep.seq + ' ' : '') + ep.title;
+        }
+        return { title, image: pic(ep.stills) || pic(top.artwork) || pic(top.boxart) || pic(top.storyart) };
+      } catch (e) { return null; } })()`).catch(() => null)
+    : Promise.resolve(null));
+  const sendMeta = async (force) => {
     if (!video || (video.paused && !force)) return;
-    const title = pageTitle();
-    if (!title) return;
-    ipcRenderer.sendToHost('wt-meta', { url: location.href, title, image: pageImage(), duration: Number.isFinite(video.duration) ? video.duration : null });
+    const nf = await netflixMeta();
+    const title = nf?.title || pageTitle();
+    if (!title || !video) return;
+    ipcRenderer.sendToHost('wt-meta', { url: location.href, title, image: nf?.image || pageImage(), duration: Number.isFinite(video.duration) ? video.duration : null });
   };
-  onAttach = () => setTimeout(sendMeta, 1500);
+  // Again a little later: Netflix's player fills in what is playing only after its video has appeared.
+  onAttach = () => { for (const ms of [1500, 5000, 10000]) setTimeout(sendMeta, ms); };
   metaNow = () => sendMeta(true);
   setInterval(sendMeta, 20000);
   document.addEventListener('play', () => setTimeout(sendMeta, 1500), true);

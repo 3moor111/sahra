@@ -223,11 +223,13 @@ class VideoControls {
 
   // ---------- Subtitles, audio, quality, speed ----------
   subTracks() {
+    if (this.opts.tracks) return this.opts.tracks.subs();
     const h = this.opts.hls;
     if (h && h.subtitleTracks && h.subtitleTracks.length) return h.subtitleTracks.map((tr, i) => ({ id: i, label: tr.name || tr.lang || t('vp.track', { n: i + 1 }), on: h.subtitleTrack === i && h.subtitleDisplay !== false }));
     return [...this.v.textTracks].filter((t) => /subtitles|captions/.test(t.kind)).map((tr, i) => ({ id: i, label: tr.label || tr.language || t('vp.track', { n: i + 1 }), on: tr.mode === 'showing' }));
   }
   setSub(id) {
+    if (this.opts.tracks) return this.opts.tracks.setSub(id);
     const h = this.opts.hls;
     if (h && h.subtitleTracks && h.subtitleTracks.length) { h.subtitleTrack = id; h.subtitleDisplay = id >= 0; }
     else [...this.v.textTracks].filter((t) => /subtitles|captions/.test(t.kind)).forEach((t, i) => (t.mode = i === id ? 'showing' : 'disabled'));
@@ -237,10 +239,11 @@ class VideoControls {
     const tr = this.subTracks();
     if (!tr.length) return toast(t('vp.noSubs'));
     const on = tr.findIndex((t) => t.on);
-    this.setSub(on >= 0 ? -1 : 0);
+    this.setSub(on >= 0 ? -1 : tr[0].id);
     toast(on >= 0 ? t('vp.subsOff') : t('vp.subsOn', { l: tr[0].label }));
   }
   audioTracks() {
+    if (this.opts.tracks) return this.opts.tracks.audio();
     const h = this.opts.hls;
     if (h && h.audioTracks && h.audioTracks.length > 1) return h.audioTracks.map((tr, i) => ({ id: i, label: tr.name || tr.lang || t('vp.audioN', { n: i + 1 }), on: h.audioTrack === i }));
     const a = this.v.audioTracks;
@@ -248,6 +251,7 @@ class VideoControls {
     return [];
   }
   setAudio(id) {
+    if (this.opts.tracks) return this.opts.tracks.setAudio(id);
     const h = this.opts.hls;
     if (h && h.audioTracks && h.audioTracks.length > 1) h.audioTrack = id;
     else if (this.v.audioTracks) [...this.v.audioTracks].forEach((t, i) => (t.enabled = i === id));
@@ -272,10 +276,13 @@ class VideoControls {
       const head = el('div', { class: 'vp-head' }, back ? el('button', { class: 'vp-backbtn', type: 'button', 'aria-label': t('vp.backMenu'), onclick: back }, vpIcon('chevron')) : null, title);
       this.pop.replaceChildren(head, ...items);
     };
+    // Clean view over a streaming platform: what Sahra cannot list, the platform's own menu can.
+    const siteMenu = () => this.opts.siteMenu && el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => { this.pop.classList.add('hidden'); this.opts.siteMenu(); } },
+      el('span', { class: 'vp-check' }), el('span', {}, t('vp.siteMenu', { name: this.opts.siteName || '' })), vpIcon('chevron'));
     const render = {
       cc: () => {
         const tr = this.subTracks();
-        if (!tr.length) return list(t('vp.subs'), [el('p', { class: 'vp-empty' }, t('vp.noSubs'))]);
+        if (!tr.length) return list(t('vp.subs'), [el('p', { class: 'vp-empty' }, t('vp.noSubs')), siteMenu()].filter(Boolean));
         list(t('vp.subs'), [item(t('vp.off'), !tr.some((t) => t.on), () => { this.setSub(-1); render.cc(); }), ...tr.map((t) => item(t.label, t.on, () => { this.setSub(t.id); render.cc(); }))]);
       },
       settings: () => {
@@ -285,6 +292,7 @@ class VideoControls {
         if (!this.isLive) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.speed() }, el('span', { class: 'vp-check' }), el('span', {}, t('vp.speed')), el('span', { class: 'vp-sub' }, rate === 1 ? t('vp.normal') : `${rate}×`), vpIcon('chevron')));
         if (lv.length) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.quality() }, el('span', { class: 'vp-check' }), el('span', {}, t('vp.quality')), el('span', { class: 'vp-sub' }, (lv.find((l) => l.on) || lv[0]).label), vpIcon('chevron')));
         if (au.length) rows.push(el('button', { class: 'vp-item vp-nav', type: 'button', onclick: () => render.audio() }, el('span', { class: 'vp-check' }), el('span', {}, t('vp.audio')), el('span', { class: 'vp-sub' }, (au.find((a) => a.on) || au[0]).label), vpIcon('chevron')));
+        if (!au.length && siteMenu()) rows.push(siteMenu());
         if (!rows.length) rows.push(el('p', { class: 'vp-empty' }, t('vp.nothing')));
         list(t('vp.settings'), rows);
       },
@@ -313,8 +321,8 @@ class VideoControls {
     const fs = this.isFull;
     this.setIcon(this.fullBtn, fs ? 'exitFull' : 'full');
     this.fullBtn.setAttribute('aria-label', fs ? t('vp.exitFullKey') : t('vp.fullKey'));
-    this.pipBtn.classList.toggle('hidden', !document.pictureInPictureEnabled || !!v.srcObject && !v.videoWidth);
-    this.ccBtn.classList.toggle('hidden', !this.subTracks().length);
+    this.pipBtn.classList.toggle('hidden', !!this.opts.noPip || !document.pictureInPictureEnabled || !!v.srcObject && !v.videoWidth);
+    this.ccBtn.classList.toggle('hidden', !this.subTracks().length && !this.opts.siteMenu);
     const d = v.duration;
     if (!live && Number.isFinite(d) && d > 0) {
       const t = this.scrub ? this.scrubFrac * d : v.currentTime;

@@ -91,7 +91,7 @@
 
     <!-- Always-visible corner: now playing, room, profile -->
     <div class="corner">
-      <button id="nowPlaying" class="np-pill hidden" type="button"><span class="np-eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="np-title"></span></button>
+      <div id="nowPlaying" class="np-pill hidden"><button class="np-open" type="button"><span class="np-eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="np-title"></span></button><button class="np-close" type="button" aria-label="Stop" title="Stop"><svg class="ic"><use href="#i-x"/></svg></button></div>
       <div id="voiceDock" class="voice-dock hidden" role="group" aria-label="Voice">
         <button id="vdPeople" class="vd-people" type="button"></button>
         <button id="vdMute" class="vbtn" type="button" aria-pressed="false" aria-label="Mute"><svg class="ic"><use href="#i-mic"/></svg></button>
@@ -331,6 +331,7 @@
             <button class="back back-glass web-back hidden" id="webFwd" type="button" disabled aria-label="Next page" title="Next page"><svg class="ic"><use href="#i-arrow-forward"/></svg></button>
             <input id="webUrl" class="input input-sm hidden" aria-label="Address" />
             <button id="playFound" class="btn btn-primary btn-sm hidden found-btn" type="button"><svg class="ic"><use href="#i-play"/></svg><span data-i18n="link.found">Play video only</span></button>
+            <button id="cleanBtn" class="btn btn-glass btn-sm hidden" type="button" aria-pressed="false"><svg class="ic"><use href="#i-play"/></svg><span>Clean view</span></button>
             <span class="spacer"></span>
             <span id="syncBadge" class="status-pill hidden"><i class="dot"></i><span></span></span>
             <button id="btnResync" class="btn btn-glass btn-sm hidden" type="button"><svg class="ic"><use href="#i-sync"/></svg><span data-i18n="player.resync">Resync</span></button>

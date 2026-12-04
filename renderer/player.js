@@ -104,6 +104,7 @@ class WebAdapter {
     this.resume = resumeAt > 5 ? { at: resumeAt, dur: resumeDur, until: Date.now() + 120000 } : null;
     this.ready = false;
     this.last = { time: 0, paused: true, rate: 1, live: false };
+    this.page = new PageVideo(this); // clean view's stand-in for the page's video
     // YouTube's embedded player needs a site to be on (as for Music); if a video may not be embedded,
     // the YouTube watch page opens instead.
     this.embed = /youtube\.com\/embed\//.test(url);
@@ -122,9 +123,19 @@ class WebAdapter {
       if (e.channel === 'wt-state') {
         this.last = { ...this.last, ...d, ...(d.duration !== undefined ? { live: !Number.isFinite(d.duration) } : {}) };
         if (d.protected && this.found) { this.found = null; App.showFound(null); } // protected: no "Play video only"
+        this.page.update(d);
         this.tryResume();
+        this.updateClean(d.prompt);
       }
-      if (e.channel === 'wt-meta') this.meta = d; // streaming platforms: the episode or film on screen
+      if (e.channel === 'wt-meta') { // streaming platforms: the episode or film on screen
+        this.meta = d;
+        // The bar names what is playing now (after Netflix moves on to the next episode too).
+        if (Player.adapter === this && Player.source?.platform && d.title) {
+          $('#playerTitle').textContent = d.title;
+          $('#nowPlaying .np-title').textContent = d.title;
+        }
+      }
+      if (e.channel === 'wt-tracks') { this.tracks = d; this.controls?.render(); }
       if (e.channel === 'wt-video') {
         if (d.event === 'attached') this.attached = true;
         this.last = { ...this.last, ...d };
@@ -223,12 +234,81 @@ class WebAdapter {
     return true;
   }
 
+  // ---------- Clean view ----------
+  // On a streaming platform, Sahra's own controls cover the page's video: the site never gets the mouse,
+  // so its controls stay hidden, while its subtitles (drawn by the page) still show. Subtitles and dubbing
+  // are chosen in Sahra's menu (Netflix: its full lists) or, where Sahra cannot list them, in the site's menu.
+
+  /** The person's own press on Sahra's bar, carried out by the page (and reported to the room from there). */
+  doUser(op, val) { try { this.view.send('wt-do', { op, val }); } catch {} }
+
+  /** A whole film or episode is playing on a streaming platform (not a trailer or a preview on its pages). */
+  get cleanReady() {
+    if (window.Capacitor) return false; // Android's web view does not carry out the bar's presses yet
+    if (!Player.source?.platform || Player.adapter !== this || !this.attached) return false;
+    const d = this.last.duration;
+    if (!(Number.isFinite(d) && d >= 300)) return false;
+    return !this.isNetflix || /\/watch\//.test(this.view.getURL?.() || '');
+  }
+
+  /** What the person chose for this platform: Netflix starts in clean view (its menus are fully known). */
+  get cleanWanted() {
+    const pref = settings.get().cleanView || {};
+    const p = Player.source?.platform;
+    return p in pref ? !!pref[p] : p === 'netflix';
+  }
+  setCleanWanted(on) {
+    const p = Player.source?.platform;
+    if (!p) return;
+    settings.set({ cleanView: { ...(settings.get().cleanView || {}), [p]: !!on } });
+    this.updateClean(this.last.prompt);
+  }
+
+  updateClean(prompt) {
+    const ready = this.cleanReady;
+    const on = ready && this.cleanWanted && !prompt;
+    // The site asks something over its video: step aside so it can be answered there, and say so once.
+    if (prompt && this.controls && !this.promptSaid) { this.promptSaid = true; toast(t('clean.prompt', { name: Player.source?.site || '' }), 5000); }
+    if (!prompt) this.promptSaid = false;
+    if (on !== !!this.controls) this.applyClean(on);
+    if (Player.adapter === this) App.showClean?.(ready, !!this.controls);
+    if (this.controls && Date.now() - (this.tracksAt || 0) > 5000) { this.tracksAt = Date.now(); this.doUser('tracks'); }
+  }
+
+  applyClean(on) {
+    const screen = $('#s-player');
+    if (on) {
+      const mark = (list, id) => list?.forEach((x) => { x.on = x.id === id; });
+      this.controls = new VideoControls($('#stage'), this.page, {
+        noPip: true,
+        siteName: Player.source?.site || '',
+        siteMenu: () => this.setCleanWanted(false),
+        tracks: {
+          subs: () => this.tracks?.subs || [],
+          audio: () => (this.tracks?.audio?.length > 1 ? this.tracks.audio : []),
+          setSub: (id) => { mark(this.tracks?.subs, id); this.doUser('sub', id); },
+          setAudio: (id) => { mark(this.tracks?.audio, id); this.doUser('audio', id); },
+        },
+      });
+      this.tracksAt = Date.now();
+      this.doUser('tracks');
+    } else {
+      this.controls?.destroy();
+      this.controls = null;
+    }
+    screen.classList.toggle('clean', on);
+    try { this.view.send('wt-clean', on); } catch {}
+  }
+
   get isNetflix() { return /netflix\.com$/i.test(hostOf(this.view.getURL?.() || '')); }
 
   state() { return { ...this.last }; }
 
   async apply(cmd) {
     if (!this.ready) return;
+    // Netflix sends a viewer who is not signed in (or whose plan lacks the title) to its title or sign-up
+    // page, where a trailer plays by itself: the host's play, pause and minute are not for that trailer.
+    if (this.isNetflix && !/\/watch\//.test(this.view.getURL?.() || '')) return;
     const live = this.last.live;
     const needSeek = cmd.time !== undefined && !live && Math.abs(this.last.time - cmd.time) > 1;
     let customSeek = false;
@@ -250,7 +330,52 @@ class WebAdapter {
     this.view.loadURL(url, /youtube\.com\/embed\//.test(url) ? { httpReferrer: EMBED_REFERRER } : undefined);
   }
 
-  destroy() { clearTimeout(this.watchdog); this.siteFull?.(false); this.view.remove(); }
+  destroy() {
+    clearTimeout(this.watchdog); this.siteFull?.(false);
+    if (this.controls) { this.controls.destroy(); this.controls = null; }
+    $('#s-player').classList.remove('clean');
+    App.showClean?.(false, false);
+    this.view.remove();
+  }
+}
+
+/** Stands in for the <video> on a streaming platform's page, so Sahra's own controls (VideoControls) can
+ *  drive it: the page reports its state twice a second, and presses on the bar go to the page. */
+class PageVideo extends EventTarget {
+  constructor(adapter) {
+    super();
+    this.a = adapter;
+    this.s = { time: 0, paused: true, duration: NaN, volume: 1, muted: false, rate: 1, bufEnd: 0 };
+    this.textTracks = [];
+    this.srcObject = null;
+    this.videoWidth = 0;
+  }
+  fire(name) { this.dispatchEvent(new Event(name)); }
+  update(d) {
+    const was = this.s.paused;
+    // Right after a press, the page's report can still be from before it: keep what was pressed for a moment.
+    const keep = Date.now() < (this.holdUntil || 0) ? { paused: this.s.paused, time: this.s.time } : {};
+    this.s = { ...this.s, ...d, ...keep };
+    if (was !== this.s.paused) this.fire(this.s.paused ? 'pause' : 'play');
+    this.fire(d.waiting ? 'waiting' : 'playing');
+    this.fire('timeupdate');
+  }
+  hold() { this.holdUntil = Date.now() + 1200; }
+  get readyState() { return Number.isFinite(this.s.duration) ? 4 : 0; }
+  get paused() { return !!this.s.paused; }
+  get duration() { return this.s.duration ?? NaN; }
+  get currentTime() { return this.s.time || 0; }
+  set currentTime(v) { this.s.time = v; this.hold(); this.a.doUser('seek', v); this.fire('timeupdate'); }
+  get volume() { return this.s.volume ?? 1; }
+  set volume(v) { this.s.volume = v; this.a.doUser('volume', v); this.fire('volumechange'); }
+  get muted() { return !!this.s.muted; }
+  set muted(m) { this.s.muted = m; this.a.doUser('muted', m); this.fire('volumechange'); }
+  get playbackRate() { return this.s.rate || 1; }
+  set playbackRate(r) { this.s.rate = r; this.a.doUser('rate', r); this.fire('ratechange'); }
+  get buffered() { const e = this.s.bufEnd || 0; return { length: e > 0 ? 1 : 0, start: () => 0, end: () => e }; }
+  get seekable() { return { length: 0 }; }
+  play() { this.s.paused = false; this.hold(); this.a.doUser('play'); this.fire('play'); return Promise.resolve(); }
+  pause() { this.s.paused = true; this.hold(); this.a.doUser('pause'); this.fire('pause'); }
 }
 
 class StreamAdapter {
@@ -980,6 +1105,8 @@ const Player = {
     if (kind === 'web') $('#webUrl').value = opts.url;
     const np = $('#nowPlaying');
     np.querySelector('.np-title').textContent = source.title || 'Playing';
+    const close = np.querySelector('.np-close');
+    close.title = t('np.stop'); close.setAttribute('aria-label', t('np.stop'));
     np.classList.remove('hidden');
     App.go('player');
     return this.adapter;

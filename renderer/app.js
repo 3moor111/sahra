@@ -235,7 +235,9 @@ const App = {
     $('#roomPill').addEventListener('click', () => this.toggleDrawer());
     $('#playerRoomBtn').addEventListener('click', () => this.toggleDrawer());
     $('#closeDrawer').addEventListener('click', () => this.toggleDrawer(false));
-    $('#nowPlaying').addEventListener('click', () => this.go('player'));
+    $('#nowPlaying .np-open').addEventListener('click', () => this.go('player'));
+    // Stop what plays in the background without opening it first.
+    $('#nowPlaying .np-close').addEventListener('click', (e) => { e.stopPropagation(); this.stop(); });
     $('#profileBtn').addEventListener('click', () => this.go('settings'));
     $('#chatForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -920,6 +922,7 @@ const App = {
       if (this.addFound(a, d)) this.showFound(a.found);
     });
     $('#playFound').addEventListener('click', (e) => { e.stopPropagation(); this.playFound(); });
+    $('#cleanBtn').addEventListener('click', (e) => { e.stopPropagation(); const a = Player.adapter; a?.setCleanWanted?.(!a.controls); });
     document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.found-menu, #playFound')) this.closeFoundMenu(); }, true);
     this.renderRecentLinks();
   },
@@ -951,7 +954,21 @@ const App = {
     else if (this.foundMenu) this.openFoundMenu(); // a new video turned up while the list is open
   },
 
-  closeFoundMenu() { this.foundMenu?.remove(); this.foundMenu = null; $('#playFound')?.setAttribute('aria-expanded', 'false'); },
+  /** Clean view's switch in the top bar: shown while a whole film or episode plays on a streaming platform. */
+  showClean(ready, on) {
+    const btn = $('#cleanBtn');
+    if (!btn) return;
+    btn.classList.toggle('hidden', !ready);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const label = on ? t('clean.off', { name: Player.source?.site || '' }) : t('clean.on');
+    const span = btn.querySelector('span');
+    if (span.textContent !== label) span.textContent = label;
+    btn.title = on ? '' : t('clean.title');
+    btn.classList.toggle('btn-primary', !on);
+    btn.classList.toggle('btn-glass', on);
+  },
+
+    closeFoundMenu() { this.foundMenu?.remove(); this.foundMenu = null; $('#playFound')?.setAttribute('aria-expanded', 'false'); },
 
   /** Several videos on the page: a list to pick from, newest first (usually the one just started). */
   openFoundMenu() {
