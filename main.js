@@ -207,6 +207,7 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(
 let flushTimer;
 function flushWebLogins() {
   const ses = session.fromPartition(WEB_PARTITION);
+  try { session.defaultSession.flushStorageData(); } catch {} // the app's own settings and history
   return Promise.all([ses.cookies.flushStore().catch(() => {}), Promise.resolve(ses.flushStorageData())]);
 }
 app.whenReady().then(() => {
@@ -374,6 +375,32 @@ ipcMain.handle('auth:google', (_e, url) => new Promise((resolve, reject) => {
   authServer.listen(AUTH_PORT, '127.0.0.1', () => shell.openExternal(url));
 }));
 ipcMain.handle('auth:redirect', () => `http://127.0.0.1:${AUTH_PORT}/auth/callback`);
+
+// The Sahra account sign-in (Supabase session). It used to live in the window's localStorage, which
+// Chromium writes to disk only every so often: closing the app soon after Supabase handed out a new
+// refresh token left the old one on disk, Supabase rejected it on the next start (a used refresh token
+// cancels the login) and the app asked to sign in again. Kept here instead, encrypted like the other
+// logins and written to disk at once.
+const AUTH_FILE = () => path.join(app.getPath('userData'), 'auth-session.json');
+let authCache = null;
+function authLoad() {
+  if (authCache) return authCache;
+  try {
+    const raw = fs.readFileSync(AUTH_FILE());
+    authCache = JSON.parse(safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(raw) : raw.toString('utf8')) || {};
+  } catch { authCache = {}; }
+  return authCache;
+}
+function authWrite() {
+  const json = JSON.stringify(authCache || {});
+  const tmp = AUTH_FILE() + '.tmp';
+  fs.writeFileSync(tmp, safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(json) : Buffer.from(json, 'utf8'));
+  fs.renameSync(tmp, AUTH_FILE());
+}
+const authKey = (k) => { if (typeof k !== 'string' || !/^sahra\.auth[\w.-]*$/.test(k)) throw new Error('Bad key'); return k; };
+ipcMain.handle('auth:store:get', (_e, k) => authLoad()[authKey(k)] ?? null);
+ipcMain.handle('auth:store:set', (_e, k, v) => { authLoad()[authKey(k)] = String(v); authWrite(); });
+ipcMain.handle('auth:store:remove', (_e, k) => { delete authLoad()[authKey(k)]; authWrite(); });
 
 // ---------- Updates ----------
 // New versions are published as GitHub releases. The app checks at start and every 6 hours,

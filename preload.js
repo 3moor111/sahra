@@ -18,6 +18,11 @@ contextBridge.exposeInMainWorld('sahra', {
   selectScreen: (id) => ipcRenderer.invoke('screen:select', id),
   googleAuth: (url) => ipcRenderer.invoke('auth:google', url),
   authRedirect: () => ipcRenderer.invoke('auth:redirect'),
+  authStore: {
+    get: (k) => ipcRenderer.invoke('auth:store:get', k),
+    set: (k, v) => ipcRenderer.invoke('auth:store:set', k, v),
+    remove: (k) => ipcRenderer.invoke('auth:store:remove', k),
+  },
   updates: {
     get: () => ipcRenderer.invoke('update:get'),
     check: () => ipcRenderer.invoke('update:check'),

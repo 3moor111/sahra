@@ -26,12 +26,36 @@ const Account = {
   async init() {
     if (!this.configured) { this.local = true; this.loadLocalHistory(); return 'local'; }
     this.sb = window.supabase.createClient(SAHRA_CONFIG.supabaseUrl, SAHRA_CONFIG.supabaseAnonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, storageKey: 'sahra.auth', flowType: 'pkce', detectSessionInUrl: false },
+      auth: { persistSession: true, autoRefreshToken: true, storageKey: 'sahra.auth', flowType: 'pkce', detectSessionInUrl: false, storage: this.authStorage() },
     });
-    const { data } = await this.sb.auth.getSession();
+    let { data, error } = await this.sb.auth.getSession();
+    // No connection yet (just woke up, Wi-Fi still joining): the saved sign-in is still good, so wait
+    // for the network instead of showing the sign-in screen.
+    for (let i = 0; !data.session && error && /RetryableFetch|fetch|network/i.test(`${error.name} ${error.message}`) && i < 4; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      ({ data, error } = await this.sb.auth.getSession());
+    }
     if (data.session) { await this.afterSignIn(data.session.user); return 'signed-in'; }
     if (localStorage.getItem('sahra.local') === '1') { this.local = true; this.loadLocalHistory(); return 'local'; }
     return 'signed-out';
+  },
+
+  // In the desktop app the sign-in is saved by the main process, written to disk at once (see main.js);
+  // a sign-in saved in localStorage by an older version is moved over the first time it is read.
+  authStorage() {
+    const store = window.sahra?.authStore;
+    if (!store) return undefined; // Android and the browser keep using localStorage
+    return {
+      async getItem(k) {
+        const v = await store.get(k);
+        if (v != null) return v;
+        const old = localStorage.getItem(k);
+        if (old != null) { await store.set(k, old); localStorage.removeItem(k); }
+        return old;
+      },
+      async setItem(k, v) { await store.set(k, v); localStorage.removeItem(k); },
+      async removeItem(k) { await store.remove(k); localStorage.removeItem(k); },
+    };
   },
 
   emailFor(username) { return `${username.trim().toLowerCase()}@${USER_EMAIL_DOMAIN}`; },
