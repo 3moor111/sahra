@@ -2,6 +2,11 @@
 // <video> on the page, reports play/pause/seek to the app and applies remote commands.
 const { ipcRenderer, webFrame } = require('electron');
 
+// The preload runs in every frame (embed players live in iframes from other sites). Each frame reports
+// its own video with its size; the app follows the frame with the biggest one.
+const TOP = (() => { try { return window === window.top; } catch { return false; } })();
+const where = () => ({ top: TOP, area: video ? video.offsetWidth * video.offsetHeight : 0 });
+
 let video = null;
 let suppressUntil = 0;
 // The browser's own seek, kept from before the page runs: some players (WATCH IT on tablets) put their own
@@ -26,6 +31,7 @@ function report(event) {
     rate: video.playbackRate,
     live: !Number.isFinite(video.duration),
     duration: video.duration,
+    ...where(),
   });
 }
 
@@ -33,7 +39,7 @@ const handlers = {
   play: () => report('play'),
   pause: () => report('pause'),
   seeked: () => report('seek'),
-  ended: () => ipcRenderer.sendToHost('wt-video', { event: 'ended', time: video.currentTime, paused: true }),
+  ended: () => ipcRenderer.sendToHost('wt-video', { event: 'ended', time: video.currentTime, paused: true, ...where() }),
 };
 
 function attach(v) {
@@ -42,7 +48,7 @@ function attach(v) {
   video = v;
   if (!video) return;
   for (const [ev, fn] of Object.entries(handlers)) video.addEventListener(ev, fn);
-  ipcRenderer.sendToHost('wt-video', { event: 'attached', time: video.currentTime, paused: video.paused });
+  ipcRenderer.sendToHost('wt-video', { event: 'attached', time: video.currentTime, paused: video.paused, ...where() });
   onAttach();
 }
 
@@ -55,7 +61,7 @@ setInterval(() => {
   let bufEnd = 0;
   for (let i = 0; i < b.length; i++) if (b.start(i) <= video.currentTime + 1) bufEnd = Math.max(bufEnd, b.end(i));
   ipcRenderer.sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration, protected: !!video.mediaKeys,
-    volume: video.volume, muted: video.muted, bufEnd, waiting: video.readyState < 3 && !video.ended, prompt: sitePrompt() });
+    volume: video.volume, muted: video.muted, bufEnd, waiting: video.readyState < 3 && !video.ended, prompt: sitePrompt(), ...where() });
 }, 500);
 
 // ---------- Clean view: Sahra's own controls over a streaming platform's video ----------
@@ -117,6 +123,7 @@ async function doUser(op, val) {
 }
 
 ipcRenderer.on('wt-do', async (_e, { op, val } = {}) => {
+  if (!video && !(TOP && IS_NETFLIX)) return; // a frame without the video: the one with it answers
   await doUser(op, val);
   if (op === 'tracks' || op === 'sub' || op === 'audio') {
     if (op !== 'tracks') await new Promise((r) => setTimeout(r, 400)); // the player takes a moment to switch

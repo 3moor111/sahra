@@ -144,6 +144,7 @@ class WebAdapter {
     w.addEventListener('ipc-message', (e) => {
       const d = e.args[0] || {};
       // A length known later means it is not live (it can be unknown for a moment when the video first appears).
+      if ((e.channel === 'wt-state' || e.channel === 'wt-video') && !this.fromVideoFrame(e, d)) return;
       if (e.channel === 'wt-state') {
         this.last = { ...this.last, ...d, ...(d.duration !== undefined ? { live: !Number.isFinite(d.duration) } : {}) };
         this.lastAt = performance.now();
@@ -196,6 +197,7 @@ class WebAdapter {
       this.found = null; App.showFound(null); this.onNavigate(e.url); this.onHistory();
     };
     w.addEventListener('did-navigate', nav);
+    w.addEventListener('did-navigate', () => { this.vf = null; }); // a new page: find its video again
     w.addEventListener('did-navigate-in-page', (e) => e.isMainFrame && nav(e));
   }
 
@@ -266,7 +268,23 @@ class WebAdapter {
   // are chosen in Sahra's menu (Netflix: its full lists) or, where Sahra cannot list them, in the site's menu.
 
   /** The person's own press on Sahra's bar, carried out by the page (and reported to the room from there). */
-  doUser(op, val) { try { this.view.send('wt-do', { op, val }); } catch {} }
+  doUser(op, val) { this.toPage('wt-do', { op, val }); }
+
+  /** Only the frame with the film counts (the page itself, or an embed player in an iframe), not an
+   *  advert's little video elsewhere. A bigger video takes over; so does any, once the followed one is silent. */
+  fromVideoFrame(e, d) {
+    const key = String(e.frameId), now = performance.now(), area = d.area || 0, f = this.vf;
+    if (f && f.key !== key && now - f.at < 3000 && !(area > f.area * 1.5)) return false;
+    this.vf = { key, id: e.frameId, top: d.top !== false, area: area || (f?.key === key ? f.area : 0), at: now };
+    return true;
+  }
+
+  /** A message for the page: to the top frame, and to the frame with the video when it is an iframe. */
+  toPage(channel, arg) {
+    try { this.view.send(channel, arg); } catch {}
+    const f = this.vf;
+    if (f && !f.top && Array.isArray(f.id)) try { this.view.sendToFrame(f.id, channel, arg); } catch {}
+  }
 
   /** A whole film or episode is playing on a streaming platform (not a trailer or a preview on its pages). */
   get cleanReady() {
@@ -323,7 +341,7 @@ class WebAdapter {
       this.controls = null;
     }
     screen.classList.toggle('clean', on);
-    try { this.view.send('wt-clean', on); } catch {}
+    this.toPage('wt-clean', on);
   }
 
   get isNetflix() { return /netflix\.com$/i.test(hostOf(this.view.getURL?.() || '')); }
@@ -365,7 +383,7 @@ class WebAdapter {
         vp.getVideoPlayerBySessionId(ids[ids.length - 1]).seek(${ms});
       } catch (e) {} })()`).catch(() => {});
     }
-    this.view.send('wt-cmd', { action: needSeek ? 'seek' : 'state', time: cmd.time, paused: cmd.paused, customSeek });
+    this.toPage('wt-cmd', { action: needSeek ? 'seek' : 'state', time: cmd.time, paused: cmd.paused, customSeek });
   }
 
   navigate(url) {

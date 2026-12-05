@@ -112,7 +112,14 @@ const Room = {
     return new Promise((r) => { const done = () => { clearTimeout(t); r(); }; const t = setTimeout(done, 3000); (this.iceWaiters ||= []).push(done); });
   },
 
-  async create() { await this.connect(); this.send({ type: 'create', name: Account.me.name, color: Account.me.color }); },
+  /** This install, the same across connections: a new connection from it replaces an old one still in the room. */
+  get device() {
+    let d = localStorage.getItem('sahra.device');
+    if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('sahra.device', d); }
+    return d;
+  },
+
+  async create() { await this.connect(); this.send({ type: 'create', name: Account.me.name, color: Account.me.color, device: this.device }); },
   /** Resolves when the server has put us in the room; rejects with its message (e.g. 'Room not found'). */
   async join(code) {
     await this.connect();
@@ -120,7 +127,7 @@ const Room = {
       this.firstJoin = { resolve, reject };
       setTimeout(() => reject(new Error(t('room.noAnswer'))), 8000);
     });
-    this.send({ type: 'join', code: code.trim().toUpperCase(), name: Account.me.name, color: Account.me.color });
+    this.send({ type: 'join', code: code.trim().toUpperCase(), name: Account.me.name, color: Account.me.color, device: this.device });
     try { await answer; } finally { this.firstJoin = null; }
   },
   leave() { this.reconnecting = false; this.send({ type: 'leave' }); this.dropSocket(); this.reset(); },
@@ -170,7 +177,7 @@ const Room = {
       try {
         await this.connect();
         this.rejoin = back;
-        this.send({ type: 'join', code: back.code, name: Account.me.name, color: Account.me.color, resume: back.resume });
+        this.send({ type: 'join', code: back.code, name: Account.me.name, color: Account.me.color, resume: back.resume, device: this.device });
         const result = await new Promise((done) => { this.joinWait = done; setTimeout(() => done('timeout'), 8000); });
         this.joinWait = null;
         if (result === 'joined') return closeStale();

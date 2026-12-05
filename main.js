@@ -108,6 +108,9 @@ function createWindow() {
     prefs.preload = path.join(__dirname, 'webview-preload.js');
     prefs.nodeIntegration = false;
     prefs.contextIsolation = true;
+    // Many sites play the film in an <iframe> from another site (an embed player): the preload runs there
+    // too, so the room can see and drive that video.
+    prefs.nodeIntegrationInSubFrames = true;
     prefs.sandbox = false;
     params.partition = WEB_PARTITION;
   });
