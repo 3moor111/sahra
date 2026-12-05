@@ -34,6 +34,16 @@
     return typeof r.data === 'string' ? (() => { try { return JSON.parse(r.data); } catch { return r.data; } })() : r.data;
   };
 
+  // Lyrics and audio-only music: the same code as the desktop app (media-core.js), asked through Android's
+  // native HTTP so it can send the User-Agent and Origin those services expect.
+  const core = window.SahraMediaCore;
+  if (core) core.setHttp(async ({ url, method = 'GET', headers = {}, body, timeoutMs = 10000 }) => {
+    let data = body;
+    if (typeof body === 'string' && /json/i.test(headers['Content-Type'] || headers['content-type'] || '')) { try { data = JSON.parse(body); } catch {} }
+    const r = await P().CapacitorHttp.request({ url, method, headers, data, responseType: 'text', connectTimeout: timeoutMs, readTimeout: timeoutMs });
+    return { status: r.status, text: typeof r.data === 'string' ? r.data : JSON.stringify(r.data ?? '') };
+  });
+
   // ---------- Updates: new APKs come from the GitHub release ----------
   const upd = { state: 'idle', version: VERSION };
   const updListeners = [];
@@ -174,7 +184,11 @@
         data: { context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20251110.01.00', hl: hl || 'en', gl: gl || 'US' } }, ...body },
       });
     },
-    lyrics: async ({ title, artist, album, duration }) => {
+    // Unison, LRCLIB and NetEase, best result wins (the desktop app adds Better Lyrics, which needs a
+    // Cloudflare challenge in a browser window). Plain LRCLIB below only if media-core.js is missing.
+    lyrics: async (track) => {
+      if (core) return core.lyrics(track || {});
+      const { title, artist, album, duration } = track || {};
       const q = new URLSearchParams({ track_name: title || '', artist_name: artist || '' });
       if (album) q.set('album_name', album);
       if (duration) q.set('duration', String(Math.round(duration)));
@@ -185,6 +199,12 @@
         hit = (Array.isArray(list) ? list : []).find((x) => x.syncedLyrics) || (Array.isArray(list) ? list[0] : null) || null;
       }
       return hit ? { synced: hit.syncedLyrics || '', plain: hit.plainLyrics || '' } : null;
+    },
+    // Opt-in audio-only music, as on the desktop: { url, itag, mimeType, bitrate, duration, loudnessDb, opus, hlsUrl, client }.
+    audio: async (videoId, want) => {
+      if (!core) throw new Error('Audio-only playback is not available');
+      if (typeof videoId !== 'string' || !/^[\w-]{6,20}$/.test(videoId)) throw new Error('Bad video id');
+      return core.ytmAudio(videoId, want);
     },
     // Saved IPTV logins stay on this device, in Sahra's private storage.
     loadAccounts: async () => { try { const { value } = await P().Preferences.get({ key: 'accounts' }); return value ? JSON.parse(value) : []; } catch { return []; } },

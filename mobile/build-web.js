@@ -32,7 +32,7 @@ fs.writeFileSync(path.join(out, 'version.js'), `window.SAHRA_VERSION = ${JSON.st
 let html = fs.readFileSync(path.join(out, 'index.html'), 'utf8').replace(/\.\.\/node_modules\//g, 'node_modules/');
 const first = '<script src="theme.js"></script>';
 if (!html.includes(first)) throw new Error('index.html changed: cannot find theme.js');
-html = html.replace(first, '<script src="version.js"></script>\n  <script src="android.js"></script>\n  ' + first)
+html = html.replace(first, '<script src="version.js"></script>\n  <script src="media-core.js"></script>\n  <script src="android.js"></script>\n  ' + first)
   .replace('<link rel="stylesheet" href="styles.css" />', '<link rel="stylesheet" href="styles.css" />\n  <link rel="stylesheet" href="android.css" />')
   .replace(/<meta name="viewport"[^>]*>/, '')
   .replace('<meta charset="utf-8" />', '<meta charset="utf-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />');

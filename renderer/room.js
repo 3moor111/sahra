@@ -18,6 +18,8 @@ const Room = {
   hostId: null,
   members: [],
   guestControl: false, // the host switches it on; the server starts every room with it off
+  locked: false, // the host closed the room to new people
+  unread: 0, // chat messages that arrived while the room card was closed
   source: null,
   clockOffset: 0,
   clockSamples: [], // { rtt, offset } from recent pongs
@@ -30,7 +32,22 @@ const Room = {
 
   get inRoom() { return !!this.code; },
   get isHost() { return this.id === this.hostId; },
-  get canControl() { return !this.inRoom || this.isHost || this.guestControl; },
+  get canControl() { return !this.inRoom || this.isHost || this.guestControl || !!this.me?.control; },
+  get me() { return this.members.find((m) => m.id === this.id); },
+  has(feature) { return this.features.includes(feature); },
+
+  /** The server's refusal in the person's language (older servers send only an English message). */
+  errorText(msg) {
+    const key = { 'not-found': 'room.notFound', locked: 'room.locked', full: 'room.full', rate: 'room.rate', kicked: 'room.kickedErr', busy: 'room.busy' }[msg.code];
+    if (key) return t(key);
+    return msg.message === 'Room not found' ? t('room.notFound') : msg.message || t('room.noAnswer');
+  },
+
+  // ---------- Host tools ----------
+  kick(id) { this.send({ type: 'kick', id }); },
+  setLocked(locked) { this.send({ type: 'lock', locked: !!locked }); },
+  grant(id, control) { this.send({ type: 'grant', id, control: !!control }); },
+  promote(id) { this.send({ type: 'promote', id }); },
   get isOwner() { return this.source && this.source.ownerId === this.id; },
   nameOf(id) { return this.members.find((m) => m.id === id)?.name || t('room.someone'); },
 
@@ -45,11 +62,18 @@ const Room = {
       // A free server asleep takes up to ~50 s to wake: wait for it, and say so instead of failing.
       const slow = setTimeout(() => toast(t('room.waking')), 4000);
       const timer = setTimeout(() => { ws.close(); fail(); }, 60000);
+      let greeted = false;
       ws.onmessage = (e) => {
         if (this.ws !== ws) return;
         this.lastHeard = Date.now();
         const msg = JSON.parse(e.data);
+        if (msg.type === 'error' && !greeted) { // refused before hello (server busy)
+          clearTimeout(timer); clearTimeout(slow);
+          this.dropSocket();
+          return reject(new Error(this.errorText(msg)));
+        }
         if (msg.type === 'hello') {
+          greeted = true;
           clearTimeout(timer); clearTimeout(slow);
           this.id = msg.id;
           this.token = msg.token || null;
@@ -228,7 +252,9 @@ const Room = {
     this.code = null;
     this.source = null;
     this.members = [];
+    this.locked = false;
     this.lastState = null;
+    ChatAlert.clear();
     this.turn = []; this.iceReady = false; // fresh credentials for the next room
     $('#chatLog').replaceChildren(); // the next room starts with an empty chat
     Account.setPresence('');
@@ -239,12 +265,18 @@ const Room = {
     switch (msg.type) {
       case 'error':
         if (this.joinWait) { this.joinWait('error'); break; }
-        if (this.firstJoin) { this.firstJoin.reject(new Error(msg.message || 'Could not join')); this.dropSocket(); break; }
-        RoomUI.error(msg.message);
+        if (this.firstJoin) { this.firstJoin.reject(new Error(this.errorText(msg))); this.dropSocket(); break; }
+        RoomUI.error(this.errorText(msg));
         this.ws?.close();
         break;
       case 'pong':
         this.onPong(msg);
+        break;
+      case 'kicked': // the host removed me
+        this.dropSocket();
+        this.reset();
+        RoomUI.error(t('room.kickedYou'));
+        toast(t('room.kickedYou'), 5000);
         break;
       case 'ice':
         this.turn = Array.isArray(msg.iceServers)
@@ -260,6 +292,7 @@ const Room = {
         this.hostId = msg.hostId;
         this.members = msg.members;
         this.guestControl = msg.guestControl;
+        this.locked = !!msg.locked;
         clearInterval(this.hb);
         this.hb = setInterval(() => this.heartbeat(), 2000);
         this.startWatch();
@@ -301,13 +334,26 @@ const Room = {
           RoomUI.render();
           break;
         }
+        if (msg.promoted) {
+          const { to } = msg.promoted;
+          if (to === this.id) {
+            RoomUI.system(t('room.nowHost'));
+            toast(t('room.nowHost'));
+            Player.adapter?.setSyncRate?.(this.lastState?.rate || 1, false); // I lead now: drop any catch-up speed
+          } else RoomUI.system(t('room.hostIsN', { n: this.nameOf(to) }));
+        }
+        if (msg.granted) {
+          const { id, control } = msg.granted;
+          if (id === this.id) { RoomUI.system(t(control ? 'room.youCanControl' : 'room.youCantControl')); toast(t(control ? 'room.youCanControl' : 'room.youCantControl')); }
+          else RoomUI.system(t(control ? 'room.canControlN' : 'room.cantControlN', { n: this.nameOf(id) }));
+        }
         if (msg.joined) {
           RoomUI.system(t('room.joinedN', { n: msg.joined.name }));
           Band.shuttle();
           if (this.isOwner && this.outStream && this.source.relay === 'all') this.offerTo(msg.joined.id);
         }
         if (msg.left) {
-          RoomUI.system(t('room.leftN', { n: leftName }));
+          RoomUI.system(t(msg.kicked ? 'room.kickedN' : 'room.leftN', { n: leftName }));
           if (msg.hostId === this.id && !wasHost) {
             RoomUI.system(t('room.nowHost'));
             Player.adapter?.setSyncRate?.(this.lastState?.rate || 1, false); // I lead now: drop any catch-up speed
@@ -323,10 +369,14 @@ const Room = {
         RoomUI.render(msg.joined ? [msg.joined.id] : []);
         break;
       }
-      case 'settings':
+      case 'settings': {
+        const was = this.locked;
         this.guestControl = msg.guestControl;
+        if ('locked' in msg) this.locked = !!msg.locked;
+        if (was !== this.locked) RoomUI.system(t(this.locked ? 'room.nowLocked' : 'room.nowOpen'));
         RoomUI.render();
         break;
+      }
       case 'source':
         this.source = msg.source;
         this.sourceAt = Date.now();
@@ -347,11 +397,13 @@ const Room = {
         break;
       case 'chat':
         RoomUI.chat(msg.name, msg.text, msg.from === this.id);
+        if (msg.from !== this.id) ChatAlert.arrived(msg.name, msg.text);
         break;
       case 'voice-msg':
         if (!/^audio\//.test(msg.mime || '') || typeof msg.data !== 'string') break;
         try {
           VoiceUI.note({ name: msg.name || this.nameOf(msg.from), mine: false, blob: base64ToBlob(msg.data, msg.mime), duration: Number(msg.duration) || 0, peaks: Array.isArray(msg.peaks) ? msg.peaks : [] });
+          ChatAlert.arrived(msg.name || this.nameOf(msg.from), t('chat.voiceNote'));
         } catch (e) { console.warn('bad voice message', e); }
         break;
       case 'voice-joined':
@@ -585,22 +637,44 @@ const RoomUI = {
     }
     const n = Room.members.length;
     $('#roomPillText').textContent = t('room.inRoom', { code: Room.code, n });
-    $('#partyStatus').textContent = `Connected · ${n} watching`;
+    $('#partyStatus').textContent = t('party.status', { n }) + (Room.locked ? ' · ' + t('room.lockedTag') : '');
     $('#drawerCode').textContent = Room.code;
     $('#roomCode').textContent = Room.code;
     $('#guestCtlRow').classList.toggle('hidden', !Room.isHost);
     $('#guestCtl').checked = Room.guestControl;
+    $('#lockRow').classList.toggle('hidden', !Room.isHost || !Room.has('lock'));
+    $('#lockRoom').checked = Room.locked;
+    if (!Room.isHost) this.openActions = null;
     const ul = $('#drawerMembers');
     ul.innerHTML = '';
     for (const m of Room.members) {
-      const role = m.host ? t('room.host') : t('room.watching');
+      const role = m.host ? t('room.host') : m.control && !Room.guestControl ? t('room.canControl') : t('room.watching');
       const li = el('li', { class: newIds.includes(m.id) ? 'new' : '' }, avatar({ name: m.name, color: m.color }, 'avatar-sm'),
         el('div', { class: 'who' }, el('div', { class: 'nm' }, m.name + (m.id === Room.id ? ' (you)' : '')), el('div', { class: 'rl' }, m.voice ? `${role} · ${t('voice.inVoice')}` : role)));
       VoiceUI.memberRow(li, m);
+      this.hostTools(li, m);
       ul.append(li);
     }
     VoiceUI.render();
     if (App.screen === 'menu') App.renderMenu();
+  },
+  openActions: null, // the member whose host tools are open
+
+  /** Host only: a "more" button on each other person, opening give/take control, make host and remove. */
+  hostTools(li, m) {
+    if (!Room.isHost || m.id === Room.id || !['grant', 'promote', 'kick'].some((f) => Room.has(f))) return;
+    const open = this.openActions === m.id;
+    const label = t('room.actionsFor', { n: m.name });
+    const more = el('button', { class: 'icon-btn m-more', type: 'button', 'aria-label': label, title: label, 'aria-expanded': String(open) }, icon('i-more'));
+    more.addEventListener('click', () => { this.openActions = open ? null : m.id; this.render(); });
+    li.insertBefore(more, li.querySelector('.v-vol'));
+    if (!open) return;
+    const act = (key, fn, cls = '') => el('button', { class: 'btn btn-sm ' + cls, type: 'button', onclick: () => { this.openActions = null; fn(); } }, t(key, { n: m.name }));
+    const row = el('div', { class: 'm-actions' });
+    if (Room.has('grant') && !Room.guestControl) row.append(act(m.control ? 'room.takeControl' : 'room.giveControl', () => Room.grant(m.id, !m.control)));
+    if (Room.has('promote')) row.append(act('room.makeHost', () => confirm(t('room.makeHostQ', { n: m.name })) && Room.promote(m.id)));
+    if (Room.has('kick')) row.append(act('room.kick', () => confirm(t('room.kickQ', { n: m.name })) && Room.kick(m.id), 'btn-danger'));
+    li.append(row);
   },
   error(text) { $('#roomErr').textContent = text; },
   system(text) { this.line(el('div', { class: 'msg sys' }, text)); },
@@ -615,5 +689,112 @@ const RoomUI = {
     const log = $('#chatLog');
     log.append(node);
     log.scrollTop = log.scrollHeight;
+  },
+};
+
+/* A chat message (or voice note) while the room card is closed or Sahra is in the background:
+   a soft chime, a count on the room buttons, and a toast (a system notification when in the background). */
+const ChatAlert = {
+  lastChime: 0,
+  arrived(name, text) {
+    const open = !$('#roomDrawer').classList.contains('hidden');
+    const away = document.hidden || !document.hasFocus();
+    if (open && !away) return;
+    const reaction = /^\p{Extended_Pictographic}️?$/u.test(String(text).trim());
+    if (reaction && App.screen === 'player' && !away) return; // it floats over the video already
+    if (!open) { Room.unread++; this.badge(); }
+    if (settings.get().chatSound !== false) this.chime();
+    const line = `${name}: ${text}`.slice(0, 140);
+    if (away && typeof Notification === 'function' && Notification.permission === 'granted') {
+      try {
+        const n = new Notification('Sahra', { body: line, silent: true, tag: 'sahra-chat' });
+        n.onclick = () => { window.focus(); App.toggleDrawer(true); };
+      } catch {}
+    } else if (!open) toast(line, 4000, { label: t('chat.open'), onclick: () => App.toggleDrawer(true) });
+  },
+  clear() { Room.unread = 0; this.badge(); },
+  badge() {
+    const v = Room.unread ? String(Math.min(Room.unread, 99)) : '';
+    for (const b of [$('#roomPill'), $('#playerRoomBtn')]) if (b) b.dataset.unread = v;
+  },
+  /** Two short soft notes, made on the spot (no sound file). At most one every 1.5 s. */
+  chime() {
+    const now = Date.now();
+    if (now - this.lastChime < 1500) return;
+    this.lastChime = now;
+    try {
+      const ctx = (this.ctx ||= new AudioContext());
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const t0 = ctx.currentTime;
+      [[880, 0], [1320, 0.12]].forEach(([f, d]) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t0 + d);
+        g.gain.exponentialRampToValueAtTime(0.18, t0 + d + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.35);
+        o.connect(g).connect(ctx.destination);
+        o.start(t0 + d); o.stop(t0 + d + 0.4);
+      });
+    } catch {}
+  },
+};
+
+/* The watch-party card moves: drag it by its header anywhere in the window (it stays where it was put,
+   also next time). Double-click the header to put it back in the corner. Phones keep it full width. */
+const PartyDrag = {
+  KEY: 'sahra.partyPos',
+  narrow: () => matchMedia('(max-width: 640px)').matches,
+  bind() {
+    const d = $('#roomDrawer'), head = d.querySelector('.party-head');
+    head.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('button, a, input') || this.narrow() || !d.offsetParent) return;
+      e.preventDefault();
+      const r = d.getBoundingClientRect(), p = d.offsetParent.getBoundingClientRect();
+      const dx = e.clientX - r.left, dy = e.clientY - r.top;
+      head.setPointerCapture(e.pointerId);
+      d.classList.add('dragging');
+      document.documentElement.classList.add('dragging-party');
+      getSelection()?.removeAllRanges();
+      const move = (ev) => this.place(ev.clientX - dx - p.left, ev.clientY - dy - p.top);
+      const up = () => {
+        head.removeEventListener('pointermove', move);
+        d.classList.remove('dragging');
+        document.documentElement.classList.remove('dragging-party');
+        const pos = this.pos();
+        if (pos) localStorage.setItem(this.KEY, JSON.stringify(pos));
+      };
+      head.addEventListener('pointermove', move);
+      head.addEventListener('pointerup', up, { once: true });
+      head.addEventListener('pointercancel', up, { once: true });
+    });
+    head.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) { localStorage.removeItem(this.KEY); this.reset(); } });
+    window.addEventListener('resize', () => this.restore());
+  },
+  /** Where the card is, as fractions of the free space (so it stays on screen when the window is resized). */
+  pos() {
+    const d = $('#roomDrawer'), p = d.offsetParent;
+    if (!p || !d.style.left) return null;
+    const fx = parseFloat(d.style.left) / Math.max(1, p.clientWidth - d.offsetWidth);
+    const fy = parseFloat(d.style.top) / Math.max(1, p.clientHeight - 120);
+    return { fx: Math.min(1, Math.max(0, fx)), fy: Math.min(1, Math.max(0, fy)) };
+  },
+  place(x, y) {
+    const d = $('#roomDrawer'), p = d.offsetParent;
+    if (!p) return;
+    const m = 8;
+    x = Math.max(m, Math.min(x, p.clientWidth - d.offsetWidth - m));
+    y = Math.max(m, Math.min(y, p.clientHeight - Math.min(d.scrollHeight, 420) - m)); // keep most of it on screen
+    Object.assign(d.style, { left: x + 'px', top: y + 'px', right: 'auto', maxHeight: p.clientHeight - y - m + 'px' });
+  },
+  reset() { Object.assign($('#roomDrawer').style, { left: '', top: '', right: '', maxHeight: '' }); },
+  /** Put the card back where it was left (called when it opens and when the window size changes). */
+  restore() {
+    const d = $('#roomDrawer');
+    if (this.narrow()) return this.reset();
+    let pos = null;
+    try { pos = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch {}
+    if (!pos || d.classList.contains('hidden') || !d.offsetParent) return;
+    const p = d.offsetParent;
+    this.place(pos.fx * (p.clientWidth - d.offsetWidth), pos.fy * (p.clientHeight - 120));
   },
 };

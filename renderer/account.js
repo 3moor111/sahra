@@ -113,6 +113,23 @@ const Account = {
     this.emit();
   },
 
+  /** Erase the account for good: profile, friendships, watch history and the sign-in itself
+   *  (supabase/migration-2026-12-delete-account.sql). Then forget it on this device too. */
+  async deleteAccount() {
+    if (!this.sb || !this.user) throw new Error(t('acc.deleteNoAccount'));
+    const { error } = await this.sb.rpc('delete_my_account');
+    if (error) throw new Error(/function .*delete_my_account|PGRST202/i.test(error.message + error.code) ? t('acc.deleteUnavailable') : error.message);
+    await this.setPresence(null).catch(() => {});
+    this.channels?.forEach((c) => this.sb.removeChannel(c));
+    this.channels = [];
+    await this.sb.auth.signOut({ scope: 'local' }).catch(() => {}); // the session is gone on the server already
+    localStorage.removeItem('sahra.local');
+    localStorage.removeItem('sahra.history');
+    Object.assign(this, { user: null, profile: null, friends: [], history: [], local: false });
+    this.online.clear();
+    this.emit();
+  },
+
   useLocal() { this.local = true; localStorage.setItem('sahra.local', '1'); this.loadLocalHistory(); this.emit(); },
 
   async afterSignIn(user) {

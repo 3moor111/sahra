@@ -254,6 +254,7 @@ const App = {
     const d = $('#roomDrawer');
     if (!Room.inRoom) return d.classList.add('hidden');
     d.classList.toggle('hidden', !(force ?? d.classList.contains('hidden')));
+    if (!d.classList.contains('hidden')) { ChatAlert.clear(); PartyDrag.restore(); }
   },
 
   renderCorner() {
@@ -354,7 +355,15 @@ const App = {
     const box = $('#sideRecent');
     const seen = new Set();
     const items = (Account.history || []).filter((h) => h.title && !(h.duration && h.position / h.duration > 0.95) && !seen.has(h.title) && seen.add(h.title)).slice(0, 8);
+    // The start screen re-renders on every room, friend and progress update: rebuild this row only when what
+    // it shows changed, so the cards don't flash and replay their entrance (and an open "Clear all?" stays).
+    const sig = JSON.stringify([settings.get().lang, items.map((h) => [h.title, h.kind, h.source?.image || h.source?.art || '', h.duration ? Math.round((h.position / h.duration) * 100) : 0])]);
+    if (sig === this.recentSig) return;
+    const firstShow = this.recentSig === undefined;
+    this.recentSig = sig;
     if (!items.length) return box.replaceChildren();
+    const scrolled = box.querySelector('.cw-row')?.scrollLeft || 0;
+    box.classList.toggle('cw-static', !firstShow); // only the first appearance animates
     const actions = el('div', { class: 'cw-actions' });
     const showClear = () => actions.replaceChildren(el('button', { class: 'cw-clear', type: 'button', onclick: askClear }, icon('i-trash'), t('cw.clear')));
     const askClear = () => {
@@ -377,6 +386,7 @@ const App = {
       el('button', { class: 'cw-remove', type: 'button', title: t('cw.remove'), 'aria-label': `${t('cw.remove')}: ${h.title}`, onclick: () => this.removeRecent(h, item) }, icon('i-x')));
       return item;
     })));
+    if (scrolled) box.querySelector('.cw-row').scrollLeft = scrolled;
   },
 
   async removeRecent(h, item) {
@@ -1192,7 +1202,7 @@ const App = {
       settings.set({ together: true });
       this.toggleDrawer(true);
     } catch (e) {
-      const msg = e.message === 'Room not found' ? t('room.notFound') : e.message;
+      const msg = e.message === 'Room not found' ? t('room.notFound') : e.message; // older room.js gave the raw text
       RoomUI.error(msg); toast(msg);
     }
   },
@@ -1203,6 +1213,10 @@ const App = {
     $('#btnLeave').addEventListener('click', () => { Room.leave(); $('#chatLog').innerHTML = ''; });
     $('#copyCode').addEventListener('click', () => navigator.clipboard.writeText(Room.code).then(() => toast(t('room.codeCopied')), () => toast(t('room.code') + ': ' + Room.code)));
     $('#guestCtl').addEventListener('change', (e) => Room.send({ type: 'settings', guestControl: e.target.checked }));
+    PartyDrag.bind();
+    $('#lockRoom').addEventListener('change', (e) => Room.setLocked(e.target.checked));
+    $('#setChatSound').checked = settings.get().chatSound !== false;
+    $('#setChatSound').addEventListener('change', (e) => { settings.set({ chatSound: e.target.checked }); if (e.target.checked) ChatAlert.chime(); });
     $('#addFriendForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!Account.signedIn) return toast(t('friends.signin'));
@@ -1317,6 +1331,7 @@ const App = {
     $('#meName').textContent = me.name;
     $('#meStatus').textContent = Account.signedIn ? '@' + me.username + ' · ' + t('status.online') : t('status.localOnly');
     $('#btnSignOut').classList.toggle('hidden', !Account.signedIn && !Account.local);
+    $('#btnDeleteAcc').classList.toggle('hidden', !Account.signedIn);
     $('#setLang').value = s.lang;
     $('#setLiveFmt').value = s.liveFmt;
     $('#setServer').value = s.server === DEFAULT_SERVER ? '' : s.server;
@@ -1358,6 +1373,17 @@ const App = {
       applyI18n();
       this.renderSettings();
       toast(lang === 'ar' ? 'تم الحفظ' : 'Saved');
+    });
+    $('#btnDeleteAcc').addEventListener('click', async () => {
+      if (!confirm(t('acc.deleteQ', { n: Account.me.username || Account.me.name }))) return;
+      const b = $('#btnDeleteAcc');
+      b.disabled = true;
+      try {
+        if (Room.inRoom) Room.leave();
+        await Account.deleteAccount();
+        toast(t('acc.deleted'), 6000);
+        this.go(Account.configured ? 'auth' : 'menu', { replace: true });
+      } catch (e) { toast(e.message, 6000); } finally { b.disabled = false; }
     });
     $('#btnSignOut').addEventListener('click', async () => { if (Room.inRoom) Room.leave(); await Account.signOut(); this.go(Account.configured ? 'auth' : 'menu', { replace: true }); });
   },

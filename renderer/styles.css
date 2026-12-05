@@ -394,9 +394,10 @@ main#screens { position: absolute; inset: 0; }
 @keyframes float-up { 0% { opacity: 0; transform: translateY(20px) scale(0.6); } 15% { opacity: 1; transform: translateY(0) scale(1.1); } 100% { opacity: 0; transform: translateY(-360px) scale(1); } }
 
 /* ---------- Watch party card ---------- */
-.party { position: absolute; z-index: 40; top: 64px; inset-inline-end: 18px; width: 340px; max-height: calc(100% - 82px); border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow); animation: party-in var(--slow) var(--ease); }
+.party { position: absolute; z-index: 40; top: 64px; inset-inline-end: 18px; width: 340px; max-height: calc(100% - 82px); border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow); animation: party-in var(--slow) var(--ease); overflow-y: auto; overscroll-behavior: contain; }
 @keyframes party-in { from { opacity: 0; transform: translateY(-10px) scale(0.97); } }
 .party-head { display: flex; align-items: flex-start; justify-content: space-between; }
+@media (min-width: 641px) { .party-head { cursor: grab; touch-action: none; user-select: none; } .party.dragging { animation: none; } html.dragging-party, html.dragging-party * { user-select: none !important; } .party.dragging .party-head { cursor: grabbing; } }
 .party-head b { font-size: 17px; }
 .party-head p { display: flex; align-items: center; gap: 6px; }
 .party-code { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; border: 1px dashed var(--line-2); background: rgb(var(--fg-rgb) / 0.03); }
@@ -428,6 +429,11 @@ main#screens { position: absolute; inset: 0; }
 .v-badge .ic { width: 17px; height: 17px; }
 .v-link { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); animation: pulse 1.4s infinite; }
 .v-volbtn { width: 32px; height: 32px; border-radius: 10px; }
+.m-more { width: 32px; height: 32px; border-radius: 10px; }
+.m-more[aria-expanded="true"] { background: var(--bg-3); color: var(--text); }
+.m-actions { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding-inline-start: 42px; }
+#roomPill, #playerRoomBtn { position: relative; }
+#roomPill[data-unread]:not([data-unread=""])::after, #playerRoomBtn[data-unread]:not([data-unread=""])::after { content: attr(data-unread); position: absolute; top: -6px; inset-inline-end: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
 .v-volbtn .ic { width: 18px; height: 18px; }
 .v-volbtn[aria-expanded="true"] { background: var(--bg-3); color: var(--text); }
 .v-vol { flex-basis: 100%; display: flex; align-items: center; gap: 10px; padding: 4px 0 2px 40px; color: var(--muted); font-size: 13px; }
@@ -997,6 +1003,7 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .cw-clear:focus-visible, .cw-remove:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .cw-item { position: relative; flex: none; scroll-snap-align: start; animation: card-in 520ms var(--ease) backwards; animation-delay: calc(var(--i, 0) * 50ms + 300ms); transition: opacity 200ms var(--ease), transform 200ms var(--ease); }
 .cw-item .cw-card { animation: none; }
+.cw-static .cw-item { animation: none; }
 .cw-item.removing { opacity: 0; transform: scale(.9); }
 .cw-remove { position: absolute; top: 8px; inset-inline-end: 8px; z-index: 2; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(0, 0, 0, .62); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, .14); opacity: 0; transform: scale(.8); transition: opacity var(--fast), transform var(--fast) var(--ease), background var(--fast); }
 .cw-remove .ic { width: 15px; height: 15px; stroke-width: 2.4; }

@@ -24,12 +24,26 @@ public class SahraWebViewClient extends BridgeWebViewClient {
 
     public SahraWebViewClient(Bridge bridge) { super(bridge); }
 
+    /**
+     * Audio-only music (media-core.js) plays YouTube's audio file in an <audio> element that goes through
+     * Web Audio (EQ, loudness). Web Audio only gets the sound of a CORS-readable file, and googlevideo
+     * answers CORS for YouTube's own pages only, so these files (and only these: the YouTube player's
+     * own videos are left alone) come through MediaProxy, which adds the header. They are the streams
+     * of the two clients media-core.js asks as: c=VISIONOS or c=IOS_PRODUCER.
+     */
+    private static boolean isAudioOnlyStream(Uri u) {
+        String host = u.getHost();
+        if (host == null || !host.endsWith(".googlevideo.com")) return false;
+        String c = u.getQueryParameter("c");
+        return "VISIONOS".equals(c) || "IOS_PRODUCER".equals(c);
+    }
+
     @Override
     public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
         Uri u = req.getUrl();
         String scheme = u.getScheme(), host = u.getHost();
         if (host != null && ("http".equals(scheme) || "https".equals(scheme))
-            && "GET".equalsIgnoreCase(req.getMethod()) && !req.isForMainFrame() && !PASS.matcher(host).find()) {
+            && "GET".equalsIgnoreCase(req.getMethod()) && !req.isForMainFrame() && (!PASS.matcher(host).find() || isAudioOnlyStream(u))) {
             WebResourceResponse r = MediaProxy.fetch(u.toString(), req.getRequestHeaders());
             if (r != null) return r;
         }

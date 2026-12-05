@@ -42,6 +42,7 @@
       <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8"/></symbol>
       <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/></symbol>
@@ -376,6 +377,7 @@
             <span class="avatar avatar-lg" id="meAvatar"></span>
             <div class="grow"><h2 id="meName">Guest</h2><p class="muted small" id="meStatus"></p></div>
             <button class="btn btn-ghost btn-danger" id="btnSignOut" type="button"><svg class="ic"><use href="#i-logout"/></svg><span data-i18n="auth.signout">Sign out</span></button>
+            <button class="btn btn-ghost btn-danger hidden" id="btnDeleteAcc" type="button"><svg class="ic"><use href="#i-trash"/></svg><span data-i18n="acc.delete">Delete account</span></button>
           </div>
           <div class="settings-grid">
             <section class="panel glass">
@@ -425,6 +427,7 @@
                   <button class="tab" type="button" data-mode="ptt" data-i18n="voice.ptt">Push to talk</button>
                 </div>
               </div>
+              <label class="switch"><input type="checkbox" id="setChatSound" /><span class="track"><i></i></span><span data-i18n="chat.soundSetting">Sound for new chat messages</span></label>
               <div class="field" id="pttField"><span data-i18n="voice.pttKey">Push-to-talk key</span>
                 <div class="ptt-row"><button id="setPttKey" class="btn key-cap" type="button">`</button><small class="muted" data-i18n="voice.pttHint">Hold it while Sahra is the active window. Click to choose another key.</small></div>
               </div>
@@ -452,6 +455,7 @@
       </div>
       <ul id="memberList" class="hidden"></ul><b id="roomCode" class="hidden"></b>
       <label id="guestCtlRow" class="switch"><input type="checkbox" id="guestCtl" /><span class="track"><i></i></span><span data-i18n="room.guestCtl">Guests can pause and seek</span></label>
+      <label id="lockRow" class="switch hidden"><input type="checkbox" id="lockRoom" /><span class="track"><i></i></span><span data-i18n="room.lock">Lock the room (no one new can join)</span></label>
       <span class="micro" data-i18n="party.chat">Chat</span>
       <div id="chatLog" class="chat" aria-live="polite"></div>
       <div class="reactions" id="reactions">

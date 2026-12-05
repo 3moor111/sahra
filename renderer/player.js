@@ -557,6 +557,9 @@ class AudioEngine {
 
   makeEl(host) {
     const a = el('audio', { preload: 'auto' });
+    // Web Audio (EQ, loudness) hears a file from another site only when it is read with CORS. The desktop app
+    // adds the header in main.js; on Android the native proxy does (SahraWebViewClient.isAudioOnlyStream).
+    a.crossOrigin = 'anonymous';
     a.style.display = 'none';
     host.append(a);
     a.addEventListener('timeupdate', () => { if (a === this.activeEl()) this.emit('state', this.readState(a)); });
