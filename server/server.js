@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const PORT = process.env.PORT || 8787;
 const rooms = new Map(); // code -> { code, hostId, members: Map(id -> {ws,name,color,voice}), source, state }
 // Clients only use what the server announces: voice UI, keep-alive pings, and resuming a room after a dropped connection.
-const FEATURES = ['voice', 'voice-msg', 'ping', 'resume', 'clock', 'ice'];
+const FEATURES = ['voice', 'voice-msg', 'ping', 'resume', 'clock', 'ice', 'kick', 'lock', 'grant', 'promote'];
 const VOICE_MSG_MAX = 700 * 1024; // base64 audio (~60 s of Opus at 24 kbps is ~240 KB)
 // Limits on what one connection may send (a client can be anything, not only the Sahra app).
 const CHAT_MAX = 1000;
@@ -16,6 +16,14 @@ const MSG_BURST = 250, MSG_WINDOW_MS = 5000; // at most 250 messages of any kind
 const TIME_MAX = 1e6; // seconds (about 11 days)
 const RATE_MIN = 0.1, RATE_MAX = 4;
 const SYNC_ACTIONS = ['play', 'pause', 'seek', 'heartbeat'];
+// Limits on rooms and on how hard one address may knock. Room codes are 6 of 32 characters (about 1e9),
+// so a few wrong codes a minute per address make guessing a live room hopeless.
+const ROOM_MAX = Number(process.env.ROOM_MAX) || 20; // people in one room
+const CONN_MAX = Number(process.env.MAX_CONNECTIONS) || 1000; // open connections on the whole server
+const CONN_PER_IP = Number(process.env.MAX_CONNECTIONS_PER_IP) || 40; // many people can share one address (mobile carriers)
+const JOIN_BURST = 20, JOIN_WINDOW_MS = 60000; // join attempts per address per minute
+const JOIN_FAIL_MAX = 30, JOIN_FAIL_WINDOW_MS = 10 * 60000; // wrong room codes per address per 10 minutes
+const BANNED_MAX = 200; // removed people remembered per room
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const num = (v, min, max, fallback) => { const n = typeof v === 'number' ? v : Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback; };
 
@@ -100,7 +108,7 @@ const PAGE = (title, body) => `<!doctype html><html lang="en"><meta charset="utf
 const HOME = PAGE('Sahra', `<h1>Sahra</h1><div class="ar" lang="ar">سهرة</div>
 <p>Sahra is a desktop app for Windows and Mac for watching together with family and friends: your IPTV playlist, YouTube, video files, a shared screen or any website link, with playback kept in sync for everyone in the room.</p>
 <p>Sign in with a username or with your Google account to see which friends are online, invite them to a room and keep your watch history.</p>`);
-const PRIVACY = PAGE('Sahra privacy policy', `<h1>Privacy policy</h1><p>Last updated 29 November 2026</p>
+const PRIVACY = PAGE('Sahra privacy policy', `<h1>Privacy policy</h1><p>Last updated 5 December 2026</p>
 <h2>What we keep</h2><ul>
 <li><b>Your account:</b> a username, the name you show to others and a colour. If you sign in with Google we receive your name and email address from Google, only to create and sign in to your account.</li>
 <li><b>Friends and presence:</b> your friend list, and whether you are online and in a room, so friends can see it.</li>
@@ -108,7 +116,7 @@ const PRIVACY = PAGE('Sahra privacy policy', `<h1>Privacy policy</h1><p>Last upd
 <h2>What stays on your computer</h2><p>IPTV playlist addresses, usernames and passwords are stored only on your device, encrypted by your operating system, and are never sent to us.</p>
 <h2>Rooms</h2><p>When you watch together, the room server passes playback commands, chat messages and connection details between the people in the room. Rooms are not stored after everyone leaves.</p>
 <h2>Sharing</h2><p>We do not sell your data or share it with advertisers. Account data is stored with our database provider, Supabase.</p>
-<h2>Deleting your data</h2><p>You can ask us to delete your account and everything linked to it at any time through the support email shown on Google's sign-in screen for Sahra.</p>`);
+<h2>Deleting your data</h2><p>You can delete your account at any time in the app: <b>Settings &gt; Delete account</b>. This erases your profile, your friend list (on both sides) and your watch history right away, and removes your sign-in. It cannot be undone. Data kept only on your device (IPTV logins, settings) is removed when you uninstall the app. If you can no longer open the app, ask us through the support email shown on Google's sign-in screen for Sahra and we will delete it for you.</p>`);
 
 const server = http.createServer((req, res) => {
   const path = (req.url || '/').split('?')[0];
@@ -132,10 +140,34 @@ const send = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)
 function broadcast(room, msg, exceptId) {
   for (const [id, m] of room.members) if (id !== exceptId) send(m.ws, msg);
 }
-const memberList = (room) => [...room.members].map(([id, m]) => ({ id, name: m.name, color: m.color, host: id === room.hostId, voice: m.voice || null }));
+// Who is knocking: Render sits behind Cloudflare, which puts the visitor's address in cf-connecting-ip.
+function clientIp(req) {
+  const h = req.headers || {};
+  const v = h['cf-connecting-ip'] || h['true-client-ip'] || String(h['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || '';
+  return String(v).slice(0, 64);
+}
+const byIp = new Map(); // address -> { conns, joins: [times], fails: [times] }
+const ipInfo = (ip) => { let o = byIp.get(ip); if (!o) byIp.set(ip, (o = { conns: 0, joins: [], fails: [] })); return o; };
+const recent = (list, windowMs, now) => { while (list.length && now - list[0] > windowMs) list.shift(); return list; };
+setInterval(() => { // forget quiet addresses
+  const now = Date.now();
+  for (const [ip, o] of byIp) if (!o.conns && !recent(o.joins, JOIN_WINDOW_MS, now).length && !recent(o.fails, JOIN_FAIL_WINDOW_MS, now).length) byIp.delete(ip);
+}, 60000).unref();
+
+const memberList = (room) => [...room.members].map(([id, m]) => ({ id, name: m.name, color: m.color, host: id === room.hostId, voice: m.voice || null, control: !!m.control }));
 const voiceState = (msg) => ({ muted: !!msg.muted, deafened: !!msg.deafened });
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  const ip = clientIp(req || {});
+  const knock = ipInfo(ip);
+  ws.on('error', () => {});
+  // Too many connections (server-wide or from one address): say why, then hang up.
+  if (wss.clients.size > CONN_MAX || knock.conns >= CONN_PER_IP) {
+    send(ws, { type: 'error', code: 'busy', message: 'The room server is busy. Try again in a minute.' });
+    return ws.close(1013, 'busy');
+  }
+  knock.conns++;
+  ws.on('close', () => { knock.conns--; });
   const id = newId();
   const token = crypto.randomBytes(12).toString('hex'); // private: lets this person resume their place after a dropped connection
   let room = null;
@@ -143,7 +175,7 @@ wss.on('connection', (ws) => {
   let winStart = 0, winCount = 0, chatTimes = [];
   ws.isAlive = true;
   ws.on('pong', () => (ws.isAlive = true));
-  ws.on('error', () => {});
+  const refuse = (code, message) => send(ws, { type: 'error', code, message });
   send(ws, { type: 'hello', id, token, now: Date.now(), features: FEATURES });
 
   ws.on('message', (raw) => {
@@ -165,39 +197,55 @@ wss.on('connection', (ws) => {
       case 'create': {
         if (room) return;
         const code = newCode();
-        room = { code, hostId: id, members: new Map(), source: null, state: null, guestControl: false };
+        room = { code, hostId: id, members: new Map(), source: null, state: null, guestControl: false, locked: false, banned: new Set() };
         rooms.set(code, room);
-        room.members.set(id, { ws, name, color, token, device });
-        send(ws, { type: 'joined', code, you: id, hostId: id, members: memberList(room), source: null, state: null, guestControl: false });
+        room.members.set(id, { ws, name, color, token, device, kick });
+        send(ws, { type: 'joined', code, you: id, hostId: id, members: memberList(room), source: null, state: null, guestControl: false, locked: false });
         break;
       }
       case 'join': {
         if (room) return;
         const r = rooms.get(str(msg.code, 16).toUpperCase());
-        if (!r) return send(ws, { type: 'error', message: 'Room not found' });
-        room = r;
-        clearTimeout(room.emptyTimer);
         // Coming back after a dropped connection: take over the old (dead) connection's place,
         // including host and the source they own, without a "left / joined" for everyone.
         const rs = msg.resume && typeof msg.resume === 'object' ? msg.resume : {};
+        const rsToken = typeof rs.token === 'string' ? rs.token : '';
         let oldId = str(rs.id, 64);
-        let old = room.members.get(oldId);
-        let resumed = !!(old && typeof rs.token === 'string' && rs.token && old.token === rs.token);
+        let old = r?.members.get(oldId);
+        let resumed = !!(old && rsToken && old.token === rsToken);
+        // Rate limit fresh joins per address (each try may come on a new connection). A valid resume is exempt:
+        // a dropped connection must always be able to come back.
+        const now = Date.now();
+        if (!resumed) {
+          if (recent(knock.joins, JOIN_WINDOW_MS, now).length >= JOIN_BURST || recent(knock.fails, JOIN_FAIL_WINDOW_MS, now).length >= JOIN_FAIL_MAX)
+            return refuse('rate', 'Too many tries. Wait a minute and try again.');
+          knock.joins.push(now);
+        }
+        if (!r) { knock.fails.push(now); return refuse('not-found', 'Room not found'); }
+        // Removed by the host: neither the old place's token nor this install may come back.
+        if ((rsToken && r.banned.has('t:' + rsToken)) || (device && r.banned.has('d:' + device)))
+          return refuse('kicked', 'You were removed from this room.');
         // The same device is already in the room on a connection that died without closing (a Mac waking from
         // sleep, Wi-Fi switching): that is this person, not a second one. Take its place the same way.
         if (!resumed && device) {
-          const same = [...room.members].find(([, m]) => m.device === device);
+          const same = [...r.members].find(([, m]) => m.device === device);
           if (same) { [oldId, old] = same; resumed = true; }
         }
+        if (!resumed && r.locked) return refuse('locked', 'This room is locked.');
+        if (!resumed && r.members.size >= ROOM_MAX) return refuse('full', `This room is full (${ROOM_MAX} people).`);
+        room = r;
+        clearTimeout(room.emptyTimer);
+        const carried = {}; // what the old place had that this one keeps
         if (resumed) {
           old.replaced = true;
+          if (old.control) carried.control = true;
           room.members.delete(oldId);
           if (room.hostId === oldId) room.hostId = id;
           if (room.source?.ownerId === oldId) room.source.ownerId = id;
           try { old.ws.terminate(); } catch {}
         }
-        room.members.set(id, { ws, name, color, token, device });
-        send(ws, { type: 'joined', code: room.code, you: id, hostId: room.hostId, members: memberList(room), source: room.source, state: room.state, guestControl: room.guestControl, resumed });
+        room.members.set(id, { ws, name, color, token, device, kick, ...carried });
+        send(ws, { type: 'joined', code: room.code, you: id, hostId: room.hostId, members: memberList(room), source: room.source, state: room.state, guestControl: room.guestControl, locked: room.locked, resumed });
         broadcast(room, resumed
           ? { type: 'members', members: memberList(room), hostId: room.hostId, resumed: { from: oldId, to: id } }
           : { type: 'members', members: memberList(room), joined: { id, name, color } }, id);
@@ -235,8 +283,44 @@ wss.on('connection', (ws) => {
       case 'settings':
         if (!room || id !== room.hostId) return;
         room.guestControl = !!msg.guestControl;
-        broadcast(room, { type: 'settings', guestControl: room.guestControl });
+        broadcast(room, { type: 'settings', guestControl: room.guestControl, locked: room.locked });
         break;
+      case 'lock': // host: no new people (those in the room can still come back after a dropped connection)
+        if (!room || id !== room.hostId) return;
+        room.locked = !!msg.locked;
+        broadcast(room, { type: 'settings', guestControl: room.guestControl, locked: room.locked });
+        break;
+      case 'grant': { // host lets one guest play, pause, seek and change what plays (or takes it back)
+        if (!room || id !== room.hostId) return;
+        const m = room.members.get(str(msg.id, 64));
+        if (!m || msg.id === id) return;
+        m.control = !!msg.control;
+        broadcast(room, { type: 'members', members: memberList(room), hostId: room.hostId, granted: { id: msg.id, control: m.control } });
+        break;
+      }
+      case 'promote': { // host hands the room to someone else
+        if (!room || id !== room.hostId) return;
+        const to = str(msg.id, 64);
+        if (!room.members.has(to) || to === id) return;
+        room.hostId = to;
+        room.members.get(to).control = false; // the host controls anyway
+        broadcast(room, { type: 'members', members: memberList(room), hostId: room.hostId, promoted: { from: id, to } });
+        break;
+      }
+      case 'kick': { // host removes someone; they cannot come back with the same token or app install
+        if (!room || id !== room.hostId) return;
+        const targetId = str(msg.id, 64);
+        const target = room.members.get(targetId);
+        if (!target || targetId === id) return;
+        if (room.banned.size < BANNED_MAX) {
+          room.banned.add('t:' + target.token);
+          if (target.device) room.banned.add('d:' + target.device);
+        }
+        send(target.ws, { type: 'kicked', code: room.code });
+        target.kick();
+        try { target.ws.close(4000, 'removed'); } catch {}
+        break;
+      }
       case 'chat':
         if (!room) return;
       { const text = str(msg.text, CHAT_MAX);
@@ -294,7 +378,8 @@ wss.on('connection', (ws) => {
     }
   }
 
-  function leave(intentional) {
+  function kick() { leave(false, true); }
+  function leave(intentional, kicked) {
     if (!room) return;
     if (!room.members.has(id)) { room = null; return; } // this connection was taken over by a resume
     room.members.delete(id);
@@ -307,14 +392,16 @@ wss.on('connection', (ws) => {
       else r.emptyTimer = setTimeout(() => { if (r.members.size === 0) rooms.delete(r.code); }, 120000);
     } else {
       if (room.hostId === id) room.hostId = room.members.keys().next().value; // hand host to next member
-      broadcast(room, { type: 'members', members: memberList(room), left: id, hostId: room.hostId });
+      broadcast(room, kicked === true
+        ? { type: 'members', members: memberList(room), left: id, hostId: room.hostId, kicked: true }
+        : { type: 'members', members: memberList(room), left: id, hostId: room.hostId });
     }
     room = null;
   }
   ws.on('close', leave);
 });
 
-function canControl(room, id) { return id === room.hostId || room.guestControl; }
+function canControl(room, id) { return id === room.hostId || room.guestControl || !!room.members.get(id)?.control; }
 
 setInterval(() => {
   for (const ws of wss.clients) {
