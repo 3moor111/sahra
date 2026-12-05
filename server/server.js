@@ -158,6 +158,7 @@ wss.on('connection', (ws) => {
 
   function handle(msg) {
     const name = str(msg.name, 32) || 'Guest';
+    const device = str(msg.device, 64); // the same app install across its connections ('' from older apps)
     const color = typeof msg.color === 'string' && /^#[0-9a-f]{6}$/i.test(msg.color) ? msg.color : '#B3261E';
 
     switch (msg.type) {
@@ -166,7 +167,7 @@ wss.on('connection', (ws) => {
         const code = newCode();
         room = { code, hostId: id, members: new Map(), source: null, state: null, guestControl: false };
         rooms.set(code, room);
-        room.members.set(id, { ws, name, color, token });
+        room.members.set(id, { ws, name, color, token, device });
         send(ws, { type: 'joined', code, you: id, hostId: id, members: memberList(room), source: null, state: null, guestControl: false });
         break;
       }
@@ -179,9 +180,15 @@ wss.on('connection', (ws) => {
         // Coming back after a dropped connection: take over the old (dead) connection's place,
         // including host and the source they own, without a "left / joined" for everyone.
         const rs = msg.resume && typeof msg.resume === 'object' ? msg.resume : {};
-        const oldId = str(rs.id, 64);
-        const old = room.members.get(oldId);
-        const resumed = !!(old && typeof rs.token === 'string' && rs.token && old.token === rs.token);
+        let oldId = str(rs.id, 64);
+        let old = room.members.get(oldId);
+        let resumed = !!(old && typeof rs.token === 'string' && rs.token && old.token === rs.token);
+        // The same device is already in the room on a connection that died without closing (a Mac waking from
+        // sleep, Wi-Fi switching): that is this person, not a second one. Take its place the same way.
+        if (!resumed && device) {
+          const same = [...room.members].find(([, m]) => m.device === device);
+          if (same) { [oldId, old] = same; resumed = true; }
+        }
         if (resumed) {
           old.replaced = true;
           room.members.delete(oldId);
@@ -189,7 +196,7 @@ wss.on('connection', (ws) => {
           if (room.source?.ownerId === oldId) room.source.ownerId = id;
           try { old.ws.terminate(); } catch {}
         }
-        room.members.set(id, { ws, name, color, token });
+        room.members.set(id, { ws, name, color, token, device });
         send(ws, { type: 'joined', code: room.code, you: id, hostId: room.hostId, members: memberList(room), source: room.source, state: room.state, guestControl: room.guestControl, resumed });
         broadcast(room, resumed
           ? { type: 'members', members: memberList(room), hostId: room.hostId, resumed: { from: oldId, to: id } }
