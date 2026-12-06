@@ -1,7 +1,7 @@
 {
   "name": "sahra",
   "productName": "Sahra",
-  "version": "0.4.4",
+  "version": "0.5.0",
   "description": "Watch together: IPTV (Xtream / M3U), YouTube, music with synced lyrics, video files, screen share and any website, in sync for everyone in the room.",
   "main": "main.js",
   "scripts": {
@@ -31,6 +31,7 @@
       "node_modules/hls.js/dist/hls.min.js",
       "node_modules/mpegts.js/dist/mpegts.js",
       "node_modules/@supabase/supabase-js/dist/umd/supabase.js",
+      "node_modules/adhan/lib/bundles/adhan.umd.min.js",
       "node_modules/@fontsource/readex-pro/*.css",
       "node_modules/@fontsource/readex-pro/files/*-normal.woff2",
       "package.json",
@@ -99,6 +100,7 @@
     "@fontsource/readex-pro": "^5.3.0",
     "@ghostery/adblocker-electron": "^2.20.3",
     "@supabase/supabase-js": "^2.119.2",
+    "adhan": "^4.4.6",
     "electron-updater": "^6.8.11",
     "hls.js": "^1.7.4",
     "mpegts.js": "^1.8.2",

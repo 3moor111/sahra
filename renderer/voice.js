@@ -56,6 +56,50 @@ function micError(e) {
 
 const VOICE_VOL_KEY = 'sahra.voiceVolumes';
 
+/* ---------- Voice ducking ----------
+ * While someone in the call talks, the film drops to a share of the person's own volume and comes back
+ * about half a second after they stop (Player.setDuck; the person's volume setting is never changed).
+ * Against pumping: a sound counts as speech only once it has lasted DUCK_MIN_TALK, short gaps between
+ * words keep it going (DUCK_GAP), the film waits DUCK_HOLD before coming back, and the level glides down
+ * (attack) and back up (release) instead of jumping. Optional in Settings → Voice. */
+const DUCK_LEVELS = { light: 0.5, medium: 0.3, strong: 0.15 };
+const DUCK_MIN_TALK = 150; // ms of sound before it counts as speech (a cough, a click or a laugh's first beat don't)
+const DUCK_GAP = 250; // ms of quiet that ends a run of sound
+const DUCK_HOLD = 500; // ms after the last sound before the film comes back
+const DUCK_ATTACK = 0.15; // s down
+const DUCK_RELEASE = 0.6; // s back up
+
+const Duck = {
+  level: 1, // factor sent to the player now
+  get enabled() { return settings.get().duck !== false; },
+  get factor() { return DUCK_LEVELS[settings.get().duckLevel] || DUCK_LEVELS.medium; },
+  get self() { return settings.get().duckSelf === true; },
+
+  /** One meter reading (from Voice.tick): runFrom..loudAt is the current run of sound. */
+  feed(m, loud, now) {
+    if (!loud) return;
+    if (!m.runFrom || now - m.loudAt > DUCK_GAP) m.runFrom = now;
+    m.loudAt = now;
+  },
+  talking(m, now) { return !!m.runFrom && m.loudAt - m.runFrom >= DUCK_MIN_TALK && now - m.loudAt < DUCK_HOLD; },
+
+  update(now = performance.now()) {
+    let want = false;
+    if (this.enabled && Voice.active && !Voice.deafened) {
+      for (const [id, m] of Voice.meters) {
+        // Me only if chosen; someone I turned down to 0% doesn't count.
+        if (id === Room.id ? !this.self : !(Voice.peers.get(id)?.audio.volume > 0)) continue;
+        if (this.talking(m, now)) { want = true; break; }
+      }
+    }
+    const level = want ? this.factor : 1;
+    if (level === this.level) return;
+    const down = level < this.level;
+    this.level = level;
+    Player.setDuck(level, down ? DUCK_ATTACK : DUCK_RELEASE);
+  },
+};
+
 const Voice = {
   active: false,
   joining: false,
@@ -152,6 +196,7 @@ const Voice = {
     this.pttDown = false;
     clearTimeout(this.pttTimer);
     this.speaking.clear();
+    Duck.update();
     if (notify) this.cue('leave');
     VoiceUI.render();
   },
@@ -363,8 +408,8 @@ const Voice = {
       const an = ctx.createAnalyser();
       an.fftSize = 512;
       src.connect(an); // not connected to the speakers: the <audio> element plays it
-      this.meters.set(id, { src, an, buf: new Float32Array(an.fftSize), last: 0 });
-      if (!this.meterTimer) this.meterTimer = setInterval(() => this.tick(), 80);
+      this.meters.set(id, { src, an, buf: new Float32Array(an.fftSize), last: 0, runFrom: 0, loudAt: 0 });
+      if (!this.meterTimer) this.meterTimer = setInterval(() => this.tick(), 50);
     } catch (e) { console.warn('voice meter', e); }
   },
 
@@ -374,6 +419,7 @@ const Voice = {
     m.src.disconnect();
     this.meters.delete(id);
     if (!this.meters.size) { clearInterval(this.meterTimer); this.meterTimer = null; }
+    Duck.update(); // the one talking may have just left
   },
 
   tick() {
@@ -385,11 +431,14 @@ const Voice = {
       for (let i = 0; i < m.buf.length; i++) sum += m.buf[i] * m.buf[i];
       const rms = Math.sqrt(sum / m.buf.length);
       const silenced = id === Room.id ? !this.transmitting : !!this.voiceOf(id)?.muted;
-      if (rms > 0.02 && !silenced) m.last = now;
+      const loud = rms > 0.02 && !silenced;
+      if (loud) m.last = now;
+      Duck.feed(m, loud, now);
       const on = now - m.last < 280;
       if (on !== this.speaking.has(id)) { if (on) this.speaking.add(id); else this.speaking.delete(id); changed = true; }
     }
     if (changed) VoiceUI.speaking();
+    Duck.update(now);
   },
 
   // ---------- Sounds (short tones, made here so nothing is downloaded) ----------
@@ -755,6 +804,13 @@ const VoiceSettings = {
       VoiceUI.render();
     });
     $('#setPttKey').addEventListener('click', () => this.capture());
+    $('#setDuck').addEventListener('change', (e) => { settings.set({ duck: e.target.checked }); this.render(); Duck.update(); });
+    $('#setDuckSelf').addEventListener('change', (e) => { settings.set({ duckSelf: e.target.checked }); Duck.update(); });
+    for (const b of $$('#setDuckLevel button')) b.addEventListener('click', () => {
+      settings.set({ duckLevel: b.dataset.level });
+      this.render();
+      Duck.update();
+    });
     $('#micAllow').addEventListener('click', async () => {
       try { (await Voice.getMic()).getTracks().forEach((tr) => tr.stop()); } catch (e) { toast(micError(e), 4000); }
       this.render();
@@ -789,6 +845,17 @@ const VoiceSettings = {
       b.setAttribute('aria-pressed', String(on));
     }
     $('#pttField').classList.toggle('hidden', !ptt);
+    // Voice ducking: on/off, how much lower, and whether my own voice counts.
+    $('#setDuck').checked = Duck.enabled;
+    $('#setDuckSelf').checked = Duck.self;
+    const lvl = DUCK_LEVELS[s.duckLevel] ? s.duckLevel : 'medium';
+    for (const b of $$('#setDuckLevel button')) {
+      const on = b.dataset.level === lvl;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    $('#duckField').classList.toggle('hidden', !Duck.enabled);
+    $('#duckSelfRow').classList.toggle('hidden', !Duck.enabled);
     if (!this.capturing) $('#setPttKey').textContent = Voice.pttKey().label;
   },
 

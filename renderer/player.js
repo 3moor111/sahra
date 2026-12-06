@@ -11,6 +11,45 @@ function syncRate(base, nudge, ahead) {
   return Math.round(base * (1 + k) * 1000) / 1000;
 }
 
+/* ---------- Voice ducking ----------
+ * While someone in the room's voice call talks, the film plays quieter (Duck in voice.js decides when).
+ * The person's own volume is never changed: each player plays at their level × the duck factor, and the
+ * factor glides there and back (attack and release times come from Duck). */
+class DuckRamp {
+  constructor(apply) { this.value = 1; this.apply = apply; this.timer = null; }
+  to(target, sec = 0) {
+    clearInterval(this.timer);
+    const from = this.value, t0 = performance.now(), ms = Math.max(0, sec * 1000);
+    if (!ms || Math.abs(target - from) < 0.001) { this.value = target; this.apply(target); return; }
+    this.timer = setInterval(() => {
+      const k = Math.min(1, (performance.now() - t0) / ms);
+      this.value = k >= 1 ? target : from + (target - from) * k * k * (3 - 2 * k); // smoothstep, lands exactly
+      this.apply(this.value);
+      if (k >= 1) clearInterval(this.timer);
+    }, 20);
+  }
+  stop() { clearInterval(this.timer); }
+}
+
+/** Gives a <video> a duck factor while its `volume` keeps reading and writing the person's own level
+ *  (so Sahra's volume slider and saved volume never see the ducked value, and moving it mid-duck works). */
+function duckable(media) {
+  const native = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');
+  let own = native.get.call(media);
+  const ramp = new DuckRamp((f) => native.set.call(media, Math.max(0, Math.min(1, own * f))));
+  Object.defineProperty(media, 'volume', {
+    configurable: true,
+    get: () => own,
+    set: (v) => {
+      v = Number(v);
+      if (!(v >= 0 && v <= 1)) return native.set.call(media, v); // throws as the browser would
+      own = v;
+      ramp.apply(ramp.value);
+    },
+  });
+  return ramp;
+}
+
 class MediaAdapter {
   // Direct media: IPTV streams (.m3u8 / .ts), .mp4 links, local files.
   constructor(stage, { url, file, live, title, onDead }) {
@@ -19,6 +58,7 @@ class MediaAdapter {
     this.onLocal = () => {};
     const v = (this.video = el('video', { autoplay: true, playsinline: true }));
     v.crossOrigin = 'anonymous'; // lets us captureStream() for relay (CORS headers are added in main.js)
+    this.duck = duckable(v);
     stage.append(v);
 
     if (file) {
@@ -105,7 +145,10 @@ class MediaAdapter {
     return this.video.captureStream ? this.video.captureStream() : null;
   }
 
+  setDuck(f, sec) { this.duck.to(f, sec); }
+
   destroy() {
+    this.duck.stop();
     clearTimeout(this.stallTimer);
     this.controls?.destroy();
     this.hls?.destroy();
@@ -163,7 +206,7 @@ class WebAdapter {
       }
       if (e.channel === 'wt-tracks') { this.tracks = d; this.controls?.render(); }
       if (e.channel === 'wt-video') {
-        if (d.event === 'attached') this.attached = true;
+        if (d.event === 'attached') { this.attached = true; if (this.duckF < 1) this.doUser('duck', { f: this.duckF, sec: 0 }); }
         this.last = { ...this.last, ...d };
         this.lastAt = performance.now();
         if (d.event !== 'attached') this.onLocal(d.event, this.state());
@@ -269,6 +312,9 @@ class WebAdapter {
 
   /** The person's own press on Sahra's bar, carried out by the page (and reported to the room from there). */
   doUser(op, val) { this.toPage('wt-do', { op, val }); }
+
+  /** Voice ducking: the page glides its video there itself (a new video on the page gets it on 'attached'). */
+  setDuck(f, sec) { this.duckF = f; this.doUser('duck', { f, sec }); }
 
   /** Only the frame with the film counts (the page itself, or an embed player in an iframe), not an
    *  advert's little video elsewhere. A bigger video takes over; so does any, once the followed one is silent. */
@@ -444,6 +490,7 @@ class StreamAdapter {
   constructor(stage, { waitingText, ownCopy }) {
     this.onLocal = () => {};
     this.video = el('video', { autoplay: true, playsinline: true });
+    this.duck = duckable(this.video);
     this.msg = el('div', { class: 'overlay-msg' }, waitingText || 'Waiting for the stream…');
     if (ownCopy) {
       // Best quality: play your own copy of the same file instead of the host's stream.
@@ -454,6 +501,11 @@ class StreamAdapter {
     }
     stage.append(this.video, this.msg);
     this.controls = new VideoControls(stage, this.video, { live: true, canSeek: false });
+    // A play or pause the person pressed (not the stream starting by itself): the room hears it, so a
+    // voted-in title's owner, who has the real player, follows (Room.onLocal decides).
+    let userAt = 0;
+    for (const ev of ['pointerdown', 'keydown']) stage.addEventListener(ev, () => (userAt = Date.now()), true);
+    for (const ev of ['play', 'pause']) this.video.addEventListener(ev, () => { if (Date.now() - userAt < 800) this.onLocal(ev, this.state()); });
     // No picture after a while: say so instead of "Connecting…" forever.
     this.slowTimer = setTimeout(() => { if (!this.video.srcObject) this.msg.textContent = t('room.streamSlow'); }, 30000);
   }
@@ -465,7 +517,8 @@ class StreamAdapter {
   }
   state() { return { time: 0, paused: false, live: true }; }
   apply() {}
-  destroy() { clearTimeout(this.slowTimer); this.controls?.destroy(); this.video.srcObject = null; this.video.remove(); this.msg.remove(); this.ownBtn?.remove(); }
+  setDuck(f, sec) { this.duck.to(f, sec); }
+  destroy() { this.duck.stop(); clearTimeout(this.slowTimer); this.controls?.destroy(); this.video.srcObject = null; this.video.remove(); this.msg.remove(); this.ownBtn?.remove(); }
 }
 
 class LocalPreviewAdapter extends StreamAdapter {
@@ -498,6 +551,7 @@ class WebviewEngine {
       if (d.event === 'attached') {
         this.attached = true;
         if (this.wantPlay) { this.wantPlay = false; this.send({ action: 'state', paused: false }); }
+        if (this.duckF < 1) this.setDuck(this.duckF, 0);
       }
       this.emit(e.channel === 'wt-state' ? 'state' : 'video', d);
     });
@@ -507,6 +561,7 @@ class WebviewEngine {
   on(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
   emit(ev, d) { (this.listeners[ev] || []).forEach((fn) => fn(d)); }
   send(cmd) { if (this.ready) this.view.send('wt-cmd', cmd); }
+  setDuck(f, sec) { this.duckF = f; if (this.ready) this.view.send('wt-do', { op: 'duck', val: { f, sec } }); }
   destroy() { clearTimeout(this.watchdog); this.view.remove(); }
 }
 
@@ -611,8 +666,24 @@ class AudioEngine {
     this.gainB.connect(this.eq[0]);
     this.eq.reduce((prev, b) => (prev.connect(b), b));
     this.eq[this.eq.length - 1].connect(this.normGain);
-    this.normGain.connect(this.ctx.destination);
+    // Voice ducking, last in line so the EQ and loudness are untouched.
+    this.duckGain = this.ctx.createGain();
+    this.duckGain.gain.value = this.duckF ?? 1;
+    for (const a of [this.elA, this.elB]) a.volume = 1;
+    this.normGain.connect(this.duckGain);
+    this.duckGain.connect(this.ctx.destination);
     this.setEq(this.eqPreset);
+  }
+
+  /** Voice ducking: glide the whole output to f (1 = as it was). */
+  setDuck(f, sec = 0) {
+    this.duckF = f;
+    if (this.duckGain) {
+      const g = this.duckGain.gain, t = this.ctx.currentTime;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(g.value, t);
+      g.linearRampToValueAtTime(f, t + Math.max(0.01, sec));
+    } else if (!this.ctx) for (const a of [this.elA, this.elB]) a.volume = f; // no Web Audio: the elements have no volume of their own here
   }
 
   /** Loudness normalisation: bring the song to -14 LUFS. loudnessDb is dB above
@@ -895,6 +966,7 @@ class MusicAdapter {
   }
 
   wireEngine(engine) {
+    if (this.duckF < 1) engine.setDuck?.(this.duckF, 0); // a new engine (audio-only switch, fallback) starts ducked too
     engine.on('state', (d) => this.update(d));
     engine.on('video', (d) => {
       this.update(d);
@@ -1123,6 +1195,8 @@ class MusicAdapter {
     if (row) { const pr = this.panel.getBoundingClientRect(), r = row.getBoundingClientRect(); if (r.top < pr.top || r.bottom > pr.bottom) this.panel.scrollTop += r.top - pr.top - 8; }
   }
 
+  setDuck(f, sec) { this.duckF = f; this.engine.setDuck?.(f, sec); }
+
   destroy() { this.engine.destroy(); this.root.remove(); }
 }
 
@@ -1141,6 +1215,8 @@ class PreviewEngine {
 /* Owns the stage and the current adapter. */
 const Player = {
   adapter: null,
+  duckF: 1, // voice ducking factor right now (Duck in voice.js sets it)
+  prayerMute: false, // a live channel silent under the prayer card (Prayer in prayer-ui.js)
   source: null,
   onLocal: () => {},
   onNavigate: () => {},
@@ -1156,6 +1232,7 @@ const Player = {
     this.kind = kind;
     this.source = source;
     this.adapter.onLocal = (ev, st) => this.onLocal(ev, st);
+    if (this.duckF < 1 || this.prayerMute) this.adapter.setDuck?.(this.prayerMute ? 0 : this.duckF, 0);
     if (kind === 'web') this.adapter.onNavigate = (url) => { $('#webUrl').value = url; this.onNavigate(url); };
     if (kind === 'web') this.adapter.onHistory = () => this.updateWebBack();
     $('#webBack').classList.toggle('hidden', kind !== 'web');
@@ -1174,6 +1251,12 @@ const Player = {
     np.classList.remove('hidden');
     App.go('player');
     return this.adapter;
+  },
+
+  /** Voice ducking: what plays now goes to f of the person's level over sec seconds. */
+  setDuck(f, sec) {
+    this.duckF = f;
+    this.adapter?.setDuck?.(this.prayerMute ? 0 : f, sec);
   },
 
   stop(silent) {

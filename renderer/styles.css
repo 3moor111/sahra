@@ -402,6 +402,8 @@ main#screens { position: absolute; inset: 0; }
 .party-head p { display: flex; align-items: center; gap: 6px; }
 .party-code { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; border: 1px dashed var(--line-2); background: rgb(var(--fg-rgb) / 0.03); }
 .party-code > div { display: flex; flex-direction: column; gap: 2px; }
+.party-code { flex-wrap: wrap; }
+.party-link { flex-basis: 100%; } /* the browser invite link gets its own row under the code */
 .code-text { font-size: 24px; font-weight: 700; letter-spacing: 0.16em; font-variant-numeric: tabular-nums; }
 .people { display: flex; flex-direction: column; gap: 8px; }
 .people li { display: flex; align-items: center; gap: 10px; animation: item-in var(--slow) var(--ease); }
@@ -1200,3 +1202,61 @@ body.revealing .app { animation: appReveal .55s ease both; }
 #s-player.web-mode.clean .player.idle .player-top { opacity: 0 !important; }
 #s-player.web-mode.clean #webUrl, #s-player.web-mode.clean .web-back { display: none; }
 #s-player.web-mode.clean #playerTitle { max-width: 40%; }
+
+/* ---------- Prayer break (prayer-ui.js) ---------- */
+.prayer-card { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: 24px; text-align: center;
+  background: radial-gradient(120% 90% at 50% 30%, rgb(var(--bg-rgb) / 0.86), rgb(var(--bg-rgb) / 0.97)); backdrop-filter: blur(14px);
+  animation: prayer-in 0.6s var(--ease) both; }
+.prayer-card .pc-inner { display: grid; justify-items: center; gap: 10px; max-width: 460px; }
+.prayer-card h2 { margin: 0; font-size: 52px; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
+.prayer-card .pc-when { margin: 0; font-size: 20px; color: var(--gold); }
+.prayer-card p.muted { margin: 4px 0 10px; font-size: 16px; text-wrap: balance; }
+.prayer-card .btn { height: 48px; padding: 0 26px; font-size: 16px; }
+.pc-moon { width: 64px; height: 64px; border-radius: 50%; margin-bottom: 6px; box-shadow: inset -14px 8px 0 0 var(--gold); transform: rotate(-20deg); }
+[dir="rtl"] .pc-moon { transform: scaleX(-1) rotate(-20deg); }
+@keyframes prayer-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .prayer-card { animation: none; } }
+.prayer-today { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.prayer-today .pt { display: grid; gap: 2px; padding: 8px 6px; border-radius: 10px; background: rgb(var(--fg-rgb) / 0.04); text-align: center; font-size: 13px; color: var(--muted); }
+.prayer-today .pt b { font-size: 14px; white-space: nowrap; font-weight: 600; color: var(--text); }
+.prayer-today .pt.next { background: rgb(var(--fg-rgb) / 0.09); box-shadow: inset 0 0 0 1px var(--gold); }
+.prayer-info { margin: 2px 0 6px; }
+
+/* "What do we watch tonight?" vote, in the room drawer */
+.vote-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 16px; background: rgb(var(--fg-rgb) / 0.04); border: 1px solid var(--line); }
+.vote-head, .vote-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.vote-box { min-width: 0; }
+.vote-head b { font-size: 15px; }
+.vote-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.vote-list:empty { display: none; }
+.vote-row { display: flex; align-items: center; gap: 4px; }
+.vote-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgb(var(--fg-rgb) / 0.04); border: 1px solid var(--line); color: var(--text); text-align: start; transition: background var(--fast), border-color var(--fast); }
+.vote-pick:hover { background: rgb(var(--fg-rgb) / 0.08); }
+.vote-row.chosen .vote-pick { border-color: var(--red); background: rgb(212 45 37 / 0.12); }
+.vote-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.vote-t b, .vote-hit-t b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vote-t small, .vote-hit-t small { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vote-badge { flex-shrink: 0; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: rgb(var(--fg-rgb) / 0.1); color: var(--muted); }
+.vote-badge.netflix { background: rgb(229 9 20 / 0.18); color: #ff6b6b; }
+.vote-badge.youtube { background: rgb(255 0 0 / 0.14); color: #ff7a7a; }
+.vote-badge.iptv { background: rgb(80 140 255 / 0.16); color: #8fb4ff; }
+:root[data-theme="light"] .vote-badge.netflix { color: #b20710; }
+:root[data-theme="light"] .vote-badge.youtube { color: #c00000; }
+:root[data-theme="light"] .vote-badge.iptv { color: #1f4fb8; }
+.vote-dots { display: inline-flex; gap: 2px; }
+.vote-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.vote-n { min-width: 18px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.vote-go, .vote-x { flex-shrink: 0; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); background: transparent; font-size: 18px; transition: background var(--fast), color var(--fast); }
+.vote-go:hover, .vote-x:hover { background: rgb(var(--fg-rgb) / 0.08); color: var(--text); }
+.vote-go .ic { width: 16px; height: 16px; }
+.vote-empty { padding: 4px 2px; }
+.vote-tie { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vote-suggest { display: flex; flex-direction: column; gap: 8px; }
+.vote-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.vote-results { display: flex; flex-direction: column; gap: 10px; max-height: 320px; overflow-y: auto; }
+.vote-sec { display: flex; flex-direction: column; gap: 4px; }
+.vote-hit { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 10px; background: transparent; color: var(--text); text-align: start; transition: background var(--fast); }
+.vote-hit:hover { background: rgb(var(--fg-rgb) / 0.06); }
+.vote-hit img, .vote-hit-ph { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: rgb(var(--fg-rgb) / 0.06); display: grid; place-items: center; color: var(--muted); }
+.vote-hit-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.vote-hit > .ic { color: var(--muted); flex-shrink: 0; }

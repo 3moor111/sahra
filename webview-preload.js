@@ -54,14 +54,47 @@ function attach(v) {
 
 setInterval(() => attach(pickVideo()), 1000);
 
+// ---------- Voice ducking: the film plays quieter while someone in the room's voice call talks ----------
+// The person's level stays theirs: the video plays at level × factor and the reports below say the level.
+// A change made by the site itself (its own slider, a new episode) becomes the new level.
+const nativeVol = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');
+const duck = { f: 1, level: 1, el: null, wrote: -1, timer: null };
+function duckLevel(v) {
+  const cur = nativeVol.get.call(v);
+  if (duck.el !== v || Math.abs(cur - duck.wrote) > 0.004) { duck.el = v; duck.level = cur; }
+  return duck.level;
+}
+function duckWrite(v, level = duckLevel(v)) {
+  const want = Math.max(0, Math.min(1, level * duck.f));
+  if (nativeVol.get.call(v) !== want) nativeVol.set.call(v, want);
+  duck.el = v;
+  duck.level = level;
+  duck.wrote = nativeVol.get.call(v);
+}
+function duckTo(f, sec) {
+  clearInterval(duck.timer);
+  f = Math.max(0, Math.min(1, Number(f)));
+  const from = duck.f, t0 = Date.now(), ms = Math.max(0, Number(sec) || 0) * 1000;
+  const step = () => {
+    const k = ms ? Math.min(1, (Date.now() - t0) / ms) : 1;
+    duck.f = k >= 1 ? f : from + (f - from) * k * k * (3 - 2 * k);
+    if (video) duckWrite(video);
+    if (k >= 1) clearInterval(duck.timer);
+  };
+  step();
+  if (ms) duck.timer = setInterval(step, 20);
+}
+const ownVolume = (v) => (duck.f < 1 || duck.el === v ? duckLevel(v) : nativeVol.get.call(v));
+
 // Periodic state so the app can send heartbeats / correct drift.
 setInterval(() => {
   if (!video) return;
+  if (duck.f < 1) duckWrite(video); // the site set its own volume again (a new episode): keep it ducked
   const b = video.buffered;
   let bufEnd = 0;
   for (let i = 0; i < b.length; i++) if (b.start(i) <= video.currentTime + 1) bufEnd = Math.max(bufEnd, b.end(i));
   ipcRenderer.sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration, protected: !!video.mediaKeys,
-    volume: video.volume, muted: video.muted, bufEnd, waiting: video.readyState < 3 && !video.ended, prompt: sitePrompt(), ...where() });
+    volume: ownVolume(video), muted: video.muted, bufEnd, waiting: video.readyState < 3 && !video.ended, prompt: sitePrompt(), ...where() });
 }, 500);
 
 // ---------- Clean view: Sahra's own controls over a streaming platform's video ----------
@@ -105,7 +138,8 @@ async function doUser(op, val) {
     if (IS_NETFLIX) return nf(`p.seek(${Math.round(t * 1000)}); return 1;`);
     return seekTo(v, t);
   }
-  if (op === 'volume') { v.volume = Math.max(0, Math.min(1, Number(val))); return; }
+  if (op === 'volume') { duckWrite(v, Math.max(0, Math.min(1, Number(val)))); return; }
+  if (op === 'duck') return duckTo(val?.f ?? 1, val?.sec);
   if (op === 'muted') { v.muted = !!val; return; }
   if (op === 'rate') { v.playbackRate = Number(val) || 1; return; }
   if (op === 'sub') {

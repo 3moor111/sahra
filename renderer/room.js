@@ -32,7 +32,9 @@ const Room = {
 
   get inRoom() { return !!this.code; },
   get isHost() { return this.id === this.hostId; },
-  get canControl() { return !this.inRoom || this.isHost || this.guestControl || !!this.me?.control; },
+  get canControl() { return !this.inRoom || this.isHost || this.guestControl || !!this.me?.control || !!this.me?.leader; },
+  /** Who sends heartbeats: the owner of a voted-in title while it plays (their app has the real player), else the host. */
+  get leaderId() { return this.members.find((m) => m.leader)?.id || this.hostId; },
   get me() { return this.members.find((m) => m.id === this.id); },
   has(feature) { return this.features.includes(feature); },
 
@@ -50,6 +52,12 @@ const Room = {
   promote(id) { this.send({ type: 'promote', id }); },
   get isOwner() { return this.source && this.source.ownerId === this.id; },
   nameOf(id) { return this.members.find((m) => m.id === id)?.name || t('room.someone'); },
+  /** The room's browser link (https://<server>/r/<CODE>), if the room server serves the guest page. */
+  get inviteLink() {
+    if (!this.code || !this.has('web')) return null;
+    const base = String(settings.get().server || '').trim().replace(/^ws(s?):\/\//i, 'http$1://').replace(/\/+$/, '');
+    return /^https?:\/\/[^/]+$/i.test(base) ? `${base}/r/${this.code}` : null;
+  },
 
   connect() {
     return new Promise((resolve, reject) => {
@@ -249,6 +257,8 @@ const Room = {
     this.stopBroadcast();
     this.closeInPeer();
     clearInterval(this.hb);
+    Prayer.onLeft();
+    Vote.reset();
     this.code = null;
     this.source = null;
     this.members = [];
@@ -293,8 +303,10 @@ const Room = {
         this.members = msg.members;
         this.guestControl = msg.guestControl;
         this.locked = !!msg.locked;
+        Prayer.onJoined(msg);
+        Vote.round = msg.vote || null;
         clearInterval(this.hb);
-        this.hb = setInterval(() => this.heartbeat(), 2000);
+        this.hb = setInterval(() => { this.heartbeat(); VoteUI.pageBtn(); }, 2000);
         this.startWatch();
         const back = this.rejoin;
         if (back) {
@@ -373,6 +385,7 @@ const Room = {
         const was = this.locked;
         this.guestControl = msg.guestControl;
         if ('locked' in msg) this.locked = !!msg.locked;
+        Prayer.onSettings(msg);
         if (was !== this.locked) RoomUI.system(t(this.locked ? 'room.nowLocked' : 'room.nowOpen'));
         RoomUI.render();
         break;
@@ -382,6 +395,7 @@ const Room = {
         this.sourceAt = Date.now();
         this.stopBroadcast();
         this.closeInPeer();
+        Prayer.close();
         if (!msg.source) { Player.stop(); RoomUI.system(t('room.stoppedN', { n: this.nameOf(msg.from) })); break; }
         RoomUI.system(t('room.playingN', { n: this.nameOf(msg.from), s: msg.source.title || msg.source.url || msg.source.kind }));
         App.playRoomSource(msg.source);
@@ -390,6 +404,7 @@ const Room = {
         if (msg.action === 'heartbeat') { if (Date.now() > this.quietUntil) this.applyState(msg, true); }
         else {
           this.quietUntil = Date.now() + 3000;
+          if (!msg.paused) Prayer.close(); // the host pressed play: the prayer break is over
           this.applyState(msg);
           Band.shuttle();
           if (msg.action !== 'seek') RoomUI.system(t(msg.paused ? 'room.pausedN' : 'room.playedN', { n: this.nameOf(msg.from) }));
@@ -421,6 +436,12 @@ const Room = {
       case 'signal':
         this.onSignal(msg.from, msg.data);
         break;
+      case 'prayer':
+        Prayer.onMessage(msg);
+        break;
+      case 'vote-state': case 'vote-error': case 'vote-tie': case 'vote-result': case 'find': case 'found':
+        Vote.onMessage(msg);
+        break;
     }
   },
 
@@ -428,6 +449,18 @@ const Room = {
 
   /** Local user played/paused/seeked. */
   onLocal(action, st) {
+    if (action === 'play' && Prayer.card && (!this.inRoom || this.canControl)) { // play pressed on the player during a prayer break
+      if (this.inRoom && this.isHost && this.has('prayer')) this.send({ type: 'prayer', phase: 'end' });
+      Prayer.close();
+    }
+    // Watching the stream of a voted-in title: its owner's app has the real player, so ask it to play or pause.
+    if (this.inRoom && Player.kind === 'stream' && this.leaderId !== this.id && this.canControl && (action === 'play' || action === 'pause') && this.lastState) {
+      this.quietUntil = Date.now() + 3000;
+      const time = this.expectedTime(this.lastState);
+      this.lastState = { paused: action === 'pause', time, at: this.serverNow(), rate: this.lastState.rate || 1 };
+      this.send({ type: 'sync', action, ...this.lastState });
+      return;
+    }
     if (!this.inRoom || !Player.source || ['screen', 'stream'].includes(Player.kind)) return;
     // A guest's player starts by itself when the host's video loads: that is not the guest pressing play.
     if (!this.isHost && action === 'play' && Date.now() - (this.sourceAt || 0) < 8000) return;
@@ -443,7 +476,7 @@ const Room = {
   },
 
   heartbeat() {
-    if (!this.inRoom || !this.isHost || !Player.adapter || !['media', 'web', 'music'].includes(Player.kind)) return;
+    if (!this.inRoom || this.id !== this.leaderId || !Player.adapter || !['media', 'web', 'music'].includes(Player.kind)) return;
     const st = Player.adapter.state();
     this.send({ type: 'sync', action: 'heartbeat', paused: st.paused, time: st.time, rate: this.baseRate(st), at: this.serverNow() });
   },
@@ -456,6 +489,7 @@ const Room = {
   },
 
   applyState(state, isHeartbeat) {
+    this.lastState = state; // kept even while watching a stream: a voted-in title's pause needs the room's time
     const a = Player.adapter;
     if (!a || !['media', 'web', 'music'].includes(Player.kind)) return;
     const cur = a.state();
@@ -497,9 +531,9 @@ const Room = {
   // ---------- Sources ----------
 
   /** I started playing something locally: tell the room. */
-  setSource(source) {
+  setSource(source, { force } = {}) {
     if (!this.inRoom) return false;
-    if (!this.canControl) { toast(t('room.onlyHost')); return false; }
+    if (!this.canControl && !force) { toast(t('room.onlyHost')); return false; } // force: the vote's winner, which the server lets its owner start
     this.stopBroadcast();
     this.closeInPeer();
     this.source = { ...source, ownerId: this.id };
@@ -640,15 +674,23 @@ const RoomUI = {
     $('#partyStatus').textContent = t('party.status', { n }) + (Room.locked ? ' · ' + t('room.lockedTag') : '');
     $('#drawerCode').textContent = Room.code;
     $('#roomCode').textContent = Room.code;
+    $('#copyLink').classList.toggle('hidden', !Room.inviteLink);
+    $('#copyLink').title = t('party.linkHint');
     $('#guestCtlRow').classList.toggle('hidden', !Room.isHost);
     $('#guestCtl').checked = Room.guestControl;
     $('#lockRow').classList.toggle('hidden', !Room.isHost || !Room.has('lock'));
     $('#lockRoom').checked = Room.locked;
+    // Prayer breaks: the host's switch (its city sets the times), or a line telling guests they are on.
+    $('#prayerRow').classList.toggle('hidden', !Room.isHost);
+    $('#prayerOn').checked = Prayer.on;
+    $('#prayerRowText').textContent = t('prayer.roomSwitch', { c: Prayer.cityLabel });
+    $('#prayerInfo').classList.toggle('hidden', Room.isHost || !Prayer.roomMode);
+    $('#prayerInfo').textContent = Prayer.roomMode ? t('prayer.roomOn', { c: Prayer.roomMode.city }) : '';
     if (!Room.isHost) this.openActions = null;
     const ul = $('#drawerMembers');
     ul.innerHTML = '';
     for (const m of Room.members) {
-      const role = m.host ? t('room.host') : m.control && !Room.guestControl ? t('room.canControl') : t('room.watching');
+      const role = (m.host ? t('room.host') : m.control && !Room.guestControl ? t('room.canControl') : t('room.watching')) + (m.web ? ' · ' + t('room.inBrowser') : '');
       const li = el('li', { class: newIds.includes(m.id) ? 'new' : '' }, avatar({ name: m.name, color: m.color }, 'avatar-sm'),
         el('div', { class: 'who' }, el('div', { class: 'nm' }, m.name + (m.id === Room.id ? ' (you)' : '')), el('div', { class: 'rl' }, m.voice ? `${role} · ${t('voice.inVoice')}` : role)));
       VoiceUI.memberRow(li, m);
@@ -656,6 +698,7 @@ const RoomUI = {
       ul.append(li);
     }
     VoiceUI.render();
+    VoteUI.render();
     if (App.screen === 'menu') App.renderMenu();
   },
   openActions: null, // the member whose host tools are open

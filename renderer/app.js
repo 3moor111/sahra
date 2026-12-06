@@ -134,6 +134,8 @@ const App = {
     this.bindLink();
     this.bindFile();
     this.bindTogether();
+    Prayer.init();
+    VoteUI.bind();
     this.bindPlayer();
     this.bindPlaylists();
     this.bindSettings();
@@ -836,10 +838,10 @@ const App = {
     return true;
   },
 
-  startPlayback(kind, source, opts, seekTo) {
-    if (!this.canStart()) return;
+  startPlayback(kind, source, opts, seekTo, { force } = {}) {
+    if (!force && !this.canStart()) return;
     Player.load(kind, source, opts);
-    Room.setSource(source);
+    Room.setSource(source, { force });
     if (seekTo && Player.adapter?.video) {
       const v = Player.adapter.video, go = () => Player.adapter.apply({ time: seekTo, paused: false });
       v.readyState >= 1 ? go() : v.addEventListener?.('loadedmetadata', go, { once: true });
@@ -1212,6 +1214,8 @@ const App = {
     $('#joinForm').addEventListener('submit', (e) => { e.preventDefault(); const c = $('#joinCode').value.trim(); if (c.length < 4) return RoomUI.error(t('room.enterCode')); this.joinRoom(c); });
     $('#btnLeave').addEventListener('click', () => { Room.leave(); $('#chatLog').innerHTML = ''; });
     $('#copyCode').addEventListener('click', () => navigator.clipboard.writeText(Room.code).then(() => toast(t('room.codeCopied')), () => toast(t('room.code') + ': ' + Room.code)));
+    // A link friends open in any browser (WhatsApp, phone or PC) to join with no install; the room server serves the page.
+    $('#copyLink').addEventListener('click', () => { const url = Room.inviteLink; if (url) navigator.clipboard.writeText(t('party.inviteMsg', { url })).then(() => toast(t('party.linkCopied'), 4000), () => toast(url, 8000)); });
     $('#guestCtl').addEventListener('change', (e) => Room.send({ type: 'settings', guestControl: e.target.checked }));
     PartyDrag.bind();
     $('#lockRoom').addEventListener('change', (e) => Room.setLocked(e.target.checked));
@@ -1372,6 +1376,7 @@ const App = {
       if (this.pickedColor) await Account.updateProfile({ color: this.pickedColor }).catch(() => {});
       applyI18n();
       this.renderSettings();
+      Prayer.fillSettings();
       toast(lang === 'ar' ? 'تم الحفظ' : 'Saved');
     });
     $('#btnDeleteAcc').addEventListener('click', async () => {

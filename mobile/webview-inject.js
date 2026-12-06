@@ -72,7 +72,34 @@
     if (video) sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration, protected: !!video.mediaKeys });
   }, 500);
 
+  // Voice ducking (as in webview-preload.js): the video plays at the person's level × factor; a change the
+  // site makes itself becomes the new level.
+  const nativeVol = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');
+  const duck = { f: 1, level: 1, el: null, wrote: -1, timer: null };
+  const duckWrite = (v) => {
+    const cur = nativeVol.get.call(v);
+    if (duck.el !== v || Math.abs(cur - duck.wrote) > 0.004) { duck.el = v; duck.level = cur; }
+    const want = Math.max(0, Math.min(1, duck.level * duck.f));
+    if (cur !== want) nativeVol.set.call(v, want);
+    duck.wrote = nativeVol.get.call(v);
+  };
+  const duckTo = (f, sec) => {
+    clearInterval(duck.timer);
+    f = Math.max(0, Math.min(1, Number(f)));
+    const from = duck.f, t0 = Date.now(), ms = Math.max(0, Number(sec) || 0) * 1000;
+    const step = () => {
+      const k = ms ? Math.min(1, (Date.now() - t0) / ms) : 1;
+      duck.f = k >= 1 ? f : from + (f - from) * k * k * (3 - 2 * k);
+      if (video) duckWrite(video);
+      if (k >= 1) clearInterval(duck.timer);
+    };
+    step();
+    if (ms) duck.timer = setInterval(step, 20);
+  };
+  setInterval(() => { if (video && duck.f < 1) duckWrite(video); }, 500);
+
   window.__sahraRecv = async (channel, cmd) => {
+    if (channel === 'wt-do' && cmd && cmd.op === 'duck') return duckTo(cmd.val ? cmd.val.f : 1, cmd.val && cmd.val.sec);
     if (channel === 'wt-cmd' && cmd && cmd.action === 'meta') return metaNow();
     if (channel !== 'wt-cmd' || !video || !cmd) return;
     suppressUntil = Date.now() + 700;

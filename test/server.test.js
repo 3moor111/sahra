@@ -256,6 +256,65 @@ describe('host room controls', () => {
   });
 });
 
+describe('prayer breaks', () => {
+  let srv;
+  before(async () => { srv = await startServer(); });
+  after(() => srv.stop());
+  const brk = { type: 'prayer', phase: 'break', name: 'maghrib', at: 1764950100000, city: 'Cairo', tz: 'Africa/Cairo' };
+
+  test("announced; only the host's are relayed; late joiners see an active break", async () => {
+    const a = await create(srv.port, 'A');
+    assert.ok((await hello(client(srv.port))).features.includes('prayer'));
+    const b = await join(srv.port, a.code, 'B');
+    await a.next('members');
+    b.send({ ...brk }); // a guest cannot call a break
+    assert.ok(await a.none('prayer'));
+    a.send({ type: 'prayer', phase: 'break', name: 'lunch', at: 1 }); // unknown prayer
+    assert.ok(await b.none('prayer'));
+    a.send({ ...brk, city: 'x'.repeat(200) });
+    const p = await b.next('prayer');
+    assert.equal(p.phase, 'break'); assert.equal(p.name, 'maghrib'); assert.equal(p.at, brk.at); assert.equal(p.tz, 'Africa/Cairo'); assert.equal(p.city.length, 60); assert.equal(p.from, a.id);
+    const c = await join(srv.port, a.code, 'C');
+    assert.equal(c.result.prayer.name, 'maghrib');
+    // A heads-up is relayed but not remembered as a break.
+    a.send({ type: 'prayer', phase: 'soon', name: 'isha', at: 2 });
+    assert.equal((await c.next('prayer')).phase, 'soon');
+    a.close(); b.close(); c.close();
+  });
+
+  test('play, end or a new source closes the break', async () => {
+    const a = await create(srv.port, 'A');
+    a.send({ ...brk }); await wait(80);
+    a.send({ type: 'sync', action: 'pause', paused: true, time: 5 }); await wait(50);
+    assert.ok((await join(srv.port, a.code, 'B')).result.prayer, 'a pause keeps it');
+    a.send({ type: 'sync', action: 'play', paused: false, time: 5 }); await wait(80);
+    assert.equal((await join(srv.port, a.code, 'C')).result.prayer, null);
+    a.send({ ...brk }); await wait(50);
+    a.send({ type: 'prayer', phase: 'end' }); await wait(80);
+    assert.equal((await join(srv.port, a.code, 'D')).result.prayer, null);
+    a.send({ ...brk }); await wait(50);
+    a.send({ type: 'source', source: { kind: 'web', url: 'https://example.com/x' } }); await wait(80);
+    assert.equal((await join(srv.port, a.code, 'E')).result.prayer, null);
+    a.close();
+  });
+
+  test('host turns prayer breaks on and off for the room', async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B');
+    assert.equal(b.result.prayerMode, null);
+    b.send({ type: 'prayer', phase: 'mode', on: true, city: 'Hack' });
+    assert.ok(await a.none('settings'));
+    a.send({ type: 'prayer', phase: 'mode', on: true, city: 'Cairo' });
+    assert.deepEqual((await b.next('settings')).prayerMode, { city: 'Cairo' });
+    assert.deepEqual((await join(srv.port, a.code, 'C')).result.prayerMode, { city: 'Cairo' });
+    a.send({ type: 'settings', guestControl: true });
+    assert.deepEqual((await b.next('settings')).prayerMode, { city: 'Cairo' }, 'other settings keep it');
+    a.send({ type: 'prayer', phase: 'mode', on: false });
+    assert.equal((await b.next('settings')).prayerMode, null);
+    a.close(); b.close();
+  });
+});
+
 describe('abuse limits', () => {
   let srv;
   before(async () => { srv = await startServer({ MAX_CONNECTIONS_PER_IP: '5', MAX_CONNECTIONS: '12' }); });
@@ -317,5 +376,272 @@ describe('TURN setups', () => {
     assert.deepEqual(ice.iceServers, []);
     assert.match(srv.stderr(), /TURN credentials/);
     c.close(); srv.stop();
+  });
+});
+
+describe('watch vote', () => {
+  let srv;
+  before(async () => { srv = await startServer({ VOTE_PLAY_MS: '300' }); });
+  after(() => srv.stop());
+
+  /** The newest message of a type after a short wait (drops older ones of that type). */
+  const latest = async (c, type, ms = 150) => {
+    await wait(ms);
+    let x = null;
+    for (let k = c.q.findIndex((m) => m.type === type); k >= 0; k = c.q.findIndex((m) => m.type === type)) x = c.q.splice(k, 1)[0];
+    return x;
+  };
+  const yt = (id) => ({ kind: 'web', url: 'https://www.youtube.com/watch?v=' + id, yt: id, title: 'YT ' + id });
+  const tv = (streamId) => ({ kind: 'iptv', title: 'Movie ' + streamId, host: 'tv.example.com', streamType: 'movies', streamId: String(streamId), ext: 'mp4' });
+
+  test('hello announces vote', async () => {
+    const c = client(srv.port); const h = await hello(c);
+    assert.ok(h.features.includes('vote'));
+    c.close();
+  });
+
+  test('open/close need control; guest suggests and votes; late joiner sees the round', async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B');
+    b.send({ type: 'vote-open' });
+    assert.ok(await a.none('vote-state'), 'guest cannot open');
+    a.send({ type: 'vote-open' });
+    assert.ok((await b.next('vote-state')).vote);
+    b.send({ type: 'suggest', source: yt('abc'), ref: 'r1' });
+    const st = await latest(a, 'vote-state');
+    assert.equal(st.vote.suggestions.length, 1);
+    assert.equal(st.vote.suggestions[0].by, b.id);
+    assert.ok(!JSON.stringify(st).includes('r1'), 'ref stays private');
+    b.send({ type: 'vote', id: st.vote.suggestions[0].id });
+    assert.deepEqual((await latest(a, 'vote-state')).vote.suggestions[0].votes, [b.id]);
+    const c = await join(srv.port, a.code, 'C');
+    assert.equal(c.result.vote.suggestions.length, 1);
+    for (const x of [a, b, c]) x.close();
+  });
+
+  test('duplicates and the per-person limit are refused', async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B');
+    a.send({ type: 'vote-open' }); await b.next('vote-state');
+    a.send({ type: 'suggest', source: yt('dup'), ref: 'x' }); await b.next('vote-state');
+    b.send({ type: 'suggest', source: yt('dup'), ref: 'y' });
+    assert.equal((await b.next('vote-error')).code, 'duplicate');
+    for (const id of ['1', '2', '3']) b.send({ type: 'suggest', source: yt('b' + id), ref: id });
+    b.send({ type: 'suggest', source: yt('b4'), ref: '4' });
+    assert.equal((await b.next('vote-error')).code, 'limit-person');
+    for (const x of [a, b]) x.close();
+  });
+
+  test('a browser guest cannot suggest but can vote', async () => {
+    const a = await create(srv.port, 'A');
+    const w = await join(srv.port, a.code, 'W', { web: true });
+    a.send({ type: 'vote-open' }); await w.next('vote-state');
+    a.send({ type: 'suggest', source: yt('a1'), ref: 'x' });
+    const sid = (await w.next('vote-state')).vote.suggestions[0].id;
+    w.send({ type: 'suggest', source: yt('w1'), ref: 'y' });
+    assert.ok(await a.none('vote-state'), 'web suggestion ignored');
+    w.send({ type: 'vote', id: sid });
+    assert.deepEqual((await latest(a, 'vote-state')).vote.suggestions[0].votes, [w.id]);
+    for (const x of [a, w]) x.close();
+  });
+
+  test('a tie asks the closer; the host can pick any suggestion', async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B');
+    a.send({ type: 'vote-open' });
+    a.send({ type: 'suggest', source: yt('t1'), ref: 'x' });
+    b.send({ type: 'suggest', source: yt('t2'), ref: 'y' });
+    const st = await latest(a, 'vote-state');
+    const [s1, s2] = st.vote.suggestions.map((s) => s.id);
+    a.send({ type: 'vote', id: s1 }); b.send({ type: 'vote', id: s2 }); await wait(100);
+    a.send({ type: 'vote-close' });
+    assert.deepEqual((await a.next('vote-tie')).ids.sort(), [s1, s2].sort());
+    assert.ok(await b.none('vote-result'), 'round stays open');
+    a.send({ type: 'vote-close', pick: s2 });
+    const r = await b.next('vote-result');
+    assert.equal(r.suggestion.id, s2); assert.equal(r.owner, b.id); assert.equal(r.ref, 'y', 'owner gets its ref');
+    const ra = await a.next('vote-result'); assert.equal(ra.ref, undefined, 'others do not');
+    assert.equal((await latest(a, 'vote-state')).vote, null);
+    for (const x of [a, b]) x.close();
+  });
+
+  test("the winner's owner starts only the winner, gets control and leads sync until the source changes", async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B');
+    const c = await join(srv.port, a.code, 'C');
+    a.send({ type: 'vote-open' });
+    b.send({ type: 'suggest', source: tv(9), ref: 'r9' });
+    await latest(a, 'vote-state');
+    a.send({ type: 'vote-close' });
+    await b.next('vote-result');
+    b.send({ type: 'source', source: { ...tv(10), ownerId: b.id } });
+    assert.ok(await a.none('source'), 'a different title is refused');
+    b.send({ type: 'source', source: { ...tv(9), ownerId: b.id } });
+    assert.equal((await a.next('source')).from, b.id);
+    const m = await latest(c, 'members');
+    assert.equal(m.members.find((x) => x.id === b.id).leader, true);
+    b.send({ type: 'sync', action: 'pause', paused: true, time: 4 });
+    assert.equal((await c.next('sync')).from, b.id);
+    b.send({ type: 'sync', action: 'heartbeat', paused: true, time: 4 });
+    assert.equal((await c.next('sync')).action, 'heartbeat');
+    a.send({ type: 'sync', action: 'play', paused: false, time: 4 });
+    assert.equal((await c.next('sync')).from, a.id, 'host keeps control');
+    a.send({ type: 'sync', action: 'heartbeat', paused: false, time: 4 });
+    assert.ok(await c.none('sync'), 'host heartbeat ignored while the owner leads');
+    a.send({ type: 'source', source: yt('new') });
+    await c.next('source');
+    const m2 = await latest(c, 'members');
+    assert.ok(!m2.members.find((x) => x.id === b.id).leader, 'leader cleared');
+    b.send({ type: 'sync', action: 'pause', paused: true, time: 1 });
+    assert.ok(await c.none('sync'), 'control ended');
+    for (const x of [a, b, c]) x.close();
+  });
+
+  test('the start window expires: everyone is told', async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B');
+    a.send({ type: 'vote-open' });
+    b.send({ type: 'suggest', source: tv(1), ref: 'r' });
+    await latest(a, 'vote-state');
+    a.send({ type: 'vote-close' });
+    assert.ok(!(await a.next('vote-result')).failed);
+    const f = await a.next('vote-result', 1500);
+    assert.equal(f.failed, true);
+    b.send({ type: 'source', source: { ...tv(1), ownerId: b.id } });
+    assert.ok(await a.none('source'), 'too late');
+    for (const x of [a, b]) x.close();
+  });
+
+  test('the host changing the source cancels the pending start', async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B');
+    a.send({ type: 'vote-open' });
+    b.send({ type: 'suggest', source: yt('w'), ref: 'r' });
+    await latest(a, 'vote-state');
+    a.send({ type: 'vote-close' });
+    await b.next('vote-result');
+    a.send({ type: 'source', source: yt('other') });
+    await b.next('source');
+    b.send({ type: 'source', source: { ...yt('w'), ownerId: b.id } });
+    assert.ok(await a.none('source'));
+    for (const x of [a, b]) x.close();
+  });
+
+  test('a real leave drops IPTV suggestions; a dropped connection keeps them and they follow the person back', async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B', { device: 'dev-b' });
+    const c = await join(srv.port, a.code, 'C');
+    a.send({ type: 'vote-open' });
+    c.send({ type: 'suggest', source: tv(5), ref: 'r' });
+    b.send({ type: 'suggest', source: yt('bw'), ref: 'r' });
+    const sid = (await latest(a, 'vote-state')).vote.suggestions.find((s) => s.by === b.id).id;
+    b.send({ type: 'vote', id: sid });
+    await latest(a, 'vote-state');
+    c.send({ type: 'leave' });
+    assert.equal((await latest(a, 'vote-state')).vote.suggestions.length, 1, "C's IPTV title went with C");
+    b.close();
+    await wait(150);
+    assert.equal((await latest(a, 'vote-state')), null, 'a dropped connection changes nothing');
+    const b2 = await join(srv.port, a.code, 'B', { device: 'dev-b' });
+    const st = await latest(a, 'vote-state');
+    const s = st.vote.suggestions[0];
+    assert.equal(s.by, b2.id); assert.deepEqual(s.votes, [b2.id]);
+    for (const x of [a, b2]) x.close();
+  });
+
+  test('a new host can close the round after the host leaves', async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B');
+    a.send({ type: 'vote-open' });
+    b.send({ type: 'suggest', source: yt('n'), ref: 'r' });
+    await latest(b, 'vote-state');
+    a.send({ type: 'leave' });
+    await b.next('members');
+    b.send({ type: 'vote-close' });
+    assert.ok(await b.next('vote-result'));
+    for (const x of [a, b]) x.close();
+  });
+
+  test('find goes to the others, rate limited; found goes only to the asker', async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B');
+    const c = await join(srv.port, a.code, 'C');
+    a.send({ type: 'find', q: 'matrix' });
+    const f = await b.next('find');
+    assert.equal(f.q, 'matrix'); assert.equal(f.from, a.id); assert.ok(f.fid);
+    assert.ok(await c.next('find'));
+    assert.ok(await a.none('find', 100), 'not back to the asker');
+    a.send({ type: 'find', q: 'again' });
+    assert.ok(await b.none('find'), 'second find within 3 s dropped');
+    b.send({ type: 'found', fid: f.fid, to: a.id, hits: [{ ref: 'h1', source: { ...tv(7), password: 'leak', url: 'http://x/y' } }, { ref: 'bad', source: { kind: 'nope' } }] });
+    const got = await a.next('found');
+    assert.equal(got.from, b.id); assert.equal(got.hits.length, 1);
+    assert.equal(got.hits[0].source.password, undefined); assert.equal(got.hits[0].source.url, undefined);
+    assert.ok(await c.none('found'));
+    for (const x of [a, b, c]) x.close();
+  });
+});
+
+describe('watch vote: reconnects and limits', () => {
+  let srv;
+  before(async () => { srv = await startServer({ VOTE_PLAY_MS: '1500', VOTE_GONE_MS: '400' }); });
+  after(() => srv.stop());
+  const latest = async (c, type, ms = 150) => { await wait(ms); let x = null; for (let k = c.q.findIndex((m) => m.type === type); k >= 0; k = c.q.findIndex((m) => m.type === type)) x = c.q.splice(k, 1)[0]; return x; };
+  const tv = (streamId) => ({ kind: 'iptv', title: 'Movie ' + streamId, host: 'tv.example.com', streamType: 'movies', streamId: String(streamId), ext: 'mp4' });
+
+  test('an owner who drops after the result gets it again on return, with its ref', async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B', { device: 'dev-own' });
+    a.send({ type: 'vote-open' });
+    b.send({ type: 'suggest', source: tv(3), ref: 'r3' });
+    await latest(a, 'vote-state');
+    a.send({ type: 'vote-close' });
+    assert.equal((await b.next('vote-result')).ref, 'r3');
+    b.close(); await wait(100);
+    const b2 = await join(srv.port, a.code, 'B', { device: 'dev-own' });
+    const again = await b2.next('vote-result');
+    assert.equal(again.ref, 'r3'); assert.equal(again.owner, b2.id); assert.equal(again.suggestion.source.ownerId, b2.id);
+    b2.send({ type: 'source', source: { ...tv(3), ownerId: b2.id } });
+    assert.equal((await a.next('source')).from, b2.id);
+    for (const x of [a, b2]) x.close();
+  });
+
+  test('someone who dropped and never came back loses their vote and IPTV titles after a while', async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B', { device: 'dev-gone' });
+    a.send({ type: 'vote-open' });
+    b.send({ type: 'suggest', source: tv(4), ref: 'r' });
+    a.send({ type: 'suggest', source: { kind: 'web', url: 'https://x.example/a', title: 'A' }, ref: '' });
+    const st = await latest(a, 'vote-state');
+    b.send({ type: 'vote', id: st.vote.suggestions[1].id });
+    await latest(a, 'vote-state');
+    b.close();
+    const after = await latest(a, 'vote-state', 900);
+    assert.equal(after.vote.suggestions.length, 1);
+    assert.deepEqual(after.vote.suggestions[0].votes, []);
+    a.close();
+  });
+
+  test('a foreign owner only for an IPTV hit with a ref', async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B');
+    a.send({ type: 'vote-open' }); await b.next('vote-state');
+    a.send({ type: 'suggest', source: { kind: 'web', url: 'https://x.example/b', title: 'B' }, ref: 'r1', owner: b.id });
+    assert.equal((await a.next('vote-error')).code, 'bad');
+    a.send({ type: 'suggest', source: tv(8), ref: '', owner: b.id });
+    assert.equal((await a.next('vote-error')).code, 'bad');
+    a.send({ type: 'suggest', source: tv(8), ref: 'h1', owner: b.id });
+    assert.equal((await latest(b, 'vote-state')).vote.suggestions[0].owner, b.id);
+    for (const x of [a, b]) x.close();
+  });
+
+  test('closing an empty round cancels it', async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B');
+    a.send({ type: 'vote-open' }); await b.next('vote-state');
+    a.send({ type: 'vote-close' });
+    const s = await b.next('vote-state');
+    assert.equal(s.vote, null); assert.equal(s.cancelled, true);
+    for (const x of [a, b]) x.close();
   });
 });

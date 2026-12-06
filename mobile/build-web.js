@@ -13,6 +13,7 @@ const libs = [
   'hls.js/dist/hls.min.js',
   'mpegts.js/dist/mpegts.js',
   '@supabase/supabase-js/dist/umd/supabase.js',
+  'adhan/lib/bundles/adhan.umd.min.js',
 ];
 for (const f of libs) {
   fs.mkdirSync(path.dirname(path.join(out, 'node_modules', f)), { recursive: true });

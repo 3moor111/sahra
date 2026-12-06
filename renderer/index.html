@@ -44,6 +44,7 @@
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
       <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8"/></symbol>
       <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/></symbol>
       <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
@@ -332,6 +333,7 @@
             <button class="back back-glass web-back hidden" id="webFwd" type="button" disabled aria-label="Next page" title="Next page"><svg class="ic"><use href="#i-arrow-forward"/></svg></button>
             <input id="webUrl" class="input input-sm hidden" aria-label="Address" />
             <button id="playFound" class="btn btn-primary btn-sm hidden found-btn" type="button"><svg class="ic"><use href="#i-play"/></svg><span data-i18n="link.found">Play video only</span></button>
+            <button id="suggestPage" class="btn btn-glass btn-sm hidden" type="button"><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="vote.page">Suggest this page</span></button>
             <button id="cleanBtn" class="btn btn-glass btn-sm hidden" type="button" aria-pressed="false"><svg class="ic"><use href="#i-play"/></svg><span>Clean view</span></button>
             <span class="spacer"></span>
             <span id="syncBadge" class="status-pill hidden"><i class="dot"></i><span></span></span>
@@ -412,6 +414,14 @@
                 <button id="updInstall" class="btn btn-primary hidden" type="button" data-i18n="upd.restart">Restart to update</button>
               </div>
             </section>
+            <section class="panel glass form" id="prayerSettings">
+              <div class="side-head"><h3 data-i18n="prayer.title">Prayer times</h3></div>
+              <label class="switch"><input type="checkbox" id="setPrayer" /><span class="track"><i></i></span><span data-i18n="prayer.setting">Pause at prayer times</span></label>
+              <label class="field"><span data-i18n="prayer.city">City</span><select id="setPrayerCity" class="input"></select></label>
+              <label class="field"><span data-i18n="prayer.method">Calculation method</span><select id="setPrayerMethod" class="input"></select></label>
+              <div id="prayerToday" class="prayer-today"></div>
+              <small class="muted" data-i18n="prayer.hint">In a room, the host's city sets the times for everyone. The film pauses at the adhan and waits until the host presses play.</small>
+            </section>
             <section class="panel glass form" id="voiceSettings">
               <div class="side-head"><h3 data-i18n="voice.settings">Voice</h3></div>
               <label class="field"><span data-i18n="voice.input">Microphone</span><select id="setMicIn" class="input"></select></label>
@@ -431,6 +441,16 @@
               <div class="field" id="pttField"><span data-i18n="voice.pttKey">Push-to-talk key</span>
                 <div class="ptt-row"><button id="setPttKey" class="btn key-cap" type="button">`</button><small class="muted" data-i18n="voice.pttHint">Hold it while Sahra is the active window. Click to choose another key.</small></div>
               </div>
+              <label class="switch"><input type="checkbox" id="setRoomSearch" /><span class="track"><i></i></span><span data-i18n="vote.letSearch">Let the room search my IPTV</span></label>
+              <label class="switch"><input type="checkbox" id="setDuck" /><span class="track"><i></i></span><span data-i18n="duck.setting">Lower the film while someone talks in voice</span></label>
+              <div class="field" id="duckField"><span data-i18n="duck.strength">How much lower</span>
+                <div class="seg" id="setDuckLevel" role="group">
+                  <button class="tab" type="button" data-level="light" data-i18n="duck.light">Light</button>
+                  <button class="tab" type="button" data-level="medium" data-i18n="duck.medium">Medium</button>
+                  <button class="tab" type="button" data-level="strong" data-i18n="duck.strong">Strong</button>
+                </div>
+              </div>
+              <label class="switch" id="duckSelfRow"><input type="checkbox" id="setDuckSelf" /><span class="track"><i></i></span><span data-i18n="duck.self">Also when I talk</span></label>
             </section>
           </div>
         </div>
@@ -446,6 +466,7 @@
       <div class="party-code">
         <div><span class="micro" data-i18n="party.codeLabel">Room code</span><b id="drawerCode" class="code-text"></b></div>
         <button id="copyCode" class="btn btn-sm" type="button"><svg class="ic"><use href="#i-copy"/></svg><span data-i18n="common.copy">Copy</span></button>
+        <button id="copyLink" class="btn btn-sm party-link hidden" type="button" title="Friends open it in any browser, no install"><svg class="ic"><use href="#i-link"/></svg><span data-i18n="party.copyLink">Invite link</span></button>
       </div>
       <span class="micro" data-i18n="party.people">People</span>
       <ul id="drawerMembers" class="people"></ul>
@@ -455,7 +476,29 @@
       </div>
       <ul id="memberList" class="hidden"></ul><b id="roomCode" class="hidden"></b>
       <label id="guestCtlRow" class="switch"><input type="checkbox" id="guestCtl" /><span class="track"><i></i></span><span data-i18n="room.guestCtl">Guests can pause and seek</span></label>
+      <label id="prayerRow" class="switch hidden"><input type="checkbox" id="prayerOn" /><span class="track"><i></i></span><span id="prayerRowText">Pause at prayer times</span></label>
+      <p id="prayerInfo" class="prayer-info muted small hidden"></p>
       <label id="lockRow" class="switch hidden"><input type="checkbox" id="lockRoom" /><span class="track"><i></i></span><span data-i18n="room.lock">Lock the room (no one new can join)</span></label>
+      <section id="voteBox" class="vote-box hidden" aria-labelledby="voteTitle">
+        <div class="vote-head"><b id="voteTitle">What do we watch?</b><span class="spacer"></span>
+          <button id="voteStart" class="btn btn-primary btn-sm" type="button" data-i18n="vote.start">Start a vote</button></div>
+        <ul id="voteList" class="vote-list"></ul>
+        <div id="voteTie" class="vote-tie hidden"></div>
+        <div id="voteActions" class="vote-actions hidden">
+          <button id="voteSuggestBtn" class="btn btn-glass btn-sm" type="button" aria-expanded="false"><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="vote.suggest">Suggest</span></button>
+          <span class="spacer"></span>
+          <button id="voteCancel" class="btn btn-sm btn-ghost" type="button" data-i18n="vote.cancel">Cancel vote</button>
+          <button id="voteClose" class="btn btn-primary btn-sm" type="button" data-i18n="vote.close">Close vote</button>
+        </div>
+        <div id="voteSuggest" class="vote-suggest hidden">
+          <input id="voteQ" class="input input-sm" type="search" autocomplete="off" data-i18n-ph="vote.q" placeholder="A film or series name, or paste a link" />
+          <div class="vote-tools">
+            <button id="voteAsk" class="chip" type="button" data-i18n="vote.ask">Ask the room</button>
+            <button id="voteNetflix" class="chip" type="button" data-i18n="vote.netflix">Search on Netflix</button>
+          </div>
+          <div id="voteResults" class="vote-results"></div>
+        </div>
+      </section>
       <span class="micro" data-i18n="party.chat">Chat</span>
       <div id="chatLog" class="chat" aria-live="polite"></div>
       <div class="reactions" id="reactions">
@@ -479,6 +522,7 @@
   <script src="../node_modules/hls.js/dist/hls.min.js"></script>
   <script src="../node_modules/mpegts.js/dist/mpegts.js"></script>
   <script src="../node_modules/@supabase/supabase-js/dist/umd/supabase.js"></script>
+  <script src="../node_modules/adhan/lib/bundles/adhan.umd.min.js"></script>
   <script src="config.js"></script>
   <script src="oauth.js"></script>
   <script src="util.js"></script>
@@ -486,6 +530,11 @@
   <script src="vplayer.js"></script>
   <script src="player.js"></script>
   <script src="room.js"></script>
+  <script src="vote-core.js"></script>
+  <script src="vote.js"></script>
+  <script src="vote-ui.js"></script>
+  <script src="prayer.js"></script>
+  <script src="prayer-ui.js"></script>
   <script src="voice.js"></script>
   <script src="account.js"></script>
   <script src="music.js"></script>
