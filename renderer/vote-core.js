@@ -36,10 +36,41 @@
     return out.slice(0, limit).map((x) => x.it);
   }
 
+  /** A YouTube video id from a watch, youtu.be, Shorts, live or embed link, else ''. */
+  function ytId(url) {
+    let u;
+    try { u = new URL(url); } catch { return ''; }
+    const h = u.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+    let id = '';
+    if (h === 'youtu.be') id = u.pathname.split('/')[1] || '';
+    else if (h === 'youtube.com' || h === 'youtube-nocookie.com') {
+      id = u.searchParams.get('v') || '';
+      const m = !id && u.pathname.match(/^\/(?:shorts|live|embed|v)\/([^/?#]+)/);
+      if (m) id = m[1];
+    }
+    return /^[\w-]{6,32}$/.test(id) ? id : '';
+  }
+
+  // Query parameters that only say where a link was shared from, not what it shows.
+  const TRACKING = /^(utm_\w+|trkid|tctx|fbclid|gclid|si|feature|ref|ref_src|igshid|mc_\w+)$/i;
+
+  /** One key per page: YouTube by video id, Netflix by title id (any country path), others without tracking bits. */
+  function webKey(url) {
+    const yt = ytId(url);
+    if (yt) return 'yt:' + yt;
+    let u;
+    try { u = new URL(url); } catch { return 'web:' + String(url || ''); }
+    const host = u.hostname.toLowerCase().replace(/^(www|m)\./, '');
+    const nf = /(^|\.)netflix\.com$/.test(host) && u.pathname.match(/^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/(?:title|watch)\/(\d+)/i);
+    if (nf) return 'nf:' + nf[1];
+    const q = [...u.searchParams].filter(([k]) => !TRACKING.test(k)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return 'web:' + host + (u.port ? ':' + u.port : '') + u.pathname.replace(/\/+$/, '') + (q.length ? '?' + new URLSearchParams(q) : '');
+  }
+
   /** Same rules as server/vote.js sourceKey (the same title, whatever the extra bits of its address). */
   function sourceKey(s) {
     if (!s) return '';
-    if (s.kind === 'web') return s.yt ? 'yt:' + s.yt : 'web:' + s.url;
+    if (s.kind === 'web') return s.yt ? 'yt:' + s.yt : webKey(s.url);
     if (s.kind === 'iptv') {
       if (s.streamId && s.host) return `iptv:${s.host}:${s.streamType || ''}:${s.streamId}`;
       return `iptvm:${s.ownerId || ''}:${String(s.title || '').toLowerCase()}`;
@@ -57,5 +88,5 @@
 
   const netflixSearchUrl = (q) => 'https://www.netflix.com/search?q=' + encodeURIComponent(String(q || '').trim());
 
-  return { normTitle, matchTitles, sourceKey, badge, netflixSearchUrl };
+  return { normTitle, matchTitles, ytId, webKey, sourceKey, badge, netflixSearchUrl };
 });

@@ -35,16 +35,11 @@ const VoteUI = {
     s.addEventListener('change', (e) => settings.set({ roomSearchIptv: e.target.checked }));
   },
 
-  /** A pasted address becomes a web suggestion (YouTube keeps its video id, like the YouTube screen does). */
+  /** A pasted address becomes a web suggestion (YouTube keeps its video id, Shorts and youtu.be too). */
   linkSource(url, title) {
-    let yt = '';
-    try {
-      const u = new URL(url);
-      if (/(^|\.)youtube\.com$/i.test(u.hostname)) yt = u.searchParams.get('v') || '';
-      else if (/^youtu\.be$/i.test(u.hostname)) yt = u.pathname.slice(1).split('/')[0];
-    } catch {}
+    const yt = SahraVote.ytId(url);
     const src = { kind: 'web', url, title: title || hostOf(url).replace(/^www\./, '') };
-    if (/^[\w-]{6,32}$/.test(yt)) src.yt = yt;
+    if (yt) src.yt = yt;
     return src;
   },
 

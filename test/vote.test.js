@@ -98,5 +98,17 @@ test('matchesWinner and sourceKey', () => {
   const m3u = { kind: 'iptv', title: 'Film', relayOnly: true };
   const m = add(r, 'c', m3u).suggestion;
   assert.equal(V.matchesWinner({ ...m3u, ownerId: 'c' }, m), true);
-  assert.equal(V.sourceKey({ kind: 'web', url: 'https://x.com/a' }), 'web:https://x.com/a');
+  assert.equal(V.sourceKey({ kind: 'web', url: 'https://x.com/a' }), 'web:x.com/a');
+});
+
+test('duplicate: the same link with tracking bits, a Shorts link or a Netflix country path', () => {
+  const r = V.createRound();
+  const web = (url) => ({ kind: 'web', url, title: url });
+  assert.equal(add(r, 'a', web('https://www.netflix.com/title/80100172?trkid=123&tctx=0')).ok, true);
+  assert.deepEqual(add(r, 'b', web('https://www.netflix.com/eg-en/title/80100172')), { ok: false, code: 'duplicate' });
+  assert.equal(add(r, 'a', yt('abcdEFG1234')).ok, true);
+  assert.deepEqual(add(r, 'b', web('https://youtube.com/shorts/abcdEFG1234?si=x')), { ok: false, code: 'duplicate' });
+  assert.equal(add(r, 'c', web('https://example.com/page?id=1&utm_source=x#top')).ok, true);
+  assert.deepEqual(add(r, 'd', web('https://example.com/page/?id=1')), { ok: false, code: 'duplicate' });
+  assert.equal(add(r, 'd', web('https://example.com/page?id=2')).ok, true, 'a different id is a different page');
 });

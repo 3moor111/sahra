@@ -21,11 +21,21 @@ const Vote = {
   unsuggest(id) { Room.send({ type: 'unsuggest', id }); },
   ask(q) { this.hits = new Map(); this.asked = q; Room.send({ type: 'find', q }); },
 
-  reset() { this.round = null; this.tieIds = null; this.hits = new Map(); this.asked = ''; },
+  reset() { this.round = null; this.tieIds = null; this.hits = new Map(); this.asked = ''; this.refs = new Map(); },
+
+  /** The round is over: forget the search and every ref except the winner's (its start may be asked for again). */
+  roundOver(keepRef) {
+    this.hits = new Map(); this.asked = '';
+    const keep = keepRef && this.refs.get(keepRef);
+    this.refs = new Map(keep ? [[keepRef, keep]] : []);
+  },
 
   iptvFor(acc) {
+    // Accounts that were removed (or replaced) since: drop their catalogs.
+    const live = new Set((App.accounts || []).map((a) => a.id));
+    for (const k of this.iptvs.keys()) if (!live.has(k)) this.iptvs.delete(k);
     let i = this.iptvs.get(acc.id);
-    if (!i) this.iptvs.set(acc.id, (i = new IPTV(acc)));
+    if (!i || i.acc !== acc) this.iptvs.set(acc.id, (i = new IPTV(acc)));
     return i;
   },
 
@@ -83,6 +93,8 @@ const Vote = {
   /** The winner is mine to start (or the host's, for a web page whose owner left). */
   startWinner(msg) {
     const src = msg.suggestion.source;
+    // The room stops waiting after the start window: too little of it left means the room would not follow.
+    if (typeof msg.ms === 'number' && msg.ms < 1500) { Room.send({ type: 'vote-fail', id: msg.suggestion.id }); return; }
     if (src.kind === 'web') {
       App.startPlayback('web', src, { url: src.url }, 0, { force: true });
       return;
@@ -90,7 +102,7 @@ const Vote = {
     const mine = msg.ref && this.refs.get(msg.ref);
     // Only the item my app gave for this title (a ref named by someone else must not play something different).
     const ok = mine && SahraVote.sourceKey({ ...mine.iptv.roomSource(mine.item), ownerId: Room.id }) === SahraVote.sourceKey({ ...src, ownerId: Room.id });
-    if (!ok) { toast(t('vote.failed', { s: src.title || '' })); return; } // the room is told when the start window ends
+    if (!ok) { Room.send({ type: 'vote-fail', id: msg.suggestion.id }); return; } // the room is told at once (vote-result failed)
     App.startPlayback('media', src, { url: mine.iptv.streamUrl(mine.item), live: false }, 0, { force: true });
     // Started by the vote, not by a click on this player: press play once it can.
     const v = Player.adapter?.video;
@@ -103,6 +115,7 @@ const Vote = {
         const was = this.round;
         this.round = msg.vote || null;
         if (!this.round) this.tieIds = null;
+        if (was && !this.round && msg.cancelled) this.roundOver();
         if (!was && this.round && msg.from && msg.from !== Room.id) {
           toast(t('vote.opened', { n: Room.nameOf(msg.from) }), 5000, { label: t('vote.suggest'), onclick: () => { App.toggleDrawer(true); VoteUI.openSuggest(); } });
           RoomUI.system(t('vote.opened', { n: Room.nameOf(msg.from) }));
@@ -118,16 +131,17 @@ const Vote = {
         break;
       case 'vote-result': {
         const title = msg.suggestion?.source?.title || '';
-        if (msg.failed) { RoomUI.system(t('vote.failed', { s: title })); toast(t('vote.failed', { s: title })); break; }
+        if (msg.failed) { RoomUI.system(t('vote.failed', { s: title })); toast(t('vote.failed', { s: title })); this.roundOver(); break; }
         RoomUI.system(t('vote.won', { s: title }));
         if (msg.owner === Room.id) this.startWinner(msg);
+        this.roundOver(msg.owner === Room.id ? msg.ref : '');
         break;
       }
       case 'find':
         this.answerFind(msg);
         return; // nothing to redraw
       case 'found':
-        if (!Array.isArray(msg.hits) || !msg.hits.length) return;
+        if (!this.asked || !Array.isArray(msg.hits) || !msg.hits.length) return; // only answers to my own search
         this.hits.set(msg.from, msg.hits);
         VoteUI.renderSuggest?.();
         return;

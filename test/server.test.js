@@ -635,6 +635,60 @@ describe('watch vote: reconnects and limits', () => {
     for (const x of [a, b]) x.close();
   });
 
+  test('an IPTV winner its app cannot find fails at once: no ref, or the owner says so', async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B');
+    a.send({ type: 'vote-open' });
+    a.send({ type: 'suggest', source: tv(11), ref: '' });
+    await latest(b, 'vote-state');
+    a.send({ type: 'vote-close' });
+    assert.equal((await b.next('vote-result', 400)).failed, true, 'no ref: failed without waiting');
+    a.send({ type: 'vote-open' });
+    b.send({ type: 'suggest', source: tv(12), ref: 'r12' });
+    const sid = (await latest(a, 'vote-state')).vote.suggestions[0].id;
+    a.send({ type: 'vote-close' });
+    const r = await b.next('vote-result');
+    assert.ok(r.ms > 0 && r.ms <= 1500, 'the owner is told how long it has');
+    await a.next('vote-result');
+    b.send({ type: 'vote-fail', id: 'other' });
+    assert.ok(await a.none('vote-result'), 'only for the pending winner');
+    b.send({ type: 'vote-fail', id: sid });
+    assert.equal((await a.next('vote-result', 400)).failed, true);
+    b.send({ type: 'source', source: { ...tv(12), ownerId: b.id } });
+    assert.ok(await a.none('source'), 'the start is over');
+    for (const x of [a, b]) x.close();
+  });
+
+  test("found answers only the asker's latest find", async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B');
+    const hit = [{ ref: 'h', source: tv(13) }];
+    b.send({ type: 'found', fid: 'made-up', to: a.id, hits: hit });
+    assert.ok(await a.none('found'), 'nobody asked');
+    a.send({ type: 'find', q: 'film' });
+    const f = await b.next('find');
+    b.send({ type: 'found', fid: 'wrong', to: a.id, hits: hit });
+    assert.ok(await a.none('found'), 'not this find');
+    b.send({ type: 'found', fid: f.fid, to: a.id, hits: hit });
+    assert.equal((await a.next('found')).hits.length, 1);
+    for (const x of [a, b]) x.close();
+  });
+
+  test('the start window still ends after the host who closed the vote leaves', async () => {
+    const a = await create(srv.port, 'A');
+    const b = await join(srv.port, a.code, 'B');
+    const c = await join(srv.port, a.code, 'C');
+    a.send({ type: 'vote-open' });
+    b.send({ type: 'suggest', source: tv(14), ref: 'r14' });
+    await latest(c, 'vote-state');
+    a.send({ type: 'vote-close' });
+    await c.next('vote-result');
+    a.send({ type: 'leave' });
+    assert.equal((await c.next('vote-result', 2500)).failed, true, 'the room is still told');
+    assert.doesNotMatch(srv.stderr(), /uncaught/);
+    for (const x of [b, c]) x.close();
+  });
+
   test('closing an empty round cancels it', async () => {
     const a = await create(srv.port, 'A');
     const b = await join(srv.port, a.code, 'B');
