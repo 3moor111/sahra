@@ -33,6 +33,7 @@ const BANNED_MAX = 200; // removed people remembered per room
 const VOTE_PLAY_MS = Number(process.env.VOTE_PLAY_MS) || 30000;
 const VOTE_GONE_MS = Number(process.env.VOTE_GONE_MS) || 120000; // a dropped person's vote and IPTV titles wait this long for them
 const FIND_GAP_MS = 3000; // "Ask the room" searches: one per 3 s per person
+const FIND_TTL_MS = 60000; // replies to a search are passed on for this long
 const SUGGEST_KINDS = ['iptv', 'web'];
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const num = (v, min, max, fallback) => { const n = typeof v === 'number' ? v : Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback; };
@@ -254,7 +255,7 @@ wss.on('connection', (ws, req) => {
       case 'create': {
         if (room) return;
         const code = newCode();
-        room = { code, hostId: id, members: new Map(), source: null, state: null, guestControl: false, locked: false, banned: new Set(), prayerMode: null, prayer: null, vote: null, pendingPlay: null, sourceControl: null, gone: new Map() };
+        room = { code, hostId: id, members: new Map(), source: null, state: null, guestControl: false, locked: false, banned: new Set(), prayerMode: null, prayer: null, vote: null, pendingPlay: null, sourceControl: null, gone: new Map(), finds: new Map() };
         rooms.set(code, room);
         room.members.set(id, { ws, name, color, token, device, kick });
         send(ws, { type: 'joined', code, you: id, hostId: id, members: memberList(room), source: null, state: null, guestControl: false, locked: false, prayerMode: null, prayer: null, vote: null });
@@ -463,29 +464,36 @@ wss.on('connection', (ws, req) => {
           owner = room.hostId; pub.owner = owner; pub.source = { ...w.source, ownerId: owner };
         }
         clearPending(room);
-        const pending = (room.pendingPlay = { owner, sid: w.id, source: pub.source, pub, ref: owner === w.owner ? w.ref : '' });
-        pending.timer = setTimeout(() => {
-          if (room.pendingPlay !== pending) return;
-          room.pendingPlay = null;
-          broadcast(room, { type: 'vote-result', suggestion: pending.pub, owner: pending.owner, failed: true });
-        }, VOTE_PLAY_MS);
+        const ref = owner === w.owner ? w.ref : '';
+        if (w.source.kind === 'iptv' && !ref) { broadcast(room, { type: 'vote-result', suggestion: pub, owner, failed: true }); break; } // its app has nothing to find it by
+        const pending = (room.pendingPlay = { owner, sid: w.id, source: pub.source, pub, ref, until: Date.now() + VOTE_PLAY_MS });
+        const r = room; // this connection's room may be gone (left) when the window ends
+        pending.timer = setTimeout(() => { if (r.pendingPlay === pending) failPending(r); }, VOTE_PLAY_MS);
         if (pending.timer.unref) pending.timer.unref();
         for (const [mid, m] of room.members) send(m.ws, voteResult(pending, mid === owner));
         break;
       }
+      case 'vote-fail': // the winner's app could not start it: tell the room now, not when the window ends
+        if (!room || room.pendingPlay?.owner !== id || room.pendingPlay.sid !== str(msg.id, 32)) return;
+        failPending(room);
+        break;
       case 'find': { // "Ask the room": the others' apps search their own IPTV catalogs
         if (!room) return;
         const q = str(msg.q, 80).trim();
         const n = Date.now();
         if (!q || n - lastFind < FIND_GAP_MS) return;
         lastFind = n;
-        broadcast(room, { type: 'find', q, from: id, fid: crypto.randomBytes(6).toString('hex') }, id);
+        const fid = crypto.randomBytes(6).toString('hex');
+        room.finds.set(id, { fid, at: n }); // replies count only for this, my latest search
+        broadcast(room, { type: 'find', q, from: id, fid }, id);
         break;
       }
       case 'found': {
         if (!room || !Array.isArray(msg.hits)) return;
-        const target = room.members.get(str(msg.to, 64));
-        if (!target) return;
+        const to = str(msg.to, 64);
+        const target = room.members.get(to);
+        const asked = room.finds.get(to);
+        if (!target || to === id || !asked || asked.fid !== str(msg.fid, 32) || Date.now() - asked.at > FIND_TTL_MS) return;
         const hits = msg.hits.slice(0, 10).map((h) => {
           const source = h && cleanSource(h.source);
           return source && SUGGEST_KINDS.includes(source.kind) ? { ref: str(h.ref, 40), source } : null;
@@ -556,6 +564,7 @@ wss.on('connection', (ws, req) => {
     if (!room.members.has(id)) { room = null; return; } // this connection was taken over by a resume
     const gone = room.members.get(id);
     room.members.delete(id);
+    room.finds.delete(id);
     // Their screen, file or relayed stream left with them: late joiners must not wait on it.
     if (room.source?.ownerId === id && (['screen', 'file'].includes(room.source.kind) || room.source.relayOnly)) { room.source = null; room.state = null; room.sourceControl = null; }
     const realLeave = intentional === true || kicked === true;
@@ -597,7 +606,9 @@ function syncLeader(room) { return room.sourceControl && room.members.has(room.s
 const voteView = (room) => (room.vote ? Vote.publicState(room.vote) : null);
 function broadcastVote(room, from, extra) { broadcast(room, { type: 'vote-state', vote: voteView(room), ...(from ? { from } : {}), ...extra }); }
 /** The winner's start order: to everyone, and with the private ref only to its owner (when the owner suggested it from their own catalog). */
-function voteResult(p, toOwner) { return { type: 'vote-result', suggestion: p.pub, owner: p.owner, ...(toOwner && p.ref ? { ref: p.ref } : {}) }; }
+/** The owner also learns how long it has left to start it (ms), so it does not start a title the room has given up on. */
+function voteResult(p, toOwner) { return { type: 'vote-result', suggestion: p.pub, owner: p.owner, ...(toOwner ? { ms: Math.max(0, p.until - Date.now()), ...(p.ref ? { ref: p.ref } : {}) } : {}) }; }
+function failPending(room) { const p = room.pendingPlay; clearPending(room); broadcast(room, { type: 'vote-result', suggestion: p.pub, owner: p.owner, failed: true }); }
 function clearPending(room) { if (room.pendingPlay) { clearTimeout(room.pendingPlay.timer); room.pendingPlay = null; } }
 function setSourceControl(room, id) {
   if (room.sourceControl === id) return;
