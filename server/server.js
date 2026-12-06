@@ -3,11 +3,16 @@
 const http = require('http');
 const { WebSocketServer } = require('ws');
 const crypto = require('crypto');
+const fs = require('fs');
+const nodePath = require('path');
+const Vote = require('./vote');
 
 const PORT = process.env.PORT || 8787;
 const rooms = new Map(); // code -> { code, hostId, members: Map(id -> {ws,name,color,voice}), source, state }
 // Clients only use what the server announces: voice UI, keep-alive pings, and resuming a room after a dropped connection.
-const FEATURES = ['voice', 'voice-msg', 'ping', 'resume', 'clock', 'ice', 'kick', 'lock', 'grant', 'promote'];
+// 'web': this server serves the browser guest page at /r/<CODE>, so the app can share an invite link.
+const FEATURES = ['voice', 'voice-msg', 'ping', 'resume', 'clock', 'ice', 'kick', 'lock', 'grant', 'promote', 'web', 'prayer', 'vote'];
+const PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const VOICE_MSG_MAX = 700 * 1024; // base64 audio (~60 s of Opus at 24 kbps is ~240 KB)
 // Limits on what one connection may send (a client can be anything, not only the Sahra app).
 const CHAT_MAX = 1000;
@@ -24,6 +29,11 @@ const CONN_PER_IP = Number(process.env.MAX_CONNECTIONS_PER_IP) || 40; // many pe
 const JOIN_BURST = 20, JOIN_WINDOW_MS = 60000; // join attempts per address per minute
 const JOIN_FAIL_MAX = 30, JOIN_FAIL_WINDOW_MS = 10 * 60000; // wrong room codes per address per 10 minutes
 const BANNED_MAX = 200; // removed people remembered per room
+// "What do we watch tonight?" vote: the winner's app has this long to start it, then everyone is told it failed.
+const VOTE_PLAY_MS = Number(process.env.VOTE_PLAY_MS) || 30000;
+const VOTE_GONE_MS = Number(process.env.VOTE_GONE_MS) || 120000; // a dropped person's vote and IPTV titles wait this long for them
+const FIND_GAP_MS = 3000; // "Ask the room" searches: one per 3 s per person
+const SUGGEST_KINDS = ['iptv', 'web'];
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const num = (v, min, max, fallback) => { const n = typeof v === 'number' ? v : Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback; };
 
@@ -118,11 +128,55 @@ const PRIVACY = PAGE('Sahra privacy policy', `<h1>Privacy policy</h1><p>Last upd
 <h2>Sharing</h2><p>We do not sell your data or share it with advertisers. Account data is stored with our database provider, Supabase.</p>
 <h2>Deleting your data</h2><p>You can delete your account at any time in the app: <b>Settings &gt; Delete account</b>. This erases your profile, your friend list (on both sides) and your watch history right away, and removes your sign-in. It cannot be undone. Data kept only on your device (IPTV logins, settings) is removed when you uninstall the app. If you can no longer open the app, ask us through the support email shown on Google's sign-in screen for Sahra and we will delete it for you.</p>`);
 
+// Browser guest page: a link https://<server>/r/<CODE> (shared on WhatsApp, say) opens the room in any browser,
+// with no install. Plain files from web/ (next to server/, or inside it), read once and kept in memory.
+const WEB_DIR = [nodePath.join(__dirname, '..', 'web'), nodePath.join(__dirname, 'web')].find((d) => fs.existsSync(nodePath.join(d, 'index.html')));
+const WEB_TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const webCache = new Map(); // name -> Buffer (only files that exist, so random names cannot grow it)
+function webFile(name) {
+  if (!WEB_DIR || !/^(?:[\w-]+\/)?[\w-]+(?:\.[\w-]+)*\.\w+$/.test(name) || !WEB_TYPES[nodePath.extname(name)]) return null;
+  if (!webCache.has(name)) { try { webCache.set(name, fs.readFileSync(nodePath.join(WEB_DIR, name))); } catch { return null; } }
+  return webCache.get(name);
+}
+// The guest page runs YouTube's player and plays media from anywhere; nothing else may load scripts.
+const GUEST_CSP = "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com https://www.youtube-nocookie.com; "
+  + "img-src * data: blob:; media-src * data: blob:; connect-src * ws: wss: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; worker-src 'self' blob:; "
+  + "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const escAttr = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+function guestPage(req, code) {
+  const html = webFile('index.html');
+  if (!html) return null;
+  const host = /^[\w.-]+(:\d+)?$/.test(req.headers.host || '') ? req.headers.host : 'sahra-rooms.onrender.com';
+  const proto = req.headers['x-forwarded-proto'] === 'https' || !/^(localhost|127\.|\[::1\])/.test(host) ? 'https' : 'http';
+  // Link previews (WhatsApp, Telegram) read these tags without running the page.
+  return html.toString('utf8').replaceAll('__CODE__', escAttr(code)).replaceAll('__ORIGIN__', escAttr(`${proto}://${host}`));
+}
+
 const server = http.createServer((req, res) => {
   const path = (req.url || '/').split('?')[0];
   if (path === '/' || path === '/privacy') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(path === '/' ? HOME : PRIVACY);
+  }
+  const room = path.match(/^\/r(?:\/([A-Za-z0-9]{0,16}))?\/?$/);
+  if (room) {
+    const page = guestPage(req, (room[1] || '').toUpperCase());
+    if (page) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-security-policy': GUEST_CSP,
+        'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(), microphone=(), geolocation=()' });
+      return res.end(req.method === 'HEAD' ? undefined : page);
+    }
+  }
+  if (path.startsWith('/web/')) {
+    const name = path.slice(5);
+    const file = webFile(name);
+    if (file && name !== 'index.html') {
+      res.writeHead(200, { 'content-type': WEB_TYPES[nodePath.extname(name)], 'cache-control': /\.(woff2|png)$/.test(name) || name.startsWith('vendor/') ? 'public, max-age=604800' : 'no-cache', // page code: always the deployed one
+        'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*' });
+      return res.end(req.method === 'HEAD' ? undefined : file);
+    }
+    res.writeHead(404, { 'content-type': 'text/plain' });
+    return res.end('Not found\n');
   }
   res.writeHead(200, { 'content-type': 'text/plain' });
   res.end(`WatchTogether server OK - ${rooms.size} room(s)\n`);
@@ -154,7 +208,9 @@ setInterval(() => { // forget quiet addresses
   for (const [ip, o] of byIp) if (!o.conns && !recent(o.joins, JOIN_WINDOW_MS, now).length && !recent(o.fails, JOIN_FAIL_WINDOW_MS, now).length) byIp.delete(ip);
 }, 60000).unref();
 
-const memberList = (room) => [...room.members].map(([id, m]) => ({ id, name: m.name, color: m.color, host: id === room.hostId, voice: m.voice || null, control: !!m.control }));
+// web: joined from the browser guest page (older apps ignore the field).
+const settingsMsg = (room) => ({ type: 'settings', guestControl: room.guestControl, locked: room.locked, prayerMode: room.prayerMode || null });
+const memberList = (room) => [...room.members].map(([id, m]) => ({ id, name: m.name, color: m.color, host: id === room.hostId, voice: m.voice || null, control: !!m.control, ...(m.web ? { web: true } : {}), ...(room.sourceControl === id ? { leader: true } : {}) }));
 const voiceState = (msg) => ({ muted: !!msg.muted, deafened: !!msg.deafened });
 
 wss.on('connection', (ws, req) => {
@@ -172,7 +228,7 @@ wss.on('connection', (ws, req) => {
   const token = crypto.randomBytes(12).toString('hex'); // private: lets this person resume their place after a dropped connection
   let room = null;
   let lastVoiceMsg = 0;
-  let winStart = 0, winCount = 0, chatTimes = [];
+  let winStart = 0, winCount = 0, chatTimes = [], lastFind = 0;
   ws.isAlive = true;
   ws.on('pong', () => (ws.isAlive = true));
   const refuse = (code, message) => send(ws, { type: 'error', code, message });
@@ -192,15 +248,16 @@ wss.on('connection', (ws, req) => {
     const name = str(msg.name, 32) || 'Guest';
     const device = str(msg.device, 64); // the same app install across its connections ('' from older apps)
     const color = typeof msg.color === 'string' && /^#[0-9a-f]{6}$/i.test(msg.color) ? msg.color : '#B3261E';
+    const web = msg.web === true; // the browser guest page, not the app
 
     switch (msg.type) {
       case 'create': {
         if (room) return;
         const code = newCode();
-        room = { code, hostId: id, members: new Map(), source: null, state: null, guestControl: false, locked: false, banned: new Set() };
+        room = { code, hostId: id, members: new Map(), source: null, state: null, guestControl: false, locked: false, banned: new Set(), prayerMode: null, prayer: null, vote: null, pendingPlay: null, sourceControl: null, gone: new Map() };
         rooms.set(code, room);
         room.members.set(id, { ws, name, color, token, device, kick });
-        send(ws, { type: 'joined', code, you: id, hostId: id, members: memberList(room), source: null, state: null, guestControl: false, locked: false });
+        send(ws, { type: 'joined', code, you: id, hostId: id, members: memberList(room), source: null, state: null, guestControl: false, locked: false, prayerMode: null, prayer: null, vote: null });
         break;
       }
       case 'join': {
@@ -242,13 +299,20 @@ wss.on('connection', (ws, req) => {
           room.members.delete(oldId);
           if (room.hostId === oldId) room.hostId = id;
           if (room.source?.ownerId === oldId) room.source.ownerId = id;
+          remapVote(room, oldId, id);
           try { old.ws.terminate(); } catch {}
         }
-        room.members.set(id, { ws, name, color, token, device, kick, ...carried });
-        send(ws, { type: 'joined', code: room.code, you: id, hostId: room.hostId, members: memberList(room), source: room.source, state: room.state, guestControl: room.guestControl, locked: room.locked, resumed });
+        room.members.set(id, { ws, name, color, token, device, kick, web, ...carried });
+        // Back after a dropped connection that closed (so no resume): their suggestions, vote and pending start follow them.
+        let cameBack = false;
+        if (!resumed && device && room.gone.has(device)) { const g = room.gone.get(device); clearTimeout(g.timer); room.gone.delete(device); remapVote(room, g.id, id); cameBack = true; }
+        send(ws, { type: 'joined', code: room.code, you: id, hostId: room.hostId, members: memberList(room), source: room.source, state: room.state, guestControl: room.guestControl, locked: room.locked, prayerMode: room.prayerMode || null, prayer: room.prayer || null, vote: voteView(room), resumed });
         broadcast(room, resumed
           ? { type: 'members', members: memberList(room), hostId: room.hostId, resumed: { from: oldId, to: id } }
           : { type: 'members', members: memberList(room), joined: { id, name, color } }, id);
+        if (cameBack) { broadcastVote(room); broadcast(room, { type: 'members', members: memberList(room), hostId: room.hostId }); }
+        // The vote's winner is theirs to start and the order went to the old connection: send it again.
+        if (room.pendingPlay?.owner === id) send(ws, voteResult(room.pendingPlay, true));
         break;
       }
       case 'ping': // keep-alive: lets the app notice a connection that died without closing
@@ -259,23 +323,32 @@ wss.on('connection', (ws, req) => {
         if (!room) return;
         turnServers().then((servers) => send(ws, { type: 'ice', iceServers: servers }));
         break;
-      case 'source': // host (or allowed guest) sets what the room watches
-        if (!room || !canControl(room, id)) return;
-        if (msg.source === null || msg.source === undefined) room.source = null;
-        else { const clean = cleanSource(msg.source); if (!clean) return; room.source = clean; }
+      case 'source': { // host (or allowed guest) sets what the room watches
+        if (!room) return;
+        const clean = msg.source === null || msg.source === undefined ? null : cleanSource(msg.source);
+        if (msg.source && !clean) return;
+        // The vote's winner: its owner may start that one title once, even without control.
+        const voted = !!(room.pendingPlay && room.pendingPlay.owner === id && clean && Vote.matchesWinner(clean, room.pendingPlay));
+        if (!voted && !canControl(room, id)) return;
+        room.source = clean;
+        clearPending(room);
+        setSourceControl(room, voted && id !== room.hostId ? id : null);
         room.state = null;
+        room.prayer = null;
         broadcast(room, { type: 'source', source: room.source, from: id }, id);
         break;
+      }
       case 'sync': // play / pause / seek / heartbeat
         if (!room) return;
         if (!SYNC_ACTIONS.includes(msg.action)) return;
         if (msg.action !== 'heartbeat' && !canControl(room, id)) return;
-        if (msg.action === 'heartbeat' && id !== room.hostId) return;
+        if (msg.action === 'heartbeat' && id !== syncLeader(room)) return;
       { // The sender says when (on the server's clock) its player was at `time`; trust it if within the last 5 s,
         // so the trip from the sender to here is not counted as playback.
         const now = Date.now();
         const sent = Number(msg.at);
         const at = Number.isFinite(sent) && now - sent < 5000 && sent - now < 1000 ? Math.min(sent, now) : now;
+        if (msg.action === 'play') room.prayer = null; // pressing play ends a prayer break (a live channel's heartbeats do not)
         room.state = { paused: !!msg.paused, time: num(msg.time, 0, TIME_MAX, 0), at, rate: num(msg.rate, RATE_MIN, RATE_MAX, 1) };
       }
         broadcast(room, { type: 'sync', action: msg.action, paused: room.state.paused, time: room.state.time, rate: room.state.rate, at: room.state.at, from: id }, id);
@@ -283,12 +356,27 @@ wss.on('connection', (ws, req) => {
       case 'settings':
         if (!room || id !== room.hostId) return;
         room.guestControl = !!msg.guestControl;
-        broadcast(room, { type: 'settings', guestControl: room.guestControl, locked: room.locked });
+        broadcast(room, settingsMsg(room));
         break;
+      case 'prayer': { // host: prayer breaks at the adhan times of the host's city (the host's app computes them)
+        if (!room || id !== room.hostId) return;
+        const city = str(msg.city, 60);
+        if (msg.phase === 'mode') {
+          room.prayerMode = msg.on ? { city } : null;
+          broadcast(room, settingsMsg(room));
+          return;
+        }
+        if (msg.phase === 'end') { room.prayer = null; broadcast(room, { type: 'prayer', phase: 'end', from: id }, id); return; }
+        if (!['soon', 'break'].includes(msg.phase) || !PRAYERS.includes(msg.name) || !Number.isFinite(msg.at)) return;
+        const p = { phase: msg.phase, name: msg.name, at: msg.at, city, tz: str(msg.tz, 64) };
+        if (p.phase === 'break') room.prayer = p;
+        broadcast(room, { type: 'prayer', ...p, from: id }, id);
+        break;
+      }
       case 'lock': // host: no new people (those in the room can still come back after a dropped connection)
         if (!room || id !== room.hostId) return;
         room.locked = !!msg.locked;
-        broadcast(room, { type: 'settings', guestControl: room.guestControl, locked: room.locked });
+        broadcast(room, settingsMsg(room));
         break;
       case 'grant': { // host lets one guest play, pause, seek and change what plays (or takes it back)
         if (!room || id !== room.hostId) return;
@@ -319,6 +407,90 @@ wss.on('connection', (ws, req) => {
         send(target.ws, { type: 'kicked', code: room.code });
         target.kick();
         try { target.ws.close(4000, 'removed'); } catch {}
+        break;
+      }
+      case 'vote-open':
+        if (!room || room.vote || !canControl(room, id)) return;
+        room.vote = Vote.createRound();
+        broadcastVote(room, id);
+        break;
+      case 'vote-cancel':
+        if (!room || !room.vote || !canControl(room, id)) return;
+        room.vote = null;
+        broadcastVote(room, id, { cancelled: true });
+        break;
+      case 'suggest': {
+        if (!room || !room.vote) return;
+        const me = room.members.get(id);
+        if (!me || me.web) return send(ws, { type: 'vote-error', code: 'bad' });
+        const clean = cleanSource(msg.source);
+        const owner = msg.owner === undefined ? id : str(msg.owner, 64);
+        const ownerM = room.members.get(owner);
+        if (!clean || !SUGGEST_KINDS.includes(clean.kind) || !ownerM || ownerM.web) return send(ws, { type: 'vote-error', code: 'bad' });
+        // Someone else's app plays it only for an IPTV hit their app gave (with its private ref).
+        if (owner !== id && (clean.kind !== 'iptv' || !str(msg.ref, 40))) return send(ws, { type: 'vote-error', code: 'bad' });
+        const r = Vote.addSuggestion(room.vote, { by: id, owner, ref: str(msg.ref, 40), source: clean, at: Date.now() });
+        if (!r.ok) return send(ws, { type: 'vote-error', code: r.code });
+        broadcastVote(room, id);
+        break;
+      }
+      case 'unsuggest': {
+        if (!room || !room.vote) return;
+        const s = room.vote.suggestions.find((x) => x.id === msg.id);
+        if (!s || (s.by !== id && !canControl(room, id))) return;
+        Vote.removeSuggestion(room.vote, s.id);
+        broadcastVote(room, id);
+        break;
+      }
+      case 'vote':
+        if (!room || !room.vote) return;
+        if (!Vote.castVote(room.vote, id, msg.id === null ? null : str(msg.id, 32))) return;
+        broadcastVote(room, id);
+        break;
+      case 'vote-close': {
+        if (!room || !room.vote || !canControl(room, id)) return;
+        if (!room.vote.suggestions.length) { room.vote = null; broadcastVote(room, id, { cancelled: true }); break; } // nothing to pick: same as cancel
+        const d = Vote.decide(room.vote, msg.pick ? str(msg.pick, 32) : undefined);
+        if (d.tie) return send(ws, { type: 'vote-tie', ids: d.tie });
+        const w = d.winner;
+        room.vote = null;
+        broadcastVote(room, id);
+        let owner = w.owner;
+        const pub = { id: w.id, by: w.by, owner, source: w.source };
+        if (!room.members.has(owner)) {
+          // Their app is gone. A web page anyone can open: the host starts it. An IPTV title only they could play: failed.
+          if (w.source.kind !== 'web') { broadcast(room, { type: 'vote-result', suggestion: pub, owner, failed: true }); break; }
+          owner = room.hostId; pub.owner = owner; pub.source = { ...w.source, ownerId: owner };
+        }
+        clearPending(room);
+        const pending = (room.pendingPlay = { owner, sid: w.id, source: pub.source, pub, ref: owner === w.owner ? w.ref : '' });
+        pending.timer = setTimeout(() => {
+          if (room.pendingPlay !== pending) return;
+          room.pendingPlay = null;
+          broadcast(room, { type: 'vote-result', suggestion: pending.pub, owner: pending.owner, failed: true });
+        }, VOTE_PLAY_MS);
+        if (pending.timer.unref) pending.timer.unref();
+        for (const [mid, m] of room.members) send(m.ws, voteResult(pending, mid === owner));
+        break;
+      }
+      case 'find': { // "Ask the room": the others' apps search their own IPTV catalogs
+        if (!room) return;
+        const q = str(msg.q, 80).trim();
+        const n = Date.now();
+        if (!q || n - lastFind < FIND_GAP_MS) return;
+        lastFind = n;
+        broadcast(room, { type: 'find', q, from: id, fid: crypto.randomBytes(6).toString('hex') }, id);
+        break;
+      }
+      case 'found': {
+        if (!room || !Array.isArray(msg.hits)) return;
+        const target = room.members.get(str(msg.to, 64));
+        if (!target) return;
+        const hits = msg.hits.slice(0, 10).map((h) => {
+          const source = h && cleanSource(h.source);
+          return source && SUGGEST_KINDS.includes(source.kind) ? { ref: str(h.ref, 40), source } : null;
+        }).filter(Boolean);
+        send(target.ws, { type: 'found', fid: str(msg.fid, 32), from: id, hits });
         break;
       }
       case 'chat':
@@ -382,9 +554,27 @@ wss.on('connection', (ws, req) => {
   function leave(intentional, kicked) {
     if (!room) return;
     if (!room.members.has(id)) { room = null; return; } // this connection was taken over by a resume
+    const gone = room.members.get(id);
     room.members.delete(id);
     // Their screen, file or relayed stream left with them: late joiners must not wait on it.
-    if (room.source?.ownerId === id && (['screen', 'file'].includes(room.source.kind) || room.source.relayOnly)) { room.source = null; room.state = null; }
+    if (room.source?.ownerId === id && (['screen', 'file'].includes(room.source.kind) || room.source.relayOnly)) { room.source = null; room.state = null; room.sourceControl = null; }
+    const realLeave = intentional === true || kicked === true;
+    if (realLeave) {
+      if (room.sourceControl === id) room.sourceControl = null;
+      if (room.vote && Vote.dropMember(room.vote, id) && room.members.size) broadcastVote(room);
+    } else if (gone?.device) {
+      // A dropped connection may come back on this device: keep their round entries a while, then let them go.
+      const r = room, device = gone.device;
+      const old = r.gone.get(device); if (old) clearTimeout(old.timer);
+      if (r.gone.size >= BANNED_MAX) { const [k, v] = r.gone.entries().next().value; clearTimeout(v.timer); r.gone.delete(k); }
+      const entry = { id, timer: setTimeout(() => {
+        if (r.gone.get(device) !== entry) return;
+        r.gone.delete(device);
+        if (r.vote && Vote.dropMember(r.vote, id) && r.members.size) broadcastVote(r);
+      }, VOTE_GONE_MS) };
+      if (entry.timer.unref) entry.timer.unref();
+      r.gone.set(device, entry);
+    }
     if (room.members.size === 0) {
       // A dropped connection may come back: keep an empty room for 2 minutes unless it was a real "Leave".
       const r = room;
@@ -401,7 +591,26 @@ wss.on('connection', (ws, req) => {
   ws.on('close', leave);
 });
 
-function canControl(room, id) { return id === room.hostId || room.guestControl || !!room.members.get(id)?.control; }
+function canControl(room, id) { return id === room.hostId || room.guestControl || !!room.members.get(id)?.control || room.sourceControl === id; }
+// Who sends heartbeats: the owner of a voted-in title while it plays (their app has the real player), else the host.
+function syncLeader(room) { return room.sourceControl && room.members.has(room.sourceControl) ? room.sourceControl : room.hostId; }
+const voteView = (room) => (room.vote ? Vote.publicState(room.vote) : null);
+function broadcastVote(room, from, extra) { broadcast(room, { type: 'vote-state', vote: voteView(room), ...(from ? { from } : {}), ...extra }); }
+/** The winner's start order: to everyone, and with the private ref only to its owner (when the owner suggested it from their own catalog). */
+function voteResult(p, toOwner) { return { type: 'vote-result', suggestion: p.pub, owner: p.owner, ...(toOwner && p.ref ? { ref: p.ref } : {}) }; }
+function clearPending(room) { if (room.pendingPlay) { clearTimeout(room.pendingPlay.timer); room.pendingPlay = null; } }
+function setSourceControl(room, id) {
+  if (room.sourceControl === id) return;
+  room.sourceControl = id;
+  broadcast(room, { type: 'members', members: memberList(room), hostId: room.hostId });
+}
+/** Same person on a new connection: their round entries, pending start and sync lead move with them. */
+function remapVote(room, from, to) {
+  if (room.vote) Vote.remapMember(room.vote, from, to);
+  const p = room.pendingPlay;
+  if (p?.owner === from) { p.owner = to; p.source = { ...p.source, ownerId: to }; p.pub = { ...p.pub, owner: to, source: p.source }; }
+  if (room.sourceControl === from) room.sourceControl = to;
+}
 
 setInterval(() => {
   for (const ws of wss.clients) {

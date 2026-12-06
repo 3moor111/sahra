@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0b0e" />
+  <title>Join my Sahra room · سهرة</title>
+  <!-- Link previews (WhatsApp, Telegram, iMessage): the server fills in the room code and its own address. -->
+  <meta name="description" content="Watch together in sync, right in your browser. No install needed. شاهدوا معاً من المتصفح، بدون تثبيت." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Sahra · سهرة" />
+  <meta property="og:title" content="Join my Sahra room · ادخل سهرتي" />
+  <meta property="og:description" content="Room __CODE__ · Tap to watch together in your browser, no install. اضغط للمشاهدة معاً من المتصفح." />
+  <meta property="og:image" content="__ORIGIN__/web/icon.png" />
+  <meta property="og:url" content="__ORIGIN__/r/__CODE__" />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="/web/icon.png" />
+  <link rel="stylesheet" href="/web/guest.css" />
+  <script src="/web/guest.js" defer></script>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <clipPath id="moonClip" clipPathUnits="userSpaceOnUse"><path d="M38 5a27 27 0 1 0 21 43A23 23 0 1 1 38 5z"/></clipPath>
+      <pattern id="teethPat" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#E0322A"/><path d="M0 10 5 5 10 10z" fill="#F4EEE4"/></pattern>
+      <symbol id="logo" viewBox="0 0 64 64"><g clip-path="url(#moonClip)"><rect width="64" height="64" fill="#E0322A"/><rect y="30" width="64" height="34" fill="url(#teethPat)"/></g><path d="M47 16 51.5 20.5 47 25 42.5 20.5z" fill="#E8B931"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5 20 4"/></symbol>
+      <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M4 4v4h4M20 20v-4h-4"/></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+      <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 18.5 3.5 21l.5-4A8.5 8.5 0 1 1 7.5 19.6z"/></symbol>
+      <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- 1. Join: a name, then in -->
+  <main id="joinView" class="join">
+    <div class="join-card">
+      <button id="langBtnJoin" class="lang-btn" type="button" data-lang-toggle>عربي</button>
+      <svg class="join-logo" aria-hidden="true"><use href="#logo"/></svg>
+      <h1 class="wordmark"><span>Sahra</span><span lang="ar" class="ar-word">سهرة</span></h1>
+      <p class="join-lead" data-i18n="join.lead">You're invited to watch together</p>
+      <div id="codeShow" class="code-chip"><span data-i18n="join.room">Room</span> <b id="codeText" class="code-text"></b></div>
+      <form id="joinForm" class="join-form" novalidate>
+        <label id="codeField" class="field hidden"><span data-i18n="join.codeLabel">Room code</span>
+          <input id="codeInput" class="input code-input" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="latin" />
+        </label>
+        <label class="field"><span data-i18n="join.nameLabel">Your name</span>
+          <input id="nameInput" class="input" maxlength="32" autocomplete="nickname" enterkeyhint="go" data-i18n-ph="join.namePh" placeholder="What should friends call you?" />
+        </label>
+        <button id="joinBtn" class="btn btn-primary btn-lg btn-block" type="submit"><span data-i18n="join.go">Join the room</span></button>
+        <p id="joinErr" class="err" role="alert"></p>
+      </form>
+      <p class="muted small join-note" data-i18n="join.note">Plays right here in your browser. No install, no account.</p>
+      <a class="get-app get-app-big" href="https://github.com/3moor111/sahra/releases/latest" target="_blank" rel="noopener">
+        <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>
+        <span><b data-i18n="app.get">Get the Sahra app</b><small data-i18n="app.platforms">Windows · Mac · Android: voice, Netflix and more</small></span>
+      </a>
+    </div>
+  </main>
+
+  <!-- 2. The room -->
+  <div id="roomView" class="room hidden">
+    <header class="top">
+      <svg class="top-logo" aria-hidden="true"><use href="#logo"/></svg>
+      <div class="top-room"><b id="topCode" class="code-text"></b><span id="topStatus" class="muted small"></span></div>
+      <button class="lang-btn" type="button" data-lang-toggle>عربي</button>
+      <a class="btn btn-primary btn-sm top-app" href="https://github.com/3moor111/sahra/releases/latest" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg><span data-i18n="app.getShort">Get the app</span></a>
+    </header>
+
+    <section class="stage-wrap">
+      <div id="stage" class="stage">
+        <div id="media" class="media"></div>
+        <div id="card" class="stage-card">
+          <svg class="card-logo" aria-hidden="true"><use href="#logo"/></svg>
+          <p id="cardTitle" class="card-title"></p>
+          <p id="cardText" class="muted card-text"></p>
+          <div id="cardActions" class="card-actions"></div>
+        </div>
+        <div id="reactLayer" class="react-layer" aria-hidden="true"></div>
+        <button id="tapPlay" class="tap-play hidden" type="button"><svg class="ic" aria-hidden="true"><use href="#i-sound"/></svg><span data-i18n="stage.tap">Tap to play with sound</span></button>
+        <div class="stage-tools">
+          <button id="syncBtn" class="chip-btn hidden" type="button"><svg class="ic" aria-hidden="true"><use href="#i-sync"/></svg><span data-i18n="stage.sync">Sync</span></button>
+          <button id="fullBtn" class="chip-btn" type="button" data-i18n-aria="stage.full" aria-label="Full screen"><svg class="ic" aria-hidden="true"><use href="#i-expand"/></svg></button>
+        </div>
+      </div>
+      <p id="nowPlaying" class="now muted small"></p>
+    </section>
+
+    <aside class="side">
+      <details id="peopleBox" class="people-box">
+        <summary><svg class="ic" aria-hidden="true"><use href="#i-people"/></svg><span id="peopleSum"></span><span id="peopleFaces" class="faces"></span></summary>
+        <ul id="people" class="people"></ul>
+      </details>
+      <section id="voteCard" class="vote-card hidden" aria-labelledby="voteCardTitle">
+        <b id="voteCardTitle" data-i18n="vote.title">What do we watch?</b>
+        <ul id="voteCardList" class="vote-list"></ul>
+      </section>
+      <div id="chatLog" class="chat" aria-live="polite"></div>
+      <div class="reactions" id="reactions">
+        <button type="button">😂</button><button type="button">😮</button><button type="button">😱</button><button type="button">❤️</button><button type="button">🔥</button><button type="button">👏</button>
+      </div>
+      <form id="chatForm" class="chat-form">
+        <input id="chatInput" class="input" maxlength="1000" autocomplete="off" enterkeyhint="send" data-i18n-ph="chat.ph" placeholder="Say something…" data-i18n-aria="chat.ph" aria-label="Message" />
+        <button class="icon-btn icon-btn-solid" data-i18n-aria="chat.send" aria-label="Send"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg></button>
+      </form>
+      <a class="get-app" href="https://github.com/3moor111/sahra/releases/latest" target="_blank" rel="noopener">
+        <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>
+        <span><b data-i18n="app.get">Get the Sahra app</b><small data-i18n="app.why">Voice chat, Netflix and streaming sites, your own IPTV, sharing your screen.</small></span>
+      </a>
+      <button id="leaveBtn" class="link-btn" type="button" data-i18n="room.leave">Leave room</button>
+    </aside>
+  </div>
+
+  <!-- 3. Out of the room (left, removed, room gone) -->
+  <main id="endView" class="join hidden">
+    <div class="join-card">
+      <svg class="join-logo" aria-hidden="true"><use href="#logo"/></svg>
+      <h2 id="endTitle" class="end-title"></h2>
+      <p id="endText" class="muted"></p>
+      <button id="rejoinBtn" class="btn btn-primary btn-lg btn-block" type="button" data-i18n="end.rejoin">Join again</button>
+      <a class="get-app get-app-big" href="https://github.com/3moor111/sahra/releases/latest" target="_blank" rel="noopener">
+        <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>
+        <span><b data-i18n="app.get">Get the Sahra app</b><small data-i18n="app.platforms">Windows · Mac · Android: voice, Netflix and more</small></span>
+      </a>
+    </div>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+</body>
+</html>
