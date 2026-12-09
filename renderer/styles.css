@@ -302,7 +302,7 @@ main#screens { position: absolute; inset: 0; }
 .detail::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgb(var(--bg-rgb) / 0.96) 0%, rgb(var(--bg-rgb) / 0.7) 45%, rgb(var(--bg-rgb) / 0.25) 100%), linear-gradient(0deg, rgb(var(--bg-rgb) / 0.85), transparent 50%); }
 [dir="rtl"] .detail::before { background: linear-gradient(270deg, rgb(var(--bg-rgb) / 0.96) 0%, rgb(var(--bg-rgb) / 0.7) 45%, rgb(var(--bg-rgb) / 0.25) 100%), linear-gradient(0deg, rgb(var(--bg-rgb) / 0.85), transparent 50%); }
 .detail-inner { position: relative; z-index: 2; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); gap: 40px; padding: 84px 48px 40px; }
-.detail-info { display: flex; flex-direction: column; justify-content: center; gap: 16px; max-width: 620px; min-height: 0; overflow: auto; }
+.detail-info { display: flex; flex-direction: column; justify-content: safe center; gap: 16px; max-width: 620px; min-height: 0; overflow: auto; } /* safe: a tall column starts at its top instead of spilling past it */
 .detail-title { font-size: clamp(34px, 4.5vw, 58px); font-weight: 700; line-height: 1.05; text-wrap: balance; }
 .detail-group { display: flex; flex-direction: column; gap: 8px; }
 .detail-plot { color: #dcd6cd; line-height: 1.6; max-width: 62ch; }
@@ -519,7 +519,10 @@ main#screens { position: absolute; inset: 0; }
 /* ---------- Responsive ---------- */
 @media (max-width: 1180px) { .cards { grid-template-columns: repeat(3, minmax(0, 180px)); } }
 @media (max-width: 900px) {
-  .detail-inner { grid-template-columns: 1fr; overflow: auto; }
+  .detail-inner { grid-template-columns: 1fr; grid-template-rows: max-content max-content; overflow: auto; align-content: start; }
+  /* One column: the details take their full height and the page scrolls, instead of a squeezed box
+     whose title and buttons end up out of reach (seen on a tablet in portrait). */
+  .detail-info { overflow: visible; max-width: none; }
   .side-panel { min-height: 420px; }
   .settings-grid { grid-template-columns: minmax(0, 1fr); }
   .tv-search { width: 180px; }
@@ -1055,6 +1058,8 @@ body.revealing .app { animation: appReveal .55s ease both; }
    party doesn't appear twice. The drawer itself never auto-hides once opened. */
 #fsPartyBtn { position: absolute; z-index: 8; top: 14px; inset-inline-end: 16px; display: none; transition: opacity var(--slow); }
 #s-player.vfull #fsPartyBtn:not(.hidden), #s-player.site-full #fsPartyBtn:not(.hidden) { display: inline-flex; }
+/* In a call the voice bar stays in that corner over the picture: sit just below it, not under it. */
+.app.in-voice[data-screen="player"] #s-player.vfull #fsPartyBtn, .app.in-voice[data-screen="player"] #s-player.site-full #fsPartyBtn { top: 66px; }
 .player.idle #fsPartyBtn { opacity: 0; pointer-events: none; }
 #s-player.vfull #playerRoomBtn { display: none; }
 /* Chat toasts: a stack (up to 3) at the bottom. Normally fixed to the window; inside .player
@@ -1179,7 +1184,7 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 [dir="rtl"] .sl-folder:not(.closed) .sl-chev { transform: scaleX(-1) rotate(90deg); }
 .sl-folder.closed .sl-links { display: none; }
 .sl-links { display: grid; gap: 8px; padding: 0 10px 10px; }
-.sl-more { top: 50%; margin-top: -15px; }
+.sl-more { top: 13px; margin-top: 0; } /* centred on the 50px folder title row, not the whole (open) folder */
 .sl-folder:hover .sl-more, .sl-folder:focus-within .sl-more { opacity: 1; transform: none; }
 .sl-empty { font-size: 13px; color: var(--muted); padding: 2px 2px 8px; }
 .sl-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; font-size: 14px; }

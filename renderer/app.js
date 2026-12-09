@@ -150,7 +150,13 @@ const App = {
     await this.activate(localStorage.getItem('sahra.active'));
     RoomUI.render();
     let state = 'local';
-    try { state = await Account.init(); } catch (e) { console.warn('Accounts unavailable', e); }
+    // A request that never answers (weak Wi-Fi) must not keep the opening screen up: after 12 s go on
+    // to the menu, and to sign-in later if it turns out there is no saved sign-in.
+    const accountInit = Account.init();
+    try {
+      state = await Promise.race([accountInit, new Promise((r) => setTimeout(() => r('slow'), 12000))]);
+      if (state === 'slow') accountInit.then((s) => { if (s === 'signed-out' && this.screen === 'menu') this.go('auth', { replace: true }); }, () => {});
+    } catch (e) { console.warn('Accounts unavailable', e); }
     await introDone;
     this.go(state === 'signed-out' ? 'auth' : 'menu', { replace: true });
     // Back after a crash of the interface: carry on with what was playing a moment ago.
@@ -1098,6 +1104,7 @@ const App = {
     $('#playFound').addEventListener('click', (e) => { e.stopPropagation(); this.playFound(); });
     $('#cleanBtn').addEventListener('click', (e) => { e.stopPropagation(); const a = Player.adapter; a?.setCleanWanted?.(!a.controls); });
     document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.found-menu, #playFound')) this.closeFoundMenu(); }, true);
+    $('#linkSave').addEventListener('click', () => this.saveLinkFlow($('#linkInput').value, null, $('#linkSave')));
     $('#linkSave').title = t('sl.save');
     this.renderRecentLinks();
     this.renderSavedLinks();
@@ -1307,7 +1314,7 @@ const App = {
             this.savedStore().deleteFolder(fid);
             this.renderSavedLinks();
             toast(t('sl.folderRemoved'), 8000, { label: t('cw.undo'), onclick: () => { this.savedStore().save(old); this.renderSavedLinks(); } });
-          } }, t('cw.yes')),
+          } }, t('sl.yesDelete')),
           el('button', { class: 'cw-clear', type: 'button', onclick: () => { this._savedConfirmDelete = null; this.renderSavedLinks(); } }, t('common.cancel'))));
       }
       const closed = collapsed.has(fid);
@@ -1374,7 +1381,7 @@ const App = {
   /** Save a link into a folder: asks which folder with a small picker. */
   saveLinkFlow(url, title, anchor) {
     let u = String(url || '').trim();
-    if (!u) { toast(t('link.clipEmpty')); $('#linkInput')?.focus(); return; }
+    if (!u) { toast(t('sl.needUrl')); $('#linkInput')?.focus(); return; }
     if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
     const name = (title && String(title).trim()) || hostOf(u).replace(/^www\./, '');
     this.openFolderPicker(anchor, { title: t('sl.pickFolder'), onPick: (fid, fname) => {
@@ -1733,7 +1740,12 @@ const App = {
         YouTube.cache?.clear?.();
         if (!this.iptv && $('#tvBody .empty')) queueMicrotask(() => this.tvEmpty());
       }
+      const before = settings.get();
       settings.set({ liveFmt: $('#setLiveFmt').value, server: $('#setServer').value.trim() || DEFAULT_SERVER, turn: $('#setTurn').value.trim(), lang, ratingsEnabled: $('#setRatings').checked, ratingsCard: $('#setRatingsCard').value, tmdbApiKey: $('#setTmdbKey').value.trim(), omdbApiKey: $('#setOmdbKey').value.trim() });
+      // Posters already drawn carry the old rating choice, and a new TMDB key adds the Trending rows:
+      // draw the IPTV page again next time it opens.
+      const after = settings.get();
+      if (['ratingsEnabled', 'ratingsCard', 'tmdbApiKey', 'omdbApiKey'].some((k) => before[k] !== after[k])) this.tvRendered = false;
       if (this.pickedColor) await Account.updateProfile({ color: this.pickedColor }).catch(() => {});
       applyI18n();
       this.renderSettings();

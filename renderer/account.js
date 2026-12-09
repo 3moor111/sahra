@@ -136,10 +136,23 @@ const Account = {
     this.user = user;
     this.local = false;
     localStorage.removeItem('sahra.local');
-    const { data: p } = await this.sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
-    this.profile = p || { id: user.id, username: user.user_metadata?.username, display_name: user.user_metadata?.display_name || user.user_metadata?.full_name, color: USER_COLORS[0] };
-    settings.set({ name: this.profile.display_name || this.profile.username, color: this.profile.color || settings.get().color });
-    await Promise.all([this.loadFriends(), this.loadHistory()]);
+    // On a weak connection a request can hang with no answer at all, and the app would stay on its
+    // opening screen. Wait a few seconds at most: what arrives later fills in then.
+    const late = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(LATE), ms))]);
+    const LATE = {};
+    const profileReq = this.sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+    const fallback = { id: user.id, username: user.user_metadata?.username, display_name: user.user_metadata?.display_name || user.user_metadata?.full_name, color: USER_COLORS[0] };
+    const applyProfile = (p) => {
+      this.profile = p || fallback;
+      settings.set({ name: this.profile.display_name || this.profile.username, color: this.profile.color || settings.get().color });
+    };
+    const res = await late(profileReq, 6000);
+    if (res === LATE) {
+      applyProfile(null);
+      profileReq.then(({ data }) => { if (data && this.user?.id === user.id) { applyProfile(data); this.emit(); } }, () => {});
+    } else applyProfile(res.data);
+    const lists = Promise.all([this.loadFriends(), this.loadHistory()]);
+    if (await late(lists, 6000) === LATE) lists.then(() => { if (this.user?.id === user.id) this.emit(); }, () => {});
     this.listen();
     this.emit();
   },

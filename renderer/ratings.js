@@ -158,11 +158,20 @@ const Ratings = (() => {
   /* ---------- HTTP helper ---------- */
 
   /** Parsed JSON, or null on non-2xx / bad JSON. Network errors throw. */
-  async function httpJson(url) {
+  /** JSON from url; null for "not found". Throws on a network error, a timeout or a busy server, so the
+   *  caller does not cache those as "no rating". The time limit matters on weak Wi-Fi: a request that
+   *  never answers would keep one of the MAX_IN_FLIGHT lookup slots forever, and with all of them stuck
+   *  no other poster would get its rating. */
+  async function httpJson(url, timeoutMs = 12000) {
     if (typeof fetch === 'undefined') return null;
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    try { return await res.json(); } catch { return null; }
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(url, ctl ? { signal: ctl.signal } : undefined);
+      if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) return null;
+      try { return await res.json(); } catch { return null; }
+    } finally { if (timer) clearTimeout(timer); }
   }
 
   /* ---------- Cinemeta lookup (keyless default) ---------- */
