@@ -1,12 +1,22 @@
 package app.sahra.watchtogether;
 
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.view.WindowManager;
 
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSObject;
@@ -21,6 +31,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.List;
 
 /** Small native pieces Sahra's page needs on Android. */
 @CapacitorPlugin(name = "SahraNative")
@@ -47,6 +58,38 @@ public class SahraNative extends Plugin {
         call.resolve();
     }
 
+    @Override
+    public void load() {
+        // Buttons in the music notification, on the lock screen or on headphones come back to the page.
+        MusicService.listener = (action, ms) -> {
+            JSObject e = new JSObject();
+            e.put("action", action);
+            if (ms >= 0) e.put("ms", ms);
+            notifyListeners("musicAction", e);
+        };
+    }
+
+    /** The song that plays now (title, artist, art, playing, positionMs, durationMs): keeps music going in the background. */
+    @PluginMethod
+    public void musicShow(PluginCall call) {
+        MusicService.title = call.getString("title", "");
+        MusicService.artist = call.getString("artist", "");
+        String art = call.getString("art", "");
+        MusicService.art = art.startsWith("https://") || art.startsWith("http://") ? art : "";
+        MusicService.playing = Boolean.TRUE.equals(call.getBoolean("playing", false));
+        MusicService.positionMs = Math.max(0L, call.getData().optLong("positionMs", 0L)); // getLong() drops values JSON reads as Integer
+        MusicService.durationMs = Math.max(0L, call.getData().optLong("durationMs", 0L));
+        getActivity().runOnUiThread(() -> {
+            try { MusicService.show(getContext()); call.resolve(); }
+            catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } // started from the background: Android refuses
+        });
+    }
+
+    @PluginMethod
+    public void musicHide(PluginCall call) {
+        getActivity().runOnUiThread(() -> { MusicService.hide(getContext()); call.resolve(); });
+    }
+
     @PluginMethod
     public void minimize(PluginCall call) {
         getActivity().runOnUiThread(() -> getActivity().moveTaskToBack(true));
@@ -64,6 +107,177 @@ public class SahraNative extends Plugin {
         } catch (ActivityNotFoundException e) {
             call.reject("No browser on this device");
         }
+    }
+
+    /** Opens an address in a platform's own app (Netflix on phones); without the app, its Play Store page. */
+    @PluginMethod
+    public void openApp(PluginCall call) {
+        String pkg = call.getString("pkg", ""), url = call.getString("url", "");
+        if (!pkg.matches("[a-zA-Z0-9_.]+") || !url.startsWith("https://")) { call.reject("Bad address"); return; }
+        JSObject r = new JSObject();
+        try {
+            getActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            r.put("opened", "app");
+        } catch (ActivityNotFoundException e) {
+            try {
+                getActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                r.put("opened", "store");
+            } catch (ActivityNotFoundException e2) {
+                r.put("opened", "none");
+            }
+        }
+        call.resolve(r);
+    }
+
+    // ---------- Another app's player (Netflix on phones) as the room's player ----------
+    // Android's media controls of that app: its play, pause and position, read and pressed through the
+    // "Notification access" the person allows (see SahraMediaListener). State changes arrive as "appMedia" events.
+    private String watchPkg;
+    private MediaController watched;
+    private MediaSessionManager.OnActiveSessionsChangedListener sessionsListener;
+    private final MediaController.Callback watchCb = new MediaController.Callback() {
+        @Override public void onPlaybackStateChanged(PlaybackState st) { emitMedia(); }
+        @Override public void onMetadataChanged(MediaMetadata m) { emitMedia(); }
+        @Override public void onSessionDestroyed() { pickSession(); }
+    };
+
+    private boolean mediaAllowed() {
+        return NotificationManagerCompat.getEnabledListenerPackages(getContext()).contains(getContext().getPackageName());
+    }
+
+    /** The app's session that plays (Netflix keeps a second, idle one). */
+    private void pickSession() {
+        if (watchPkg == null || !mediaAllowed()) return;
+        MediaSessionManager m = (MediaSessionManager) getContext().getSystemService(Context.MEDIA_SESSION_SERVICE);
+        List<MediaController> list;
+        try { list = m.getActiveSessions(new ComponentName(getContext(), SahraMediaListener.class)); } catch (SecurityException e) { return; }
+        MediaController best = null;
+        for (MediaController c : list) {
+            if (!watchPkg.equals(c.getPackageName())) continue;
+            PlaybackState st = c.getPlaybackState();
+            int s = st == null ? 0 : st.getState();
+            if (best == null || s == PlaybackState.STATE_PLAYING || s == PlaybackState.STATE_PAUSED || s == PlaybackState.STATE_BUFFERING) best = c;
+            if (s == PlaybackState.STATE_PLAYING) break;
+        }
+        if (best != null && watched != null && best.getSessionToken().equals(watched.getSessionToken())) return;
+        if (watched != null) watched.unregisterCallback(watchCb);
+        watched = best;
+        if (watched != null) watched.registerCallback(watchCb, new Handler(Looper.getMainLooper()));
+        emitMedia();
+    }
+
+    private JSObject mediaState() {
+        JSObject r = new JSObject();
+        r.put("allowed", mediaAllowed());
+        MediaController c = watched;
+        PlaybackState st = c == null ? null : c.getPlaybackState();
+        r.put("found", st != null);
+        if (st == null) return r;
+        int s = st.getState();
+        r.put("state", s == PlaybackState.STATE_PLAYING ? "playing" : s == PlaybackState.STATE_PAUSED ? "paused"
+            : s == PlaybackState.STATE_BUFFERING ? "buffering" : s == PlaybackState.STATE_STOPPED || s == PlaybackState.STATE_NONE ? "stopped" : "other");
+        long pos = st.getPosition();
+        float speed = st.getPlaybackSpeed();
+        // Android gives the position at the last change: carry it to now while it plays.
+        if (s == PlaybackState.STATE_PLAYING && pos >= 0) pos += (long) ((SystemClock.elapsedRealtime() - st.getLastPositionUpdateTime()) * (speed == 0 ? 1 : speed));
+        r.put("position", pos);
+        r.put("speed", speed);
+        r.put("actions", st.getActions());
+        MediaMetadata md = c.getMetadata();
+        if (md != null) {
+            CharSequence title = md.getText(MediaMetadata.METADATA_KEY_TITLE);
+            if (title == null) title = md.getDescription() == null ? null : md.getDescription().getTitle();
+            if (title != null) r.put("title", title.toString());
+            long dur = md.getLong(MediaMetadata.METADATA_KEY_DURATION);
+            if (dur > 0) r.put("duration", dur);
+        }
+        return r;
+    }
+
+    private void emitMedia() { notifyListeners("appMedia", mediaState()); }
+
+    @PluginMethod
+    public void appMediaAccess(PluginCall call) { JSObject r = new JSObject(); r.put("allowed", mediaAllowed()); call.resolve(r); }
+
+    /** Opens Android's page where the person allows Sahra to see other apps' media controls. */
+    @PluginMethod
+    public void appMediaAllow(PluginCall call) {
+        Intent i;
+        if (Build.VERSION.SDK_INT >= 30) {
+            i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new ComponentName(getContext(), SahraMediaListener.class).flattenToString());
+        } else i = new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS");
+        try { getActivity().startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+        catch (ActivityNotFoundException e) { getActivity().startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+        call.resolve();
+    }
+
+    /** Starts following an app's player: its changes come as "appMedia" events; Sahra stays running meanwhile. */
+    @PluginMethod
+    public void appMediaWatch(PluginCall call) {
+        String pkg = call.getString("pkg", ""), name = call.getString("name", "the app");
+        if (!pkg.matches("[a-zA-Z0-9_.]+")) { call.reject("Bad app"); return; }
+        getActivity().runOnUiThread(() -> {
+            watchPkg = pkg;
+            if (mediaAllowed()) {
+                MediaSessionManager m = (MediaSessionManager) getContext().getSystemService(Context.MEDIA_SESSION_SERVICE);
+                if (sessionsListener == null) {
+                    sessionsListener = (list) -> pickSession();
+                    try { m.addOnActiveSessionsChangedListener(sessionsListener, new ComponentName(getContext(), SahraMediaListener.class)); } catch (SecurityException ignored) { sessionsListener = null; }
+                }
+                pickSession();
+            }
+            try {
+                Intent svc = new Intent(getContext(), AppSyncService.class).putExtra("app", name);
+                if (Build.VERSION.SDK_INT >= 26) getContext().startForegroundService(svc); else getContext().startService(svc);
+            } catch (Exception ignored) {}
+            call.resolve(mediaState());
+        });
+    }
+
+    @PluginMethod
+    public void appMediaUnwatch(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (watched != null) watched.unregisterCallback(watchCb);
+            watched = null;
+            watchPkg = null;
+            if (sessionsListener != null) {
+                MediaSessionManager m = (MediaSessionManager) getContext().getSystemService(Context.MEDIA_SESSION_SERVICE);
+                m.removeOnActiveSessionsChangedListener(sessionsListener);
+                sessionsListener = null;
+            }
+            getContext().stopService(new Intent(getContext(), AppSyncService.class));
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void appMediaState(PluginCall call) { getActivity().runOnUiThread(() -> { if (watched == null) pickSession(); call.resolve(mediaState()); }); }
+
+    /** Presses the app's play, pause, or moves it to a minute (ms). */
+    @PluginMethod
+    public void appMediaControl(PluginCall call) {
+        String action = call.getString("action", "");
+        long ms = call.getData().optLong("ms", -1L);
+        getActivity().runOnUiThread(() -> {
+            if (watched == null) pickSession();
+            if (watched == null) { call.reject("The app is not playing"); return; }
+            MediaController.TransportControls t = watched.getTransportControls();
+            switch (action) {
+                case "play": t.play(); break;
+                case "pause": t.pause(); break;
+                case "seek": if (ms >= 0) t.seekTo(ms); break;
+                default: call.reject("Bad action"); return;
+            }
+            call.resolve();
+        });
+    }
+
+    /** Back to Sahra from the other app (the room panel, the voice call). */
+    @PluginMethod
+    public void toFront(PluginCall call) {
+        getActivity().startActivity(new Intent(getContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NEW_TASK));
+        call.resolve();
     }
 
     /** A video taken from a website: its servers expect the page as Referer. */

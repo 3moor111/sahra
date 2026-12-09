@@ -277,6 +277,30 @@ const Account = {
   },
 
   // ---------- Watch history ----------
+  /** A plain pasted web page (kind 'web' with no YouTube id, no streaming
+   *  platform and no video found on it) belongs to Recent links, never to
+   *  Continue watching. Streaming-platform episode pages (source.platform /
+   *  source.page, saved by App.saveProgress) and YouTube videos still save. */
+  isLinkOnlySource(source) {
+    if (!source) return true;
+    if (source.platform || source.page) return false;
+    return source.kind === 'web' && !source.yt;
+  },
+  /** A history row of a plain web page: kind 'web' with no YouTube id and no platform. */
+  isLinkOnlyRow(row) { return !!row && row.kind === 'web' && !row.source?.yt && !row.source?.platform && !row.source?.page; },
+
+  /** One-time cleanup: plain pasted web pages used to land in Continue
+   *  watching; they belong to Recent links. Drops only those rows (local history
+   *  and, when signed in, the server rows too); platform episode pages stay. Runs once per device. */
+  async cleanWebHistory() {
+    try {
+      if (localStorage.getItem('sahra.webCleanup.v1') === '1') return;
+      localStorage.setItem('sahra.webCleanup.v1', '1');
+      const bad = this.history.filter((h) => this.isLinkOnlyRow(h)).map((h) => h.key);
+      if (bad.length) await this.removeHistory(bad);
+    } catch {}
+  },
+
   keyFor(source) {
     if (source.kind === 'iptv') return `iptv:${source.host || ''}:${source.streamType}:${source.streamId || source.title}`;
     if (source.kind === 'web' || source.kind === 'media') return `${source.kind}:${source.url}`;
@@ -287,9 +311,11 @@ const Account = {
   async loadHistory() {
     const { data } = await this.sb.from('watch_history').select('*').eq('user_id', this.user.id).order('updated_at', { ascending: false }).limit(12);
     this.history = data || [];
+    this.cleanWebHistory();
   },
   loadLocalHistory() {
     try { this.history = JSON.parse(localStorage.getItem('sahra.history') || '[]'); } catch { this.history = []; }
+    this.cleanWebHistory();
   },
 
   /** Take items off "Continue watching" (one of them, or all). Returns the removed rows, for Undo. */
@@ -325,3 +351,5 @@ const Account = {
     this.emit();
   },
 };
+
+if (typeof module !== 'undefined' && module.exports) module.exports = Account;

@@ -120,7 +120,12 @@ const Room = {
     return ws;
   },
 
-  send(msg) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(msg)); },
+  send(msg) {
+    if (this.ws?.readyState === 1) { this.ws.send(JSON.stringify(msg)); return; }
+    // No socket (reconnecting after a drop): hold chat and send it once back, instead of losing it.
+    // Sync state would be stale by then, so only chat is queued.
+    if (msg.type === 'chat' && this.reconnecting) this.chatQueue = pushCapped(this.chatQueue || [], msg, CHAT_QUEUE_MAX);
+  },
 
   /** Keep-alive ping that also measures the server clock (the server echoes `t` with its own time). */
   ping() { this.send({ type: 'ping', t: Date.now() }); },
@@ -204,6 +209,7 @@ const Room = {
     this.closeInPeer();
     clearInterval(this.hb);
     RoomUI.system(t('room.reconnecting'));
+    toast(t('room.reconnecting')); // the chat log line is only seen with the drawer open
     RoomUI.render();
     for (let i = 0; i < 10 && this.reconnecting; i++) {
       try {
@@ -231,6 +237,11 @@ const Room = {
   resumed(msg, back) {
     this.reconnecting = false;
     RoomUI.system(t('room.reconnected'));
+    toast(t('room.reconnected'));
+    // Chat typed while the socket was down goes out now, in order.
+    const queued = this.chatQueue || [];
+    this.chatQueue = [];
+    for (const m of queued) this.send(m);
     const bare = (s) => s && JSON.stringify({ ...s, ownerId: undefined });
     const prev = this.source;
     const changed = bare(msg.source) !== bare(prev);
@@ -308,6 +319,7 @@ const Room = {
         clearInterval(this.hb);
         this.hb = setInterval(() => { this.heartbeat(); VoteUI.pageBtn(); }, 2000);
         this.startWatch();
+        ChatAlert.ensurePermission(); // once per session, only while permission is still undecided
         const back = this.rejoin;
         if (back) {
           this.rejoin = null;
@@ -739,6 +751,8 @@ const RoomUI = {
    a soft chime, a count on the room buttons, and a toast (a system notification when in the background). */
 const ChatAlert = {
   lastChime: 0,
+  _nTag: 0, // system notifications get a unique tag each, so the OS stacks them instead of collapsing
+  _permAsked: false, // Notification permission is asked at most once per session
   arrived(name, text) {
     const open = !$('#roomDrawer').classList.contains('hidden');
     const away = document.hidden || !document.hasFocus();
@@ -750,15 +764,21 @@ const ChatAlert = {
     const line = `${name}: ${text}`.slice(0, 140);
     if (away && typeof Notification === 'function' && Notification.permission === 'granted') {
       try {
-        const n = new Notification('Sahra', { body: line, silent: true, tag: 'sahra-chat' });
+        const n = new Notification('Sahra', { body: line, silent: true, tag: chatTag(++this._nTag, Date.now()) });
         n.onclick = () => { window.focus(); App.toggleDrawer(true); };
       } catch {}
-    } else if (!open) toast(line, 4000, { label: t('chat.open'), onclick: () => App.toggleDrawer(true) });
+    } else if (!open) ChatToasts.show(line, () => App.toggleDrawer(true));
+  },
+  /** Ask once, on joining a room, and only while permission is still undecided. Never nag. */
+  ensurePermission() {
+    if (typeof Notification !== 'function' || !shouldAskNotification(Notification.permission, this._permAsked)) return;
+    this._permAsked = true;
+    try { const p = Notification.requestPermission(); if (p && p.catch) p.catch(() => {}); } catch {}
   },
   clear() { Room.unread = 0; this.badge(); },
   badge() {
     const v = Room.unread ? String(Math.min(Room.unread, 99)) : '';
-    for (const b of [$('#roomPill'), $('#playerRoomBtn')]) if (b) b.dataset.unread = v;
+    for (const b of [$('#roomPill'), $('#playerRoomBtn'), $('#fsPartyBtn')]) if (b) b.dataset.unread = v;
   },
   /** Two short soft notes, made on the spot (no sound file). At most one every 1.5 s. */
   chime() {

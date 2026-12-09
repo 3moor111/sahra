@@ -7,11 +7,13 @@ const R = (f) => fs.readFileSync(path.join(__dirname, '..', 'renderer', f), 'utf
 const html = R('index.html');
 const body = html.split('<body>')[1].split('<script')[0];
 const css = R('styles.css');
-const scripts = ['util.js', 'iptv.js', 'vplayer.js', 'player.js', 'room.js', 'voice.js', 'account.js', 'music.js'].map(R);
+const scripts = ['util.js', 'iptv.js', 'ratings.js', 'savedlinks.js', 'vplayer.js', 'player.js', 'chattoasts.js', 'room.js', 'voice.js', 'account.js', 'music.js', 'youtube.js', 'vote-core.js', 'vote.js', 'vote-ui.js', 'prayer.js', 'prayer-ui.js'].map(R);
+const adhan = fs.readFileSync(path.join(__dirname, '..', 'node_modules/adhan/lib/bundles/adhan.umd.min.js'), 'utf8');
 const demo = fs.readFileSync(path.join(__dirname, 'demo.js'), 'utf8');
 const app = R('app.js');
 
-const out = `<title>Sahra</title>
+const out = `<meta charset="utf-8">
+<title>Sahra</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap">
 <style>
@@ -22,6 +24,9 @@ ${css}
 </style>
 ${body.replace('<div class="head-end">', '<div class="head-end"><span class="preview-tag">Preview · sample data</span>')}
 <script>window.SAHRA_CONFIG = { supabaseUrl: '', supabaseAnonKey: '' };</script>
+<script>
+${adhan}
+</script>
 ${scripts.map((s) => `<script>\n${s}\n</script>`).join('\n')}
 <script>\n${demo}\n</script>
 <script>\n${app}\n</script>

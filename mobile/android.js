@@ -113,8 +113,19 @@
     }
   }
   let ytCancel = null;
+  // The code being entered at google.com/device is kept, so if Android closes Sahra while the person is in the
+  // browser, Sahra shows the same code again on return and keeps waiting for it.
+  const ytPending = {
+    load: async () => { try { const { value } = await P().Preferences.get({ key: 'ytPending' }); const d = value ? JSON.parse(value) : null; return d && d.until > Date.now() + 30000 ? d : null; } catch { return null; } },
+    save: (d) => P().Preferences.set({ key: 'ytPending', value: JSON.stringify(d) }),
+    clear: () => P().Preferences.remove({ key: 'ytPending' }).catch(() => {}),
+  };
+  // Coming back to Sahra from the browser checks at once instead of at the next poll.
+  let ytWake = null;
+  const ytSleep = (ms) => new Promise((r) => { const t = setTimeout(() => { ytWake = null; r(); }, ms); ytWake = () => { clearTimeout(t); ytWake = null; setTimeout(r, 600); }; });
   const youtube = {
     status: async () => { const s = await ytStore.load(); return s?.refresh_token ? { signedIn: true, profile: s.profile || null } : { signedIn: false }; },
+    pending: async () => !!(await ytPending.load()),
     api: ytApi,
     signOut: async () => {
       const s = await ytStore.load();
@@ -127,18 +138,27 @@
     // onCode({ code, url }) shows the code; resolves when the person has approved on their other device.
     signIn: async (client, onCode) => {
       if (!client?.clientId) throw new Error('YouTube sign-in is not set up yet.');
-      const start = await ytPost('https://oauth2.googleapis.com/device/code', { client_id: client.clientId, scope: YT_SCOPE });
-      if (start.status >= 400) throw new Error(start.j.error_description || start.j.error || 'Google answered ' + start.status);
-      const d = start.j;
+      let d = await ytPending.load();
+      if (!d || d.client !== client.clientId) {
+        const start = await ytPost('https://oauth2.googleapis.com/device/code', { client_id: client.clientId, scope: YT_SCOPE });
+        if (start.status >= 400) throw new Error(start.j.error_description || start.j.error || 'Google answered ' + start.status);
+        d = { ...start.j, client: client.clientId, until: Date.now() + (start.j.expires_in || 1800) * 1000 };
+        await ytPending.save(d);
+      }
       onCode && onCode({ code: d.user_code, url: d.verification_url || 'https://www.google.com/device' });
       let interval = (d.interval || 5) * 1000, cancelled = false;
-      ytCancel = () => { cancelled = true; };
-      const until = Date.now() + (d.expires_in || 1800) * 1000;
+      ytCancel = () => { cancelled = true; ytPending.clear(); if (ytWake) ytWake(); };
+      const until = d.until;
+      const stop = (msg) => { ytPending.clear(); ytCancel = null; throw new Error(msg); };
       while (Date.now() < until) {
-        await new Promise((r) => setTimeout(r, interval));
-        if (cancelled) throw new Error('Sign-in was cancelled.');
-        const { status, j } = await ytPost('https://oauth2.googleapis.com/token', { client_id: client.clientId, client_secret: client.clientSecret, device_code: d.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' });
+        await ytSleep(interval);
+        if (cancelled) stop('Sign-in was cancelled.');
+        let status, j;
+        try { ({ status, j } = await ytPost('https://oauth2.googleapis.com/token', { client_id: client.clientId, client_secret: client.clientSecret, device_code: d.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' })); }
+        catch { continue; } // no network for a moment (the phone was switching apps): ask again
+        if (cancelled) stop('Sign-in was cancelled.');
         if (status < 400 && j.refresh_token) {
+          ytPending.clear();
           ytAccess = { token: j.access_token, expires: Date.now() + (j.expires_in || 3600) * 1000 };
           await ytStore.save({ refresh_token: j.refresh_token });
           let profile = null;
@@ -148,10 +168,11 @@
           return { signedIn: true, profile };
         }
         if (j.error === 'slow_down') interval += 5000;
-        else if (j.error === 'access_denied') throw new Error('Sign-in was cancelled.');
-        else if (j.error && j.error !== 'authorization_pending') throw new Error(j.error_description || j.error);
+        else if (j.error === 'access_denied') stop('Sign-in was cancelled.');
+        else if (j.error === 'expired_token') stop('The code ran out. Try again.');
+        else if (j.error && j.error !== 'authorization_pending') stop(j.error_description || j.error);
       }
-      throw new Error('The code ran out. Try again.');
+      stop('The code ran out. Try again.');
     },
   };
 
@@ -235,6 +256,21 @@
       for (const h of lastMediaHosts) await P().SahraNative.mediaPrepare({ url: 'https://' + h + '/', referer: info.referer || info.url });
     },
     openExternal: (url) => P().SahraNative.openExternal({ url }),
+    // Music in the background: Android keeps Sahra running while a song is loaded and shows it with its
+    // controls in the notification shade, on the lock screen and on headphones (MusicService.java).
+    music: {
+      show: (d) => P().SahraNative.musicShow(d),
+      hide: () => P().SahraNative.musicHide().catch(() => {}),
+      onAction: (fn) => musicActions.push(fn),
+    },
+    // Platforms whose web player refuses phones (Netflix's licence server rejects Android's protection when the
+    // page presents as a computer): on phones their links open in the platform's own app instead.
+    platformApp: async (id, url) => {
+      const pkg = { netflix: 'com.netflix.mediaclient' }[id];
+      if (!pkg || TV || !isPhone()) return null;
+      const r = await P().SahraNative.openApp({ pkg, url }).catch(() => null);
+      return r?.opened || null;
+    },
     platform: async () => 'android',
   };
 
@@ -349,6 +385,7 @@
 
   // ---------- Native events ----------
   const mediaFound = [];
+  const musicActions = [];
   let lastMediaHosts = [];
   function hookNative() {
     const p = P();
@@ -367,12 +404,14 @@
       Object.assign(ev, { channel: d.channel, args: d.args || [], url: d.url, isMainFrame: d.isMainFrame !== false });
       v.dispatchEvent(ev);
     });
+    p.SahraNative?.addListener('musicAction', (d) => { for (const fn of musicActions) { try { fn(d); } catch {} } });
     p.SahraNative?.addListener('update', (s) => {
       if (s.state === 'downloading') setUpd({ state: 'downloading', percent: s.percent });
       else if (s.state === 'ready') setUpd({ state: 'ready' });
       else if (s.state === 'error') setUpd({ state: 'error', error: s.error });
     });
     p.App?.addListener('appUrlOpen', onAppUrl);
+    p.App?.addListener('resume', () => { if (ytWake) ytWake(); });
     // Back (phone gesture or the remote's Back): the same as Escape in the desktop app; on the start screen, leave.
     p.App?.addListener('backButton', async () => {
       // A website's fullscreen video: Back leaves fullscreen first, as in Chrome.
@@ -392,16 +431,32 @@
   }
   hookNative();
   addEventListener('DOMContentLoaded', hookNative);
+  // A YouTube sign-in that was waiting when Android closed Sahra picks up again by itself.
+  // eslint-disable-next-line no-undef
+  addEventListener('DOMContentLoaded', () => setTimeout(() => { try { if (typeof YouTube !== 'undefined') YouTube.loadStatus(); } catch {} }, 2500));
 
   // ---------- Words for a phone, tablet or TV instead of a computer ----------
   addEventListener('DOMContentLoaded', () => {
     // eslint-disable-next-line no-undef
     const dict = typeof I18N !== 'undefined' ? I18N : null;
     if (!dict) return;
-    dict.en = dict.en || {};
-    Object.assign(dict.en, { 'card.file': 'From this device', 'card.screen': 'Your screen, with sound' });
-    Object.assign(dict.ar || (dict.ar = {}), { 'card.file': 'من هذا الجهاز', 'card.screen': 'شاشتك مع الصوت' });
-    for (const n of document.querySelectorAll('[data-i18n="card.file"], [data-i18n="card.screen"]')) {
+    const en = {
+      'card.file': 'From this device', 'card.screen': 'Your screen, with sound',
+      'theme.system': 'Same as this device',
+      'acc.lede': 'Your IPTV logins are stored on this device and never sent to a room.',
+      'iptv.emptyS': 'Your server address, username and password, or an M3U link. It stays on this device.',
+      'file.drop': 'Choose a video', 'file.or': 'Tap to pick one from this device. MP4, WebM and most MKV files work.',
+    };
+    const ar = {
+      'card.file': 'من هذا الجهاز', 'card.screen': 'شاشتك مع الصوت',
+      'theme.system': 'مثل الجهاز',
+      'iptv.emptyS': 'عنوان السيرفر واسم المستخدم وكلمة المرور، أو رابط M3U. يبقى على هذا الجهاز.',
+      'file.drop': 'اختر فيديو', 'file.or': 'اضغط لاختيار فيديو من هذا الجهاز. يعمل MP4 و WebM ومعظم ملفات MKV.',
+    };
+    Object.assign(dict.en || (dict.en = {}), en);
+    Object.assign(dict.ar || (dict.ar = {}), ar);
+    const keys = Object.keys(en).map((k) => `[data-i18n="${k}"]`).join(', ');
+    for (const n of document.querySelectorAll(keys)) {
       n.textContent = (dict[document.documentElement.lang] || dict.en)[n.dataset.i18n] || dict.en[n.dataset.i18n];
     }
   });

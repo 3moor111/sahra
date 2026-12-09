@@ -45,6 +45,9 @@
       <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
       <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></symbol>
+      <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-4.2L6 21V4.5a1 1 0 0 1 1-1z"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2.12 2.12 0 0 1 3 3L8 19z"/><path d="M14.5 6.5l3 3"/></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8"/></symbol>
       <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/></symbol>
       <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
@@ -269,6 +272,7 @@
           <form id="linkForm" class="link-form">
             <input id="linkInput" class="input input-xl" placeholder="https://" autocomplete="off" />
             <button class="btn btn-glass btn-lg" type="button" id="linkPaste"><svg class="ic"><use href="#i-copy"/></svg><span data-i18n="link.paste">Paste</span></button>
+            <button class="btn btn-glass btn-lg" type="button" id="linkSave" aria-label="Save"><svg class="ic"><use href="#i-bookmark"/></svg></button>
             <button class="btn btn-primary btn-lg" type="submit"><svg class="ic"><use href="#i-play"/></svg><span data-i18n="link.open">Open</span></button>
           </form>
           <ul class="link-perks">
@@ -283,6 +287,7 @@
             <button class="chip" data-url="https://www.osnplus.com" type="button">OSN+</button>
           </div>
           <div class="recent-links hidden" id="recentLinks"><div class="cw-head"><h3 data-i18n="link.recent">Recent</h3><div class="cw-actions" id="recentActions"></div></div><div id="recentList" class="recent-list"></div></div>
+          <div class="saved-links" id="savedLinks"><div class="cw-head"><h3 data-i18n="sl.title">Saved links</h3><div class="cw-actions" id="savedActions"></div></div><div id="savedList" class="saved-list"></div></div>
         </div>
       </section>
 
@@ -340,6 +345,7 @@
             <button id="btnResync" class="btn btn-glass btn-sm hidden" type="button"><svg class="ic"><use href="#i-sync"/></svg><span data-i18n="player.resync">Resync</span></button>
             <button id="playerRoomBtn" class="btn btn-glass btn-sm hidden" type="button" aria-label="Room"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="party.title">Watch party</span></button>
           </div>
+          <button id="fsPartyBtn" class="btn btn-glass hidden" type="button" aria-label="Watch party"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="party.title">Watch party</span></button>
           <div class="reactions-layer" id="reactionsLayer" aria-hidden="true"></div>
         </div>
       </section>
@@ -394,6 +400,15 @@
                 <select id="setLang" class="input"><option value="en">English</option><option value="ar">العربية</option></select></label>
               <label class="field"><span data-i18n="set.liveFmt">Live stream format</span>
                 <select id="setLiveFmt" class="input"><option value="m3u8">HLS (.m3u8)</option><option value="ts">MPEG-TS (.ts)</option></select></label>
+              <label class="switch"><input type="checkbox" id="setRatings" /><span class="track"><i></i></span><span data-i18n="set.ratings">IMDb ratings for IPTV films &amp; series</span></label>
+              <label class="field"><span data-i18n="set.ratingsCard">Rating shown on posters</span>
+                <select id="setRatingsCard" class="input"><option value="imdb">IMDb</option><option value="provider" data-i18n="set.ratingsProvider">IPTV provider</option></select></label>
+              <label class="field"><span data-i18n="set.tmdbKey">TMDB API key (optional — for Arabic titles)</span>
+                <input id="setTmdbKey" class="input" type="password" autocomplete="off" placeholder="TMDB API key" />
+                <span class="muted small" data-i18n="set.tmdbHint">Free key from themoviedb.org → Settings → API. Matches Arabic titles and improves ratings.</span></label>
+              <label class="field"><span data-i18n="set.omdbKey">OMDb API key (optional — for vote counts)</span>
+                <input id="setOmdbKey" class="input" type="password" autocomplete="off" placeholder="OMDb API key" />
+                <span class="muted small" data-i18n="set.omdbHint">Free key from omdbapi.com. Adds the IMDb vote count on the detail page.</span></label>
               <label class="field"><span data-i18n="set.color">Your colour</span><span class="swatches" id="setColor"></span></label>
               <button class="btn" data-go="playlists" type="button"><svg class="ic"><use href="#i-list"/></svg><span data-i18n="nav.playlists">IPTV playlists</span></button>
               <details class="advanced">
@@ -461,7 +476,10 @@
     <aside id="roomDrawer" class="party glass hidden" aria-label="Watch party">
       <div class="party-head">
         <div><b data-i18n="party.title">Watch party</b><p class="muted small"><i class="dot dot-on"></i> <span id="partyStatus"></span></p></div>
-        <button id="closeDrawer" class="icon-btn" type="button" aria-label="Hide"><svg class="ic"><use href="#i-x"/></svg></button>
+        <div class="party-head-actions">
+          <button id="drawerSettings" class="icon-btn" type="button"><svg class="ic"><use href="#i-settings"/></svg></button>
+          <button id="closeDrawer" class="icon-btn" type="button" aria-label="Hide"><svg class="ic"><use href="#i-x"/></svg></button>
+        </div>
       </div>
       <div class="party-code">
         <div><span class="micro" data-i18n="party.codeLabel">Room code</span><b id="drawerCode" class="code-text"></b></div>
@@ -470,6 +488,7 @@
       </div>
       <span class="micro" data-i18n="party.people">People</span>
       <ul id="drawerMembers" class="people"></ul>
+      <div id="voiceDiag" class="voice-diag hidden"></div>
       <div id="voicePanel" class="voice-panel hidden">
         <div><b data-i18n="voice.title">Voice</b><span id="voiceCount" class="muted small"></span></div>
         <button id="voiceJoin" class="btn btn-sm voice-join" type="button"><svg class="ic"><use href="#i-headset"/></svg><span id="voiceJoinText">Join voice</span></button>
@@ -529,8 +548,11 @@
   <script src="iptv.js"></script>
   <script src="vplayer.js"></script>
   <script src="player.js"></script>
+  <script src="chattoasts.js"></script>
   <script src="room.js"></script>
   <script src="vote-core.js"></script>
+  <script src="ratings.js"></script>
+  <script src="savedlinks.js"></script>
   <script src="vote.js"></script>
   <script src="vote-ui.js"></script>
   <script src="prayer.js"></script>

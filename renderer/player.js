@@ -1059,6 +1059,7 @@ class MusicAdapter {
       this.tDur.textContent = fmtTime(this.last.duration);
     }
     this.highlight();
+    MusicNotify.sync(this);
   }
 
   // Our own buttons: the page script mutes its echo for 700ms, so report to the room here.
@@ -1197,8 +1198,66 @@ class MusicAdapter {
 
   setDuck(f, sec) { this.duckF = f; this.engine.setDuck?.(f, sec); }
 
-  destroy() { this.engine.destroy(); this.root.remove(); }
+  destroy() { this.engine.destroy(); this.root.remove(); MusicNotify.left(this); }
 }
+
+/* Music in the background on Android (window.sahra.music, MusicService.java): Sahra keeps running while a
+ * song is loaded, and the song shows in the notification shade and on the lock screen with its buttons.
+ * Those buttons act exactly like the player's own, so a room hears the same. The desktop app has none of
+ * this to do: it keeps playing when minimised and the system media keys already work. */
+const MusicNotify = {
+  sent: null, // what Android shows now: { key, playing, at, pos }
+  hideTimer: null,
+  bound: false,
+  api() { return window.sahra?.music || null; },
+  bind() {
+    const api = this.api();
+    if (!api || this.bound) return;
+    this.bound = true;
+    api.onAction(({ action, ms }) => {
+      const a = Player.adapter instanceof MusicAdapter ? Player.adapter : null;
+      if (action === 'close') { this.hide(); if (a) App.stop(); return; }
+      if (!a) return this.hide(); // nothing to control any more
+      if (action === 'next') return Music.next();
+      if (action === 'prev') return Music.prev();
+      if (action === 'seek' && Number.isFinite(ms)) return a.seekTo(ms / 1000);
+      if ((action === 'play' && a.last.paused) || (action === 'pause' && !a.last.paused)) a.toggle();
+    });
+  },
+  /** Called on every player update: tells Android only when the song, play/pause or the position jumps. */
+  sync(adapter) {
+    const api = this.api();
+    if (!api || Player.adapter !== adapter) return;
+    this.bind();
+    clearTimeout(this.hideTimer);
+    const src = adapter.src || {};
+    const st = adapter.last || {};
+    const playing = !st.paused;
+    const pos = Math.max(0, st.time || 0);
+    const dur = Number.isFinite(st.duration) && st.duration > 0 ? st.duration : 0;
+    const key = [src.videoId, src.title, src.artist, src.art, Math.round(dur)].join('|');
+    const now = Date.now();
+    const prev = this.sent;
+    // Android moves the bar on its own while playing; only a seek or a stall needs telling.
+    const expected = prev ? prev.pos + (prev.playing ? (now - prev.at) / 1000 : 0) : 0;
+    if (prev && prev.key === key && prev.playing === playing && Math.abs(expected - pos) < 3) return;
+    this.sent = { key, playing, at: now, pos };
+    api.show({ title: src.title || '', artist: [src.artist, src.album].filter(Boolean).join(' · '), art: src.art || '', playing, positionMs: Math.round(pos * 1000), durationMs: Math.round(dur * 1000) })
+      .catch(() => { this.sent = null; }); // Android refused (started from the background): try again on the next update
+  },
+  /** The music player closed. The next song builds a new one at once, so wait a moment before hiding. */
+  left(adapter) {
+    if (!this.api() || !this.sent) return;
+    clearTimeout(this.hideTimer);
+    this.hideTimer = setTimeout(() => { if (!(Player.adapter instanceof MusicAdapter) || Player.adapter === adapter) this.hide(); }, 2500);
+  },
+  hide() {
+    clearTimeout(this.hideTimer);
+    if (!this.sent) return;
+    this.sent = null;
+    this.api()?.hide();
+  },
+};
 
 /** Preview build only: a clock in place of the YouTube Music webview. */
 class PreviewEngine {

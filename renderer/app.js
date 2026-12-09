@@ -164,6 +164,7 @@ const App = {
 
   // ---------- Navigation ----------
   go(name, { replace } = {}) {
+    this.closeSavedPicker();
     if (name === this.screen) return;
     if (!replace && this.screen && this.screen !== 'auth') this.stack.push(this.screen);
     if (name === 'menu') this.stack = [];
@@ -203,7 +204,8 @@ const App = {
     if (name === 'screen') this.loadScreenSources();
     if (name === 'playlists') this.renderAccounts();
     if (name === 'settings') this.renderSettings();
-    if (name === 'link') setTimeout(() => $('#linkInput').focus(), 80);
+    // Phones: no automatic keyboard over half the screen; the Paste button and the box are a tap away.
+    if (name === 'link' && !document.documentElement.classList.contains('touch')) setTimeout(() => $('#linkInput').focus(), 80);
     if (name === 'together' && Room.inRoom) this.toggleDrawer(true);
   },
 
@@ -225,7 +227,15 @@ const App = {
       if (e.target.closest('[data-home]')) this.go('menu', { replace: true });
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+      if (e.key !== 'Escape') return;
+      // A text box keeps Escape for itself; the phone's Back still leaves (Android has already closed the keyboard).
+      if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+        if (!e.sahraBack) return;
+        document.activeElement.blur();
+      }
+      // The YouTube sign-in code box: Back closes it (and stops waiting), as on any phone dialog.
+      const ytBox = document.querySelector('.yt-modal');
+      if (ytBox) { window.sahra.youtube?.cancel?.(); return; }
       if (this.foundMenu) return this.closeFoundMenu();
       if (!$('#roomDrawer').classList.contains('hidden')) return this.toggleDrawer(false);
       // The phone's Back on a website steps back through the site first, as in a browser.
@@ -236,7 +246,15 @@ const App = {
     });
     $('#roomPill').addEventListener('click', () => this.toggleDrawer());
     $('#playerRoomBtn').addEventListener('click', () => this.toggleDrawer());
+    $('#fsPartyBtn').addEventListener('click', () => this.toggleDrawer());
     $('#closeDrawer').addEventListener('click', () => this.toggleDrawer(false));
+    // App settings from inside the room: the profile button is hidden on the menu and player
+    // screens, so the drawer is the way in. Back returns to the player (go() pushes it).
+    const ds = $('#drawerSettings');
+    ds.title = t('screen.settings');
+    ds.setAttribute('aria-label', t('screen.settings'));
+    ds.addEventListener('click', () => { this.toggleDrawer(false); this.go('settings'); });
+    ChatToasts.ensure(); // chat toast stack (created once; moves into the player in fullscreen)
     $('#nowPlaying .np-open').addEventListener('click', () => this.go('player'));
     // Stop what plays in the background without opening it first.
     $('#nowPlaying .np-close').addEventListener('click', (e) => { e.stopPropagation(); this.stop(); });
@@ -429,6 +447,8 @@ const App = {
       Account.saveProgress({ kind: 'web', url: page.url, title: page.title, image: page.image || undefined, platform: page.platform, site: page.site }, st.time, dur).catch(() => {});
       return;
     }
+    // A plain pasted web page (no YouTube video, nothing found playing on it) belongs to Recent links only.
+    if (Account.isLinkOnlySource(Player.source)) return;
     const st = Player.adapter.state();
     if (st.paused && st.time === 0) return;
     Account.saveProgress(Player.source, st.time, Player.adapter.video ? Player.adapter.video.duration : NaN).catch(() => {});
@@ -520,9 +540,9 @@ const App = {
     body.innerHTML = '';
     body.append(el('div', { class: 'empty', style: 'padding-top:180px' },
       el('span', { class: 'stage-art', style: '--c1:#E0322A;--c2:#7A1410' }, el('svg', {}), ''),
-      el('h2', { class: 'stage-h' }, 'Add your IPTV playlist'),
-      el('p', { class: 'muted' }, 'Your server address, username and password, or an M3U link. It stays on this computer.'),
-      el('button', { class: 'btn btn-primary btn-lg', type: 'button', onclick: () => this.go('playlists') }, 'Add playlist')));
+      el('h2', { class: 'stage-h' }, t('iptv.emptyT')),
+      el('p', { class: 'muted' }, t('iptv.emptyS')),
+      el('button', { class: 'btn btn-primary btn-lg', type: 'button', onclick: () => this.go('playlists') }, t('iptv.emptyBtn'))));
     body.querySelector('.stage-art svg').outerHTML = '<svg><use href="#o-iptv"/></svg>';
   },
 
@@ -541,6 +561,8 @@ const App = {
     const plan = [['live', 'Live now'], ['movies', 'Movies'], ['series', 'Series'], ['movies', 'More movies', 1]];
     const history = Account.history.filter((h) => h.kind === 'iptv' && h.source?.host === hostOf(this.iptv.acc.server || ''));
     if (history.length) rows.append(this.historyRow(history));
+    // Trending rows first (TMDB, hidden entirely when no key is set), then the provider rows.
+    if (Ratings.tmdbKey()) rows.append(this.trendingRow('movies'), this.trendingRow('series'));
     const slots = plan.map(([kind, title, offset]) => {
       const row = el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, title)), this.skeletonRow(kind));
       rows.append(row);
@@ -555,6 +577,7 @@ const App = {
         const { cat, items } = pick;
         if (!featured && s.kind !== 'live') { featured = items.find((i) => i.logo) || items[0]; this.renderHero(hero, featured); }
         s.row.replaceWith(this.row(`${s.title} · ${cat.name}`, items.slice(0, 40), s.kind, () => this.renderBrowse(s.kind, cat.id)));
+        Ratings.scan(rows);
       } catch (e) { s.row.replaceWith(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); }
     }
     if (!featured) this.renderHero(hero, null);
@@ -608,14 +631,23 @@ const App = {
       el('div', { class: 'hero-actions' },
         el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => (item.kind === 'series' ? this.openDetail(item) : this.playIptv(item)) }, icon('i-play'), item.kind === 'series' ? 'Episodes' : 'Play'),
         el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: () => this.openDetail(item) }, icon('i-info'), 'More info'))));
+    Ratings.scan(hero);
   },
 
   metaLine(info, item) {
     const rating = parseFloat(info.rating || info.rating_5based * 2 || item.raw?.rating || 0);
     const year = (info.releasedate || info.releaseDate || info.release_date || item.raw?.year || '').toString().slice(0, 4);
+    const useImdb = Ratings.enabled();
+    const badge = (rating || useImdb)
+      ? el('span', {
+        class: 'badge badge-gold',
+        ...(useImdb ? { 'data-rating-badge': '', 'data-rating-kind': item.kind, 'data-rating-title': info.name || item.name, 'data-rating-year': year, 'data-rating-detail': '1' } : {}),
+        ...(rating ? {} : { style: 'display:none' }),
+      }, icon('i-star'), rating ? rating.toFixed(1) : '')
+      : null;
     return el('div', { class: 'meta' },
       el('span', { class: 'kind' }, item.kind === 'series' ? 'Series' : 'Film'),
-      rating ? el('span', { class: 'badge badge-gold' }, icon('i-star'), rating.toFixed(1)) : null,
+      badge,
       year ? el('span', {}, year) : null,
       info.duration ? el('span', {}, fmtRuntime(info.duration)) : null,
       info.genre ? el('span', {}, info.genre.split(/[,/]/).slice(0, 3).join(' · ')) : null);
@@ -631,6 +663,106 @@ const App = {
           el('button', { type: 'button', 'aria-label': 'Scroll back', onclick: () => scroll(-1) }, icon('i-back')),
           el('button', { type: 'button', 'aria-label': 'Scroll forward', onclick: () => scroll(1) }, icon('i-chevron')))),
       strip);
+  },
+
+  /** A TMDB trending row: title + عربي/English toggle + poster strip. */
+  trendingRow(kind) {
+    const strip = el('div', { class: 'strip' });
+    const scroll = (dir) => strip.scrollBy({ left: (document.dir === 'rtl' ? -dir : dir) * strip.clientWidth * 0.85, behavior: 'smooth' });
+    const sec = el('section', { class: 'row trending-row' },
+      el('div', { class: 'row-head' },
+        el('h3', {}, t(kind === 'series' ? 'trending.series' : 'trending.movies')),
+        el('div', { class: 'row-nav' },
+          el('div', { class: 'seg' },
+            el('button', { class: 'tab', type: 'button', 'data-lang': 'ar', onclick: () => this.setTrendingLang(kind, sec, 'ar') }, 'عربي'),
+            el('button', { class: 'tab', type: 'button', 'data-lang': 'en', onclick: () => this.setTrendingLang(kind, sec, 'en') }, 'English')),
+          el('button', { type: 'button', 'aria-label': 'Scroll back', onclick: () => scroll(-1) }, icon('i-back')),
+          el('button', { type: 'button', 'aria-label': 'Scroll forward', onclick: () => scroll(1) }, icon('i-chevron')))),
+      strip);
+    this.loadTrendingRow(kind, sec, strip);
+    return sec;
+  },
+
+  /** Fill a trending row (or remove it when TMDB has nothing to show). Never throws. */
+  async loadTrendingRow(kind, sec, strip) {
+    const lang = Ratings.trendingLang();
+    for (const b of sec.querySelectorAll('.seg .tab')) b.classList.toggle('active', b.dataset.lang === lang);
+    strip.replaceChildren(...Array.from({ length: 8 }, () => el('div', { class: 'skel', style: 'width:168px;height:252px' })));
+    let items = null;
+    try { items = await Ratings.fetchTrending(kind, lang); } catch { items = null; }
+    if (!sec.isConnected) return;
+    if (!items || !items.length) { sec.remove(); return; }
+    strip.replaceChildren(...items.map((tm, i) => this.trendingTile(tm, i)));
+    Ratings.scan(sec);
+  },
+
+  setTrendingLang(kind, sec, lang) {
+    Ratings.setTrendingLang(lang);
+    const strip = sec.querySelector('.strip');
+    if (strip) this.loadTrendingRow(kind, sec, strip);
+  },
+
+  /** A TMDB trending title as a poster card. Tap resolves it against the playlist. */
+  trendingTile(tm, i) {
+    const item = { kind: tm.kind, name: tm.title, logo: tm.poster || '', trending: true, year: tm.year, raw: { rating: tm.tmdbRating || 0 }, tm };
+    return this.tile(item, i);
+  },
+
+  /** Best playlist item for a TMDB title, or null. The full-list fetch is
+   * cached by the IPTV layer, and the index is kept for the session, so the
+   * first tap may take a moment on a huge playlist and later taps are instant. */
+  async findInPlaylist(kind, tm) {
+    if (!this.iptv) return null;
+    const accId = this.iptv.acc?.id || 'none';
+    this._plIndex = this._plIndex || {};
+    const key = kind + ':' + accId;
+    if (!this._plIndex[key]) {
+      const all = await this.iptv.items(kind, 'all').catch(() => []);
+      this._plIndex[key] = all || [];
+    }
+    return Ratings.matchPlaylistItem(tm, this._plIndex[key]);
+  },
+
+  /** Tap on a trending title: open the matching playlist title, or its TMDB info. */
+  async openTrending(item) {
+    const tm = item.tm;
+    if (!tm) return this.openDetail(item);
+    const d = $('#detail');
+    d.innerHTML = '';
+    d.classList.remove('hidden');
+    d.append(el('div', { class: 'loading-block', style: 'position:relative;z-index:2' }, this.spinner()));
+    let match = null;
+    try { match = await this.findInPlaylist(tm.kind, tm); } catch { match = null; }
+    if (!d.querySelector('.loading-block')) return; // user closed it / opened something else meanwhile
+    if (match) return this.openDetail(match);
+    this.openTrendingInfo(tm);
+  },
+
+  /** Read-only TMDB info view for a trending title that is not in the playlist.
+   * No Play button and no invented stream — info only. */
+  openTrendingInfo(tm) {
+    const d = $('#detail');
+    const poster = tm.poster || '';
+    const backdrop = tm.backdrop || poster;
+    const genres = Ratings.genreNames(tm.kind, tm.genreIds);
+    const info = { name: tm.title, rating: tm.tmdbRating || 0, releasedate: tm.year || '', genre: '', plot: tm.overview || '' };
+    const item = { kind: tm.kind, name: tm.title, logo: poster, raw: {} };
+    d.innerHTML = '';
+    d.append(
+      el('div', { class: 'detail-bg' + (backdrop ? '' : ' blurred'), style: `background-image:url("${(backdrop || poster).replace(/"/g, '%22')}")` }),
+      el('button', { class: 'back back-glass', type: 'button', 'aria-label': 'Back', onclick: () => this.closeDetail() }, icon('i-back')),
+      el('div', { class: 'detail-inner' },
+        el('div', { class: 'detail-info' },
+          el('h2', { class: 'detail-title' }, tm.title),
+          this.metaLine(info, item),
+          genres.length ? el('div', { class: 'detail-group' }, el('span', { class: 'micro' }, t('trending.genres')), el('div', { class: 'chip-row' }, genres.map((g) => el('span', { class: 'chip' }, g)))) : null,
+          tm.overview ? el('p', { class: 'detail-plot' }, tm.overview) : null,
+          el('p', { class: 'muted' }, t('trending.notInPlaylist')),
+          el('div', { class: 'detail-actions' },
+            tm.kind === 'movies' ? el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => Ratings.openLetterboxd(tm.title, tm.year) }, icon('i-star'), t('lb.rate')) : null)),
+        el('aside', { class: 'side-panel side-movie glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
+          el('p', { class: 'muted small' }, t('trending.fromTmdb'))))));
+    Ratings.scan(d);
   },
 
   historyRow(history) {
@@ -678,10 +810,18 @@ const App = {
         el('span', { class: 'channel-name' }, item.name));
     }
     const rating = parseFloat(item.raw?.rating || 0);
-    return el('button', { class: 'poster-card', type: 'button', title: item.name, style: `--i:${i}`, onclick: () => this.openDetail(item) },
+    const useImdb = Ratings.enabled() && Ratings.cardSource() === 'imdb';
+    const badge = (rating || useImdb)
+      ? el('span', {
+        class: 'badge badge-gold poster-rating',
+        ...(useImdb ? { 'data-rating-badge': '', 'data-rating-kind': item.kind, 'data-rating-title': item.name, ...(item.trending && item.year ? { 'data-rating-year': item.year } : {}) } : {}),
+        ...(rating ? {} : { style: 'display:none' }),
+      }, rating ? rating.toFixed(1) : '')
+      : null;
+    return el('button', { class: 'poster-card', type: 'button', title: item.name, style: `--i:${i}`, onclick: () => (item.trending ? this.openTrending(item) : this.openDetail(item)) },
       el('div', { class: 'poster-img', style: img ? `background-image:url("${img}")` : '' },
         img ? null : item.name,
-        rating ? el('span', { class: 'badge badge-gold poster-rating' }, rating.toFixed(1)) : null,
+        badge,
         el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
       el('span', { class: 'poster-name' }, item.name));
   },
@@ -700,6 +840,12 @@ const App = {
     const nudge = (d) => chips.scrollBy({ left: (document.dir === 'rtl' ? -d : d) * chips.clientWidth * 0.7, behavior: 'smooth' });
     body.append(el('div', { class: 'browse-head' }, el('h2', {}, t('nav.' + kind)), el('div', { class: 'chips-wrap' }, chips, el('div', { class: 'row-nav' }, el('button', { type: 'button', 'aria-label': 'Previous categories', onclick: () => nudge(-1) }, icon('i-back')), el('button', { type: 'button', 'aria-label': 'More categories', onclick: () => nudge(1) }, icon('i-chevron')))), count), grid);
     grid.replaceWith(this.skeletonRow(kind));
+    // Trending row at the top of the Movies / Series lists (TMDB, hidden when no key is set).
+    // NOTE: the trending skeleton uses plain .skel tiles, never .skel-row, so open()
+    // below can never mistake it for the grid placeholder.
+    if ((kind === 'movies' || kind === 'series') && Ratings.tmdbKey()) {
+      body.insertBefore(this.trendingRow(kind), body.querySelector('.skel-row'));
+    }
     let cats;
     try { cats = await this.iptv.categories(kind); } catch (e) { body.append(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); return; }
     const open = async (id) => {
@@ -713,12 +859,14 @@ const App = {
           ? el('div', { class: 'grid' + (id === '__cw' ? ' channels' : '') }, mine.map((x, i) => (id === '__cw' ? this.historyCard(x, i) : this.tile(x, i))))
           : el('div', { class: 'empty' }, t(id === '__cw' ? 'browse.cwEmpty' : 'browse.mlEmpty'));
         body.querySelector('.skel-row')?.replaceWith(g);
+        Ratings.scan(body);
         return;
       }
       const items = await this.iptv.items(kind, id).catch(() => []);
       count.textContent = t(kind === 'live' ? 'browse.channels' : 'browse.titles', { n: items.length }) + (items.length > GRID_MAX ? ' · ' + t('browse.showing', { n: GRID_MAX }) : '');
       const g = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') }, items.slice(0, GRID_MAX).map((it, i) => this.tile(it, i)));
       body.querySelector('.skel-row')?.replaceWith(g);
+      Ratings.scan(body);
     };
     if (kind === 'movies' || kind === 'series') {
       chips.append(
@@ -750,6 +898,7 @@ const App = {
     body.querySelector('.skel-row').remove();
     if (!out.length) body.append(el('div', { class: 'empty' }, `Nothing found for “${q}”.`));
     else body.append(el('div', { class: 'rows', style: 'margin-top:0' }, out));
+    Ratings.scan(body);
   },
 
   // Detail page: backdrop + info on one side, episodes / poster panel on the other
@@ -766,6 +915,7 @@ const App = {
     } catch (e) { info = {}; }
     const backdrop = (Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path) || '';
     const poster = info.cover || info.movie_image || item.logo || '';
+    const lbYear = (info.releasedate || info.releaseDate || info.release_date || '').toString().slice(0, 4) || null;
     const chipList = (label, val) => val ? el('div', { class: 'detail-group' }, el('span', { class: 'micro' }, label), el('div', { class: 'chip-row' }, String(val).split(/[,/]/).map((s) => s.trim()).filter(Boolean).slice(0, 6).map((s) => el('span', { class: 'chip' }, s)))) : null;
     const playItem = isSeries ? null : (item.kind === 'series' ? { ...item, kind: 'movies' } : item);
     const firstEp = () => { const s = Object.keys(seasons).sort((a, b) => a - b)[0]; const ep = s && seasons[s][0]; return ep && this.epItem(item, s, ep); };
@@ -784,9 +934,13 @@ const App = {
           el('div', { class: 'detail-actions' },
             el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => { const it = playItem || firstEp(); it && this.playIptv(it); } }, icon('i-play'), isSeries ? 'Play episode 1' : 'Play'),
             Room.inRoom ? null : el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => { if (await this.ensureRoom()) { const it = playItem || firstEp(); it && this.playIptv(it); } } }, icon('i-users'), 'Watch together'),
-            this.myListButton(item))),
+            this.myListButton(item),
+            // Films only — Letterboxd has no series. Direct film page when the
+            // slug verifies, Letterboxd film search otherwise (never an unverified slug).
+            item.kind === 'movies' ? el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => Ratings.openLetterboxd(info.name || item.name, lbYear) }, icon('i-star'), t('lb.rate')) : null)),
         isSeries ? this.episodePanel(item, info, seasons) : el('aside', { class: 'side-panel side-movie glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
           el('p', { class: 'muted small' }, 'Plays from your IPTV playlist. In a room, family without the playlist get your picture streamed to them.')))));
+    Ratings.scan(d);
   },
 
   myListButton(item) {
@@ -915,6 +1069,14 @@ const App = {
       : { kind: 'web', url, title: name || hostOf(url).replace(/^www\./, '') };
     const pf = source.kind === 'web' && platformOf(url);
     if (pf) { source.platform = pf.id; source.site = pf.name; if (!name) source.title = pf.name; }
+    // Phones: some platforms only play in their own app (Android decides; see window.sahra.platformApp).
+    if (pf && window.sahra.platformApp) {
+      window.sahra.platformApp(pf.id, url).then((opened) => {
+        if (opened) toast(t(opened === 'store' ? 'stream.needApp' : 'stream.inApp', { name: pf.name }), 7000);
+        else this.startPlayback(source.kind, source, { url, live: source.live, ...resume });
+      });
+      return;
+    }
     this.startPlayback(source.kind, source, { url, live: source.live, ...resume });
   },
 
@@ -936,7 +1098,9 @@ const App = {
     $('#playFound').addEventListener('click', (e) => { e.stopPropagation(); this.playFound(); });
     $('#cleanBtn').addEventListener('click', (e) => { e.stopPropagation(); const a = Player.adapter; a?.setCleanWanted?.(!a.controls); });
     document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.found-menu, #playFound')) this.closeFoundMenu(); }, true);
+    $('#linkSave').title = t('sl.save');
     this.renderRecentLinks();
+    this.renderSavedLinks();
   },
 
   /** Every video the page loads is kept (a page can hold several); false when it is one already known. */
@@ -1089,6 +1253,7 @@ const App = {
       item.append(el('button', { class: 'recent-link', type: 'button', title: x.url, onclick: () => this.openLink(x.url) },
         el('img', { src: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostOf(x.url))}&sz=64`, alt: '', onerror: (e) => e.target.remove() }),
         el('span', {}, el('b', {}, (x.title || hostOf(x.url)).replace(/^www\./, '')), el('small', { class: 'muted' }, x.url.replace(/^https?:\/\/(www\.)?/, '')))),
+      el('button', { class: 'cw-remove rl-second', type: 'button', title: t('sl.save'), 'aria-label': `${t('sl.save')}: ${x.title || hostOf(x.url)}`, onclick: (e) => { e.stopPropagation(); this.saveLinkFlow(x.url, x.title, e.currentTarget); } }, icon('i-bookmark')),
       el('button', { class: 'cw-remove rl-remove', type: 'button', title: t('cw.remove'), 'aria-label': `${t('cw.remove')}: ${x.title || hostOf(x.url)}`, onclick: () => {
         item.classList.add('removing');
         setTimeout(() => {
@@ -1099,6 +1264,182 @@ const App = {
       } }, icon('i-x')));
       return item;
     }));
+  },
+
+  // ---------- Saved links + folders (Any link) ----------
+  savedStore() { return (this._savedStore ||= SavedLinks.createStore()); },
+
+  renderSavedLinks() {
+    const box = $('#savedLinks');
+    if (!box) return;
+    const state = this.savedStore().load();
+    const collapsed = this._savedCollapsed || (this._savedCollapsed = new Set());
+    $('#savedActions').replaceChildren(el('button', { class: 'cw-clear', type: 'button', onclick: () => { this._savedNewFolder = true; this.renderSavedLinks(); } }, icon('i-plus'), t('sl.newFolder')));
+    const list = $('#savedList');
+    const blocks = [];
+    if (this._savedNewFolder) {
+      let done = false;
+      const input = el('input', { class: 'input input-sm sl-new-input', type: 'text', placeholder: t('sl.newFolderName'), 'aria-label': t('sl.newFolderName') });
+      const finish = (commit) => {
+        if (done) return; done = true;
+        this._savedNewFolder = false;
+        if (commit && input.value.trim()) {
+          const f = this.savedStore().addFolder(input.value);
+          if (f) collapsed.delete(f.id);
+        }
+        this.renderSavedLinks();
+      };
+      input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); });
+      input.addEventListener('blur', () => finish(true));
+      blocks.push(el('div', { class: 'sl-folder' }, el('div', { class: 'sl-new-row sl-new-row-block' }, input,
+        el('button', { class: 'cw-clear', type: 'button', onclick: () => finish(true) }, icon('i-plus'), t('sl.create')))));
+    }
+    const folderBlock = (folder) => {
+      const fid = folder ? folder.id : null;
+      const links = state.links.filter((l) => l.folderId === fid);
+      if (!folder && !links.length) return null; // hide an empty Unsorted
+      if (folder && this._savedConfirmDelete === fid) {
+        return el('div', { class: 'sl-folder' }, el('div', { class: 'sl-ask' },
+          el('span', { class: 'cw-ask' }, t('sl.deleteAsk', { name: folder.name })),
+          el('button', { class: 'cw-clear cw-yes', type: 'button', onclick: () => {
+            const old = this.savedStore().load();
+            this._savedConfirmDelete = null;
+            this.savedStore().deleteFolder(fid);
+            this.renderSavedLinks();
+            toast(t('sl.folderRemoved'), 8000, { label: t('cw.undo'), onclick: () => { this.savedStore().save(old); this.renderSavedLinks(); } });
+          } }, t('cw.yes')),
+          el('button', { class: 'cw-clear', type: 'button', onclick: () => { this._savedConfirmDelete = null; this.renderSavedLinks(); } }, t('common.cancel'))));
+      }
+      const closed = collapsed.has(fid);
+      const block = el('div', { class: 'sl-folder' + (closed ? ' closed' : '') });
+      if (folder && this._savedRenaming === fid) {
+        let done = false;
+        const input = el('input', { class: 'input input-sm sl-rename', type: 'text', value: folder.name, 'aria-label': t('sl.rename') });
+        const finish = (commit) => {
+          if (done) return; done = true;
+          if (commit && input.value.trim()) this.savedStore().renameFolder(fid, input.value);
+          this._savedRenaming = null;
+          this.renderSavedLinks();
+        };
+        input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); });
+        input.addEventListener('blur', () => finish(true));
+        block.append(el('div', { class: 'sl-folder-head' }, el('span', { class: 'sl-folder-ic' }, icon('i-folder')), input));
+      } else {
+        block.append(el('button', { class: 'sl-folder-head', type: 'button', onclick: () => { closed ? collapsed.delete(fid) : collapsed.add(fid); this.renderSavedLinks(); } },
+          el('span', { class: 'sl-folder-ic' }, icon('i-folder')),
+          el('span', { class: 'sl-folder-name' }, folder ? folder.name : t('sl.unsorted')),
+          el('span', { class: 'sl-count' }, String(links.length)),
+          icon('i-chevron', 'ic chev sl-chev')));
+      }
+      if (folder) block.append(el('button', { class: 'cw-remove sl-more', type: 'button', title: t('common.menu'), 'aria-label': t('common.menu'), onclick: (e) => { e.stopPropagation(); this.openFolderMenu(e.currentTarget, folder); } }, icon('i-more')));
+      if (!closed) block.append(el('div', { class: 'sl-links' }, ...links.map((l) => this.savedLinkRow(l))));
+      return block;
+    };
+    for (const f of state.folders) { const b = folderBlock(f); if (b) blocks.push(b); }
+    const unsorted = folderBlock(null);
+    if (unsorted) blocks.push(unsorted);
+    if (!blocks.length) blocks.push(el('p', { class: 'sl-empty' }, t('sl.empty')));
+    list.replaceChildren(...blocks);
+    const focusInput = list.querySelector('.sl-rename, .sl-new-input');
+    if (focusInput) { focusInput.focus(); if (focusInput.select) focusInput.select(); }
+  },
+
+  /** One saved link row: the same card as a recent link, plus move + remove. */
+  savedLinkRow(l) {
+    const item = el('div', { class: 'rl-item' });
+    item.append(
+      el('button', { class: 'recent-link', type: 'button', title: l.url, onclick: () => this.openLink(l.url) },
+        el('img', { src: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostOf(l.url))}&sz=64`, alt: '', onerror: (e) => e.target.remove() }),
+        el('span', {}, el('b', {}, (l.title || hostOf(l.url)).replace(/^www\./, '')), el('small', { class: 'muted' }, l.url.replace(/^https?:\/\/(www\.)?/, '')))),
+      el('button', { class: 'cw-remove rl-second', type: 'button', title: t('sl.move'), 'aria-label': `${t('sl.move')}: ${l.title}`, onclick: (e) => {
+        e.stopPropagation();
+        this.openFolderPicker(e.currentTarget, { title: t('sl.moveTo'), onPick: (fid, fname) => {
+          this.savedStore().moveLink(l.id, fid);
+          this.renderSavedLinks();
+          toast(t('sl.moved', { name: fname }));
+        } });
+      } }, icon('i-folder')),
+      el('button', { class: 'cw-remove rl-remove', type: 'button', title: t('cw.remove'), 'aria-label': `${t('cw.remove')}: ${l.title}`, onclick: () => {
+        item.classList.add('removing');
+        setTimeout(() => {
+          const old = this.savedStore().load();
+          this.savedStore().removeLink(l.id);
+          this.renderSavedLinks();
+          toast(t('sl.removed'), 6000, { label: t('cw.undo'), onclick: () => { this.savedStore().save(old); this.renderSavedLinks(); } });
+        }, 200);
+      } }, icon('i-x')));
+    return item;
+  },
+
+  /** Save a link into a folder: asks which folder with a small picker. */
+  saveLinkFlow(url, title, anchor) {
+    let u = String(url || '').trim();
+    if (!u) { toast(t('link.clipEmpty')); $('#linkInput')?.focus(); return; }
+    if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+    const name = (title && String(title).trim()) || hostOf(u).replace(/^www\./, '');
+    this.openFolderPicker(anchor, { title: t('sl.pickFolder'), onPick: (fid, fname) => {
+      this.savedStore().saveLink(u, name, fid);
+      this.renderSavedLinks();
+      toast(t('sl.saved', { name: fname }));
+    } });
+  },
+
+  /** Folder picker (save / move): existing folders + Unsorted + a new-folder row. */
+  openFolderPicker(anchor, { title, onPick }) {
+    const state = this.savedStore().load();
+    const menu = el('div', { class: 'sl-menu', role: 'menu' }, el('div', { class: 'vp-head' }, title));
+    const pick = (fid, fname) => { this.closeSavedPicker(); onPick(fid, fname); };
+    const item = (fid, label, ic) => {
+      const n = fid === null ? state.links.filter((l) => !l.folderId).length : state.links.filter((l) => l.folderId === fid).length;
+      return el('button', { class: 'vp-item', type: 'button', role: 'menuitem', onclick: () => pick(fid, label) },
+        icon(ic, 'ic'), el('span', { style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, label),
+        el('span', { class: 'sl-count' }, String(n)));
+    };
+    menu.append(item(null, t('sl.unsorted'), 'i-list'));
+    for (const f of state.folders) menu.append(item(f.id, f.name, 'i-folder'));
+    const input = el('input', { class: 'input input-sm sl-new-input', type: 'text', placeholder: t('sl.newFolderName'), 'aria-label': t('sl.newFolderName') });
+    const add = el('button', { class: 'cw-clear', type: 'button' }, icon('i-plus'), t('sl.create'));
+    const create = () => {
+      const f = this.savedStore().addFolder(input.value);
+      if (!f) { input.focus(); return; }
+      this.renderSavedLinks();
+      pick(f.id, f.name);
+    };
+    add.addEventListener('click', create);
+    input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') create(); });
+    menu.append(el('div', { class: 'sl-new-row' }, input, add));
+    this.showSavedPopover(anchor, menu);
+  },
+
+  /** A folder's ⋯ menu: rename / delete (delete asks first, links move to Unsorted). */
+  openFolderMenu(anchor, folder) {
+    const menu = el('div', { class: 'sl-menu', role: 'menu' }, el('div', { class: 'vp-head' }, folder.name));
+    menu.append(
+      el('button', { class: 'vp-item', type: 'button', role: 'menuitem', onclick: () => { this.closeSavedPicker(); this._savedRenaming = folder.id; this.renderSavedLinks(); } }, icon('i-edit', 'ic'), el('span', {}, t('sl.rename'))),
+      el('button', { class: 'vp-item', type: 'button', role: 'menuitem', onclick: () => { this.closeSavedPicker(); this._savedConfirmDelete = folder.id; this.renderSavedLinks(); } }, icon('i-trash', 'ic'), el('span', {}, t('sl.delete'))));
+    this.showSavedPopover(anchor, menu);
+  },
+
+  /** A small fixed popover next to its anchor (same look as .vp-menu), closed by tapping outside. */
+  showSavedPopover(anchor, menu) {
+    this.closeSavedPicker();
+    document.body.append(menu);
+    this.savedPicker = menu;
+    const r = anchor.getBoundingClientRect();
+    const w = Math.min(300, window.innerWidth - 24);
+    menu.style.width = w + 'px';
+    let left = Math.min(Math.max(12, r.left), window.innerWidth - w - 12);
+    let top = r.bottom + 8;
+    const h = menu.offsetHeight;
+    if (top + h > window.innerHeight - 12) top = Math.max(12, r.top - h - 8);
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
+    this._savedPickerCloser = (e) => { if (!menu.contains(e.target)) this.closeSavedPicker(); };
+    document.addEventListener('pointerdown', this._savedPickerCloser, true);
+  },
+  closeSavedPicker() {
+    if (this.savedPicker) { this.savedPicker.remove(); this.savedPicker = null; }
+    if (this._savedPickerCloser) { document.removeEventListener('pointerdown', this._savedPickerCloser, true); this._savedPickerCloser = null; }
   },
 
   async loadScreenSources() {
@@ -1157,10 +1498,18 @@ const App = {
     const web = (u) => typeof u === 'string' && /^https?:\/\//i.test(u);
     if (((src.kind === 'web' || src.kind === 'media') && !web(src.url)) || (src.referer && !web(src.referer))) { toast(t('room.blockedSrc')); return; }
     switch (src.kind) {
-      case 'web':
+      case 'web': {
+        // A phone in the room: a platform that only plays in its own app opens the same title there.
+        // The app cannot be paused or moved by the room; voice and chat stay in Sahra.
+        const pf = platformOf(src.url);
+        if (pf && window.sahra.platformApp) {
+          const opened = await window.sahra.platformApp(pf.id, src.url);
+          if (opened) { toast(t(opened === 'store' ? 'stream.needApp' : 'stream.inAppRoom', { name: pf.name }), 9000); break; }
+        }
         if (Player.kind === 'web' && Player.adapter) { Player.adapter.navigate(src.url); Player.source = src; $('#playerTitle').textContent = src.title; this.go('player'); }
         else Player.load('web', src, { url: src.url });
         break;
+      }
       case 'media':
         if (src.referer) await window.sahra.mediaPrepare({ url: src.url, referer: src.referer });
         Player.load('media', src, { url: src.url, live: src.live }); break;
@@ -1271,8 +1620,9 @@ const App = {
       const show = Room.inRoom && !!Player.source;
       $('#syncBadge').classList.toggle('hidden', !show);
       $('#playerRoomBtn').classList.toggle('hidden', !Room.inRoom);
+      $('#fsPartyBtn').classList.toggle('hidden', !Room.inRoom);
       $('#btnResync').classList.toggle('hidden', !show || !['media', 'web', 'music'].includes(Player.kind) || Room.isHost);
-      if (show) $('#syncBadge').lastChild.textContent = `In sync · ${Room.members.length}`;
+      if (show) $('#syncBadge').lastChild.textContent = t('player.inSync', { n: Room.members.length });
     }, 1000);
   },
 
@@ -1338,6 +1688,10 @@ const App = {
     $('#btnDeleteAcc').classList.toggle('hidden', !Account.signedIn);
     $('#setLang').value = s.lang;
     $('#setLiveFmt').value = s.liveFmt;
+    $('#setRatings').checked = s.ratingsEnabled !== false;
+    $('#setRatingsCard').value = s.ratingsCard || 'imdb';
+    $('#setTmdbKey').value = s.tmdbApiKey || '';
+    $('#setOmdbKey').value = s.omdbApiKey || '';
     $('#setServer').value = s.server === DEFAULT_SERVER ? '' : s.server;
     $('#setTurn').value = s.turn;
     const sw = $('#setColor');
@@ -1372,7 +1726,14 @@ const App = {
   bindSettings() {
     $('#saveSettings').addEventListener('click', async () => {
       const lang = $('#setLang').value;
-      settings.set({ liveFmt: $('#setLiveFmt').value, server: $('#setServer').value.trim() || DEFAULT_SERVER, turn: $('#setTurn').value.trim(), lang });
+      // A new language: drawn screens (music shelves, YouTube rows, the empty IPTV page) are drawn again in it.
+      if (lang !== settings.get().lang) {
+        YTM.cache.clear();
+        Music.rendered = false;
+        YouTube.cache?.clear?.();
+        if (!this.iptv && $('#tvBody .empty')) queueMicrotask(() => this.tvEmpty());
+      }
+      settings.set({ liveFmt: $('#setLiveFmt').value, server: $('#setServer').value.trim() || DEFAULT_SERVER, turn: $('#setTurn').value.trim(), lang, ratingsEnabled: $('#setRatings').checked, ratingsCard: $('#setRatingsCard').value, tmdbApiKey: $('#setTmdbKey').value.trim(), omdbApiKey: $('#setOmdbKey').value.trim() });
       if (this.pickedColor) await Account.updateProfile({ color: this.pickedColor }).catch(() => {});
       applyI18n();
       this.renderSettings();

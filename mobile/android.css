@@ -78,8 +78,11 @@ html.touch .vp[data-skip="fwd"]::after { right: 0; }
   .np-music.show-video .np-media { width: 100%; }
   .np-song { font-size: 22px; }
 
-  /* Room panel: the whole width */
-  #roomDrawer { inset-inline: 0 !important; width: auto !important; max-width: none !important; border-radius: 22px 22px 0 0; }
+  /* Room panel: the whole width, under the corner, with the message box always in reach */
+  #roomDrawer { inset-inline: 0 !important; width: auto !important; max-width: none !important; border-radius: 22px 22px 0 0; top: calc(env(safe-area-inset-top) + 58px); bottom: 0; max-height: none; }
+  #roomDrawer .chat-form { position: sticky; bottom: -18px; margin: 0 -18px -18px; padding: 10px 18px calc(18px + env(safe-area-inset-bottom)); background: rgb(var(--bg-rgb) / .96); z-index: 2; }
+  /* In a room the corner holds the room, Now playing and the avatar: Now playing shrinks to its bars */
+  .app.in-room #nowPlaying .np-title { display: none; }
   .update-card { inset-inline: 12px; width: auto; bottom: 12px; }
 }
 
@@ -138,10 +141,101 @@ sahra-webview { display: block; }
 /* Phones: the Now playing pill takes the title's place in the top bar */
 @media (max-width: 600px) {
   .head:has(#nowPlaying:not(.hidden)) #screenTitle { display: none; }
-  #nowPlaying { max-width: 58vw; }
+  #nowPlaying { max-width: 50vw; min-width: 0; }
+  #nowPlaying .np-open { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+  #nowPlaying .np-title { flex: 1 1 auto; min-width: 0; max-width: none; }
+}
+
+/* ---------- Phones: top bars clear the camera cut-out, and the corner (avatar, room, Now playing) sits on their line ---------- */
+@media (max-width: 600px) {
+  html.touch .head { height: calc(60px + env(safe-area-inset-top)); }
+  html.touch .corner { top: calc(env(safe-area-inset-top) + 12px); min-height: 36px; inset-inline-end: 12px; }
+  html.touch #s-menu .start { padding-top: calc(env(safe-area-inset-top) + 72px); }
+  html.touch .theme-btn { top: calc(env(safe-area-inset-top) + 9px); }
+
+  /* Browse screens (IPTV, Music, YouTube): first line back + title + buttons, second line search */
+  html.touch .tv-nav { height: auto; min-height: calc(60px + env(safe-area-inset-top)); flex-wrap: wrap; align-content: flex-start; column-gap: 8px; row-gap: 0; padding: env(safe-area-inset-top) 12px 10px; padding-inline-end: calc(var(--corner-w, 40px) + 20px); background: rgb(var(--bg-rgb) / 0.94); backdrop-filter: blur(16px); }
+  html.touch .tv-nav > * { flex-shrink: 0; }
+  html.touch .tv-nav > :not(.tv-search):not(#accountSelect) { margin-block: 12px; }
+  html.touch .tv-nav .tv-logo { display: none; }
+  html.touch .tv-nav .tv-section { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html.touch .tv-search { display: flex; order: 10; flex: 1 1 100%; width: auto; min-width: 0; height: 40px; margin-inline: 0 calc(-8px - var(--corner-w, 40px)); }
+  html.touch #accountSelect { display: block; order: 11; flex: 0 1 38%; min-width: 0; height: 40px; margin-inline-end: calc(-8px - var(--corner-w, 40px)); }
+  html.touch .tv-nav:has(#accountSelect:not(.hidden)) .tv-search { flex-basis: 55%; margin-inline-end: 0; }
+  html.touch .tv-tabs { flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  html.touch .tv-tabs button { white-space: nowrap; flex-shrink: 0; padding: 0 10px; font-size: 14px; }
+  html.touch .tv-nav .btn-sm { height: 34px; padding: 0 12px; font-size: 13px; }
+  html.touch #ytWebsite { display: none; } /* the website opens from the empty YouTube page and from search; the bar has no room */
+  html.touch .tv-body.browse-mode, html.touch #s-music .tv-body, html.touch #s-youtube .tv-body { padding-top: calc(env(safe-area-inset-top) + 126px); }
+  html.touch #tvBody:not(.browse-mode) > .empty { padding-top: calc(env(safe-area-inset-top) + 150px) !important; }
+  /* Row arrows are for a mouse: a finger swipes the row */
+  html.touch .row-nav button:not(.see) { display: none; }
+
+  /* Settings: one column that fits, the profile card wraps its buttons */
+  html.touch .me-card { flex-wrap: wrap; gap: 12px 16px; padding: 18px; }
+  html.touch .me-card .grow { flex: 1 1 0; min-width: 0; }
+  html.touch .me-card h2 { font-size: 22px; overflow-wrap: anywhere; }
+  html.touch .me-card .grow { flex-basis: calc(100% - 100px); }
+  html.touch .me-card .btn { order: 3; flex: 1 1 40%; justify-content: center; }
+  html.touch .settings-grid { gap: 16px; }
+  html.touch .panel { padding: 18px; }
+  html.touch #pttField, html.touch #spkField { display: none; } /* no keyboard to hold, and Android picks the speaker */
+
+  /* Paste a link: the address gets the whole width, the buttons share the line under it */
+  html.touch #s-link .link-form { flex-wrap: wrap; }
+  html.touch #s-link .link-form .input { flex: 1 1 100%; min-width: 0; }
+  html.touch #s-link .link-form .btn { flex: 1 1 0; justify-content: center; }
+
+  /* Streaming platforms: the tile opens on a tap, the Open label would hide the logo */
+  html.touch .st-open { display: none; }
+
+  /* Music player: the buttons wrap under the play button instead of running off the screen */
+  html.touch .np-controls { flex-wrap: wrap; justify-content: center; gap: 14px 18px; }
+  html.touch .np-controls > :nth-child(n+4) { order: 2; }
+  html.touch .np-controls::after { content: ""; order: 1; flex-basis: 100%; }
+
+
+  /* YouTube sign-in code: one line */
+  html.touch .yt-code { font-size: 28px; letter-spacing: .08em; padding: 10px 16px; white-space: nowrap; }
+  html.touch .yt-modal-card { padding: 24px 18px; }
 }
 
 /* TV: the video always fills the screen; volume is the remote's, so no slider or size button */
 html.tv #s-player:not(.web-mode):not(.music-mode) .stage { inset: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
 html.tv #s-player:not(.web-mode):not(.music-mode) .player { background: #000 !important; }
 html.tv .vp-vol, html.tv .vp-btn[data-icon="full"], html.tv .vp-btn[data-icon="exitFull"] { display: none !important; }
+
+/* ---------- Phones, upright or turned: the player's top bar gives the title the room;
+   website arrows only when there is somewhere to go ---------- */
+@media (max-width: 600px), (max-height: 500px) {
+  html.touch .player-title, html.touch #s-player.web-mode #playerTitle { max-width: none; flex: 1 1 auto; min-width: 0; }
+  html.touch .web-back:disabled { display: none; }
+}
+
+/* The avatar opens Settings: on a phone it is the only way there, so it shows on the start screen too */
+@media (max-width: 600px), (max-height: 500px) {
+  html.touch .app[data-screen="menu"] #profileBtn { display: inline-flex; }
+}
+/* Turned phone: the start screen begins under the corner (Now playing, room, avatar) instead of beside it */
+@media (max-height: 500px) {
+  html.touch #s-menu .start { padding-top: 66px; }
+  html.touch #nowPlaying { max-width: 38vw; }
+}
+
+/* ---------- Phones upright: the website player's bar clears the camera cut-out and lines up with the corner ---------- */
+@media (max-width: 600px) {
+  html.touch #s-player.web-mode:not(.clean):not(.site-full) .player-top { height: calc(60px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+  html.touch #s-player.web-mode:not(.clean):not(.site-full) .stage { top: calc(60px + env(safe-area-inset-top)); }
+  html.touch #s-player.music-mode .player-top { padding-top: calc(env(safe-area-inset-top) + 12px); }
+}
+html.touch .status-pill { white-space: nowrap; flex-shrink: 0; }
+html.touch .player-top .btn { white-space: nowrap; flex-shrink: 0; }
+
+/* ---------- Phones upright, in a room: the player's bar keeps the title; the room opens from its own button ---------- */
+@media (max-width: 600px) {
+  html.touch .app[data-screen="player"] #roomPill { display: none !important; }
+  html.touch #playerRoomBtn span { display: none; }
+  html.touch #playerRoomBtn { width: 38px; padding: 0; justify-content: center; }
+  html.touch #playerBack { flex-shrink: 0; }
+  html.touch #webUrl { display: none !important; } /* too narrow to read here; the title says where you are */
+}

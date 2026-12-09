@@ -1,0 +1,642 @@
+/* Real IMDb ratings for IPTV movies + series (Phase 2).
+ *
+ * Sources (all lookups send title + year only — never IPTV credentials):
+ *   Cinemeta (v3-cinemeta.strem.io) — free, no key. Default path:
+ *     catalog search by cleaned title -> meta by tt… id -> imdbRating.
+ *   TMDB (api.themoviedb.org/3) — optional, the user's own free key in
+ *     Settings. When a key is set: search/movie|tv (language ar, then en)
+ *     -> external_ids -> imdb_id -> Cinemeta meta for the rating. This is
+ *     what makes Arabic titles match: TMDB knows the Arabic title AND the
+ *     English original title. Without a key the Cinemeta-only path is used.
+ *   OMDb (omdbapi.com) — optional, the user's own free key in Settings.
+ *     When set, adds the IMDb vote count for the resolved title (detail
+ *     page only). Without a key, votes are simply absent.
+ *
+ * Matching: IPTV names are messy ("The Dark Knight (2008) 1080p BluRay"),
+ * so cleanTitle() strips years/tags/season markers, then pickBest() /
+ * TMDB scoring rank candidates by normalized-title similarity + year.
+ * A wrong rating is worse than none, so below-threshold matches return null.
+ *
+ * Cache: localStorage 'sahra.ratings.v1'. Positive results 30-day TTL;
+ * failed/no-match results 7-day TTL (they may match later, e.g. after the
+ * user adds a TMDB key). Network errors are never cached.
+ * Lookups never block rendering: badges enrich lazily via
+ * IntersectionObserver as tiles scroll into view.
+ *
+ * Letterboxd: no public API, so the "Rate on Letterboxd" button opens the
+ * exact film page only when its slug can be VERIFIED (fetch the page through
+ * the main-process fetcher and check og:title + year — this also defeats
+ * slug collisions like Dune 1984 vs Dune 2021). Otherwise it falls back to
+ * the Letterboxd film search. A slug is never opened unverified.
+ */
+const Ratings = (() => {
+  const API = 'https://v3-cinemeta.strem.io';
+  const TMDB = 'https://api.themoviedb.org/3';
+  const OMDB = 'https://www.omdbapi.com';
+  const CACHE_KEY = 'sahra.ratings.v1';
+  const TTL_MS = 30 * 24 * 3600 * 1000; // 30 days — ratings move slowly
+  const NEG_TTL_MS = 7 * 24 * 3600 * 1000; // failed lookups retry sooner
+  const MAX_ENTRIES = 2000;
+  const MAX_IN_FLIGHT = 4;
+
+  /* ---------- title cleaning ---------- */
+
+  const QUALITY_TAGS = /^(?:\d{3,4}p|4k|8k|uhd|hdr|dolby|bluray|blu-ray|brrip|web-dl|webdl|webrip|web|hdtv|hdrip|dvdrip|dvdscr|hdts|hdcam|cam|ts|proper|repack|extended|unrated|remastered|uncut|complete|multi|dual|audio|subbed|dubbed|x264|x265|h264|h265|hevc|xvid|avc|aac|ac3|dts|ddp|truehd|atmos|10bit|8bit|720|1080|2160)$/i;
+
+  function normalizeTitle(s) {
+    return (s || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '') // Latin diacritics
+      .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+      .replace(/[\u064b-\u0672\u0670\u0640]/g, '') // Arabic diacritics + tatweel
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  /** 'The Dark Knight (2008) 1080p BluRay x264' -> { title: 'The Dark Knight', year: '2008' } */
+  function cleanTitle(name) {
+    let s = (name || '').trim();
+    const yearMatch = s.match(/\b(19|20)\d{2}\b/);
+    const year = yearMatch ? yearMatch[0] : null;
+    s = s.replace(/\([^)]*\)/g, ' ').replace(/\[[^\]]*\]/g, ' '); // (…), […] groups
+    s = s.replace(/\bS\d{1,2}(?:E\d{1,2})?\b/gi, ' ') // S01, S01E02
+      .replace(/\bseason\s*\d+\b/gi, ' ')
+      .replace(/\b\d{1,2}x\d{1,2}\b/gi, ' ') // 1x02
+      .replace(/\bepisode\s*\d+\b/gi, ' ')
+      .replace(/\bE\d{1,2}\b/gi, ' ');
+    s = s.replace(/\b(19|20)\d{2}\b/g, ' '); // the year token itself
+    s = s.split(/\s+/).filter((w) => w && !QUALITY_TAGS.test(w) && !/^\d\.\d$/.test(w)).join(' ');
+    s = s.replace(/^(?:en|ar|fr|es|de|it|tr|hi|fa|ur|kur|eng|ara)\s*[-–:]\s*/i, ''); // 'AR - Title'
+    s = s.replace(/^[-–—|:·.,\s]+|[-–—|:·.,\s]+$/g, '').replace(/\s+/g, ' ').trim();
+    if (!s) return { title: (name || '').trim(), year };
+    return { title: s, year };
+  }
+
+  /* ---------- matching ---------- */
+
+  function scoreMatch(qNorm, cNorm, qYear, cYear) {
+    if (!qNorm || !cNorm) return 0;
+    let s;
+    if (qNorm === cNorm) s = 100;
+    else {
+      const qw = qNorm.split(' ');
+      const cw = new Set(cNorm.split(' '));
+      const hit = qw.filter((w) => cw.has(w)).length;
+      const containment = hit / qw.length;
+      if (containment === 1) s = 90; // every query word inside a longer title
+      else if (cNorm.startsWith(qNorm) || qNorm.startsWith(cNorm)) s = 85;
+      else s = Math.round(containment * 70);
+    }
+    if (qYear && cYear) s += qYear === cYear ? 15 : -50;
+    return Math.max(0, Math.min(100, s));
+  }
+
+  /** Best candidate from a Cinemeta catalog search, or null when unsure. */
+  function pickBest(title, year, metas, threshold = 70) {
+    const q = normalizeTitle(title);
+    let best = null, bestScore = -1;
+    for (const m of metas || []) {
+      const cYear = (m.releaseInfo || '').toString().slice(0, 4) || null;
+      const s = scoreMatch(q, normalizeTitle(m.name), year, cYear);
+      if (s > bestScore) { bestScore = s; best = m; }
+    }
+    return bestScore >= threshold ? best : null;
+  }
+
+  /* ---------- persistent cache ---------- */
+
+  let memCache = null; // fallback when localStorage is unavailable (tests, odd embeds)
+  function ls() {
+    try { if (typeof localStorage !== 'undefined') return localStorage; } catch { /* ignore */ }
+    return null;
+  }
+  function loadCache() {
+    const store = ls();
+    if (store) { try { return JSON.parse(store.getItem(CACHE_KEY) || '{}'); } catch { return {}; } }
+    return memCache || (memCache = {});
+  }
+  function saveCache(obj) {
+    const store = ls();
+    if (store) { try { store.setItem(CACHE_KEY, JSON.stringify(obj)); } catch { /* storage full/blocked: in-memory only */ } }
+    else memCache = obj;
+  }
+  function cacheKey(kind, title, year) {
+    return `${kind}|${normalizeTitle(title)}|${year || ''}`;
+  }
+  /**
+   * Fresh entry object or undefined on miss/stale. Positive entries live
+   * 30 days; negative entries (no imdb rating AND no Letterboxd URL) 7 days.
+   */
+  function cacheGet(key) {
+    const e = loadCache()[key];
+    if (!e || typeof e.at !== 'number') return undefined;
+    const negative = e.imdb == null && e.url == null;
+    const ttl = negative ? NEG_TTL_MS : TTL_MS;
+    if (Date.now() - e.at > ttl) return undefined;
+    return e;
+  }
+  function cacheSet(key, value, at = Date.now()) {
+    const c = loadCache();
+    c[key] = { ...(value || { imdb: null }), at };
+    const keys = Object.keys(c);
+    if (keys.length > MAX_ENTRIES) {
+      keys.sort((a, b) => (c[a].at || 0) - (c[b].at || 0));
+      for (const k of keys.slice(0, keys.length - MAX_ENTRIES)) delete c[k];
+    }
+    saveCache(c);
+  }
+
+  /* ---------- settings keys (optional, user-supplied, free) ---------- */
+
+  function settingsVal(key) {
+    try { if (typeof settings !== 'undefined' && settings.get) return (settings.get()[key] || '').trim(); } catch { /* ignore */ }
+    return '';
+  }
+  function tmdbKey() { return settingsVal('tmdbApiKey'); }
+  function omdbKey() { return settingsVal('omdbApiKey'); }
+
+  /* ---------- HTTP helper ---------- */
+
+  /** Parsed JSON, or null on non-2xx / bad JSON. Network errors throw. */
+  async function httpJson(url) {
+    if (typeof fetch === 'undefined') return null;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    try { return await res.json(); } catch { return null; }
+  }
+
+  /* ---------- Cinemeta lookup (keyless default) ---------- */
+
+  /** IMDb rating for an IMDb id, or null. */
+  async function cinemetaRating(kind, imdbId) {
+    const type = kind === 'series' ? 'series' : 'movie';
+    const json = await httpJson(`${API}/meta/${type}/${encodeURIComponent(imdbId)}.json`);
+    const rating = parseFloat(json && json.meta && json.meta.imdbRating);
+    return Number.isFinite(rating) && rating > 0 ? rating : null;
+  }
+
+  /** { imdb, votes: null, source, imdbId, name } or null. */
+  async function cinemetaLookup(kind, title, year) {
+    const type = kind === 'series' ? 'series' : 'movie';
+    const { title: clean, year: y } = cleanTitle(title);
+    const qYear = year || y;
+    if (!clean) return null;
+    const json = await httpJson(`${API}/catalog/${type}/top/search=${encodeURIComponent(clean)}.json`);
+    const best = pickBest(clean, qYear, json && json.metas);
+    if (!best) return null;
+    const rating = await cinemetaRating(kind, best.id);
+    if (rating == null) return null;
+    return { imdb: rating, votes: null, source: 'cinemeta', imdbId: best.id, name: best.name || null };
+  }
+
+  /* ---------- TMDB lookup (optional key; what makes Arabic titles match) ---------- */
+
+  /** { title, latin, year, tmdbId } — latin prefers the original title when it is Latin-script. */
+  function tmdbTitleOf(r) {
+    const t = (r.title || r.name || '').trim();
+    const o = (r.original_title || r.original_name || '').trim();
+    const latin = /[A-Za-zÀ-ɏ]/.test(o) ? o : t;
+    return { title: t, latin, year: ((r.release_date || r.first_air_date || '').slice(0, 4)) || null };
+  }
+
+  /** Best TMDB search hit, or null. Tries language ar, then en-US when the first returns nothing. */
+  async function tmdbSearch(kind, title, year) {
+    const key = tmdbKey();
+    if (!key) return null;
+    const type = kind === 'series' ? 'tv' : 'movie';
+    const yearParam = type === 'tv' ? 'first_air_date_year' : 'year';
+    const q = encodeURIComponent(title);
+    for (const lang of ['ar', 'en-US']) {
+      const u = `${TMDB}/search/${type}?api_key=${encodeURIComponent(key)}&query=${q}&language=${lang}${year ? `&${yearParam}=${year}` : ''}`;
+      const json = await httpJson(u);
+      const results = (json && json.results) || [];
+      if (!results.length) continue; // nothing at all in this language — try the next
+      let best = null, bestScore = -1;
+      for (const r of results) {
+        const info = tmdbTitleOf(r);
+        const s = Math.max(
+          scoreMatch(normalizeTitle(title), normalizeTitle(info.title), year, info.year),
+          scoreMatch(normalizeTitle(title), normalizeTitle(info.latin), year, info.year),
+        );
+        if (s > bestScore) { bestScore = s; best = { ...info, tmdbId: r.id }; }
+      }
+      // Results exist but none scored high enough: another language won't fix a bad title match.
+      return bestScore >= 70 ? best : null;
+    }
+    return null;
+  }
+
+  async function tmdbImdbId(kind, tmdbId) {
+    const key = tmdbKey();
+    if (!key || !tmdbId) return null;
+    const type = kind === 'series' ? 'tv' : 'movie';
+    const json = await httpJson(`${TMDB}/${type}/${tmdbId}/external_ids?api_key=${encodeURIComponent(key)}`);
+    return (json && json.imdb_id) || null;
+  }
+
+  /** { imdb, votes: null, source, imdbId, name } or null. Name is the Latin-script title (for Letterboxd slugs). */
+  async function tmdbLookup(kind, title, year) {
+    const { title: clean, year: y } = cleanTitle(title);
+    const qYear = year || y;
+    if (!clean) return null;
+    const hit = await tmdbSearch(kind, clean, qYear);
+    if (!hit) return null;
+    const imdbId = await tmdbImdbId(kind, hit.tmdbId);
+    if (!imdbId) return null;
+    const rating = await cinemetaRating(kind, imdbId);
+    if (rating == null) return null;
+    return { imdb: rating, votes: null, source: 'tmdb', imdbId, name: hit.latin || hit.title };
+  }
+
+  /* ---------- OMDb vote counts (optional key) ---------- */
+
+  async function omdbVotes(imdbId) {
+    const key = omdbKey();
+    if (!key || !imdbId) return null;
+    const json = await httpJson(`${OMDB}/?apikey=${encodeURIComponent(key)}&i=${encodeURIComponent(imdbId)}`);
+    if (!json || json.Response !== 'True') return null;
+    const n = parseInt(String(json.imdbVotes || '').replace(/[^0-9]/g, ''), 10);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+
+  /** 3012456 -> '3M'; 812000 -> '812K'; 42 -> '42'. */
+  function formatVotes(n) {
+    if (!Number.isFinite(n) || n <= 0) return '';
+    if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+    if (n >= 1000) return Math.round(n / 1000) + 'K';
+    return String(n);
+  }
+
+  /* ---------- Trending (TMDB) ----------
+   * English/global side: /trending/movie|tv/day (what the world watches).
+   * Arabic side: /discover/movie|tv sorted by popularity, original language
+   * Arabic — TMDB's global trending list is dominated by English titles, so
+   * a plain trending call would almost never surface Arabic works.
+   * Results are cached per kind + language + day, TTL 24h (trending moves
+   * daily). Lookups send the key + query params only — never IPTV data.
+   * Trending items are TMDB entries, not playlist entries: the UI resolves
+   * a tap against the playlist with matchPlaylistItem() below.
+   */
+  const TREND_CACHE_KEY = 'sahra.trending.v1';
+  const TREND_TTL_MS = 24 * 3600 * 1000; // 24h
+  const TMDB_IMG = 'https://image.tmdb.org/t/p/w500';
+  let trendMemCache = null; // fallback when localStorage is unavailable
+
+  function tmdbImage(path) { return path ? `${TMDB_IMG}${path}` : ''; }
+
+  /** 'ar' | 'en' — the stored row choice, else the app language, else 'en'. */
+  function trendingLang() {
+    try {
+      if (typeof settings !== 'undefined' && settings.get) {
+        const s = settings.get();
+        if (s.trendingLang === 'ar' || s.trendingLang === 'en') return s.trendingLang;
+        if (s.lang === 'ar') return 'ar';
+      }
+    } catch { /* ignore */ }
+    return 'en';
+  }
+  function setTrendingLang(lang) {
+    const l = lang === 'ar' ? 'ar' : 'en';
+    try { if (typeof settings !== 'undefined' && settings.set) settings.set({ trendingLang: l }); } catch { /* ignore */ }
+    return l;
+  }
+
+  /** Trending/discover URL for kind + language. Needs the user's TMDB key. */
+  function trendingUrl(kind, lang) {
+    const key = tmdbKey();
+    const type = kind === 'series' ? 'tv' : 'movie';
+    const k = `api_key=${encodeURIComponent(key)}`;
+    if (lang === 'ar') return `${TMDB}/discover/${type}?${k}&language=ar&sort_by=popularity.desc&with_original_language=ar`;
+    return `${TMDB}/trending/${type}/day?${k}&language=en-US`;
+  }
+
+  /** One TMDB result -> a trending item the UI can render. */
+  function normalizeTrending(kind, r) {
+    const title = (r.title || r.name || '').trim();
+    const original = (r.original_title || r.original_name || '').trim();
+    const year = ((r.release_date || r.first_air_date || '') + '').slice(0, 4) || null;
+    const v = Number(r.vote_average);
+    return {
+      tmdbId: r.id, kind,
+      title: title || original,
+      originalTitle: original || null,
+      year,
+      overview: (r.overview || '').trim(),
+      poster: tmdbImage(r.poster_path),
+      backdrop: tmdbImage(r.backdrop_path),
+      tmdbRating: Number.isFinite(v) && v > 0 ? v : null,
+      genreIds: Array.isArray(r.genre_ids) ? r.genre_ids : [],
+    };
+  }
+
+  function trendCacheKey(kind, lang) {
+    const day = new Date().toISOString().slice(0, 10);
+    return `${kind}|${lang}|${day}`;
+  }
+  function trendLoad() {
+    const store = ls();
+    if (store) { try { return JSON.parse(store.getItem(TREND_CACHE_KEY) || '{}'); } catch { return {}; } }
+    return trendMemCache || (trendMemCache = {});
+  }
+  function trendSave(obj) {
+    const store = ls();
+    if (store) { try { store.setItem(TREND_CACHE_KEY, JSON.stringify(obj)); } catch { /* storage full/blocked */ } }
+    else trendMemCache = obj;
+  }
+  function trendCacheGet(kind, lang) {
+    const e = trendLoad()[trendCacheKey(kind, lang)];
+    if (!e || typeof e.at !== 'number' || !Array.isArray(e.items)) return undefined;
+    if (Date.now() - e.at > TREND_TTL_MS) return undefined;
+    return e.items;
+  }
+  function trendCacheSet(kind, lang, items, at = Date.now()) {
+    const c = trendLoad();
+    c[trendCacheKey(kind, lang)] = { items, at };
+    const keys = Object.keys(c);
+    if (keys.length > 40) {
+      keys.sort((a, b) => (c[a].at || 0) - (c[b].at || 0));
+      for (const k of keys.slice(0, keys.length - 40)) delete c[k];
+    }
+    trendSave(c);
+  }
+
+  /** Trending items for kind + language, cached 24h. null when no key or on failure. Never throws. */
+  async function fetchTrending(kind, lang) {
+    const cached = trendCacheGet(kind, lang);
+    if (cached) return cached;
+    if (!tmdbKey()) return null;
+    let json = null;
+    try { json = await httpJson(trendingUrl(kind, lang)); } catch { json = null; }
+    if (!json || !Array.isArray(json.results)) return null;
+    const items = json.results.slice(0, 20).map((r) => normalizeTrending(kind, r)).filter((i) => i.title);
+    if (!items.length) return null;
+    trendCacheSet(kind, lang, items);
+    return items;
+  }
+
+  /**
+   * Best playlist item for a TMDB trending title, or null.
+   * Scores the playlist name against BOTH the TMDB title and the original
+   * title (an Arabic TMDB title may match an English playlist name and
+   * vice versa). Same 70-point bar as rating matching — a wrong match is
+   * worse than none.
+   */
+  function matchPlaylistItem(tm, playlistItems, threshold = 70) {
+    if (!tm || !playlistItems || !playlistItems.length) return null;
+    const qYear = tm.year || null;
+    let best = null, bestScore = -1;
+    for (const it of playlistItems) {
+      const { title, year } = cleanTitle(it.name || '');
+      if (!title) continue;
+      const s = Math.max(
+        scoreMatch(normalizeTitle(tm.title), normalizeTitle(title), qYear, year),
+        tm.originalTitle ? scoreMatch(normalizeTitle(tm.originalTitle), normalizeTitle(title), qYear, year) : 0,
+      );
+      if (s > bestScore) { bestScore = s; best = it; }
+    }
+    return bestScore >= threshold ? best : null;
+  }
+
+  /* TMDB genre ids are stable. Static map so the info view can name genres
+   * without an extra API call. Unknown ids are dropped. */
+  const TMDB_GENRES = {
+    movie: { 28: 'Action', 12: 'Adventure', 16: 'Animation', 35: 'Comedy', 80: 'Crime', 99: 'Documentary', 18: 'Drama', 10751: 'Family', 14: 'Fantasy', 36: 'History', 27: 'Horror', 10402: 'Music', 9648: 'Mystery', 10749: 'Romance', 878: 'Science Fiction', 10770: 'TV Movie', 53: 'Thriller', 10752: 'War', 37: 'Western' },
+    series: { 10759: 'Action & Adventure', 16: 'Animation', 35: 'Comedy', 80: 'Crime', 99: 'Documentary', 18: 'Drama', 10751: 'Family', 10762: 'Kids', 9648: 'Mystery', 10763: 'News', 10764: 'Reality', 10765: 'Sci-Fi & Fantasy', 10766: 'Soap', 10767: 'Talk', 10768: 'War & Politics', 37: 'Western' },
+  };
+  function genreNames(kind, ids) {
+    const map = TMDB_GENRES[kind === 'series' ? 'series' : 'movie'] || {};
+    return (ids || []).map((id) => map[id]).filter(Boolean).slice(0, 3);
+  }
+
+  /* ---------- combined lookup ---------- */
+
+  const pending = new Map();
+
+  /** { imdb, votes, source, imdbId, name } or null. Never throws. */
+  async function lookup(kind, title, year) {
+    const key = cacheKey(kind, title, year);
+    const hit = cacheGet(key);
+    if (hit) return hit.imdb == null ? null : { imdb: hit.imdb, votes: hit.votes == null ? null : hit.votes, source: hit.source || 'cinemeta', imdbId: hit.imdbId || null, name: hit.name || null };
+    if (pending.has(key)) return pending.get(key);
+    const p = (async () => {
+      let failed = false; // a network error anywhere: do NOT cache the miss
+      let out = null;
+      try {
+        if (tmdbKey()) { try { out = await tmdbLookup(kind, title, year); } catch { failed = true; } }
+        if (!out) { try { out = await cinemetaLookup(kind, title, year); } catch { failed = true; } }
+      } catch { failed = true; }
+      if (!out) {
+        if (!failed) cacheSet(key, null); // genuine no-match — cached 7 days
+        return null;
+      }
+      try {
+        const votes = await omdbVotes(out.imdbId);
+        if (votes != null) out.votes = votes;
+      } catch { /* votes are a bonus — a failed OMDb call must not lose the rating */ }
+      cacheSet(key, out);
+      return out;
+    })();
+    pending.set(key, p);
+    try { return await p; } finally { pending.delete(key); }
+  }
+
+  /* ---------- lazy enrichment ---------- */
+
+  let inFlight = 0;
+  const queue = [];
+  function pump() {
+    while (inFlight < MAX_IN_FLIGHT && queue.length) {
+      const job = queue.shift();
+      inFlight++;
+      job().finally(() => { inFlight--; pump(); });
+    }
+  }
+  function enqueue(job) { queue.push(job); pump(); }
+
+  function enabled() {
+    try { if (typeof settings !== 'undefined' && settings.get) return settings.get().ratingsEnabled !== false; } catch { /* ignore */ }
+    return true;
+  }
+  function cardSource() {
+    try { if (typeof settings !== 'undefined' && settings.get) return settings.get().ratingsCard || 'imdb'; } catch { /* ignore */ }
+    return 'imdb';
+  }
+
+  function paintBadge(badge, result) {
+    if (!badge || !result || !Number.isFinite(result.imdb)) return;
+    const isDetail = !!badge.dataset.ratingDetail;
+    const votes = isDetail && result.votes ? ` · ${formatVotes(result.votes)}` : '';
+    const label = isDetail ? `IMDb ${result.imdb.toFixed(1)}${votes}` : result.imdb.toFixed(1);
+    const textNode = [...badge.childNodes].find((n) => n.nodeType === 3); // detail badges keep their star icon
+    if (textNode) textNode.textContent = label;
+    else badge.textContent = label;
+    badge.dataset.ratingSource = 'imdb';
+    badge.title = `IMDb ${result.imdb.toFixed(1)}${result.votes ? ` (${Number(result.votes).toLocaleString('en-US')} votes)` : ''}`;
+    badge.style.display = '';
+    badge.dataset.ratingDone = '1';
+  }
+
+  async function resolveBadge(badge) {
+    if (!badge.isConnected) return; // grid was replaced while waiting
+    const res = await lookup(badge.dataset.ratingKind || 'movies', badge.dataset.ratingTitle || '', badge.dataset.ratingYear || null);
+    if (res) paintBadge(badge, res);
+  }
+
+  let observer = null;
+  /** Observe every not-yet-seen [data-rating-badge] under root; resolve as it scrolls into view. */
+  function scan(root) {
+    if (!enabled()) return;
+    if (typeof document === 'undefined') return;
+    const scope = root || document;
+    const badges = [...scope.querySelectorAll('[data-rating-badge]')].filter((b) => !b.dataset.ratingObserved);
+    if (!badges.length) return;
+    for (const b of badges) b.dataset.ratingObserved = '1';
+    if (typeof IntersectionObserver === 'undefined') {
+      for (const b of badges) enqueue(() => resolveBadge(b));
+      return;
+    }
+    if (!observer) {
+      observer = new IntersectionObserver((entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          observer.unobserve(e.target);
+          enqueue(() => resolveBadge(e.target));
+        }
+      }, { rootMargin: '300px' });
+    }
+    for (const b of badges) observer.observe(b);
+  }
+
+  /* ---------- Letterboxd (Phase 2: verified direct film page, search fallback) ---------- */
+
+  const AR_TR = { 'ا': 'a', 'أ': 'a', 'إ': 'a', 'آ': 'a', 'ٱ': 'a', 'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'j', 'ح': 'h', 'خ': 'kh', 'د': 'd', 'ذ': 'dh', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 'sh', 'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z', 'ع': 'a', 'غ': 'gh', 'ف': 'f', 'ق': 'q', 'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'و': 'w', 'ي': 'y', 'ى': 'a', 'ة': 'a', 'ء': "'", 'ؤ': 'w', 'ئ': 'y', 'ـ': '' };
+
+  function transliterate(s) {
+    return (s || '').split('').map((ch) => (ch in AR_TR ? AR_TR[ch] : ch)).join('');
+  }
+
+  /** 'The Dark Knight' -> 'the-dark-knight'; 'الفيل الأزرق' -> 'alfyl-alazrq' (best effort, mechanical transliteration). */
+  function letterboxdSlug(title) {
+    const { title: clean } = cleanTitle(title || '');
+    let s = transliterate(clean);
+    s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    s = s.toLowerCase().replace(/[''']/g, '').replace(/[^a-z0-9]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+    return s;
+  }
+
+  /** [slug, slug-year?] — Letterboxd appends the year when slugs collide (Dune 1984 vs Dune 2021). */
+  function letterboxdCandidates(title, year) {
+    const slug = letterboxdSlug(title);
+    if (!slug) return [];
+    const out = [`https://letterboxd.com/film/${slug}/`];
+    const y = (year || '').toString().slice(0, 4);
+    if (/^(19|20)\d{2}$/.test(y)) out.push(`https://letterboxd.com/film/${slug}-${y}/`);
+    return out;
+  }
+
+  /** Letterboxd film search — the fallback when no slug verifies. */
+  function letterboxdUrl(title, year) {
+    const { title: clean, year: y } = cleanTitle(title || '');
+    const q = clean + (year || y ? ` ${year || y}` : '');
+    return `https://letterboxd.com/search/films/${encodeURIComponent(q)}/`;
+  }
+
+  /** Fetch a page for verification: main-process fetchText first (no CORS), plain fetch as fallback. */
+  async function fetchPageText(url) {
+    try {
+      if (typeof window !== 'undefined' && window.sahra && typeof window.sahra.fetchText === 'function') {
+        return await window.sahra.fetchText(url);
+      }
+    } catch { /* fall through to fetch */ }
+    try {
+      if (typeof fetch === 'undefined') return null;
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      return await res.text();
+    } catch { return null; }
+  }
+
+  /**
+   * True when the URL is a real film page whose year matches (when known).
+   * The year check matters: /film/dune/ is Dune (1984) while Dune (2021)
+   * lives at /film/dune-2021/ — existence alone would open the wrong film.
+   */
+  async function verifyLetterboxd(url, year) {
+    const html = await fetchPageText(url);
+    if (!html || html.includes('<title>Letterboxd - Not Found</title>')) return false;
+    const m = html.match(/<meta property="og:title" content="([^"]*)"/);
+    if (!m) return false;
+    const pageYear = (m[1].match(/\(((?:19|20)\d{2})\)/) || [])[1] || null;
+    const want = (year || '').toString().slice(0, 4);
+    if (want && pageYear && want !== pageYear) return false;
+    return true;
+  }
+
+  function lbCacheKey(title, year) {
+    return `lb|${normalizeTitle(title)}|${year || ''}`;
+  }
+
+  /**
+   * Direct Letterboxd film URL when it can be verified, else null (the
+   * caller falls back to search). Verified URLs are cached 30 days,
+   * failed resolutions 7 days. Never opens an unverified slug.
+   */
+  async function resolveLetterboxd(title, year) {
+    const key = lbCacheKey(title, year);
+    const hit = cacheGet(key);
+    if (hit) return hit.url || null;
+    const { title: clean, year: y } = cleanTitle(title || '');
+    const qYear = year || y;
+    const trySlugs = async (name) => {
+      for (const url of letterboxdCandidates(name, qYear)) {
+        if (await verifyLetterboxd(url, qYear)) return url;
+      }
+      return null;
+    };
+    let direct = await trySlugs(clean || title);
+    if (!direct) {
+      // Arabic (or otherwise non-Latin) titles: resolve the English title
+      // first (TMDB/Cinemeta lookup is cached), then slug that.
+      try {
+        const res = await lookup('movies', title, year);
+        if (res && res.name && normalizeTitle(res.name) !== normalizeTitle(clean)) {
+          direct = await trySlugs(res.name);
+        }
+      } catch { /* ignore — search fallback below */ }
+    }
+    cacheSet(key, { url: direct || null });
+    return direct;
+  }
+
+  /** Open the exact film page when verified, else the Letterboxd film search. */
+  async function openLetterboxd(title, year) {
+    let direct = null;
+    try { direct = await resolveLetterboxd(title, year); } catch { direct = null; }
+    openExternalUrl(direct || letterboxdUrl(title, year));
+  }
+
+  /** Open in the system browser (Electron/Android bridge); window.open elsewhere. */
+  function openExternalUrl(url) {
+    try {
+      if (typeof window !== 'undefined' && window.sahra && typeof window.sahra.openExternal === 'function') {
+        window.sahra.openExternal(url);
+        return;
+      }
+    } catch { /* fall through */ }
+    if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener');
+  }
+
+  const api = {
+    lookup, scan, enabled, cardSource, paintBadge,
+    letterboxdUrl, openExternalUrl, resolveLetterboxd, openLetterboxd,
+    letterboxdSlug, letterboxdCandidates, verifyLetterboxd,
+    formatVotes, tmdbKey, omdbKey,
+    fetchTrending, trendingUrl, trendingLang, setTrendingLang, tmdbImage,
+    normalizeTrending, matchPlaylistItem, genreNames,
+    trendCacheKey, trendCacheGet, trendCacheSet, TREND_TTL_MS,
+    cleanTitle, normalizeTitle, scoreMatch, pickBest,
+    cacheKey, cacheGet, cacheSet,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  return api;
+})();

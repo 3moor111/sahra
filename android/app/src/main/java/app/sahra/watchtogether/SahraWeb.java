@@ -102,6 +102,7 @@ public class SahraWeb extends Plugin {
     class Site extends WebView {
         final String id;
         String url = "";
+        String startUrl = ""; // what create() loads: known before the page itself is
         final Set<String> mediaHosts = ConcurrentHashMap.newKeySet(), found = ConcurrentHashMap.newKeySet();
         Site(Context c, String id) { super(c); this.id = id; }
 
@@ -112,6 +113,30 @@ public class SahraWeb extends Plugin {
                 return true;
             }
             return super.dispatchKeyEvent(ev);
+        }
+
+        // Music's YouTube player keeps playing while Sahra is in the background (screen off, another app in
+        // front), as in the desktop app: Chromium pauses a video once its window is hidden, so while the music
+        // service runs this view is told its window is still showing. Every other site pauses as before.
+        @Override
+        protected void onWindowVisibilityChanged(int visibility) {
+            if (visibility != View.VISIBLE && isMusicPlayer()) { super.onWindowVisibilityChanged(View.VISIBLE); return; }
+            super.onWindowVisibilityChanged(visibility);
+        }
+
+        // The next song's player is made while Sahra is hidden: Android then skips the callback above, and
+        // Chromium asks the window's visibility itself when the view is attached.
+        @Override
+        public int getWindowVisibility() {
+            int v = super.getWindowVisibility();
+            return v != View.VISIBLE && isMusicPlayer() ? View.VISIBLE : v;
+        }
+
+        boolean isMusicPlayer() {
+            // Stored addresses only: Chromium asks during the view's own construction, before getUrl() works
+            // (and before these fields are set).
+            String u = url != null && !url.isEmpty() && !url.equals("about:blank") ? url : startUrl;
+            return MusicService.instance != null && u != null && u.matches("https://www\\.youtube(-nocookie)?\\.com/embed/.*");
         }
     }
 
@@ -143,6 +168,8 @@ public class SahraWeb extends Plugin {
             s.setLoadWithOverviewMode(true);
             s.setUseWideViewPort(true);
             s.setTextZoom(100);
+            // Zoom stays available to the code (not to fingers) so a turned phone can fit the page again, below.
+            s.setSupportZoom(true);
             // Streaming sites refuse to play in a page that calls itself an embedded web view ("; wv" and
             // "Version/4.0"): present as Chrome for Android, which the view is.
             String ua = s.getUserAgentString().replace("; wv)", ")").replaceAll(" Version/[0-9.]+", "");
@@ -244,8 +271,15 @@ public class SahraWeb extends Plugin {
                     return true;
                 }
             });
+            w.startUrl = url;
             w.setVisibility(View.INVISIBLE);
             layer().addView(w, new FrameLayout.LayoutParams(1, 1));
+            // The next song's player, made while Sahra is in the background: Android tells a view nothing about
+            // its window when that window is hidden, so tell this one it shows (see Site.onWindowVisibilityChanged).
+            if (w.isMusicPlayer() && w.getRootView().getWindowVisibility() != View.VISIBLE) {
+                w.setVisibility(View.VISIBLE);
+                w.onWindowVisibilityChanged(View.VISIBLE);
+            }
             views.put(id, w);
             if (referer != null && !referer.isEmpty()) {
                 Map<String, String> h = new HashMap<>();
@@ -293,11 +327,15 @@ public class SahraWeb extends Plugin {
             layer().getLocationInWindow(b);
             float d = getContext().getResources().getDisplayMetrics().density;
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) w.getLayoutParams();
+            int oldW = lp.width;
             lp.width = Math.max(1, (int) Math.round(wd * d));
             lp.height = Math.max(1, (int) Math.round(ht * d));
             lp.leftMargin = (int) Math.round(x * d) + a[0] - b[0];
             lp.topMargin = (int) Math.round(y * d) + a[1] - b[1];
             w.setLayoutParams(lp);
+            // Turning the phone: Android's web view keeps the old zoom, so a page drawn for the narrow screen
+            // spills over the wide one. Zoom back out to the page's own fit once the new size is laid out.
+            if (oldW > 1 && Math.abs(oldW - lp.width) > 8) w.postDelayed(() -> { for (int i = 0; i < 30 && w.zoomOut(); i++) { } }, 300);
             boolean show = visible && wd > 2 && ht > 2;
             w.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
             if (show && focus && !w.hasFocus()) w.requestFocus();

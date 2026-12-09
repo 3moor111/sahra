@@ -6,6 +6,36 @@
   window.__sahraInjected = true;
   const host = window.SahraHost;
   if (!host) return;
+
+  // Protected video (Widevine) as a computer page asks for it: Android's web view refuses some settings a
+  // desktop Chrome accepts (no device identifier, software-only robustness levels). When Android says no,
+  // ask again without those settings so the platform's player can start. Every request is noted in
+  // window.__sahraEme for debugging.
+  const eme = navigator.requestMediaKeySystemAccess && navigator.requestMediaKeySystemAccess.bind(navigator);
+  if (eme) {
+    window.__sahraEme = [];
+    const relax = (configs) => configs.map((c) => {
+      const r = { ...c };
+      if (r.distinctiveIdentifier === 'not-allowed') r.distinctiveIdentifier = 'optional';
+      if (r.persistentState === 'not-allowed') r.persistentState = 'optional';
+      const strip = (caps) => (caps || []).map((x) => ({ ...x, robustness: /^HW_SECURE/.test(x.robustness || '') ? x.robustness : '' }));
+      if (r.videoCapabilities) r.videoCapabilities = strip(r.videoCapabilities);
+      if (r.audioCapabilities) r.audioCapabilities = strip(r.audioCapabilities);
+      return r;
+    });
+    navigator.requestMediaKeySystemAccess = async (ks, configs) => {
+      const note = { ks, configs: JSON.stringify(configs).slice(0, 1500) };
+      window.__sahraEme.push(note);
+      try { const a = await eme(ks, configs); note.ok = 'as asked'; return a; }
+      catch (e) {
+        note.first = e.name;
+        if (!/widevine/i.test(ks)) throw e;
+        const a = await eme(ks, relax(configs)).catch((e2) => { note.second = e2.name; throw e; });
+        note.ok = 'relaxed';
+        return a;
+      }
+    };
+  }
   const sendToHost = (channel, data) => { try { host.post(channel, JSON.stringify(data)); } catch (e) {} };
 
   let video = null;

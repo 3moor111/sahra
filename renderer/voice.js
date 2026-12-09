@@ -100,6 +100,55 @@ const Duck = {
   },
 };
 
+/* ---------- Voice diagnostics ----------
+ * Read-only numbers about each voice link, shown in the room card so a slow call can be
+ * blamed on the right thing (a TURN relay, a growing jitter buffer, or loss). Nothing
+ * here touches the audio path: getStats() only reads the peer connection. */
+
+ /** Parse one pc.getStats() report — an array, or the Map-like RTCStatsReport — into
+  *  { via, rttMs, bufMs, lossPct }. Missing pieces come back null; never throws. */
+function parseVoiceStats(reports) {
+  const out = { via: 'direct', rttMs: null, bufMs: null, lossPct: null };
+  let list = [];
+  try {
+    if (!reports) return out;
+    list = Array.isArray(reports) ? reports : [...reports.values()];
+  } catch { return out; }
+  const byId = new Map();
+  for (const r of list) if (r && typeof r.id === 'string') byId.set(r.id, r);
+  // The pair carrying the call: the transport's selected pair first, else the nominated
+  // pair, else any succeeded pair.
+  const pairs = list.filter((r) => r && r.type === 'candidate-pair');
+  const transport = list.find((r) => r && r.type === 'transport' && r.selectedCandidatePairId);
+  let pair = (transport && byId.get(transport.selectedCandidatePairId)) || null;
+  if (!pair) pair = pairs.find((r) => r.nominated) || pairs.find((r) => r.state === 'succeeded') || pairs[0] || null;
+  if (pair) {
+    if (typeof pair.currentRoundTripTime === 'number') out.rttMs = Math.round(pair.currentRoundTripTime * 1000);
+    const local = byId.get(pair.localCandidateId);
+    const remote = byId.get(pair.remoteCandidateId);
+    if (local?.candidateType === 'relay' || remote?.candidateType === 'relay') out.via = 'relay';
+  }
+  const inbound = list.find((r) => r && r.type === 'inbound-rtp' && (r.kind === 'audio' || r.mediaType === 'audio'))
+    || list.find((r) => r && r.type === 'inbound-rtp');
+  if (inbound) {
+    if (typeof inbound.jitterBufferDelay === 'number' && typeof inbound.jitterBufferEmittedCount === 'number' && inbound.jitterBufferEmittedCount > 0)
+      out.bufMs = Math.round((inbound.jitterBufferDelay / inbound.jitterBufferEmittedCount) * 1000);
+    if (typeof inbound.packetsLost === 'number' && typeof inbound.packetsReceived === 'number') {
+      const total = inbound.packetsReceived + inbound.packetsLost;
+      if (total > 0) out.lossPct = Math.round((inbound.packetsLost / total) * 1000) / 10;
+    }
+  }
+  return out;
+}
+
+/** One word for a voice link, from its numbers: 'good', 'fair' or 'poor' ('wait' before any numbers). */
+function voiceQuality({ rttMs, bufMs, lossPct } = {}) {
+  if (rttMs == null && bufMs == null && lossPct == null) return 'wait';
+  if ((lossPct ?? 0) >= 5 || (rttMs ?? 0) >= 400 || (bufMs ?? 0) >= 300) return 'poor';
+  if ((lossPct ?? 0) >= 2 || (rttMs ?? 0) >= 200 || (bufMs ?? 0) >= 150) return 'fair';
+  return 'good';
+}
+
 const Voice = {
   active: false,
   joining: false,
@@ -108,6 +157,7 @@ const Voice = {
   mutedBeforeDeafen: false,
   stream: null, // my microphone
   peers: new Map(), // id -> { pc, audio, offerer, pending: [], restarts, timer }
+  diagTimer: null, // 2 s poll of Voice.diag() while in voice
   meters: new Map(), // id -> { src, an, buf, last }
   speaking: new Set(),
   ctx: null,
@@ -175,6 +225,8 @@ const Voice = {
     this.stream = stream;
     this.watchMicTrack();
     this.active = true;
+    this.startDiag();
+    this.pollDiag(); // first numbers without waiting for the 2 s tick
     this.deafened = false;
     this.applyMute();
     this.watch(Room.id, stream);
@@ -192,6 +244,8 @@ const Voice = {
     this.stream?.getTracks().forEach((tr) => tr.stop());
     this.stream = null;
     this.active = false;
+    this.stopDiag();
+    this.renderDiag([]);
     this.deafened = false;
     this.pttDown = false;
     clearTimeout(this.pttTimer);
@@ -388,14 +442,75 @@ const Voice = {
     return st === 'connected' ? 'connected' : st === 'failed' ? 'failed' : 'connecting';
   },
 
+  // ---------- Voice diagnostics (read-only; the audio path is untouched) ----------
+
+  /** One stats row per voice peer: { id, name, via, rttMs, bufMs, lossPct }. */
+  async diag() {
+    const rows = [];
+    for (const [id, p] of this.peers) {
+      let stats = null;
+      try { stats = await p.pc.getStats(); } catch { stats = null; }
+      rows.push({ id, name: Room.nameOf(id), ...parseVoiceStats(stats) });
+    }
+    return rows;
+  },
+
+  startDiag() {
+    this.stopDiag();
+    this.diagTimer = setInterval(() => this.pollDiag(), 2000);
+    if (this.diagTimer && typeof this.diagTimer.unref === 'function') this.diagTimer.unref();
+  },
+  stopDiag() {
+    if (this.diagTimer) { clearInterval(this.diagTimer); this.diagTimer = null; }
+  },
+  async pollDiag() {
+    if (!this.active) return this.stopDiag();
+    // getStats() only while the room panel is open: nobody sees the numbers otherwise.
+    const drawer = $('#roomDrawer');
+    if (drawer && drawer.classList.contains('hidden')) return;
+    this.renderDiag(await this.diag());
+  },
+  diagOpen: false, // the numbers (RTT, buffer, loss) show only after a tap on the title
+  renderDiag(rows) {
+    const box = $('#voiceDiag');
+    if (!box) return;
+    const show = this.active && rows.length > 0;
+    box.classList.toggle('hidden', !show);
+    if (!show) { box.replaceChildren(); return; }
+    const num = (v, unit) => (v == null ? '—' : v + unit);
+    const head = el('button', { class: 'micro vd-head', type: 'button', 'aria-expanded': String(this.diagOpen), title: t('voice.diagMore'), onclick: () => { this.diagOpen = !this.diagOpen; this.renderDiag(rows); } }, t('voice.diag'));
+    box.replaceChildren(
+      head,
+      ...rows.map((r) => {
+        const q = voiceQuality(r);
+        return el('div', { class: 'vd-row' },
+          el('b', {}, r.name),
+          el('span', { class: 'small vd-q vd-' + q }, el('i', { class: 'vd-dot' }), t('voice.q.' + q)),
+          el('span', { class: 'muted small' }, t(r.via === 'relay' ? 'voice.diagRelay' : 'voice.diagDirect')),
+          ...(this.diagOpen ? [
+            el('span', { class: 'muted small vd-num' }, 'RTT ' + num(r.rttMs, 'ms')),
+            el('span', { class: 'muted small vd-num' }, 'buf ' + num(r.bufMs, 'ms')),
+            el('span', { class: 'muted small vd-num' }, 'loss ' + num(r.lossPct, '%')),
+          ] : []));
+      }),
+    );
+  },
+
   // ---------- Per-person volume (kept by name so it lasts across rooms) ----------
 
-  volumeOf(id) { const v = this.volumes[Room.nameOf(id)]; return typeof v === 'number' ? v : 1; },
+  /** Volumes are keyed by display name: the same person keeps their level across reconnects. */
+  volumeByName(name) { const v = this.volumes[name]; return typeof v === 'number' ? v : 1; },
+  volumeOf(id) { return this.volumeByName(Room.nameOf(id)); },
+  /** What a voice note from this person plays at (my own notes always play full). */
+  noteGainFor(note) { return note.mine ? 1 : this.volumeByName(note.name); },
   setVolume(id, v) {
     this.volumes[Room.nameOf(id)] = v;
     try { localStorage.setItem(VOICE_VOL_KEY, JSON.stringify(this.volumes)); } catch {}
     const p = this.peers.get(id);
     if (p) p.audio.volume = v;
+    // A voice note from them playing right now follows the same level.
+    const cur = NotePlayer.cur;
+    if (cur?.note && !cur.note.mine && cur.note.name === Room.nameOf(id) && cur.gain) cur.gain.gain.value = v;
   },
 
   // ---------- Speaking detection ----------
@@ -574,7 +689,12 @@ const NotePlayer = {
     const ctx = Voice.audioCtx();
     const src = ctx.createBufferSource();
     src.buffer = note.buffer;
-    src.connect(ctx.destination);
+    // Voice notes used to play at full volume no matter what: route them through a gain node
+    // at the sender's per-person level, like the live call audio.
+    const gain = ctx.createGain();
+    gain.gain.value = Voice.noteGainFor(note);
+    src.connect(gain);
+    gain.connect(ctx.destination);
     src.onended = () => {
       if (this.cur?.src !== src) return;
       this.cur = null;
@@ -582,7 +702,7 @@ const NotePlayer = {
       note.render(0, false);
     };
     src.start(0, offset);
-    this.cur = { note, src, t0: ctx.currentTime - offset };
+    this.cur = { note, src, gain, t0: ctx.currentTime - offset };
     const tick = () => {
       const c = this.cur;
       if (!c || c.note !== note) return;
@@ -598,6 +718,7 @@ const NotePlayer = {
     this.cur = null;
     c.src.onended = null;
     try { c.src.stop(); } catch {}
+    try { c.gain?.disconnect(); } catch {}
     c.note.offset = Voice.audioCtx().currentTime - c.t0;
     c.note.render(c.note.offset / c.note.buffer.duration, false);
   },
@@ -745,7 +866,7 @@ const VoiceUI = {
   // ----- a voice message in the chat -----
   note({ name, mine, blob, duration, peaks }) {
     const bars = peaks.length ? peaks : Array(40).fill(4);
-    const note = { blob, duration, offset: 0, buffer: null };
+    const note = { name, mine, blob, duration, offset: 0, buffer: null };
     const play = el('button', { class: 'vn-play', type: 'button', 'aria-label': t('voice.play') }, icon('i-play'));
     const wave = el('div', { class: 'vn-wave', role: 'slider', tabindex: '0', 'aria-label': t('voice.position'), 'aria-valuemin': '0', 'aria-valuemax': String(Math.round(duration)), 'aria-valuenow': '0' },
       bars.map((h) => el('i', { style: `--h:${Math.max(2, h)}` })));
@@ -932,3 +1053,5 @@ function fmtClock(s) {
   s = Math.max(0, Math.floor(s));
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 }
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { Voice, NotePlayer, VoiceUI, Duck, parseVoiceStats, voiceQuality };

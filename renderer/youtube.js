@@ -170,6 +170,8 @@ const YouTube = {
   async loadStatus() {
     try { this.status = (await window.sahra.youtube?.status()) || { signedIn: false }; } catch { this.status = { signedIn: false }; }
     this.renderAccount();
+    // Android: Sahra was closed while the person was entering the code in the browser; show it again and keep waiting.
+    if (!this.status.signedIn && this.ready && (await window.sahra.youtube?.pending?.().catch(() => false))) this.signIn();
     return this.status;
   },
   renderAccount() {
@@ -187,14 +189,24 @@ const YouTube = {
   },
   async signIn() {
     if (!this.ready) return toast(t('yt.notSetUp'), 5000);
+    if (this.signingIn) return;
+    this.signingIn = true;
+    // Remember where the sign-in began: if Android closes Sahra meanwhile, it reopens on the start screen,
+    // and the finished sign-in brings the person back here.
+    const resumed = App.screen !== 'music' && App.screen !== 'youtube';
+    if (!resumed) localStorage.setItem('sahra.ytSignFrom', App.screen);
     const panel = this.android ? this.codePanel() : this.waitPanel();
     try {
       this.status = await window.sahra.youtube.signIn(this.client(), (c) => panel.showCode(c));
       this.cache.clear();
       toast(t('yt.connected'));
+      const from = localStorage.getItem('sahra.ytSignFrom');
+      if (resumed && (from === 'music' || from === 'youtube') && App.screen !== from) App.go(from);
     } catch (e) {
       if (!/cancel/i.test(e.message || '')) toast(e.message || String(e), 5000);
     } finally {
+      this.signingIn = false;
+      localStorage.removeItem('sahra.ytSignFrom');
       panel.close();
       this.renderAccount();
       this.renderHome();
@@ -243,7 +255,7 @@ const YouTube = {
       el('p', { class: 'muted small' }, t('yt.codeStep2')),
       el('div', { class: 'yt-modal-actions' }, tv ? null : open, cancel)));
     document.body.append(box);
-    (tv ? cancel : open).focus();
+    if (tv) cancel.focus(); else if (!document.documentElement.classList.contains('touch')) open.focus();
     return {
       showCode: (c) => {
         code.textContent = c.code;

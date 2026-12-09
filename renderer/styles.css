@@ -397,6 +397,7 @@ main#screens { position: absolute; inset: 0; }
 .party { position: absolute; z-index: 40; top: 64px; inset-inline-end: 18px; width: 340px; max-height: calc(100% - 82px); border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow); animation: party-in var(--slow) var(--ease); overflow-y: auto; overscroll-behavior: contain; }
 @keyframes party-in { from { opacity: 0; transform: translateY(-10px) scale(0.97); } }
 .party-head { display: flex; align-items: flex-start; justify-content: space-between; }
+.party-head-actions { display: flex; gap: 6px; }
 @media (min-width: 641px) { .party-head { cursor: grab; touch-action: none; user-select: none; } .party.dragging { animation: none; } html.dragging-party, html.dragging-party * { user-select: none !important; } .party.dragging .party-head { cursor: grabbing; } }
 .party-head b { font-size: 17px; }
 .party-head p { display: flex; align-items: center; gap: 6px; }
@@ -435,7 +436,7 @@ main#screens { position: absolute; inset: 0; }
 .m-more[aria-expanded="true"] { background: var(--bg-3); color: var(--text); }
 .m-actions { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding-inline-start: 42px; }
 #roomPill, #playerRoomBtn { position: relative; }
-#roomPill[data-unread]:not([data-unread=""])::after, #playerRoomBtn[data-unread]:not([data-unread=""])::after { content: attr(data-unread); position: absolute; top: -6px; inset-inline-end: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+#roomPill[data-unread]:not([data-unread=""])::after, #playerRoomBtn[data-unread]:not([data-unread=""])::after, #fsPartyBtn[data-unread]:not([data-unread=""])::after { content: attr(data-unread); position: absolute; top: -6px; inset-inline-end: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
 .v-volbtn .ic { width: 18px; height: 18px; }
 .v-volbtn[aria-expanded="true"] { background: var(--bg-3); color: var(--text); }
 .v-vol { flex-basis: 100%; display: flex; align-items: center; gap: 10px; padding: 4px 0 2px 40px; color: var(--muted); font-size: 13px; }
@@ -444,6 +445,18 @@ main#screens { position: absolute; inset: 0; }
 .v-vol-val { min-width: 38px; text-align: end; font-variant-numeric: tabular-nums; }
 
 .voice-panel { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 14px; background: rgb(var(--fg-rgb) / 0.04); border: 1px solid var(--line); }
+.voice-diag { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: rgb(var(--fg-rgb) / 0.04); border: 1px solid var(--line); }
+.vd-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 13px; }
+.vd-row b { font-weight: 600; font-size: 14px; }
+.vd-num { font-variant-numeric: tabular-nums; }
+.vd-head { align-self: flex-start; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
+.vd-head::after { content: ' ▾'; opacity: .6; }
+.vd-head[aria-expanded="true"]::after { content: ' ▴'; }
+.vd-q { display: inline-flex; align-items: center; gap: 5px; }
+.vd-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.vd-good .vd-dot { background: var(--ok); }
+.vd-fair .vd-dot { background: var(--gold); }
+.vd-poor .vd-dot { background: var(--red); }
 .voice-panel > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .voice-panel b { font-size: 15px; }
 .voice-join { background: var(--ok); color: #08130d; font-weight: 600; }
@@ -508,7 +521,7 @@ main#screens { position: absolute; inset: 0; }
 @media (max-width: 900px) {
   .detail-inner { grid-template-columns: 1fr; overflow: auto; }
   .side-panel { min-height: 420px; }
-  .settings-grid { grid-template-columns: 1fr; }
+  .settings-grid { grid-template-columns: minmax(0, 1fr); }
   .tv-search { width: 180px; }
   .hero-poster { display: none; }
 }
@@ -1036,6 +1049,20 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .app.in-voice[data-screen="player"]:has(#s-player.vfull) .corner > :not(#voiceDock) { display: none !important; }
 /* The room panel opens over the picture from the player's own Watch party button */
 .app[data-screen="player"] #roomDrawer { z-index: 40; }
+/* Watch party in fullscreen: the top bar is gone (a site's own fullscreen) or hidden when idle,
+   so a floating pill takes its place. It follows the same idle rule as the other player chrome:
+   hidden while idle, one mouse move away. The top bar's own button steps aside in vfull so the
+   party doesn't appear twice. The drawer itself never auto-hides once opened. */
+#fsPartyBtn { position: absolute; z-index: 8; top: 14px; inset-inline-end: 16px; display: none; transition: opacity var(--slow); }
+#s-player.vfull #fsPartyBtn:not(.hidden), #s-player.site-full #fsPartyBtn:not(.hidden) { display: inline-flex; }
+.player.idle #fsPartyBtn { opacity: 0; pointer-events: none; }
+#s-player.vfull #playerRoomBtn { display: none; }
+/* Chat toasts: a stack (up to 3) at the bottom. Normally fixed to the window; inside .player
+   while fullscreen so they stay over the picture. */
+#chatToasts { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; flex-direction: column-reverse; gap: 8px; align-items: center; pointer-events: none; }
+#chatToasts.in-player { position: absolute; }
+.chat-toast { pointer-events: auto; cursor: pointer; background: rgb(var(--bg-rgb) / 0.95); backdrop-filter: blur(14px); border: 1px solid var(--line-2); padding: 11px 20px; border-radius: 999px; box-shadow: var(--shadow); animation: chat-toast-in var(--mid) var(--ease); white-space: nowrap; max-width: min(90vw, 560px); overflow: hidden; text-overflow: ellipsis; }
+@keyframes chat-toast-in { from { opacity: 0; transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) { #s-player .stage { transition: none !important; } }
 
 /* =====================================================================
@@ -1128,10 +1155,39 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .recent-links .cw-head { margin: 8px 0 10px; }
 .recent-links .cw-head h3 { margin: 0; }
 .rl-item { position: relative; transition: opacity 200ms var(--ease), transform 200ms var(--ease); }
-.rl-item .recent-link { width: 100%; padding-inline-end: 44px; }
+.rl-item .recent-link { width: 100%; padding-inline-end: 78px; }
 .rl-item.removing { opacity: 0; transform: scale(.94); }
 .rl-remove { top: 50%; margin-top: -15px; inset-inline-end: 8px; }
-.rl-item:hover .rl-remove, .rl-item:focus-within .rl-remove { opacity: 1; transform: none; }
+.rl-item .rl-second { top: 50%; margin-top: -15px; inset-inline-end: 44px; }
+.rl-item:hover .rl-remove, .rl-item:focus-within .rl-remove, .rl-item:hover .rl-second, .rl-item:focus-within .rl-second { opacity: 1; transform: none; }
+
+/* Saved links + folders (Any link): same cards as Recent, folders in the Any-link gold */
+.saved-links { width: min(860px, 100%); text-align: start; }
+.saved-links .cw-head { margin: 8px 0 10px; }
+.saved-links .cw-head h3 { margin: 0; }
+.saved-list { display: grid; gap: 10px; }
+.sl-folder { position: relative; border: 1px solid var(--line); border-radius: 16px; background: var(--glass); overflow: hidden; }
+.sl-folder-head { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 44px 10px 12px; font-size: 15px; font-weight: 600; text-align: start; }
+button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
+.sl-folder-head .input { flex: 1; min-width: 0; }
+.sl-folder-ic { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 9px; background: linear-gradient(145deg, var(--gold), #7A5A08); color: #241d05; }
+.sl-folder-ic .ic { width: 17px; height: 17px; stroke-width: 2; }
+.sl-folder-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-count { margin-inline-start: auto; flex: none; font-size: 12px; font-weight: 600; color: var(--muted); background: rgb(var(--fg-rgb) / .06); border-radius: 999px; padding: 2px 8px; }
+.sl-chev { flex: none; color: var(--muted); transition: transform var(--fast) var(--ease); }
+.sl-folder:not(.closed) .sl-chev { transform: rotate(90deg); }
+[dir="rtl"] .sl-folder:not(.closed) .sl-chev { transform: scaleX(-1) rotate(90deg); }
+.sl-folder.closed .sl-links { display: none; }
+.sl-links { display: grid; gap: 8px; padding: 0 10px 10px; }
+.sl-more { top: 50%; margin-top: -15px; }
+.sl-folder:hover .sl-more, .sl-folder:focus-within .sl-more { opacity: 1; transform: none; }
+.sl-empty { font-size: 13px; color: var(--muted); padding: 2px 2px 8px; }
+.sl-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; font-size: 14px; }
+/* Small fixed popover (save/move/folder menus): the .vp-menu look, placed next to its button */
+.sl-menu { position: fixed; z-index: 60; min-width: 250px; max-width: min(320px, calc(100vw - 24px)); max-height: 60vh; overflow: auto; padding: 8px; border-radius: 16px; background: rgb(var(--bg-rgb) / .96); backdrop-filter: blur(20px); border: 1px solid var(--line-2); box-shadow: var(--shadow); animation: vpMenu var(--mid) var(--ease); }
+.sl-new-row { display: flex; gap: 8px; padding: 8px 4px 4px; border-top: 1px solid var(--line); margin-top: 4px; }
+.sl-new-row .input { flex: 1; min-width: 0; }
+.sl-new-row-block { border-top: 0; margin-top: 0; padding: 10px 12px; }
 
 /* ===== Start screen: seven ways to watch ===== */
 .card:nth-child(7) { animation-delay: 420ms; }
@@ -1191,10 +1247,10 @@ body.revealing .app { animation: appReveal .55s ease both; }
 @media (hover: none) { .st-open { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .stream-tile .st-art, .stream-tile .st-mark { transition: none; } }
 
-/* A website's own fullscreen (its player's button): the video takes the whole screen, Sahra's bar and corner step aside */
+/* A website's own fullscreen (its player's button): the video takes the whole screen, Sahra's bar and corner step aside — but the room card stays reachable, opened from the floating pill */
 #s-player.web-mode.site-full .stage { top: 0; }
 #s-player.site-full .player-top { display: none; }
-.app.site-full .corner, .app.site-full #roomDrawer { display: none !important; }
+.app.site-full .corner { display: none !important; }
 
 /* Clean view: Sahra's own controls over a streaming platform's video (the site's controls stay hidden) */
 #s-player.web-mode.clean .stage { top: 0; }

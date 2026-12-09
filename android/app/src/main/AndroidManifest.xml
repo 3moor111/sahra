@@ -47,6 +47,28 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
+        <!-- Netflix on phones: the room follows Netflix's own player through its media controls (allowed by the
+             person under Notification access); this keeps Sahra running while Netflix is on screen -->
+        <service
+            android:name=".SahraMediaListener"
+            android:label="@string/app_name"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".AppSyncService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <!-- Music keeps playing with the screen off or another app in front, with its controls in the
+             notification shade, on the lock screen and on headphones -->
+        <service
+            android:name=".MusicService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -66,6 +88,8 @@
          of other apps is recorded only while sharing (Android asks first) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Voice calls in rooms: lets the WebView route call audio (speaker/earpiece, echo cancellation) -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
