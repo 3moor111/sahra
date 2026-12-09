@@ -12,7 +12,25 @@ class IPTV {
 
   api(action, params) {
     const { server, username, password } = this.acc;
-    return window.sahra.xtream({ server, username, password, action, params });
+    return window.sahra.xtream({ server, username, password, action, params }).catch((e) => { throw IPTV.friendlyError(e); });
+  }
+
+  /** Why a reply that should be JSON or M3U is not: 'iptv:isp-quota' when an internet provider swapped in
+   * its own notice page (e.g. Telecom Egypt's "you have consumed 100% of your quota" redirect, which takes
+   * over every plain-http request), 'iptv:html' for any other web page, '' when it is not HTML at all.
+   * main.js keeps a copy of this check (it cannot load this file). */
+  static htmlReason(text) {
+    const head = String(text || '').slice(0, 20000);
+    if (!/<html|<!doctype/i.test(head)) return '';
+    return /quota|consumed\s+\d+\s*%|redirection page|tedata\.net|استهلاك|باقت/i.test(head) ? 'iptv:isp-quota' : 'iptv:html';
+  }
+
+  /** Turns the codes above, as they come back through IPC, into a message the user can act on. */
+  static friendlyError(e) {
+    const m = String((e && e.message) || e);
+    if (m.includes('iptv:isp-quota')) return new Error(t('iptv.ispQuota'));
+    if (m.includes('iptv:html')) return new Error(t('iptv.html'));
+    return e;
   }
 
   async cached(key, fn) {
@@ -35,7 +53,10 @@ class IPTV {
   async loadM3U() {
     if (this.m3u) return this.m3u;
     const text = await window.sahra.fetchText(this.acc.m3u);
-    if (!/#EXTM3U|#EXTINF/.test(text)) throw new Error('That URL is not an M3U playlist.');
+    if (!/#EXTM3U|#EXTINF/.test(text)) {
+      const why = IPTV.htmlReason(text);
+      throw why ? IPTV.friendlyError(new Error(why)) : new Error('That URL is not an M3U playlist.');
+    }
     this.m3u = IPTV.parseM3U(text);
     return this.m3u;
   }

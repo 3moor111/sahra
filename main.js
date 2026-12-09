@@ -300,7 +300,13 @@ appHandle('xtream', async (_e, { server, username, password, action, params }) =
   // A whole catalogue (no category) can be tens of megabytes on big providers: allow more time.
   const whole = /^get_(vod_streams|series|live_streams)$/.test(action || '') && !(params && params.category_id);
   const text = await fetchText(u.toString(), whole ? 120000 : 20000);
-  try { return JSON.parse(text); } catch { throw new Error('Server did not return JSON — check the URL.'); }
+  try { return JSON.parse(text); } catch {}
+  // Same check as IPTV.htmlReason in renderer/iptv.js: the renderer turns these codes into the message.
+  const head = text.slice(0, 20000);
+  if (/<html|<!doctype/i.test(head)) {
+    throw new Error(/quota|consumed\s+\d+\s*%|redirection page|tedata\.net|استهلاك|باقت/i.test(head) ? 'iptv:isp-quota' : 'iptv:html');
+  }
+  throw new Error('Server did not return JSON — check the URL.');
 });
 
 appHandle('fetch-text', (_e, url) => fetchText(url, 60000));

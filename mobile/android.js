@@ -194,7 +194,11 @@
       for (const [k, v] of Object.entries(params || {})) u.searchParams.set(k, v);
       const whole = /^get_(vod_streams|series|live_streams)$/.test(action || '') && !(params && params.category_id);
       const text = await fetchText(u.toString(), whole ? 120000 : 20000);
-      try { return JSON.parse(text); } catch { throw new Error('Server did not return JSON — check the URL.'); }
+      try { return JSON.parse(text); } catch {}
+      // An internet provider's notice page or another web page: IPTV.api turns the code into the message.
+      // eslint-disable-next-line no-undef
+      const why = typeof IPTV !== 'undefined' ? IPTV.htmlReason(text) : '';
+      throw new Error(why || 'Server did not return JSON — check the URL.');
     },
     fetchText: (url) => fetchText(url, 60000),
     ytm: async (endpoint, body, hl, gl) => {

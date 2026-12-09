@@ -184,7 +184,7 @@ const Ratings = (() => {
     const json = await httpJson(`${API}/catalog/${type}/top/search=${encodeURIComponent(clean)}.json`);
     const best = pickBest(clean, qYear, json && json.metas);
     if (!best) return null;
-    const rating = await cinemetaRating(kind, best.id);
+    const rating = await ratingFor(kind, best.id);
     if (rating == null) return null;
     return { imdb: rating, votes: null, source: 'cinemeta', imdbId: best.id, name: best.name || null };
   }
@@ -243,20 +243,41 @@ const Ratings = (() => {
     if (!hit) return null;
     const imdbId = await tmdbImdbId(kind, hit.tmdbId);
     if (!imdbId) return null;
-    const rating = await cinemetaRating(kind, imdbId);
+    const rating = await ratingFor(kind, imdbId);
     if (rating == null) return null;
     return { imdb: rating, votes: null, source: 'tmdb', imdbId, name: hit.latin || hit.title };
   }
 
   /* ---------- OMDb vote counts (optional key) ---------- */
 
-  async function omdbVotes(imdbId) {
+  /** OMDb's answer for an IMDb id (fetched once per id per session), or null without a key. */
+  const omdbSeen = new Map();
+  function omdbInfo(imdbId) {
     const key = omdbKey();
-    if (!key || !imdbId) return null;
-    const json = await httpJson(`${OMDB}/?apikey=${encodeURIComponent(key)}&i=${encodeURIComponent(imdbId)}`);
-    if (!json || json.Response !== 'True') return null;
-    const n = parseInt(String(json.imdbVotes || '').replace(/[^0-9]/g, ''), 10);
+    if (!key || !imdbId) return Promise.resolve(null);
+    if (!omdbSeen.has(imdbId)) {
+      const p = httpJson(`${OMDB}/?apikey=${encodeURIComponent(key)}&i=${encodeURIComponent(imdbId)}`)
+        .then((json) => (json && json.Response === 'True' ? json : null));
+      p.catch(() => omdbSeen.delete(imdbId)); // a network error may work next time
+      omdbSeen.set(imdbId, p);
+    }
+    return omdbSeen.get(imdbId);
+  }
+
+  async function omdbVotes(imdbId) {
+    const json = await omdbInfo(imdbId);
+    const n = parseInt(String((json && json.imdbVotes) || '').replace(/[^0-9]/g, ''), 10);
     return Number.isFinite(n) && n > 0 ? n : null;
+  }
+
+  /** The IMDb rating: Cinemeta first (no key); for titles it has not rated yet (new releases), OMDb when
+   *  the person added a key. */
+  async function ratingFor(kind, imdbId) {
+    const r = await cinemetaRating(kind, imdbId);
+    if (r != null) return r;
+    const json = await omdbInfo(imdbId);
+    const o = parseFloat(json && json.imdbRating);
+    return Number.isFinite(o) && o > 0 ? o : null;
   }
 
   /** 3012456 -> '3M'; 812000 -> '812K'; 42 -> '42'. */
@@ -483,6 +504,7 @@ const Ratings = (() => {
   }
 
   let observer = null;
+  const watched = new Map(); // observed element -> the badges inside it
   /** Observe every not-yet-seen [data-rating-badge] under root; resolve as it scrolls into view. */
   function scan(root) {
     if (!enabled()) return;
@@ -500,11 +522,19 @@ const Ratings = (() => {
         for (const e of entries) {
           if (!e.isIntersecting) continue;
           observer.unobserve(e.target);
-          enqueue(() => resolveBadge(e.target));
+          const list = watched.get(e.target) || [];
+          watched.delete(e.target);
+          for (const b of list) enqueue(() => resolveBadge(b));
         }
       }, { rootMargin: '300px' });
     }
-    for (const b of badges) observer.observe(b);
+    // Watch the poster (or the detail line) the badge sits in: a badge with no rating yet is display:none,
+    // has no box, and so would never count as on screen.
+    for (const b of badges) {
+      const target = (b.closest && b.closest('.poster-card, .meta')) || b.parentElement || b;
+      if (!watched.has(target)) { watched.set(target, []); observer.observe(target); }
+      watched.get(target).push(b);
+    }
   }
 
   /* ---------- Letterboxd (Phase 2: verified direct film page, search fallback) ---------- */
