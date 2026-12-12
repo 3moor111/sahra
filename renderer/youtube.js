@@ -174,18 +174,27 @@ const YouTube = {
     if (!this.status.signedIn && this.ready && (await window.sahra.youtube?.pending?.().catch(() => false))) this.signIn();
     return this.status;
   },
+  /** The Google account button, on the YouTube and Music screens alike: the picture and name when
+   * signed in (a menu to switch account or sign out), Sign in otherwise. */
   renderAccount() {
-    const b = $('#ytAccount');
-    if (!b) return;
     const p = this.status.profile;
-    if (this.status.signedIn) {
-      b.replaceChildren(p?.avatar ? el('img', { class: 'yt-avatar', src: p.avatar, alt: '', referrerpolicy: 'no-referrer' }) : el('span', { class: 'yt-avatar yt-initial' }, (p?.name || 'Y').slice(0, 1)), el('span', {}, p?.name || t('yt.account')));
-      b.title = t('yt.signOut');
-    } else {
-      b.replaceChildren(el('span', {}, t('yt.signin')));
-      b.title = '';
+    for (const b of [$('#ytAccount'), $('#musicAccount')]) {
+      if (!b) continue;
+      if (this.status.signedIn) {
+        b.replaceChildren(p?.avatar ? el('img', { class: 'yt-avatar', src: p.avatar, alt: '', referrerpolicy: 'no-referrer' }) : el('span', { class: 'yt-avatar yt-initial' }, (p?.name || 'Y').slice(0, 1)), el('span', {}, p?.name || t('yt.account')));
+        b.title = t('yt.account');
+      } else {
+        b.replaceChildren(el('span', {}, t('yt.signin')));
+        b.title = '';
+      }
+      b.classList.toggle('hidden', !this.ready && !this.status.signedIn);
     }
-    b.classList.toggle('hidden', !this.ready && !this.status.signedIn);
+  },
+  /** After a sign-in, a switch or a sign-out: both screens show the new account's things. */
+  accountChanged() {
+    this.renderAccount();
+    this.renderHome();
+    if (typeof Music !== 'undefined') { Music.rendered = false; if (App.screen === 'music') Music.renderView('home'); }
   },
   async signIn() {
     if (!this.ready) return toast(t('yt.notSetUp'), 5000);
@@ -208,29 +217,37 @@ const YouTube = {
       this.signingIn = false;
       localStorage.removeItem('sahra.ytSignFrom');
       panel.close();
-      this.renderAccount();
-      this.renderHome();
+      this.accountChanged();
     }
   },
-  async signOut() {
+  async signOut({ quiet } = {}) {
     await window.sahra.youtube.signOut(this.client());
     this.status = { signedIn: false };
     this.cache.clear();
-    this.renderAccount();
-    this.renderHome();
-    toast(t('yt.signedOut'));
+    this.accountChanged();
+    if (!quiet) toast(t('yt.signedOut'));
   },
-  accountClick() {
-    if (!this.status.signedIn) return this.signIn();
+  /** Another Google account: sign out, then sign in again (Google asks which account). */
+  async switchAccount() {
+    await this.signOut({ quiet: true });
+    await this.signIn();
+  },
+  accountClick(screen = 'youtube') {
+    if (!this.status.signedIn) return screen === 'music' ? Music.signIn() : this.signIn();
     const pop = $('#ytAccountMenu');
     if (pop) return pop.remove();
+    const p = this.status.profile;
+    const btn = screen === 'music' ? $('#musicAccount') : $('#ytAccount');
     const menu = el('div', { id: 'ytAccountMenu', class: 'yt-menu glass' },
-      el('b', {}, this.status.profile?.name || t('yt.account')),
+      el('div', { class: 'yt-menu-who' },
+        p?.avatar ? el('img', { class: 'yt-avatar yt-avatar-lg', src: p.avatar, alt: '', referrerpolicy: 'no-referrer' }) : el('span', { class: 'yt-avatar yt-avatar-lg yt-initial' }, (p?.name || 'Y').slice(0, 1)),
+        el('span', {}, el('b', {}, p?.name || t('yt.account')), el('small', { class: 'muted' }, t('yt.googleAccount')))),
       el('small', { class: 'muted' }, t('yt.staysSignedIn')),
-      el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => { menu.remove(); this.signOut(); } }, t('yt.signOut')));
-    $('#s-youtube .tv-nav').append(menu);
+      el('button', { class: 'vp-item', type: 'button', onclick: () => { menu.remove(); this.switchAccount(); } }, icon('i-users', 'ic'), el('span', {}, t('yt.switch'))),
+      el('button', { class: 'vp-item', type: 'button', onclick: () => { menu.remove(); this.signOut(); } }, icon('i-logout', 'ic'), el('span', {}, t('yt.signOut'))));
+    $(`#s-${screen} .tv-nav`).append(menu);
     menu.querySelector('button').focus();
-    setTimeout(() => document.addEventListener('click', function off(e) { if (!menu.contains(e.target) && e.target !== $('#ytAccount')) { menu.remove(); document.removeEventListener('click', off); } }), 0);
+    setTimeout(() => document.addEventListener('click', function off(e) { if (!menu.contains(e.target) && !btn?.contains(e.target)) { menu.remove(); document.removeEventListener('click', off); } }), 0);
   },
   /** Desktop: the browser does the work; say so until it comes back. */
   waitPanel() {

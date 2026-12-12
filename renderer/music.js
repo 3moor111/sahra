@@ -370,7 +370,7 @@ const Music = {
       const q = e.target.value.trim();
       timer = setTimeout(() => (q.length >= 2 ? this.search(q) : this.renderView(this.view === 'search' ? (this.beforeSearch || 'home') : this.view)), 350);
     });
-    $('#musicSignIn').addEventListener('click', () => this.signIn());
+    $('#musicAccount').addEventListener('click', () => YouTube.accountClick('music'));
   },
 
   enter() { if (!this.rendered) this.renderView('home'); },
@@ -435,7 +435,24 @@ const Music = {
     const mine = el('div', { class: 'music-mine' });
     rows.append(mine);
     this.renderMine(mine);
-    for (const s of shelves) rows.append(this.shelf(s.title, s.items));
+    let picked = false;
+    for (const s of shelves) {
+      const songs = s.items.filter((x) => x.kind === 'song');
+      if (!picked && songs.length >= 8 && songs.length === s.items.length) { picked = true; rows.append(this.quickPicks(s.title, songs)); continue; }
+      rows.append(this.shelf(s.title, s.items));
+    }
+  },
+
+  /** Songs in columns of four, scrolling sideways: many songs to pick from at a glance. */
+  quickPicks(title, songs) {
+    const grid = el('div', { class: 'qp-grid' }, songs.slice(0, 20).map((s, i) => this.songRow(s, i, () => this.play(songs, i))));
+    const scroll = (d) => grid.scrollBy({ left: (document.dir === 'rtl' ? -d : d) * grid.clientWidth * 0.85, behavior: 'smooth' });
+    return el('section', { class: 'row qp' },
+      el('div', { class: 'row-head' }, el('h3', {}, title),
+        el('div', { class: 'row-nav' },
+          el('button', { type: 'button', 'aria-label': 'Scroll back', onclick: () => scroll(-1) }, icon('i-back')),
+          el('button', { type: 'button', 'aria-label': 'Scroll forward', onclick: () => scroll(1) }, icon('i-chevron')))),
+      grid);
   },
 
   /** Explore: new releases and charts, each behind its own call so one failing
@@ -482,24 +499,47 @@ const Music = {
     if (!st.signedIn) {
       rows.append(el('p', { class: 'music-note' }, t('music.signInNote')),
         el('div', { class: 'music-note' }, el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.signIn() }, t('music.signin'))));
-    } else {
-      const [liked, lists, artists] = await Promise.all([YouTube.likedSongs().catch(() => []), YouTube.musicPlaylists().catch(() => []), YouTube.artists().catch(() => [])]);
-      if (!box.isConnected) return;
-      if (liked.length) {
-        rows.append(el('div', { class: 'music-lib-head' }, el('h2', {}, t('music.likedSongs')),
-          el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => this.play(liked, 0, { keep: true }) }, t('music.playAll'))),
-          el('ol', { class: 'song-list' }, liked.map((s, i) => this.songRow(s, i, () => this.play(liked, i)))));
-      }
-      if (lists.length) rows.append(this.shelf(t('music.yourPlaylists'), lists));
-      if (artists.length) rows.append(this.shelf(t('music.yourArtists'), artists));
-      if (!liked.length && !lists.length && !artists.length) rows.append(el('p', { class: 'music-note' }, t('yt.nothing')));
+      this.libHistory(rows);
+      return;
     }
-    rows.append(el('p', { class: 'music-note' }, t('music.savedAlbumsNote')));
+    const [liked, lists, artists] = await Promise.all([YouTube.likedSongs().catch(() => []), YouTube.musicPlaylists().catch(() => []), YouTube.artists().catch(() => [])]);
+    if (!box.isConnected) return;
+    const parts = { playlists: lists.length, songs: liked.length, artists: artists.length, history: 1 };
+    let part = localStorage.getItem('sahra.musicLib') || 'playlists';
+    if (!parts[part]) part = Object.keys(parts).find((k) => parts[k]) || 'history';
+    const chips = el('div', { class: 'cw-filters music-chips', role: 'group' });
+    const view = el('div', { class: 'music-lib-view' });
+    const show = (k) => {
+      part = k;
+      localStorage.setItem('sahra.musicLib', k);
+      chips.querySelectorAll('.chip').forEach((c) => { c.classList.toggle('active', c.dataset.k === k); c.setAttribute('aria-pressed', String(c.dataset.k === k)); });
+      view.replaceChildren();
+      if (k === 'playlists') {
+        // Liked songs come first, as their own tile, like in music apps.
+        const tiles = liked.length ? [{ likedPseudo: true, title: t('music.likedSongs'), subtitle: t('music.songsN', { n: liked.length }) }, ...lists] : lists;
+        view.append(el('div', { class: 'music-grid' }, tiles.map((it, i) => it.likedPseudo
+          ? el('button', { class: 'music-card', type: 'button', style: `--i:${i}`, onclick: () => show('songs') },
+              el('div', { class: 'music-art liked-art' }, icon('i-star')), el('span', { class: 'music-title' }, it.title), el('span', { class: 'music-sub' }, it.subtitle))
+          : this.card(it, i, lists))));
+      } else if (k === 'songs') {
+        view.append(el('div', { class: 'music-lib-head' }, el('h2', {}, t('music.likedSongs')),
+          el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => this.play(liked, 0, { keep: true }) }, t('music.playAll'))),
+          el('ol', { class: 'song-list' }, liked.map((s, i) => this.songRow(s, i, () => this.play(liked, i, { keep: true })))));
+      } else if (k === 'artists') {
+        view.append(el('div', { class: 'music-grid' }, artists.map((it, i) => this.card(it, i, artists))));
+      } else this.libHistory(view);
+    };
+    for (const k of Object.keys(parts)) if (parts[k]) chips.append(el('button', { class: 'chip', type: 'button', 'data-k': k, onclick: () => show(k) }, t('music.lib.' + k)));
+    rows.append(chips, view);
+    show(part);
+  },
+
+  libHistory(box) {
     const hist = this.history();
-    rows.append(el('div', { class: 'music-lib-head' }, el('h2', {}, t('music.history')),
+    box.append(el('div', { class: 'music-lib-head' }, el('h2', {}, t('music.history')),
       hist.length ? el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => this.clearHistory() }, t('music.clearHistory')) : null));
-    if (hist.length) rows.append(el('ol', { class: 'song-list' }, hist.map((s, i) => this.songRow(s, i, () => this.play(hist, i)))));
-    else rows.append(el('p', { class: 'music-note' }, t('music.noHistory')));
+    if (hist.length) box.append(el('ol', { class: 'song-list' }, hist.map((s, i) => this.songRow(s, i, () => this.play(hist, i)))));
+    else box.append(el('p', { class: 'music-note' }, t('music.noHistory')));
   },
 
   async renderMine(box) {
@@ -513,12 +553,7 @@ const Music = {
     if (artists.length) box.append(this.shelf(t('music.yourArtists'), artists));
   },
 
-  renderSignIn() {
-    const b = $('#musicSignIn');
-    if (!b) return;
-    const st = YouTube.status;
-    b.classList.toggle('hidden', st.signedIn || !YouTube.ready);
-  },
+  renderSignIn() { YouTube.renderAccount(); },
 
   shelf(title, items) {
     const strip = el('div', { class: 'strip' }, items.map((it, i) => this.card(it, i, items)));
@@ -559,7 +594,42 @@ const Music = {
   openDetailOrCollection(it) {
     const kind = this.detailKind(it);
     if (kind === 'album' || kind === 'artist') return this.openDetail(it);
-    return this.openCollection(it);
+    return this.openPlaylist(it);
+  },
+
+  /** The songs of a playlist or a mix (private ones through the YouTube sign-in). */
+  async collectionSongs(it) {
+    if (it.mine) return (await YouTube.playlistVideos(it.playlistId)).map((v) => YouTube.songFrom(v));
+    return it.playlistId || it.videoId ? YTM.queue({ videoId: it.videoId, playlistId: it.playlistId }) : YTM.tracks(it.browseId);
+  },
+
+  /** A playlist's own page, like an album's: its picture, name, how many songs, Play all, Shuffle,
+   * and every song in order. Nothing plays until a song or Play is pressed. */
+  async openPlaylist(it) {
+    this.returnView = this.view === 'detail' ? this.returnView : (this.view === 'search' ? (this.beforeSearch || 'home') : this.view);
+    this.view = 'detail';
+    const body = $('#musicBody');
+    body.innerHTML = '';
+    body.append(this.skeleton(4));
+    let songs = [];
+    try { songs = await this.collectionSongs(it); } catch (e) { toast(t('music.playlistError')); return this.renderView(this.returnView || 'home'); }
+    if (this.view !== 'detail') return;
+    body.innerHTML = '';
+    const art = it.art || songs[0]?.art || '';
+    body.append(el('div', { class: 'browse-head' },
+      el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.renderView(this.returnView || 'home') }, icon('i-back'))));
+    const shuffle = () => { const s = songs.slice(); for (let i = s.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s[i], s[j]] = [s[j], s[i]]; } this.play(s, 0, { keep: true }); };
+    body.append(el('div', { class: 'music-detail-head' },
+      el('div', { class: 'music-detail-art', style: art ? `background-image:url("${art.replace(/"/g, '%22')}")` : '' }),
+      el('div', { class: 'music-detail-meta' },
+        el('small', { class: 'muted' }, t('music.playlist')),
+        el('h2', {}, it.title),
+        el('p', { class: 'muted' }, [it.subtitle, songs.length ? t('music.songsN', { n: songs.length }) : ''].filter(Boolean).join(' · ')),
+        songs.length ? el('div', { class: 'music-detail-actions' },
+          el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.play(songs, 0, { keep: true }) }, icon('i-play'), t('music.playAll')),
+          el('button', { class: 'btn btn-glass', type: 'button', onclick: shuffle }, icon('i-sync'), t('music.shuffle'))) : null)));
+    if (songs.length) body.append(el('ol', { class: 'song-list' }, songs.map((s, i) => this.songRow(s, i, () => this.play(songs, i, { keep: true })))));
+    else body.append(el('div', { class: 'empty' }, t('yt.nothing')));
   },
 
   /** Album / artist detail: header art, title and subtitle, its song list, and
@@ -670,8 +740,6 @@ const Music = {
 
   /** The same Google sign-in as the YouTube screen: one sign-in brings your liked songs, playlists and artists. */
   async signIn() {
-    await YouTube.signIn();
-    this.rendered = false;
-    this.renderView('home');
+    await YouTube.signIn(); // YouTube.accountChanged() draws Music again
   },
 };

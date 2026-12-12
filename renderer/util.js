@@ -302,3 +302,15 @@ Object.assign(I18N.en, {
 
 Object.assign(I18N.ar, { 'stream.signedIn': 'مسجّل الدخول' });
 Object.assign(I18N.en, { 'stream.signedIn': 'Signed in' });
+
+// Music: playlist pages, library parts, Google account menu
+Object.assign(I18N.ar, {
+  'music.playlist': 'قائمة تشغيل', 'music.songsN': '{n} أغنية', 'music.shuffle': 'تشغيل عشوائي', 'music.playlistError': 'تعذّر فتح قائمة التشغيل هذه.',
+  'music.lib.playlists': 'قوائم التشغيل', 'music.lib.songs': 'الأغاني', 'music.lib.artists': 'الفنانون', 'music.lib.history': 'السجل',
+  'yt.switch': 'تبديل الحساب', 'yt.googleAccount': 'حساب Google',
+});
+Object.assign(I18N.en, {
+  'music.playlist': 'Playlist', 'music.songsN': '{n} songs', 'music.shuffle': 'Shuffle', 'music.playlistError': "This playlist couldn't be opened.",
+  'music.lib.playlists': 'Playlists', 'music.lib.songs': 'Songs', 'music.lib.artists': 'Artists', 'music.lib.history': 'History',
+  'yt.switch': 'Switch account', 'yt.googleAccount': 'Google account',
+});
