@@ -254,8 +254,7 @@ const App = {
     $('#playerRoomBtn').addEventListener('click', () => this.toggleDrawer());
     $('#fsPartyBtn').addEventListener('click', () => this.toggleDrawer());
     $('#closeDrawer').addEventListener('click', () => this.toggleDrawer(false));
-    // App settings from inside the room: the profile button is hidden on the menu and player
-    // screens, so the drawer is the way in. Back returns to the player (go() pushes it).
+    // App settings from inside the room as well. Back returns to the player (go() pushes it).
     const ds = $('#drawerSettings');
     ds.title = t('screen.settings');
     ds.setAttribute('aria-label', t('screen.settings'));
@@ -265,6 +264,11 @@ const App = {
     // Stop what plays in the background without opening it first.
     $('#nowPlaying .np-close').addEventListener('click', (e) => { e.stopPropagation(); this.stop(); });
     $('#profileBtn').addEventListener('click', () => this.go('settings'));
+    // Settings from inside the player (the corner steps aside there). The video keeps playing,
+    // and Back returns to it.
+    const ps = $('#playerSettings');
+    ps.title = t('screen.settings'); ps.setAttribute('aria-label', t('screen.settings'));
+    ps.addEventListener('click', (e) => { e.stopPropagation(); this.go('settings'); });
     $('#chatForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const v = $('#chatInput').value.trim();

@@ -913,7 +913,6 @@ body.revealing .app { animation: appReveal .55s ease both; }
    ===================================================================== */
 #s-menu { overflow-x: hidden; }
 #s-menu .start { position: relative; z-index: 1; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 22px; padding: max(40px, 4.6vh) 40px 28px; } /* top-anchored: rows that load later never move the logo */
-.app[data-screen="menu"] #profileBtn { display: none; }
 
 /* Ambient background: three slow coloured lights and a faint Sadu weave */
 .ambient { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
@@ -1348,3 +1347,15 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .vp-ep-n { width: 28px; color: var(--muted); text-align: center; flex: none; }
 .vp-ep-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vp-ep-now { font-size: 12px; color: var(--red); flex: none; }
+
+/* ---------- Settings from every screen ----------
+   The corner's profile button now shows on the start screen too. In the player, where the corner
+   steps aside, the top bar has its own settings button, which shows and hides with the controls
+   (also over a full-size picture). */
+#playerSettings { margin-inline-start: 2px; }
+/* The player never scrolls: a control or a menu that slides in from below used to make the
+   screen scrollable for a moment, and the scrollbar that appeared nudged the picture sideways. */
+#s-player, #s-player .player { overflow: hidden; }
+/* Over a full-size picture the floating Watch party pill sits at the top end: keep the bar's own
+   buttons (settings) clear of it. */
+#s-player.vfull:has(#fsPartyBtn:not(.hidden)) .player-top { padding-inline-end: calc(var(--corner-w, 0px) + 200px); }

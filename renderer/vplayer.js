@@ -37,7 +37,7 @@ class VideoControls {
   /**
    * @param host     element that holds the video (fullscreen target is the whole player)
    * @param video    the <video>
-   * @param opts     { live, hls, canSeek }
+   * @param opts     { live, hls, canSeek, full } (full: open as the video alone, whatever was remembered)
    */
   constructor(host, video, opts = {}) {
     this.v = video;
@@ -45,7 +45,7 @@ class VideoControls {
     this.host = host;
     const prefs = VP_PREFS.get();
     this.screenEl = host.closest('#s-player');
-    this.screenEl?.classList.toggle('vfull', !!prefs.full);
+    this.screenEl?.classList.toggle('vfull', opts.full ?? !!prefs.full);
     video.controls = false;
     if (typeof prefs.volume === 'number') video.volume = prefs.volume;
     if (prefs.muted) video.muted = true;

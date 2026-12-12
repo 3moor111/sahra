@@ -52,7 +52,7 @@ function duckable(media) {
 
 class MediaAdapter {
   // Direct media: IPTV streams (.m3u8 / .ts), .mp4 links, local files.
-  constructor(stage, { url, file, live, title, onDead }) {
+  constructor(stage, { url, file, live, title, onDead, full }) {
     this.live = !!live;
     this.suppressUntil = 0;
     this.onLocal = () => {};
@@ -87,12 +87,17 @@ class MediaAdapter {
     } else {
       v.src = url;
     }
+    this.url = url;
     v.addEventListener('error', () => {
       // A video taken from a platform's page that Sahra's player cannot play: back to the page, same minute.
       if (onDead) return onDead(v.currentTime || 0);
+      // A film or episode whose connection the provider dropped (left playing or paused for a long time):
+      // open it again from the same second instead of leaving a frozen picture.
+      if (!this.live && !file && !this.hls && !this.mpegts && this.lastGood > 0 && this.reload('error')) return;
       if (!this.hls && !this.mpegts) toast('This video format could not be played.');
     });
-    this.controls = new VideoControls(stage, v, { live, hls: this.hls });
+    if (!live && !file) this.watchStalls(v);
+    this.controls = new VideoControls(stage, v, { live, hls: this.hls, full });
     // A channel that never sends video: say so instead of leaving a black screen.
     this.stallTimer = setTimeout(() => {
       if (v.readyState < 2 && v.isConnected) {
@@ -102,10 +107,59 @@ class MediaAdapter {
 
     for (const ev of ['play', 'pause', 'seeked']) {
       v.addEventListener(ev, () => {
-        if (Date.now() < this.suppressUntil) return;
+        if (this.reloading || Date.now() < this.suppressUntil) return;
         this.onLocal(ev === 'seeked' ? 'seek' : ev, this.state());
       });
     }
+  }
+
+  /** Films and episodes: when the picture stops for a while with the video still meant to play
+   * (the provider closed a connection left open too long), load it again and carry on from the
+   * same second. Up to 4 tries; a try that plays again resets the count. */
+  watchStalls(v) {
+    this.lastGood = 0;
+    this.tries = 0;
+    const check = () => {
+      clearTimeout(this.stallWatch);
+      if (v.paused || v.ended) return;
+      const at = v.currentTime;
+      this.stallWatch = setTimeout(() => {
+        if (!v.isConnected || v.paused || v.ended) return;
+        if (v.readyState < 3 && Math.abs(v.currentTime - at) < 0.5 && this.lastGood > 0) this.reload('stall');
+      }, 12000);
+    };
+    v.addEventListener('waiting', check);
+    v.addEventListener('stalled', check);
+    v.addEventListener('timeupdate', () => {
+      if (v.readyState >= 3 && !v.paused) { this.lastGood = v.currentTime; if (this.reloading && v.currentTime > this.reloadAt + 1) this.reloading = false; }
+      if (this.tries && v.currentTime > (this.reloadAt || 0) + 30) this.tries = 0;
+    });
+    v.addEventListener('playing', () => clearTimeout(this.stallWatch));
+    v.addEventListener('pause', () => clearTimeout(this.stallWatch));
+  }
+
+  /** Open the same address again at the last second that played. Returns false when out of tries. */
+  reload(why) {
+    const v = this.video;
+    if (this.tries >= 4 || !this.url) return false;
+    this.tries++;
+    const at = Math.max(0, (this.lastGood || v.currentTime || 0) - 2);
+    this.reloadAt = at;
+    this.reloading = true;
+    clearTimeout(this.stallWatch);
+    console.info('[player] reopening the video after', why, 'at', Math.round(at));
+    if (this.hls) {
+      this.hls.stopLoad();
+      this.hls.startLoad(at);
+      v.currentTime = at;
+      v.play().catch(() => {});
+    } else {
+      v.src = this.url;
+      v.load();
+      v.addEventListener('loadedmetadata', () => { v.currentTime = at; v.play().catch(() => {}); }, { once: true });
+    }
+    setTimeout(() => { this.reloading = false; }, 15000);
+    return true;
   }
 
   state() {
@@ -150,6 +204,7 @@ class MediaAdapter {
   destroy() {
     this.duck.stop();
     clearTimeout(this.stallTimer);
+    clearTimeout(this.stallWatch);
     this.controls?.destroy();
     this.hls?.destroy();
     this.mpegts?.destroy();
@@ -1287,6 +1342,8 @@ const Player = {
     stage.innerHTML = '';
     const map = { media: MediaAdapter, web: WebAdapter, stream: StreamAdapter, preview: LocalPreviewAdapter, music: MusicAdapter };
     if (kind === 'media' && opts) opts.title = opts.title || source.title;
+    // IPTV (channels, films, series) always opens as the video alone, edge to edge.
+    if (kind === 'media' && opts && source?.kind === 'iptv') opts.full = true;
     this.adapter = kind === 'preview' ? new LocalPreviewAdapter(stage, opts) : new map[kind](stage, opts);
     this.kind = kind;
     this.source = source;
