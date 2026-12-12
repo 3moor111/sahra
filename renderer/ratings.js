@@ -153,6 +153,37 @@ const Ratings = (() => {
     return '';
   }
   function tmdbKey() { return settingsVal('tmdbApiKey'); }
+
+  /* ---------- TMDB: the person's own key, or the room server's (server/tmdb-proxy.js) ---------- */
+
+  let proxyOffUntil = 0; // the server has no TMDB key (503): don't ask again for a while
+  const PROXY_OFF_MS = 10 * 60 * 1000;
+  /** 'wss://sahra-rooms.onrender.com' -> 'https://sahra-rooms.onrender.com', or '' when unset. */
+  function proxyBase() {
+    const srv = settingsVal('server') || (typeof DEFAULT_SERVER !== 'undefined' ? DEFAULT_SERVER : '');
+    const m = srv.match(/^(wss?|https?):\/\/([^/?#\s]+)/i);
+    if (!m) return '';
+    const secure = /^(wss|https)$/i.test(m[1]);
+    return `${secure ? 'https' : 'http'}://${m[2]}`;
+  }
+  /** TMDB features can run: the person's own key, or the room server's while it hasn't said no. */
+  function tmdbReady() { return !!tmdbKey() || (!!proxyBase() && Date.now() >= proxyOffUntil); }
+  /** URL for a TMDB path + query string. With a personal key, TMDB directly; otherwise the room server. */
+  function tmdbUrl(path, query = '') {
+    const key = tmdbKey();
+    if (key) return `${TMDB}/${path}?api_key=${encodeURIComponent(key)}${query ? `&${query}` : ''}`;
+    const base = proxyBase();
+    return base ? `${base}/tmdb/3/${path}${query ? `?${query}` : ''}` : '';
+  }
+  /** JSON from TMDB (either route). A 503 from the room server means it has no key: stop asking for a while. */
+  async function tmdbJson(path, query) {
+    const url = tmdbUrl(path, query);
+    if (!url) return null;
+    try { return await httpJson(url); } catch (e) {
+      if (!tmdbKey() && /HTTP 503/.test(String(e && e.message))) proxyOffUntil = Date.now() + PROXY_OFF_MS;
+      throw e;
+    }
+  }
   function omdbKey() { return settingsVal('omdbApiKey'); }
 
   /* ---------- HTTP helper ---------- */
@@ -210,14 +241,12 @@ const Ratings = (() => {
 
   /** Best TMDB search hit, or null. Tries language ar, then en-US when the first returns nothing. */
   async function tmdbSearch(kind, title, year) {
-    const key = tmdbKey();
-    if (!key) return null;
+    if (!tmdbReady()) return null;
     const type = kind === 'series' ? 'tv' : 'movie';
     const yearParam = type === 'tv' ? 'first_air_date_year' : 'year';
     const q = encodeURIComponent(title);
     for (const lang of ['ar', 'en-US']) {
-      const u = `${TMDB}/search/${type}?api_key=${encodeURIComponent(key)}&query=${q}&language=${lang}${year ? `&${yearParam}=${year}` : ''}`;
-      const json = await httpJson(u);
+      const json = await tmdbJson(`search/${type}`, `query=${q}&language=${lang}${year ? `&${yearParam}=${year}` : ''}`);
       const results = (json && json.results) || [];
       if (!results.length) continue; // nothing at all in this language — try the next
       let best = null, bestScore = -1;
@@ -236,10 +265,9 @@ const Ratings = (() => {
   }
 
   async function tmdbImdbId(kind, tmdbId) {
-    const key = tmdbKey();
-    if (!key || !tmdbId) return null;
+    if (!tmdbReady() || !tmdbId) return null;
     const type = kind === 'series' ? 'tv' : 'movie';
-    const json = await httpJson(`${TMDB}/${type}/${tmdbId}/external_ids?api_key=${encodeURIComponent(key)}`);
+    const json = await tmdbJson(`${type}/${tmdbId}/external_ids`);
     return (json && json.imdb_id) || null;
   }
 
@@ -331,14 +359,14 @@ const Ratings = (() => {
     return l;
   }
 
-  /** Trending/discover URL for kind + language. Needs the user's TMDB key. */
-  function trendingUrl(kind, lang) {
-    const key = tmdbKey();
+  /** Trending/discover path + query for kind + language. */
+  function trendingPath(kind, lang) {
     const type = kind === 'series' ? 'tv' : 'movie';
-    const k = `api_key=${encodeURIComponent(key)}`;
-    if (lang === 'ar') return `${TMDB}/discover/${type}?${k}&language=ar&sort_by=popularity.desc&with_original_language=ar`;
-    return `${TMDB}/trending/${type}/day?${k}&language=en-US`;
+    if (lang === 'ar') return [`discover/${type}`, 'language=ar&sort_by=popularity.desc&with_original_language=ar'];
+    return [`trending/${type}/day`, 'language=en-US'];
   }
+  /** Trending/discover URL (the person's key, or the room server's). */
+  function trendingUrl(kind, lang) { return tmdbUrl(...trendingPath(kind, lang)); }
 
   /** One TMDB result -> a trending item the UI can render. */
   function normalizeTrending(kind, r) {
@@ -394,9 +422,9 @@ const Ratings = (() => {
   async function fetchTrending(kind, lang) {
     const cached = trendCacheGet(kind, lang);
     if (cached) return cached;
-    if (!tmdbKey()) return null;
+    if (!tmdbReady()) return null;
     let json = null;
-    try { json = await httpJson(trendingUrl(kind, lang)); } catch { json = null; }
+    try { json = await tmdbJson(...trendingPath(kind, lang)); } catch { json = null; }
     if (!json || !Array.isArray(json.results)) return null;
     const items = json.results.slice(0, 20).map((r) => normalizeTrending(kind, r)).filter((i) => i.title);
     if (!items.length) return null;
@@ -452,7 +480,7 @@ const Ratings = (() => {
       let failed = false; // a network error anywhere: do NOT cache the miss
       let out = null;
       try {
-        if (tmdbKey()) { try { out = await tmdbLookup(kind, title, year); } catch { failed = true; } }
+        if (tmdbReady()) { try { out = await tmdbLookup(kind, title, year); } catch { failed = true; } }
         if (!out) { try { out = await cinemetaLookup(kind, title, year); } catch { failed = true; } }
       } catch { failed = true; }
       if (!out) {
@@ -669,7 +697,7 @@ const Ratings = (() => {
     lookup, scan, enabled, cardSource, paintBadge,
     letterboxdUrl, openExternalUrl, resolveLetterboxd, openLetterboxd,
     letterboxdSlug, letterboxdCandidates, verifyLetterboxd,
-    formatVotes, tmdbKey, omdbKey,
+    formatVotes, tmdbKey, omdbKey, tmdbReady, tmdbUrl, tmdbJson, proxyBase,
     fetchTrending, trendingUrl, trendingLang, setTrendingLang, tmdbImage,
     normalizeTrending, matchPlaylistItem, genreNames,
     trendCacheKey, trendCacheGet, trendCacheSet, TREND_TTL_MS,

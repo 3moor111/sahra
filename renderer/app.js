@@ -674,7 +674,7 @@ const App = {
     const history = HistoryCore.visible(Account.history, 'iptv').filter((h) => h.source?.host === hostOf(this.iptv.acc.server || ''));
     if (history.length) rows.append(this.historyRow(history));
     // Trending rows first (TMDB, hidden entirely when no key is set), then the provider rows.
-    if (Ratings.tmdbKey()) rows.append(this.trendingRow('movies'), this.trendingRow('series'));
+    if (Ratings.tmdbReady()) rows.append(this.trendingRow('movies'), this.trendingRow('series'));
     const slots = plan.map(([kind, title, offset]) => {
       const row = el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, title)), this.skeletonRow(kind));
       rows.append(row);
@@ -956,7 +956,7 @@ const App = {
     // Trending row at the top of the Movies / Series lists (TMDB, hidden when no key is set).
     // NOTE: the trending skeleton uses plain .skel tiles, never .skel-row, so open()
     // below can never mistake it for the grid placeholder.
-    if ((kind === 'movies' || kind === 'series') && Ratings.tmdbKey()) {
+    if ((kind === 'movies' || kind === 'series') && Ratings.tmdbReady()) {
       body.insertBefore(this.trendingRow(kind), body.querySelector('.skel-row'));
     }
     let cats;

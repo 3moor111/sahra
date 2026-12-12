@@ -6,12 +6,13 @@ const crypto = require('crypto');
 const fs = require('fs');
 const nodePath = require('path');
 const Vote = require('./vote');
+const TmdbProxy = require('./tmdb-proxy');
 
 const PORT = process.env.PORT || 8787;
 const rooms = new Map(); // code -> { code, hostId, members: Map(id -> {ws,name,color,voice}), source, state }
 // Clients only use what the server announces: voice UI, keep-alive pings, and resuming a room after a dropped connection.
 // 'web': this server serves the browser guest page at /r/<CODE>, so the app can share an invite link.
-const FEATURES = ['voice', 'voice-msg', 'ping', 'resume', 'clock', 'ice', 'kick', 'lock', 'grant', 'promote', 'web', 'prayer', 'vote'];
+const FEATURES = ['voice', 'voice-msg', 'ping', 'resume', 'clock', 'ice', 'kick', 'lock', 'grant', 'promote', 'web', 'prayer', 'vote', ...(process.env.TMDB_API_KEY ? ['tmdb'] : [])];
 const PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const VOICE_MSG_MAX = 700 * 1024; // base64 audio (~60 s of Opus at 24 kbps is ~240 KB)
 // Limits on what one connection may send (a client can be anything, not only the Sahra app).
@@ -153,8 +154,10 @@ function guestPage(req, code) {
   return html.toString('utf8').replaceAll('__CODE__', escAttr(code)).replaceAll('__ORIGIN__', escAttr(`${proto}://${host}`));
 }
 
+const tmdb = TmdbProxy.create(); // TMDB_API_KEY from the environment; without it /tmdb/ answers 503
 const server = http.createServer((req, res) => {
   const path = (req.url || '/').split('?')[0];
+  if (path.startsWith('/tmdb/')) return void tmdb.handle(req, res, clientIp(req)).catch(() => { try { res.writeHead(500); res.end(); } catch {} });
   if (path === '/' || path === '/privacy') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(path === '/' ? HOME : PRIVACY);
