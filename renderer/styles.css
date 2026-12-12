@@ -1181,7 +1181,7 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .sl-chev { flex: none; color: var(--muted); transition: transform var(--fast) var(--ease); }
 .sl-folder:not(.closed) .sl-chev { transform: rotate(90deg); }
 [dir="rtl"] .sl-folder:not(.closed) .sl-chev { transform: scaleX(-1) rotate(90deg); }
-.sl-folder.closed .sl-links { display: none; }
+/* closed folder: collapsed by the grid-rows rule further down (keeps the animation) */
 .sl-links { display: grid; gap: 8px; padding: 0 10px 10px; }
 .sl-more { top: 13px; margin-top: 0; } /* centred on the 50px folder title row, not the whole (open) folder */
 .sl-folder:hover .sl-more, .sl-folder:focus-within .sl-more { opacity: 1; transform: none; }

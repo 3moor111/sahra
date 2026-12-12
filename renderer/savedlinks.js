@@ -1,9 +1,16 @@
-/* Saved links + folders for the Any-link screen (local only, like Recent links).
+/* Saved links + folders for the Any-link screen. Kept on this device, and on the Sahra account
+ * when signed in (table saved_links, supabase/migration-2026-12-saved-links.sql), so they show
+ * on every device.
  *
  * Store: localStorage 'sahra.savedLinks.v1', shape
  *   { folders: [{id, name, createdAt}], links: [{id, url, title, folderId|null, addedAt}] }
  * folderId null = Unsorted. Deleting a folder never deletes its links: they
- * move to Unsorted. No sync in this phase (recentLinks is local-only too).
+ * move to Unsorted. Recent links stay on the device.
+ *
+ * Sync (createSync): the account copy is one JSON document per person. The first time a person
+ * signs in on a device, the links already on it are merged into the account copy once (nothing
+ * is lost). After that the account copy wins on every pull, and every change is pushed, so a
+ * delete on one device stays deleted everywhere.
  *
  * Pure store: every function takes/returns plain state, so it runs in node
  * tests with a fake storage. The App wires it to localStorage and renders the
@@ -38,14 +45,46 @@ const SavedLinks = (() => {
     return { folders, links };
   }
 
-  function createStore(storage) {
+  /** Union of two states: folders by id, links by URL. `a` wins where both have the same link. */
+  function merge(a, b) {
+    const A = normalize(a), B = normalize(b);
+    const folders = [...A.folders];
+    const ids = new Set(folders.map((f) => f.id));
+    const byName = new Map(folders.map((f) => [f.name.toLowerCase(), f.id]));
+    const remap = new Map();
+    for (const f of B.folders) {
+      if (ids.has(f.id)) continue;
+      const same = byName.get(f.name.toLowerCase()); // same folder made on two devices: one folder
+      if (same) { remap.set(f.id, same); continue; }
+      folders.push(f); ids.add(f.id); byName.set(f.name.toLowerCase(), f.id);
+    }
+    const links = [...A.links];
+    const urls = new Set(links.map((l) => l.url));
+    for (const l of B.links) {
+      if (urls.has(l.url)) continue;
+      urls.add(l.url);
+      links.push({ ...l, folderId: l.folderId ? (remap.get(l.folderId) || l.folderId) : null });
+    }
+    links.sort((x, y) => y.addedAt - x.addedAt);
+    return normalize({ folders, links });
+  }
+
+  const same = (a, b) => JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
+
+  function createStore(storage, onChange) {
     const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
     function load() {
       try { return normalize(JSON.parse(store.getItem(KEY) || 'null')); } catch { return normalize(null); }
     }
-    function save(state) { try { store.setItem(KEY, JSON.stringify(state)); } catch {} return state; }
+    /** quiet: a copy that came from the account (no push back). */
+    function save(state, { quiet } = {}) {
+      try { store.setItem(KEY, JSON.stringify(state)); } catch {}
+      if (!quiet && onChange) { try { onChange(state); } catch {} }
+      return state;
+    }
+    function clear() { try { store.removeItem(KEY); } catch {} }
     return {
-      KEY, load, save,
+      KEY, load, save, clear,
       addFolder(name) {
         const s = load();
         const f = { id: uid(), name: String(name || '').trim().slice(0, 60), createdAt: Date.now() };
@@ -99,7 +138,60 @@ const SavedLinks = (() => {
     };
   }
 
-  const api = { KEY, normalize, uid, createStore };
+  /**
+   * Keeps the store in step with the account copy.
+   * remote: { pull() -> state | null (no copy yet) | undefined (could not read), push(state) -> Promise }
+   * userId(): the signed-in person, or null.
+   */
+  function createSync({ store, remote, userId, storage, delayMs = 800 }) {
+    const flags = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    const flagKey = (id) => `sahra.savedLinks.synced.${id}`;
+    let timer = null, pushing = Promise.resolve();
+    const synced = (id) => { try { return flags.getItem(flagKey(id)) === '1'; } catch { return false; } };
+    const mark = (id) => { try { flags.setItem(flagKey(id), '1'); } catch {} };
+
+    function push() {
+      const id = userId();
+      if (!id || !synced(id)) return pushing; // first pull (the merge) not done yet
+      const state = store.load();
+      pushing = pushing.then(() => remote.push(state)).catch(() => {});
+      return pushing;
+    }
+    return {
+      synced: () => { const id = userId(); return !!id && synced(id); },
+      /** A local change: push it shortly (several quick changes make one push). */
+      schedule() {
+        if (!userId()) return;
+        clearTimeout(timer);
+        timer = setTimeout(push, delayMs);
+      },
+      flush() { clearTimeout(timer); return push(); },
+      /** Read the account copy. Resolves true when the links on screen changed. Never throws. */
+      async pull() {
+        const id = userId();
+        if (!id) return false;
+        let theirs;
+        try { theirs = await remote.pull(); } catch { theirs = undefined; }
+        if (theirs === undefined || userId() !== id) return false; // offline, or the table is not there yet
+        const mine = store.load();
+        if (!synced(id)) { // first time on this device: merge once, keep everything
+          const merged = merge(theirs || null, mine);
+          try { await remote.push(merged); } catch { return false; } // try again next pull
+          mark(id);
+          store.save(merged, { quiet: true });
+          return !same(merged, mine);
+        }
+        if (theirs === null) { await push(); return false; } // account copy missing: this device has it
+        if (same(theirs, mine)) return false;
+        store.save(normalize(theirs), { quiet: true });
+        return true;
+      },
+      /** Signing out: the links belong to the account, so they leave this device with it. */
+      signedOut(id) { clearTimeout(timer); if (id && synced(id)) store.clear(); },
+    };
+  }
+
+  const api = { KEY, normalize, uid, merge, createStore, createSync };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();

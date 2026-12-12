@@ -152,6 +152,7 @@ const Account = {
 
   /** Sign out here, or (everywhere) on every device signed in to this account. */
   async signOut({ everywhere } = {}) {
+    await Promise.resolve(this.beforeSignOut?.()).catch(() => {}); // e.g. a saved-links change still waiting to go up
     await this.setPresence(null);
     this.channels?.forEach((c) => this.sb.removeChannel(c));
     this.channels = [];
@@ -160,8 +161,10 @@ const Account = {
       else await this.sb.auth.signOut();
     }
     localStorage.removeItem('sahra.local');
+    const wasId = this.user?.id;
     Object.assign(this, { user: null, profile: null, friends: [], history: [], local: false });
     this.online.clear();
+    this.onSignedOut?.(wasId);
     this.emit();
   },
 
@@ -177,7 +180,9 @@ const Account = {
     await this.sb.auth.signOut({ scope: 'local' }).catch(() => {}); // the session is gone on the server already
     localStorage.removeItem('sahra.local');
     localStorage.removeItem('sahra.history');
+    const wasId = this.user?.id;
     Object.assign(this, { user: null, profile: null, friends: [], history: [], local: false });
+    this.onSignedOut?.(wasId);
     this.online.clear();
     this.emit();
   },
@@ -374,6 +379,20 @@ const Account = {
     if (source.kind === 'web' || source.kind === 'media') return `${source.kind}:${source.url}`;
     if (source.kind === 'music') return `music:${source.videoId}`;
     return null; // screen shares and local files are not resumable
+  },
+
+  // ---------- Saved links (supabase/migration-2026-12-saved-links.sql) ----------
+  /** The account's saved links: a state, null when there is none yet, undefined when it can't be read. */
+  async pullSavedLinks() {
+    if (!this.sb || !this.user) return undefined;
+    const { data, error } = await this.sb.from('saved_links').select('data').eq('user_id', this.user.id).maybeSingle();
+    if (error) return undefined; // offline, or the table isn't there yet: links stay on this device
+    return data ? data.data : null;
+  },
+  async pushSavedLinks(state) {
+    if (!this.sb || !this.user) return;
+    const { error } = await this.sb.from('saved_links').upsert({ user_id: this.user.id, data: state, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    if (error) throw new Error(error.message);
   },
 
   async loadHistory() {

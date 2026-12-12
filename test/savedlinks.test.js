@@ -95,3 +95,110 @@ test('moveLink / removeLink round-trip through storage', () => {
   const saved = JSON.parse(storage._data[SavedLinks.KEY]);
   assert.deepEqual(Object.keys(saved).sort(), ['folders', 'links']);
 });
+
+// ---------- account sync ----------
+
+test('merge: folders by id (same name made on two devices becomes one), links by URL, nothing lost', () => {
+  const a = { folders: [{ id: 'f1', name: 'Films' }], links: [{ id: 'l1', url: 'https://a.example/', title: 'A', folderId: 'f1', addedAt: 2 }] };
+  const b = { folders: [{ id: 'f9', name: 'films' }, { id: 'f2', name: 'Live' }], links: [
+    { id: 'x', url: 'https://a.example/', title: 'A again', folderId: null, addedAt: 5 },
+    { id: 'l2', url: 'https://b.example/', title: 'B', folderId: 'f9', addedAt: 3 },
+    { id: 'l3', url: 'https://c.example/', title: 'C', folderId: 'f2', addedAt: 1 },
+  ] };
+  const m = SavedLinks.merge(a, b);
+  assert.deepEqual(m.folders.map((f) => f.id), ['f1', 'f2']);
+  assert.deepEqual(m.links.map((l) => l.url), ['https://b.example/', 'https://a.example/', 'https://c.example/']);
+  assert.equal(m.links.find((l) => l.url === 'https://a.example/').folderId, 'f1'); // a wins
+  assert.equal(m.links.find((l) => l.url === 'https://b.example/').folderId, 'f1'); // remapped to the same-name folder
+  assert.equal(m.links.find((l) => l.url === 'https://c.example/').folderId, 'f2');
+});
+
+function fakeRemote(initial) {
+  const r = { copy: initial, pushes: 0, fail: false };
+  r.pull = async () => (r.fail ? undefined : r.copy === undefined ? null : JSON.parse(JSON.stringify(r.copy)));
+  r.push = async (st) => { if (r.fail) throw new Error('offline'); r.pushes++; r.copy = JSON.parse(JSON.stringify(st)); };
+  return r;
+}
+function setup(remoteCopy, user = 'u1') {
+  const storage = fakeStorage();
+  const sync = { schedule() {} };
+  const store = SavedLinks.createStore(storage, () => sync.schedule());
+  const remote = fakeRemote(remoteCopy);
+  let who = user;
+  Object.assign(sync, SavedLinks.createSync({ store, remote, userId: () => who, storage, delayMs: 0 }));
+  return { storage, store, remote, sync, setUser: (u) => (who = u) };
+}
+
+test('sync: first sign-in on a device merges its links into the account copy once', async () => {
+  const { store, remote, sync } = setup({ folders: [], links: [{ id: 'r', url: 'https://remote.example/', title: 'R', addedAt: 9 }] });
+  store.saveLink('https://local.example/', 'L');
+  assert.equal(await sync.pull(), true);
+  const urls = store.load().links.map((l) => l.url).sort();
+  assert.deepEqual(urls, ['https://local.example/', 'https://remote.example/']);
+  assert.deepEqual(remote.copy.links.map((l) => l.url).sort(), urls);
+  assert.equal(sync.synced(), true);
+});
+
+test('sync: no account copy yet and nothing local still marks the device synced', async () => {
+  const { remote, sync } = setup(undefined);
+  await sync.pull();
+  assert.equal(sync.synced(), true);
+  assert.deepEqual(remote.copy, { folders: [], links: [] });
+});
+
+test('sync: after the first merge the account copy wins, so a delete elsewhere stays deleted', async () => {
+  const { store, remote, sync } = setup(undefined);
+  store.saveLink('https://a.example/', 'A');
+  store.saveLink('https://b.example/', 'B');
+  await sync.pull();
+  remote.copy.links = remote.copy.links.filter((l) => l.url !== 'https://a.example/'); // deleted on the phone
+  assert.equal(await sync.pull(), true);
+  assert.deepEqual(store.load().links.map((l) => l.url), ['https://b.example/']);
+  assert.equal(await sync.pull(), false); // nothing new
+});
+
+test('sync: local changes push only after the first merge', async () => {
+  const { store, remote, sync } = setup(undefined);
+  store.saveLink('https://a.example/', 'A');
+  await sync.flush();
+  assert.equal(remote.pushes, 0); // not merged yet: pushing now could wipe the account copy
+  await sync.pull();
+  const n = remote.pushes;
+  store.saveLink('https://c.example/', 'C');
+  await sync.flush();
+  assert.equal(remote.pushes, n + 1);
+  assert.ok(remote.copy.links.some((l) => l.url === 'https://c.example/'));
+});
+
+test('sync: offline or no table yet changes nothing and keeps local links', async () => {
+  const { store, remote, sync } = setup(undefined);
+  remote.fail = true;
+  store.saveLink('https://a.example/', 'A');
+  assert.equal(await sync.pull(), false);
+  assert.equal(sync.synced(), false);
+  assert.equal(store.load().links.length, 1);
+});
+
+test('sync: signing out clears links that belong to the account; never-synced links stay', async () => {
+  const one = setup(undefined);
+  one.store.saveLink('https://a.example/', 'A');
+  await one.sync.pull();
+  one.sync.signedOut('u1');
+  assert.equal(one.store.load().links.length, 0);
+
+  const two = setup(undefined);
+  two.remote.fail = true;
+  two.store.saveLink('https://a.example/', 'A');
+  await two.sync.pull();
+  two.sync.signedOut('u1');
+  assert.equal(two.store.load().links.length, 1);
+});
+
+test('sync: signed out, nothing is read or pushed', async () => {
+  const { store, remote, sync, setUser } = setup(undefined);
+  setUser(null);
+  store.saveLink('https://a.example/', 'A');
+  assert.equal(await sync.pull(), false);
+  await sync.flush();
+  assert.equal(remote.pushes, 0);
+});

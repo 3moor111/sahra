@@ -147,6 +147,9 @@ const App = {
     Player.onLocal = (ev, st) => Room.onLocal(ev, st);
     Player.onNavigate = (url) => this.onWebNavigate(url);
     Account.on(() => this.refresh());
+    Account.on(() => { if (Account.user?.id && this._savedPulled?.id !== Account.user.id) this.pullSavedLinks(true); });
+    Account.beforeSignOut = () => this.savedSync().flush();
+    Account.onSignedOut = (id) => { this._savedPulled = null; this.savedSync().signedOut(id); this.renderSavedLinks(); };
     await this.activate(localStorage.getItem('sahra.active'));
     RoomUI.render();
     let state = 'local';
@@ -210,6 +213,7 @@ const App = {
     if (name === 'screen') this.loadScreenSources();
     if (name === 'playlists') this.renderAccounts();
     if (name === 'settings') this.renderSettings();
+    if (name === 'link') this.pullSavedLinks();
     // Phones: no automatic keyboard over half the screen; the Paste button and the box are a tap away.
     if (name === 'link' && !document.documentElement.classList.contains('touch')) setTimeout(() => $('#linkInput').focus(), 80);
     if (name === 'together' && Room.inRoom) this.toggleDrawer(true);
@@ -1242,6 +1246,7 @@ const App = {
     $('#linkSave').title = t('sl.save');
     this.renderRecentLinks();
     this.renderSavedLinks();
+    this.pullSavedLinks();
   },
 
   /** Every video the page loads is kept (a page can hold several); false when it is one already known. */
@@ -1409,7 +1414,23 @@ const App = {
   },
 
   // ---------- Saved links + folders (Any link) ----------
-  savedStore() { return (this._savedStore ||= SavedLinks.createStore()); },
+  savedStore() { return (this._savedStore ||= SavedLinks.createStore(undefined, () => this.savedSync().schedule())); },
+  /** Saved links follow the account (pulled on sign-in and when the Links screen opens, pushed on each change). */
+  savedSync() {
+    return (this._savedSync ||= SavedLinks.createSync({
+      store: this.savedStore(),
+      userId: () => Account.user?.id || null,
+      remote: { pull: () => Account.pullSavedLinks(), push: (st) => Account.pushSavedLinks(st) },
+    }));
+  },
+  pullSavedLinks(force) {
+    const id = Account.user?.id;
+    if (!id) return;
+    const now = Date.now();
+    if (!force && this._savedPulled?.id === id && now - this._savedPulled.at < 30000) return;
+    this._savedPulled = { id, at: now };
+    this.savedSync().pull().then((changed) => { if (changed) this.renderSavedLinks(); });
+  },
 
   renderSavedLinks() {
     const box = $('#savedLinks');
