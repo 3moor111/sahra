@@ -429,18 +429,25 @@ const Music = {
     if (!box.isConnected) return;
     if ($('#musicSearch').value.trim().length >= 2) return;
     body.innerHTML = '';
-    const rows = el('div', { class: 'rows', style: 'margin-top:0' });
+    const rows = el('div', { class: 'rows music-home', style: 'margin-top:0' });
     body.append(rows);
-    // Your own music first (liked songs, playlists, artists you follow), when YouTube is connected.
+    // Laid out like YouTube Music's home, signed in or not: Listen again (what you played here), Quick picks,
+    // then your playlists and artists when your account is connected, then the rest of YouTube Music's shelves.
+    const again = this.history().slice(0, 16);
+    if (again.length >= 4) rows.append(this.listenAgain(again));
     const mine = el('div', { class: 'music-mine' });
+    let rest = shelves;
+    const qi = shelves.findIndex((s) => { const songs = s.items.filter((x) => x.kind === 'song'); return songs.length >= 8 && songs.length === s.items.length; });
+    if (qi >= 0) { rows.append(this.quickPicks(shelves[qi].title, shelves[qi].items)); rest = shelves.filter((_, i) => i !== qi); }
     rows.append(mine);
     this.renderMine(mine);
-    let picked = false;
-    for (const s of shelves) {
-      const songs = s.items.filter((x) => x.kind === 'song');
-      if (!picked && songs.length >= 8 && songs.length === s.items.length) { picked = true; rows.append(this.quickPicks(s.title, songs)); continue; }
-      rows.append(this.shelf(s.title, s.items));
-    }
+    for (const s of rest) rows.append(this.shelf(s.title, s.items));
+  },
+
+  /** Listen again: the songs you played lately as square tiles, two rows scrolling sideways. */
+  listenAgain(songs) {
+    const grid = el('div', { class: 'la-grid' }, songs.map((s, i) => this.card(s, i, songs)));
+    return el('section', { class: 'row la' }, el('div', { class: 'row-head' }, el('h3', {}, t('music.listenAgain'))), grid);
   },
 
   /** Songs in columns of four, scrolling sideways: many songs to pick from at a glance. */
@@ -514,6 +521,7 @@ const Music = {
       localStorage.setItem('sahra.musicLib', k);
       chips.querySelectorAll('.chip').forEach((c) => { c.classList.toggle('active', c.dataset.k === k); c.setAttribute('aria-pressed', String(c.dataset.k === k)); });
       view.replaceChildren();
+      view.classList.remove('lib-in'); void view.offsetWidth; view.classList.add('lib-in'); // a soft change between parts
       if (k === 'playlists') {
         // Liked songs come first, as their own tile, like in music apps.
         const tiles = liked.length ? [{ likedPseudo: true, title: t('music.likedSongs'), subtitle: t('music.songsN', { n: liked.length }) }, ...lists] : lists;
@@ -543,13 +551,20 @@ const Music = {
   },
 
   async renderMine(box) {
-    const st = await YouTube.loadStatus();
+    const st = YouTube.status?.signedIn ? YouTube.status : await YouTube.loadStatus();
     this.renderSignIn();
     if (!st.signedIn) return;
     const [liked, lists, artists] = await Promise.all([YouTube.likedSongs().catch(() => []), YouTube.musicPlaylists().catch(() => []), YouTube.artists().catch(() => [])]);
     if (!box.isConnected) return;
-    if (liked.length) box.append(this.shelf(t('music.likedSongs'), liked));
-    if (lists.length) box.append(this.shelf(t('music.yourPlaylists'), lists));
+    // Your playlists start with Liked songs as its own tile, as in YouTube Music.
+    const tiles = liked.length ? [{ likedPseudo: true, kind: 'liked', title: t('music.likedSongs'), subtitle: t('music.songsN', { n: liked.length }) }, ...lists] : lists;
+    if (tiles.length) {
+      const strip = el('div', { class: 'strip' }, tiles.map((it, i) => it.likedPseudo
+        ? el('button', { class: 'music-card', type: 'button', style: `--i:${i}`, onclick: () => { localStorage.setItem('sahra.musicLib', 'songs'); this.renderView('library'); } },
+            el('div', { class: 'music-art liked-art' }, icon('i-star')), el('span', { class: 'music-title' }, it.title), el('span', { class: 'music-sub' }, it.subtitle))
+        : this.card(it, i, lists)));
+      box.append(el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, t('music.yourPlaylists'))), strip));
+    }
     if (artists.length) box.append(this.shelf(t('music.yourArtists'), artists));
   },
 

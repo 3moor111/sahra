@@ -35,6 +35,8 @@ contextBridge.exposeInMainWorld('sahra', {
   fullscreen: (on) => ipcRenderer.invoke('window:fs', on),
   onFullscreen: (fn) => ipcRenderer.on('window:fs', (_e, v) => fn(v)),
   onMediaFound: (fn) => ipcRenderer.on('media:found', (_e, d) => fn(d)),
+  // A link clicked on a website that opens a new tab: Sahra opens it as a tab of its own page view.
+  onOpenTab: (fn) => ipcRenderer.on('web:open-tab', (_e, d) => fn(d)),
   mediaPrepare: (info) => ipcRenderer.invoke('media:prepare', info),
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   platform: () => ipcRenderer.invoke('platform'),

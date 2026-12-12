@@ -106,6 +106,32 @@ const HistoryCore = {
   },
 
   /** Episodes of a series in watching order: [{ season, ep }] from Xtream's { '1': [...], '2': [...] }. */
+  EPS_MAX: 200,
+
+  /** Each episode's own place, kept in the series' one row as a list of [streamId, position, duration],
+   *  newest last (a list, since object keys that are numbers lose their order). Returns a new list with
+   *  this episode's place updated; 0 seconds keeps a place already saved (opening an episode again does
+   *  not wipe how far it was watched). The oldest are dropped past EPS_MAX. */
+  mergeEps(eps, id, position, duration) {
+    const list = Array.isArray(eps) ? eps.filter((e) => Array.isArray(e) && e.length >= 3) : [];
+    if (id === undefined || id === null || id === '') return list;
+    const k = String(id), pos = Math.floor(Number(position) || 0), dur = Number.isFinite(Number(duration)) ? Math.floor(Number(duration)) : 0;
+    const had = list.find((e) => String(e[0]) === k);
+    if (pos <= 0 && had) return list;
+    const out = list.filter((e) => String(e[0]) !== k);
+    out.push([k, pos, dur]);
+    return out.slice(-HistoryCore.EPS_MAX);
+  },
+
+  /** How far one episode of a series was watched, 0 to 100 (0: not started or not known). */
+  epPct(row, id) {
+    const src = (row && row.source) || {}, k = String(id);
+    const e = Array.isArray(src.eps) && src.eps.find((x) => Array.isArray(x) && String(x[0]) === k);
+    if (e && e[2] > 0) return Math.min(100, (e[1] / e[2]) * 100);
+    if (String(src.streamId) === k && row.duration > 0) return Math.min(100, (row.position / row.duration) * 100);
+    return 0;
+  },
+
   episodeOrder(seasons) {
     const out = [];
     for (const s of Object.keys(seasons || {}).sort((a, b) => Number(a) - Number(b))) {

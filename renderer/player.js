@@ -238,7 +238,7 @@ class WebAdapter {
       if (id) { toast(t('yt.notEmbeddable'), 5000); this.ready = false; this.view.loadURL('https://www.youtube.com/watch?v=' + id); }
     }, 14000);
 
-    w.addEventListener('dom-ready', () => { this.ready = true; try { this.wcId = w.getWebContentsId(); } catch {} this.onHistory(); });
+    w.addEventListener('dom-ready', () => { this.ready = true; try { this.mainWcId = w.getWebContentsId(); if (!this.active) this.wcId = this.mainWcId; } catch {} if (!this.active) this.onHistory(); });
     w.addEventListener('ipc-message', (e) => {
       const d = e.args[0] || {};
       // A length known later means it is not live (it can be unknown for a moment when the video first appears).
@@ -292,7 +292,9 @@ class WebAdapter {
       else if (this.goingForward) { this.goingForward = false; tr.push(this.ahead.pop() || e.url); }
       else if (!this.ready) tr[tr.length - 1] = e.url;
       else if (e.url !== tr[tr.length - 1]) { tr.push(e.url); this.ahead = []; }
-      this.found = null; App.showFound(null); this.onNavigate(e.url); this.onHistory();
+      this.found = null; App.showFound(null);
+      if (!this.active) { this.onNavigate(e.url); this.onHistory(); }
+      this.paintTabs();
     };
     w.addEventListener('did-navigate', nav);
     w.addEventListener('did-navigate', () => { this.vf = null; }); // a new page: find its video again
@@ -320,7 +322,81 @@ class WebAdapter {
     if (r.at - this.last.time > 15) { this.apply({ time: r.at, paused: false }); this.resumeCheck = { to: r.at, at: Date.now() + 4000, tries: 1 }; }
   }
 
+  // ---------- Tabs ----------
+  // A link the person clicks that opens a new tab opens here as another tab, like a browser. The first tab
+  // keeps the film and the room; the others are for browsing (a video found there can still be played).
+  /** The page view shown now: the first tab, or another one. */
+  get navView() { return this.active ? this.active.view : this.view; }
+
+  openTab(url) {
+    if (!this.view?.isConnected) return;
+    this.tabs = this.tabs || [];
+    if (this.tabs.length >= 8) { toast(t('web.tabsFull')); return; }
+    const w = el('webview', { src: url, allowpopups: true, partition: 'persist:web', class: 'web-tab' });
+    const tab = { view: w, url, title: hostOf(url), ready: false };
+    w.addEventListener('dom-ready', () => {
+      tab.ready = true;
+      try { tab.wcId = w.getWebContentsId(); } catch {}
+      if (this.active === tab) { this.wcId = tab.wcId; this.onHistory(); }
+    });
+    w.addEventListener('page-title-updated', (e) => { tab.title = e.title || tab.title; this.paintTabs(); });
+    const nav = (e) => {
+      if (e.isMainFrame === false) return;
+      tab.url = e.url;
+      if (this.active === tab) { this.found = null; App.showFound(null); this.onNavigate(e.url); this.onHistory(); }
+      this.paintTabs();
+    };
+    w.addEventListener('did-navigate', nav);
+    w.addEventListener('did-navigate-in-page', nav);
+    w.addEventListener('enter-html-full-screen', () => this.siteFull?.(true));
+    w.addEventListener('leave-html-full-screen', () => this.siteFull?.(false));
+    this.view.parentElement.append(w);
+    this.tabs.push(tab);
+    this.showTab(tab);
+  }
+
+  /** Show a tab (null: the first one, with the film). */
+  showTab(tab) {
+    this.active = tab || null;
+    this.view.classList.toggle('tab-away', !!tab);
+    for (const x of this.tabs || []) x.view.classList.toggle('tab-away', x !== tab);
+    this.wcId = tab ? tab.wcId : this.mainWcId;
+    this.found = null; App.showFound(null);
+    let u = '';
+    try { u = this.navView.getURL?.() || ''; } catch {}
+    this.onNavigate(u || (tab ? tab.url : this.trail[this.trail.length - 1]));
+    this.onHistory();
+    this.updateClean(this.last.prompt);
+    this.paintTabs();
+  }
+
+  closeTab(tab) {
+    const i = (this.tabs || []).indexOf(tab);
+    if (i < 0) return;
+    this.tabs.splice(i, 1);
+    tab.view.remove();
+    if (this.active === tab) this.showTab(this.tabs[i - 1] || null);
+    else this.paintTabs();
+  }
+
+  /** The row of tabs under the bar, shown only while more than one tab is open. */
+  paintTabs() {
+    const screen = $('#s-player');
+    let strip = $('#webTabs');
+    const many = !!this.tabs?.length && Player.adapter === this;
+    screen.classList.toggle('has-tabs', many);
+    if (!many) { strip?.remove(); return; }
+    if (!strip) { strip = el('div', { id: 'webTabs', class: 'web-tabs', role: 'tablist' }); $('#s-player .player-top').after(strip); }
+    let firstTitle = '';
+    try { firstTitle = Player.source?.title || this.meta?.title || hostOf(this.view.getURL?.() || ''); } catch {}
+    const chip = (tab, title) => el('div', { class: 'web-tab-chip' + (this.active === tab ? ' on' : ''), role: 'tab', title },
+      el('button', { type: 'button', class: 'wtc-name', onclick: () => this.showTab(tab) }, title || '…'),
+      tab ? el('button', { type: 'button', class: 'wtc-x', 'aria-label': t('web.closeTab'), title: t('web.closeTab'), onclick: (e) => { e.stopPropagation(); this.closeTab(tab); } }, '×') : null);
+    strip.replaceChildren(chip(null, firstTitle), ...this.tabs.map((x) => chip(x, x.title || hostOf(x.url))));
+  }
+
   canGoBack() {
+    if (this.active) { try { return this.active.ready && this.active.view.canGoBack(); } catch { return false; } }
     if (!this.ready) return false;
     try { if (typeof this.view.canGoBack === 'function') return this.view.canGoBack(); } catch {}
     return this.trail.length > 1;
@@ -329,6 +405,7 @@ class WebAdapter {
   /** Back one page inside the website, without leaving it. */
   goBack() {
     if (!this.canGoBack()) return false;
+    if (this.active) { this.active.view.goBack(); return true; }
     if (typeof this.view.goBack === 'function') this.view.goBack();
     else {
       this.goingBack = true;
@@ -341,6 +418,7 @@ class WebAdapter {
   }
 
   canGoForward() {
+    if (this.active) { try { return this.active.ready && this.active.view.canGoForward(); } catch { return false; } }
     if (!this.ready) return false;
     try { if (typeof this.view.canGoForward === 'function') return this.view.canGoForward(); } catch {}
     return this.ahead.length > 0;
@@ -349,6 +427,7 @@ class WebAdapter {
   /** Forward again to a page left with "previous page". */
   goForward() {
     if (!this.canGoForward()) return false;
+    if (this.active) { this.active.view.goForward(); return true; }
     if (typeof this.view.goForward === 'function') this.view.goForward();
     else {
       this.goingForward = true;
@@ -390,7 +469,7 @@ class WebAdapter {
   /** A whole film or episode is playing on a streaming platform (not a trailer or a preview on its pages). */
   get cleanReady() {
     if (window.Capacitor) return false; // Android's web view does not carry out the bar's presses yet
-    if (!Player.source?.platform || Player.adapter !== this || !this.attached) return false;
+    if (!Player.source?.platform || Player.adapter !== this || !this.attached || this.active) return false;
     const d = this.last.duration;
     if (!(Number.isFinite(d) && d >= 300)) return false;
     return !this.isNetflix || /\/watch\//.test(this.view.getURL?.() || '');
@@ -497,6 +576,11 @@ class WebAdapter {
     if (this.controls) { this.controls.destroy(); this.controls = null; }
     $('#s-player').classList.remove('clean');
     App.showClean?.(false, false);
+    for (const x of this.tabs || []) x.view.remove();
+    this.tabs = [];
+    this.active = null;
+    $('#webTabs')?.remove();
+    $('#s-player').classList.remove('has-tabs');
     this.view.remove();
   }
 }

@@ -18,13 +18,18 @@ test('compare reads versions as numbers', () => {
   assert.equal(W.compare('0.5.4', '0.6.0'), -1);
 });
 
-test('every version with notes has both languages, same length', () => {
+test('every card has an animation and a title and text in both languages', () => {
   for (const [v, n] of Object.entries(W.NOTES)) {
-    assert.ok(n.ar.length && n.en.length, v);
-    assert.equal(n.ar.length, n.en.length, v);
+    assert.ok(n.items.length, v);
+    for (const it of n.items) {
+      assert.match(it.a, /^[a-z]+$/, v);
+      for (const l of ['ar', 'en']) { assert.equal(it[l].length, 2, `${v} ${it.a} ${l}`); assert.ok(it[l][0] && it[l][1], `${v} ${it.a} ${l}`); }
+    }
   }
-  assert.equal(W.notesFor(current, 'ar'), W.NOTES[current].ar);
-  assert.equal(W.notesFor(current, 'fr'), W.NOTES[current].en);
+  const ar = W.notesFor(current, 'ar');
+  assert.equal(ar.length, W.NOTES[current].items.length);
+  assert.deepEqual(ar[0], { a: W.NOTES[current].items[0].a, title: W.NOTES[current].items[0].ar[0], text: W.NOTES[current].items[0].ar[1] });
+  assert.equal(W.notesFor(current, 'fr')[0].title, W.NOTES[current].items[0].en[0]);
   assert.equal(W.notesFor('9.9.9', 'en'), null);
 });
 
@@ -54,7 +59,7 @@ test('the current app version has notes', () => {
 
 test('a test build (0.6.0-test.3) shows the notes of 0.6.0, once', () => {
   assert.equal(W.base('0.6.0-test.3'), '0.6.0');
-  assert.equal(W.notesFor(current + '-test.3', 'en'), W.NOTES[current].en);
+  assert.deepEqual(W.notesFor(current + '-test.3', 'en'), W.notesFor(current, 'en'));
   const s = storage({ [W.SEEN_KEY]: '0.5.4' });
   assert.equal(W.check(current + '-test.3', s), true);
   assert.equal(s._data[W.SEEN_KEY], current);

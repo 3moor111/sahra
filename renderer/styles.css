@@ -1447,7 +1447,7 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 /* ---------- What's new (renderer/whatsnew.js) ---------- */
 .wn-back { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: rgb(0 0 0 / 0.55); animation: wnFade var(--mid) var(--ease); }
 .wn-back.closing { opacity: 0; transition: opacity 0.2s; }
-.wn-card { width: min(520px, 100%); max-height: min(80vh, 640px); overflow: auto; border-radius: 22px; padding: 26px 26px 20px; display: flex; flex-direction: column; gap: 16px; animation: wnRise var(--mid) var(--ease); }
+.wn-card { width: min(760px, 100%); max-height: min(86vh, 760px); overflow: auto; border-radius: 22px; padding: 26px 26px 20px; display: flex; flex-direction: column; gap: 16px; animation: wnRise var(--mid) var(--ease); }
 .wn-head { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .wn-head h2 { font-size: 24px; font-weight: 700; }
 .wn-badge { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--red); color: #fff; }
@@ -1457,3 +1457,129 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 @keyframes wnFade { from { opacity: 0; } }
 @keyframes wnRise { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
 @media (prefers-reduced-motion: reduce) { .wn-back, .wn-card { animation: none; } }
+
+/* Tabs in the page view: a row under the bar while more than one tab is open */
+.stage webview.web-tab { position: absolute; inset: 0; }
+.stage webview.tab-away { visibility: hidden; pointer-events: none; }
+.web-tabs { position: absolute; top: 64px; inset-inline: 0; height: 40px; display: flex; gap: 6px; align-items: center; padding: 0 12px; overflow-x: auto; scrollbar-width: none; background: var(--bg); border-bottom: 1px solid var(--line); z-index: 5; }
+.web-tabs::-webkit-scrollbar { display: none; }
+.web-tab-chip { display: flex; align-items: center; max-width: 220px; min-width: 0; height: 30px; border-radius: 10px; background: rgba(255,255,255,.05); color: var(--muted); transition: background var(--fast, .15s) ease, color var(--fast, .15s) ease; animation: tab-in .22s var(--ease, ease) both; }
+.web-tab-chip.on { background: rgba(255,255,255,.14); color: var(--text); }
+.web-tab-chip:hover { background: rgba(255,255,255,.1); }
+.wtc-name { flex: 1; min-width: 0; padding: 0 10px; height: 100%; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.wtc-x { width: 24px; height: 24px; margin-inline-end: 3px; border-radius: 7px; border: 0; background: none; color: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.wtc-x:hover { background: rgba(255,255,255,.15); color: var(--text); }
+@keyframes tab-in { from { opacity: 0; transform: translateY(-4px) scale(.96); } to { opacity: 1; transform: none; } }
+#s-player.web-mode.has-tabs .stage { top: 104px; }
+#s-player.web-mode.has-tabs.clean .stage, #s-player.web-mode.has-tabs.site-full .stage { top: 0; }
+#s-player.clean .web-tabs, #s-player.site-full .web-tabs, #s-player:not(.web-mode) .web-tabs { display: none; }
+
+/* Music: the library's chips and tiles line up with the Home / Explore / Library tabs above them */
+.music-chips { padding-inline: 48px; scroll-padding-inline: 48px; }
+.music-lib-view > .music-grid { padding: 0 48px 48px; }
+@media (max-width: 640px) { .music-tabs, .music-chips, .music-note, .music-lib-head, .music-detail-head, .music-lib-view > .music-grid { padding-inline: 16px; } }
+
+/* The episodes list in the player starts below the top bar, so the bar's settings button never covers its close button */
+#s-player.vfull .vp-eps, #s-player.clean .vp-eps, #s-player.web-mode .vp-eps { top: 76px; }
+
+/* Every episode shows how far it was watched */
+.ep-bar.done > i { background: rgba(255,255,255,.7); }
+.vp-ep { position: relative; }
+.vp-ep-bar { position: absolute; inset: auto 12px 4px 52px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
+.vp-ep-bar > i { display: block; height: 100%; background: var(--red); }
+
+/* Add a link from inside a folder */
+.sl-add-here { display: flex; align-items: center; gap: 8px; width: calc(100% - 16px); margin: 4px 8px 10px; padding: 9px 12px; border-radius: 12px; border: 1px dashed var(--line-2); background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; transition: color var(--fast, .15s), border-color var(--fast, .15s), background var(--fast, .15s); }
+.sl-add-here:hover { color: var(--text); border-color: var(--muted); background: rgba(255,255,255,.04); }
+.sl-add-here .ic { width: 16px; height: 16px; }
+.sl-add-row { padding: 6px 8px 10px; animation: tab-in .2s var(--ease, ease) both; }
+
+/* Smoother changes: history filter chips, leaving a film or series, the Music library parts */
+.chip { transition: background var(--fast), border-color var(--fast), color var(--fast), transform var(--fast); }
+.chip:active { transform: scale(.96); }
+.cw-row { transition: opacity .15s ease, transform .15s ease; }
+.cw-row.cw-fading { opacity: 0; transform: translateY(6px); }
+.cw-switch .cw-item { animation: cw-switch-in .34s var(--ease) both; animation-delay: calc(var(--i, 0) * 28ms); }
+@keyframes cw-switch-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+.detail.leaving { animation: detail-out .24s var(--ease) forwards; pointer-events: none; }
+@keyframes detail-out { to { opacity: 0; transform: translateX(calc(var(--dir, 1) * 28px)) scale(.985); } }
+[dir="rtl"] .detail.leaving { --dir: -1; }
+.music-lib-view.lib-in > * { animation: cw-switch-in .32s var(--ease) both; }
+::view-transition-old(root) { animation: 200ms var(--ease) both vt-out; }
+
+/* Music home, laid out like YouTube Music: Listen again as square tiles in two rows */
+.la-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-auto-columns: 150px; gap: 18px 16px; overflow-x: auto; scrollbar-width: none; padding: 6px 48px 14px; scroll-padding-inline: 48px; }
+.la-grid::-webkit-scrollbar { display: none; }
+.la-grid .music-card { width: auto; }
+@media (max-width: 640px) { .la-grid { padding-inline: 16px; grid-auto-columns: 128px; } }
+
+/* What's new: a card for each change, each with a small looping animation that shows it */
+.wn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.wn-item { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 16px; background: rgb(var(--fg-rgb) / 0.05); border: 1px solid var(--line); animation: wnRise .4s var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
+.wn-item b { font-size: 15px; }
+.wn-item p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.wn-art { position: relative; display: block; height: 78px; margin-bottom: 4px; border-radius: 12px; overflow: hidden; background: rgb(var(--fg-rgb) / 0.05); --wa: var(--red); }
+.wn-art > span, .wn-art svg { position: absolute; }
+.wn-art .ic { width: 100%; height: 100%; }
+/* episodes: three rows, each filling to its own place */
+.a-eps .wa-row { position: relative; display: block; inset-inline: 12px; height: 16px; }
+.a-eps .wa-row:nth-child(1) { top: 10px; } .a-eps .wa-row:nth-child(2) { top: 31px; } .a-eps .wa-row:nth-child(3) { top: 52px; }
+.a-eps .wa-num { position: absolute; inset-inline-start: 0; top: 0; font-size: 11px; color: var(--muted); }
+.a-eps .wa-line, .a-eps .wa-fill { position: absolute; inset-inline-start: 18px; top: 7px; height: 4px; border-radius: 4px; }
+.a-eps .wa-line { inset-inline-end: 0; background: rgb(var(--fg-rgb) / 0.15); }
+.a-eps .wa-fill { width: 0; background: var(--wa); animation: wa-fill 3s var(--ease) infinite; }
+.a-eps .wa-row:nth-child(1) .wa-fill { --to: 82%; } .a-eps .wa-row:nth-child(2) .wa-fill { --to: 40%; animation-delay: .3s; } .a-eps .wa-row:nth-child(3) .wa-fill { --to: 12%; animation-delay: .6s; }
+@keyframes wa-fill { 0% { width: 0; } 45%, 85% { width: var(--to, 60%); } 100% { width: 0; } }
+/* resume: a bar fills, then play */
+.a-resume .wa-track { inset: auto 16px 22px 16px; height: 5px; border-radius: 5px; background: rgb(var(--fg-rgb) / 0.15); }
+.a-resume .wa-prog { position: absolute; inset-block: 0; inset-inline-start: 0; width: 0; border-radius: 5px; background: var(--wa); animation: wa-fill 3.2s var(--ease) infinite; --to: 64%; }
+.a-resume .wa-play { top: 12px; inset-inline-start: calc(50% - 14px); width: 28px; height: 28px; color: var(--text); animation: wa-pop 3.2s var(--ease) infinite; }
+@keyframes wa-pop { 0%, 40% { transform: scale(.6); opacity: 0; } 55% { transform: scale(1.15); opacity: 1; } 65%, 90% { transform: scale(1); opacity: 1; } 100% { opacity: 0; } }
+/* clean names: a long messy line becomes a short clean one */
+.a-clean .wa-messy, .a-clean .wa-neat { top: 33px; inset-inline-start: 16px; height: 10px; border-radius: 5px; }
+.a-clean .wa-messy { width: calc(100% - 32px); background: repeating-linear-gradient(90deg, rgb(var(--fg-rgb) / .25) 0 10px, transparent 10px 14px); animation: wa-shrink 3s var(--ease) infinite; }
+.a-clean .wa-neat { width: 44%; background: var(--wa); opacity: 0; animation: wa-show 3s var(--ease) infinite; }
+@keyframes wa-shrink { 0%, 30% { width: calc(100% - 32px); opacity: 1; } 55%, 100% { width: 44%; opacity: 0; } }
+@keyframes wa-show { 0%, 45% { opacity: 0; } 60%, 90% { opacity: 1; } 100% { opacity: 0; } }
+/* ads blocked: an ad card slides in over the page and is stopped */
+.a-adblock .wa-page { inset: 12px 30px; border-radius: 8px; background: rgb(var(--fg-rgb) / .1); }
+.a-adblock .wa-ad { width: 46px; height: 30px; top: 24px; inset-inline-end: 38px; border-radius: 6px; background: rgb(var(--fg-rgb) / .4); animation: wa-ad 3s var(--ease) infinite; }
+.a-adblock .wa-shield { width: 26px; height: 26px; top: 26px; inset-inline-end: 48px; padding: 4px; border-radius: 50%; background: var(--wa); color: #fff; animation: wa-pop 3s var(--ease) infinite; }
+@keyframes wa-ad { 0% { transform: translateY(-50px); opacity: 0; } 25% { transform: none; opacity: 1; } 55% { transform: none; opacity: 1; } 75%, 100% { transform: scale(.4); opacity: 0; } }
+/* tabs: tabs appear one by one over a window */
+.a-tabs .wa-win { inset: 26px 14px 10px; border-radius: 0 8px 8px 8px; background: rgb(var(--fg-rgb) / .1); }
+.a-tabs .wa-tab { top: 14px; width: 30%; height: 14px; border-radius: 6px 6px 0 0; background: rgb(var(--fg-rgb) / .2); opacity: 0; animation: wa-tabin 3.6s var(--ease) infinite; }
+.a-tabs .t1 { inset-inline-start: 14px; animation-delay: 0s; } .a-tabs .t2 { inset-inline-start: calc(14px + 31%); animation-delay: .5s; } .a-tabs .t3 { inset-inline-start: calc(14px + 62%); animation-delay: 1s; background: var(--wa); }
+@keyframes wa-tabin { 0% { opacity: 0; transform: translateY(6px); } 15%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+/* signed in: a tile gets its check */
+.a-signed .wa-tile { top: 14px; inset-inline-start: calc(50% - 30px); width: 60px; height: 50px; border-radius: 10px; background: rgb(var(--fg-rgb) / .15); }
+.a-signed .wa-check { top: 8px; inset-inline-start: calc(50% + 18px); width: 20px; height: 20px; border-radius: 50%; background: #2fbf71; animation: wa-pop 2.6s var(--ease) infinite; }
+.a-signed .wa-check::after { content: ''; position: absolute; left: 6px; top: 4px; width: 5px; height: 9px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+/* links on your account: a dot goes up to the cloud and down to two devices */
+.a-cloud .wa-cloud { top: 8px; inset-inline-start: calc(50% - 22px); width: 44px; height: 22px; border-radius: 22px; background: rgb(var(--fg-rgb) / .3); }
+.a-cloud .wa-dev { bottom: 8px; width: 26px; height: 18px; border-radius: 4px; background: rgb(var(--fg-rgb) / .15); }
+.a-cloud .d1 { inset-inline-start: 22%; } .a-cloud .d2 { inset-inline-end: 22%; }
+.a-cloud .wa-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--wa); inset-inline-start: calc(22% + 9px); bottom: 14px; animation: wa-sync 3s var(--ease) infinite; }
+@keyframes wa-sync { 0% { transform: none; opacity: 0; } 10% { opacity: 1; } 45% { transform: translate(calc(var(--d, 1) * 32px), -44px); } 90% { transform: translate(calc(var(--d, 1) * 64px), 0); opacity: 1; } 100% { opacity: 0; } }
+[dir="rtl"] .a-cloud .wa-dot { --d: -1; }
+/* music: an equalizer */
+.a-music .wa-bar { bottom: 16px; width: 8px; border-radius: 4px; background: var(--wa); height: 14px; animation: wa-eq 1s ease-in-out infinite alternate; }
+.a-music .b1 { inset-inline-start: calc(50% - 32px); } .a-music .b2 { inset-inline-start: calc(50% - 18px); animation-delay: .2s; } .a-music .b3 { inset-inline-start: calc(50% - 4px); animation-delay: .4s; } .a-music .b4 { inset-inline-start: calc(50% + 10px); animation-delay: .1s; } .a-music .b5 { inset-inline-start: calc(50% + 24px); animation-delay: .3s; }
+@keyframes wa-eq { to { height: 46px; } }
+/* trending: a line that climbs */
+.a-trending .wa-trend { inset: 8px 16px; width: calc(100% - 32px); height: calc(100% - 16px); }
+.a-trending polyline { fill: none; stroke: var(--wa); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 160; stroke-dashoffset: 160; animation: wa-draw 3s var(--ease) infinite; }
+@keyframes wa-draw { 50%, 85% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+/* settings: a turning gear */
+.a-settings .wa-gear { top: 17px; inset-inline-start: calc(50% - 22px); width: 44px; height: 44px; color: var(--text); animation: wa-spin 4s linear infinite; }
+@keyframes wa-spin { to { transform: rotate(360deg); } }
+/* account: a person and a key */
+.a-account .wa-person { top: 14px; inset-inline-start: calc(50% - 26px); width: 34px; height: 34px; border-radius: 50%; background: rgb(var(--fg-rgb) / .25); box-shadow: 0 30px 0 6px rgb(var(--fg-rgb) / .15); }
+.a-account .wa-key { top: 34px; inset-inline-start: calc(50% + 10px); width: 22px; height: 8px; border-radius: 4px; background: var(--wa); animation: wa-key 2.6s var(--ease) infinite; }
+.a-account .wa-key::before { content: ''; position: absolute; inset-inline-start: -8px; top: -4px; width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--wa); box-sizing: border-box; }
+@keyframes wa-key { 0%, 20% { transform: translateX(12px); opacity: 0; } 45%, 70% { transform: none; opacity: 1; } 80% { transform: rotate(-30deg); } 100% { opacity: 0; } }
+/* smoother: a ball that glides */
+.a-smooth .wa-ball { top: 31px; inset-inline-start: 18px; width: 16px; height: 16px; border-radius: 50%; background: var(--wa); animation: wa-glide 2.4s cubic-bezier(.65,0,.35,1) infinite alternate; }
+@keyframes wa-glide { to { transform: translateX(calc(var(--d, 1) * 130px)); } }
+[dir="rtl"] .a-smooth .wa-ball { --d: -1; }
+@media (prefers-reduced-motion: reduce) { .wn-art *, .wn-item { animation: none !important; } }

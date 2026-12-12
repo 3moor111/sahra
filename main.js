@@ -164,6 +164,13 @@ function popupHandler(wc) {
   wc.setWindowOpenHandler(({ url, disposition, features }) => {
     const what = PopupPolicy.decide({ url, from: wc.getURL(), disposition, features, gesture: gestures.get(wc.id) });
     if (what === 'same') { try { wc.loadURL(url); } catch {} return { action: 'deny' }; }
+    if (what === 'tab') {
+      // A link the person clicked that opens a new tab: a new tab in Sahra's own page view, like a browser.
+      gestures.delete(wc.id);
+      if (win && !win.isDestroyed()) win.webContents.send('web:open-tab', { url, from: wc.id });
+      else { try { wc.loadURL(url); } catch {} }
+      return { action: 'deny' };
+    }
     if (what !== 'window') { diag('pop-up dropped', (() => { try { return new URL(url).hostname; } catch { return '?'; } })()); return { action: 'deny' }; }
     gestures.delete(wc.id); // one click, one window
     const size = (k, d) => Math.min(Math.max(+((features || '').match(new RegExp(k + '\\s*=\\s*(\\d+)', 'i')) || [])[1] || d, 320), 1400);
@@ -318,7 +325,8 @@ ipcMain.on('stream:signedin', (e) => {
 // however the sign-in was made (also before this version, and with Google or a phone number).
 const LOGIN_COOKIES = {
   netflix: { domain: 'netflix.com', names: ['NetflixId', 'SecureNetflixId'] },
-  prime: { domain: 'amazon.com', names: ['at-main', 'sess-at-main', 'x-main'] },
+  // Amazon names its sign-in cookies by region (at-main, at-acbeg, sess-at-acbae…) and Prime Video adds -av.
+  prime: { domain: ['amazon.com', 'primevideo.com'], names: /^(sess-)?at-(main|acb\w*)(-av)?$|^x-(main|acb\w*)(-av)?$/ },
   apple: { domain: 'apple.com', names: ['myacinfo', 'media-user-token'] },
   yango: { domain: 'yango.com', names: ['Session_id'] },
 };
@@ -327,7 +335,9 @@ async function streamLoginsNow() {
   const jar = session.fromPartition(WEB_PARTITION).cookies;
   await Promise.all(Object.entries(LOGIN_COOKIES).map(async ([id, c]) => {
     try {
-      const has = (await jar.get({ domain: c.domain })).some((k) => c.names.includes(k.name) && k.value);
+      const domains = [].concat(c.domain);
+      const named = (n) => (c.names instanceof RegExp ? c.names.test(n) : c.names.includes(n));
+      const has = (await Promise.all(domains.map((d) => jar.get({ domain: d })))).flat().some((k) => named(k.name) && k.value);
       if (has && !map[id]) map[id] = SIGNED_IN;
       if (!has && map[id] === SIGNED_IN) delete map[id]; // signed out on the site itself
     } catch {}
@@ -335,6 +345,8 @@ async function streamLoginsNow() {
   return map;
 }
 appHandle('stream:logins', () => streamLoginsNow());
+// The ad and adult address rules, for the page-side sweeper in webview-preload.js (it can't load files).
+ipcMain.handle('adblock:rules', () => ({ ad: PopupPolicy.AD_HOSTS.source, adult: PopupPolicy.ADULT_WORDS }));
 appHandle('stream:forget', (_e, id) => { const map = loadStreamLogins(); delete map[id]; saveStreamLogins(map); return map; });
 
 // ---------- IPC ----------
@@ -765,9 +777,12 @@ appHandle('window:fs', () => win.isFullScreen());
 // EasyList-based lists (kept on disk and refreshed online).
 function hostOf(u) { try { return new URL(u).hostname; } catch { return ''; } }
 async function setupAdblock(ses) {
-  const cache = path.join(app.getPath('userData'), 'adblock.bin');
+  // The full list: ads, trackers and the annoyance lists (pop-up overlays, "allow notifications" traps…).
+  const store = (name) => ({ path: path.join(app.getPath('userData'), name), read: fs.promises.readFile, write: fs.promises.writeFile });
   try {
-    const blocker = await ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, { path: cache, read: fs.promises.readFile, write: fs.promises.writeFile });
+    let blocker;
+    try { blocker = await ElectronBlocker.fromPrebuiltFull(fetch, store('adblock-full.bin')); }
+    catch { blocker = await ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, store('adblock.bin')); }
     // Sign-in pages stay exactly as their sites made them: no blocked requests, no injected scripts or
     // styles. Google refuses to sign in ("This browser or app may not be secure") on a page that was altered.
     const SIGN_IN = /^(accounts\.google\.[a-z.]+|accounts\.youtube\.com|myaccount\.google\.com|appleid\.apple\.com|login\.live\.com|login\.microsoftonline\.com)$/;
@@ -780,7 +795,16 @@ async function setupAdblock(ses) {
       return SIGN_IN.test(hostOf(d.url)) || SIGN_IN.test(page) || SIGN_IN.test(hostOf(d.referrer || '')) || isStream(page) || isStream(hostOf(d.referrer || ''));
     };
     const { onBeforeRequest, onHeadersReceived, onInjectCosmeticFilters } = blocker;
-    blocker.onBeforeRequest = (d, cb) => (onSignIn(d) ? cb({}) : onBeforeRequest(d, cb));
+    // Known ad networks (adult ones included) and adult sites loaded inside another site's page are
+    // always cancelled, even when a list has not caught up with a new address yet.
+    const hardBlock = (d) => {
+      if (d.resourceType === 'mainFrame') return false;
+      const h = hostOf(d.url);
+      if (PopupPolicy.AD_HOSTS.test(h)) return true;
+      const page = d.webContentsId ? pageHost(d.webContentsId) : '';
+      return PopupPolicy.isAdult(h) && !PopupPolicy.isAdult(page);
+    };
+    blocker.onBeforeRequest = (d, cb) => (onSignIn(d) ? cb({}) : hardBlock(d) ? cb({ cancel: true }) : onBeforeRequest(d, cb));
     blocker.onHeadersReceived = (d, cb) => (onSignIn(d) ? cb({}) : onHeadersReceived(d, cb));
     blocker.onInjectCosmeticFilters = (e, url, msg) => (SIGN_IN.test(hostOf(url)) || isStream(hostOf(url)) ? undefined : onInjectCosmeticFilters(e, url, msg));
     blocker.enableBlockingInSession(ses);

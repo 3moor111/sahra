@@ -79,6 +79,8 @@ const EpisodesUI = {
     const cur = nav.order[nav.idx];
     const list = el('div', { class: 'vp-eps-list' });
     const sel = el('select', { class: 'input input-sm', 'aria-label': t('ep.seasonLabel') }, keys.map((k) => el('option', { value: k, selected: String(k) === String(cur.season) }, t('ep.season', { n: k }))));
+    // How far each episode was watched (the series' saved row keeps every episode's place).
+    const row = App.savedFor({ kind: 'series', id: nav.series.id, name: nav.series.name || '' });
     const render = () => {
       const eps = nav.order.filter((o) => String(o.season) === sel.value);
       list.replaceChildren(...eps.map((o) => {
@@ -87,7 +89,8 @@ const EpisodesUI = {
         return el('button', { class: 'vp-ep' + (on ? ' on' : ''), type: 'button', 'aria-current': on ? 'true' : 'false', onclick: (e) => { e.stopPropagation(); if (!on) this.play(o); } },
           el('span', { class: 'vp-ep-n num' }, String(o.ep.episode_num)),
           el('span', { class: 'vp-ep-t' }, title || t('ep.episode', { n: o.ep.episode_num })),
-          on ? el('span', { class: 'vp-ep-now' }, t('ep.now')) : null);
+          on ? el('span', { class: 'vp-ep-now' }, t('ep.now')) : null,
+          (() => { const p = row ? HistoryCore.epPct(row, o.ep.id) : 0; return p > 0.5 ? el('i', { class: 'vp-ep-bar' }, el('i', { style: `width:${p}%` })) : null; })());
       }));
       list.querySelector('.on')?.scrollIntoView({ block: 'center' });
     };

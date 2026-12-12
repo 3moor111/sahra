@@ -1,35 +1,26 @@
-/* "What's new": once after each update, a short list of what changed, in the app's language.
+/* "What's new": once after each update, a card for each change with a small animation, in the app's language.
  * Shown again from Settings > About. A fresh install sees nothing (there is nothing "new" to it).
  * Add an entry to NOTES with every version that people should hear about.
  */
 const WhatsNew = (() => {
   const SEEN_KEY = 'sahra.seenVersion';
 
+  // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
     '0.6.0': {
-      ar: [
-        'المسلسلات: زر الحلقة التالية وقائمة الحلقات داخل المشغّل.',
-        'متابعة المشاهدة: مكان واحد لكل عنوان، يفتح صفحة العمل، ويكمّل من حيث توقفت حتى لو فتحت الحلقة بنفسك.',
-        'أسماء الحلقات صارت نظيفة: اسم المسلسل ورقم الحلقة فقط.',
-        'زر الإعدادات داخل المشغّل وفي كل الشاشات، والإعدادات مقسّمة إلى أقسام.',
-        'الحساب: تغيير كلمة المرور، والخروج من كل الأجهزة، وإيميل لاسترداد كلمة المرور.',
-        'الروابط المحفوظة على حسابك، فتظهر على أي جهاز.',
-        'النوافذ المنبثقة التي تفتحها بنفسك تعمل، والإعلانات تُحجب.',
-        'الموسيقى: قوائم التشغيل تفتح كصفحة، وتصميم جديد، وزر لحساب Google.',
-        'تبويب الترند، وبحث شامل يوضح أين تجد العمل: في قائمتك أو على المنصات.',
-        'IPTV يفتح ملء الشاشة، وعلامة تسجيل الدخول على كل المنصات.',
-      ],
-      en: [
-        'Series: a Next episode button and an episode list inside the player.',
-        'Continue watching: one place per title, opens its page, and resumes even when you open the episode yourself.',
-        'Episode names are clean now: just the series and the episode number.',
-        'A settings button in the player and on every screen, and Settings split into sections.',
-        'Account: change your password, sign out of every device, and a recovery email for a forgotten password.',
-        'Saved links live on your account, so they show on any device.',
-        "Pop-ups you open yourself now work, and ad pop-ups stay blocked.",
-        'Music: playlists open as a page, a new layout, and a Google account button.',
-        'A Trending tab, and a search that shows where a title is: your playlist or the platforms.',
-        'IPTV opens full screen, and every platform shows when you are signed in.',
+      items: [
+        { a: 'eps', ar: ['الحلقات', 'زر الحلقة التالية وقائمة الحلقات داخل المشغّل، وكل حلقة تعرض لحد فين وصلت فيها.'], en: ['Episodes', 'A Next episode button and an episode list in the player, and every episode shows how far you got.'] },
+        { a: 'resume', ar: ['كمّل من مكانك', 'مكان واحد لكل مسلسل أو فيلم في متابعة المشاهدة، يفتح صفحة العمل ويكمّل من آخر حلقة فتحتها.'], en: ['Pick up where you left off', 'One place per title in Continue watching. It opens the title and resumes at the last episode you opened.'] },
+        { a: 'clean', ar: ['أسماء نظيفة', 'اسم المسلسل ورقم الحلقة بس، من غير أسماء الملفات الطويلة.'], en: ['Clean names', 'Just the series and the episode number, without long file names.'] },
+        { a: 'adblock', ar: ['حجب الإعلانات', 'الإعلانات والنوافذ والكروت الإعلانية، ومنها الإعلانات الجنسية، بتتحجب على كل المواقع.'], en: ['Ads blocked', 'Ads, pop-ups and ad cards, adult ones included, are blocked on every site.'] },
+        { a: 'tabs', ar: ['تبويبات زي المتصفح', 'أي رابط بيفتح في تبويب جديد جوه سهرة بدل نافذة صغيرة.'], en: ['Tabs like a browser', 'A link that opens a new tab now opens as a tab inside Sahra, not a small window.'] },
+        { a: 'signed', ar: ['علامة تسجيل الدخول', 'كل منصة مسجّل فيها عليها علامة، ومنها WATCH IT وأمازون برايم.'], en: ['Signed-in marks', 'Every platform you are signed in to shows a mark, WATCH IT and Prime Video included.'] },
+        { a: 'cloud', ar: ['الروابط على حسابك', 'الروابط المحفوظة بتظهر على أي جهاز، وتقدر تضيف رابط من جوه الفولدر نفسه.'], en: ['Links on your account', 'Saved links show on any device, and you can add a link from inside a folder.'] },
+        { a: 'music', ar: ['شكل يوتيوب ميوزك', 'الموسيقى بشكل يوتيوب ميوزك: استمع مرة أخرى، واختيارات سريعة، وقوائمك تفتح كصفحة.'], en: ['YouTube Music look', 'Music looks like YouTube Music: Listen again, Quick picks, and playlists that open as a page.'] },
+        { a: 'trending', ar: ['الترند وأين تشاهده', 'تبويب للترند، وبحث بيقولك العمل موجود فين: في قائمتك أو على المنصات.'], en: ['Trending and where to watch', 'A Trending tab, and a search that tells you where a title is: your playlist or the platforms.'] },
+        { a: 'settings', ar: ['الإعدادات في كل مكان', 'زر الإعدادات في كل الشاشات وجوه المشغّل، والإعدادات متقسّمة أقسام.'], en: ['Settings everywhere', 'A settings button on every screen and in the player, with Settings split into sections.'] },
+        { a: 'account', ar: ['حسابك', 'تغيير كلمة المرور، والخروج من كل الأجهزة، وإيميل لاسترداد كلمة المرور.'], en: ['Your account', 'Change your password, sign out of every device, and a recovery email for a forgotten password.'] },
+        { a: 'smooth', ar: ['حركة أنعم', 'التنقل بين الشاشات والتبويبات والخروج من الأفلام والمسلسلات بقى أنعم، وIPTV بيفتح ملء الشاشة.'], en: ['Smoother moves', 'Moving between screens and tabs, and leaving a film or series, is smoother. IPTV opens full screen.'] },
       ],
     },
   };
@@ -48,11 +39,12 @@ const WhatsNew = (() => {
     return 0;
   }
 
-  /** Notes for this version in this language, or null. */
+  /** The cards for this version in this language ([{ a, title, text }]), or null. */
   function notesFor(version, lang) {
     const n = NOTES[base(version)];
-    if (!n) return null;
-    return n[lang === 'ar' ? 'ar' : 'en'] || n.en || null;
+    if (!n || !n.items) return null;
+    const l = lang === 'ar' ? 'ar' : 'en';
+    return n.items.map((it) => { const [title, text] = it[l] || it.en; return { a: it.a, title, text }; });
   }
 
   /**

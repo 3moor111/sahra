@@ -169,6 +169,7 @@ const YouTube = {
   // ---------- Account ----------
   async loadStatus() {
     try { this.status = (await window.sahra.youtube?.status()) || { signedIn: false }; } catch { this.status = { signedIn: false }; }
+    if (this.accountSig === undefined) this.accountSig = JSON.stringify([!!this.status.signedIn, this.status.profile?.name || '', this.status.profile?.avatar || '']);
     this.renderAccount();
     // Android: Sahra was closed while the person was entering the code in the browser; show it again and keep waiting.
     if (!this.status.signedIn && this.ready && (await window.sahra.youtube?.pending?.().catch(() => false))) this.signIn();
@@ -192,6 +193,10 @@ const YouTube = {
   },
   /** After a sign-in, a switch or a sign-out: both screens show the new account's things. */
   accountChanged() {
+    // Only a real change of account draws the screens again (the same account found again changes nothing).
+    const sig = JSON.stringify([!!this.status.signedIn, this.status.profile?.name || '', this.status.profile?.avatar || '']);
+    if (sig === this.accountSig) return this.renderAccount();
+    this.accountSig = sig;
     this.renderAccount();
     this.renderHome();
     if (typeof Music !== 'undefined') { Music.rendered = false; if (App.screen === 'music') Music.renderView('home'); }
@@ -312,7 +317,12 @@ const YouTube = {
     const rows = el('div', { class: 'rows', style: 'margin-top:0' });
     const [feed, liked, lists] = await Promise.all([this.feed().catch((e) => e), this.liked().catch((e) => e), this.playlists().catch((e) => e)]);
     if (this.view !== 'home' || $('#ytSearch').value.trim().length >= 2) return;
-    if ([feed, liked, lists].some((x) => x instanceof Error && /signed-out/.test(x.message))) { this.status = { signedIn: false }; this.renderAccount(); return this.renderHome(); }
+    // One call saying "signed out" is checked against the saved sign-in first, so a passing error does not
+    // put the screens back to their signed-out look.
+    if ([feed, liked, lists].some((x) => x instanceof Error && /signed-out/.test(x.message))) {
+      const st = await this.loadStatus();
+      if (!st.signedIn) { this.accountChanged(); return; }
+    }
     body.innerHTML = '';
     if (Array.isArray(feed) && feed.length) rows.append(this.shelf(t('yt.subs'), feed.map((v, i) => this.card(v, i))));
     if (Array.isArray(liked) && liked.length) rows.append(this.shelf(t('yt.liked'), liked.map((v, i) => this.card(v, i))));

@@ -17,6 +17,62 @@ const gesture = (e) => {
 };
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, gesture, true);
 
+// ---------- Ad cards and adult pop-ups drawn inside the page ----------
+// The blocking lists stop most ads before they load. Some sites still draw their own ad cards: a box
+// fixed in a corner or over the video with a picture or frame from an ad network, or an invisible layer
+// over the whole page that opens an ad on the first click. They are removed as soon as they appear.
+// Not on sign-in pages or paid streaming platforms, which are left exactly as their sites made them.
+const LEAVE_ALONE = /(^|\.)(accounts\.google\.[a-z.]+|accounts\.youtube\.com|myaccount\.google\.com|appleid\.apple\.com|login\.live\.com|login\.microsoftonline\.com|netflix\.com|mbc\.net|shahid\.net|osnplus\.com|disneyplus\.com|primevideo\.com|amazon\.com|watchit\.com|yango\.com|apple\.com|youtube\.com|music\.youtube\.com|google\.com)$/i;
+if (!LEAVE_ALONE.test(location.hostname) && /^https?:$/.test(location.protocol)) {
+  ipcRenderer.invoke('adblock:rules').then((r) => {
+    if (!r) return;
+    const AD = new RegExp(r.ad, 'i');
+    const adultHost = (h) => r.adult.some((w) => h.includes(w));
+    const pageAdult = adultHost(location.hostname.toLowerCase());
+    const hostOfUrl = (u) => { try { return new URL(u, location.href).hostname.toLowerCase(); } catch { return ''; } };
+    const bad = (u) => { const h = hostOfUrl(u); return !!h && h !== location.hostname && (AD.test(h) || (!pageAdult && adultHost(h))); };
+    const zOf = (cs) => (cs.zIndex === 'auto' ? 0 : +cs.zIndex || 0);
+    const floating = (n) => { const cs = getComputedStyle(n); return cs.position === 'fixed' || cs.position === 'sticky' || (cs.position === 'absolute' && zOf(cs) >= 1000); };
+    const hasVideo = (n) => !!n.querySelector?.('video');
+    // The box that holds an ad: climb to the floating card around it, never past the page's body.
+    const holder = (n) => {
+      let box = n;
+      for (let up = n.parentElement, i = 0; up && up !== document.body && up !== document.documentElement && i < 6; up = up.parentElement, i++) {
+        if (hasVideo(up)) break;
+        if (floating(up)) { box = up; break; }
+      }
+      return box;
+    };
+    const drop = (n) => { try { n.remove(); } catch {} };
+    const sweep = () => {
+      if (!document.body) return;
+      for (const n of document.querySelectorAll('iframe[src], img[src], a[href], embed[src], object[data]')) {
+        const u = n.getAttribute('src') || n.getAttribute('href') || n.getAttribute('data') || '';
+        if (!bad(u)) continue;
+        if (n.tagName === 'A' && !floating(n) && !n.querySelector('img, iframe')) { n.removeAttribute('href'); continue; }
+        drop(holder(n));
+      }
+      // An invisible layer over the whole page (its only job is to catch the first click for an ad).
+      const vw = innerWidth, vh = innerHeight;
+      for (const n of document.body.querySelectorAll('body > div, body > a, body > ins, body > span')) {
+        const cs = getComputedStyle(n);
+        if (cs.position !== 'fixed' && cs.position !== 'absolute') continue;
+        const b = n.getBoundingClientRect();
+        if (b.width < vw * 0.8 || b.height < vh * 0.8 || zOf(cs) < 100 || cs.pointerEvents === 'none' || hasVideo(n)) continue;
+        const see = parseFloat(cs.opacity) < 0.05 || ((cs.backgroundColor === 'transparent' || /rgba\(.*,\s*0\)$/.test(cs.backgroundColor)) && cs.backgroundImage === 'none');
+        if (see && !(n.innerText || '').trim() && !n.querySelector('img, iframe, input, button, svg, canvas')) drop(n);
+      }
+    };
+    let pending = 0;
+    const later = () => { if (!pending) pending = setTimeout(() => { pending = 0; sweep(); }, 120); };
+    const start = () => {
+      sweep();
+      new MutationObserver(later).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'href', 'style'] });
+    };
+    document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start, { once: true }) : start();
+  }).catch(() => {});
+}
+
 // The preload runs in every frame (embed players live in iframes from other sites). Each frame reports
 // its own video with its size; the app follows the frame with the biggest one.
 const TOP = (() => { try { return window === window.top; } catch { return false; } })();
@@ -333,6 +389,28 @@ if (STREAM_SITE.test(location.hostname)) {
     const s = [...document.querySelectorAll(SECRET)].find((n) => n.offsetParent !== null && n.value);
     if (s) ipcRenderer.send('stream:signedin');
   };
+  // Platforms that keep the sign-in in the page's storage, not a cookie (WATCH IT, Shahid, OSN+, Disney+):
+  // a saved sign-in token means signed in. Only whether one is there is checked; nothing is read out or kept.
+  if (/(^|\.)(watchit\.com|mbc\.net|shahid\.net|osnplus\.com|disneyplus\.com)$/i.test(location.hostname)) {
+    const TOKEN_KEY = /(access|auth|id|refresh|user)?[_-]?token|jwt|session|logged.?in|user.?info|profile/i;
+    const looksSigned = (k, v) => {
+      if (!v || v.length < 20 || v === 'null' || v === 'undefined') return false;
+      if (TOKEN_KEY.test(k) && /^[\w-]+\.[\w-]+\.[\w-]+$|^"?[\w-]{24,}"?$/.test(v.trim())) return true;
+      if (v[0] === '{' && /"(access_?token|accessToken|token|jwt|idToken|refresh_?token)"\s*:\s*"[\w.-]{20,}"/.test(v)) return true;
+      return false;
+    };
+    let told = false;
+    const checkStore = () => {
+      if (told) return;
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (looksSigned(k, localStorage.getItem(k))) { told = true; ipcRenderer.send('stream:signedin'); return; }
+        }
+      } catch {}
+    };
+    for (const ms of [2000, 6000, 15000]) setTimeout(checkStore, ms);
+  }
   // Pressing Continue / Sign in, or Enter in the form: the value is what was really used.
   document.addEventListener('submit', remember, true);
   document.addEventListener('click', (e) => { if (e.target.closest?.('button, [role="button"], input[type="submit"]')) remember(); }, true);

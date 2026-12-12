@@ -424,9 +424,17 @@ const Account = {
     else { try { localStorage.setItem('sahra.history', JSON.stringify(this.history)); } catch {} }
   },
 
-  async saveProgress(source, position, duration) {
+  async saveProgress(source, position, duration, opts = {}) {
     const key = this.keyFor(source);
     if (!key || !source.title) return;
+    // A series keeps how far each of its episodes was watched in its one row (the place to continue from
+    // stays the last episode opened).
+    if (typeof HistoryCore !== 'undefined' && HistoryCore.seriesKey(source)) {
+      const prev = this.history.find((h) => h.key === key) || this.history.find((h) => HistoryCore.sameTitle(h, { key, source, title: source.title }));
+      let eps = HistoryCore.mergeEps(prev?.source?.eps, source.streamId, position, duration);
+      if (opts.finished) eps = HistoryCore.mergeEps(eps, opts.finished.id, opts.finished.dur, opts.finished.dur);
+      source = { ...source, eps };
+    }
     if (source.direct) { source = { ...source }; delete source.direct; } // the host's IPTV login stays out of history
     const row = { key, kind: source.kind, title: source.title, source, position: Math.floor(position || 0), duration: Number.isFinite(duration) ? Math.floor(duration) : null, updated_at: new Date().toISOString() };
     // Older entries of the same title (saved one per episode before) give way to this one.

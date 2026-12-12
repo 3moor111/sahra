@@ -2,6 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const H = require('../renderer/history-core.js');
+const HistoryCore = H;
 
 const ep = (host, seriesId, streamId, extra = {}) => ({ kind: 'iptv', host, streamType: 'episode', streamId, seriesId, ...extra });
 
@@ -52,4 +53,27 @@ test('category: filter chips', () => {
 test('episodeOrder: seasons then episode numbers', () => {
   const o = H.episodeOrder({ 2: [{ id: 'b1', episode_num: 1 }], 1: [{ id: 'a2', episode_num: '2' }, { id: 'a1', episode_num: '1' }] });
   assert.deepEqual(o.map((x) => x.ep.id), ['a1', 'a2', 'b1']);
+});
+
+test('each episode of a series keeps its own place', () => {
+  let eps = HistoryCore.mergeEps(undefined, 11, 600, 2400);
+  eps = HistoryCore.mergeEps(eps, 12, 30, 2400);
+  assert.deepStrictEqual(eps, [['11', 600, 2400], ['12', 30, 2400]]);
+  // Opening episode 11 again at 0 keeps how far it was watched.
+  assert.deepStrictEqual(HistoryCore.mergeEps(eps, 11, 0, NaN), eps);
+  // Watching episode 11 again moves it to the end.
+  assert.deepStrictEqual(HistoryCore.mergeEps(eps, 11, 700, 2400).map((e) => e[0]), ['12', '11']);
+  const row = { position: 30, duration: 2400, source: { streamId: 12, eps } };
+  assert.strictEqual(HistoryCore.epPct(row, 11), 25);
+  assert.strictEqual(HistoryCore.epPct(row, 99), 0);
+  // An older row with no list still shows its current episode.
+  assert.strictEqual(HistoryCore.epPct({ position: 1200, duration: 2400, source: { streamId: 5 } }, 5), 50);
+});
+
+test('the episode list stays short', () => {
+  let eps;
+  for (let i = 0; i < HistoryCore.EPS_MAX + 20; i++) eps = HistoryCore.mergeEps(eps, i, 10, 100);
+  assert.strictEqual(eps.length, HistoryCore.EPS_MAX);
+  assert.strictEqual(eps[0][0], '20');
+  assert.strictEqual(eps[eps.length - 1][0], String(HistoryCore.EPS_MAX + 19));
 });

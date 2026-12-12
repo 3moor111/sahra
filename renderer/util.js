@@ -331,6 +331,18 @@ Object.assign(I18N.en, {
   'where.searchThere': 'Search for {t} on {p}', 'where.credit': 'Platform data from TMDB and JustWatch; it can differ by country.',
 });
 
+// Music home
+Object.assign(I18N.ar, { 'music.listenAgain': 'استمع مرة أخرى' });
+Object.assign(I18N.en, { 'music.listenAgain': 'Listen again' });
+
+// Add a link from inside a saved-links folder
+Object.assign(I18N.ar, { 'sl.addHere': 'أضف رابط هنا', 'sl.addHerePh': 'الصق الرابط واضغط Enter', 'sl.add': 'إضافة' });
+Object.assign(I18N.en, { 'sl.addHere': 'Add a link here', 'sl.addHerePh': 'Paste a link and press Enter', 'sl.add': 'Add' });
+
+// Tabs in the page view
+Object.assign(I18N.ar, { 'web.closeTab': 'إغلاق التبويب', 'web.tabsFull': 'فيه ٨ تبويبات مفتوحة. اقفل واحد عشان تفتح غيره.' });
+Object.assign(I18N.en, { 'web.closeTab': 'Close tab', 'web.tabsFull': '8 tabs are open. Close one to open another.' });
+
 // What's new (renderer/whatsnew.js)
 Object.assign(I18N.ar, { 'wn.title': 'الجديد في سهرة', 'wn.version': 'الإصدار {v}', 'wn.ok': 'تمام', 'wn.show': 'ما الجديد' });
 Object.assign(I18N.en, { 'wn.title': "What's new in Sahra", 'wn.version': 'Version {v}', 'wn.ok': 'Got it', 'wn.show': "What's new" });

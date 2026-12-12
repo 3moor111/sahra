@@ -27,7 +27,22 @@ test('ads and pages opening windows on their own are dropped', () => {
 });
 
 test('a link the person clicked opens, a click-anywhere tab does not', () => {
-  assert.strictEqual(decide({ url: 'https://other.com/page', from: 'https://film.site/', disposition: 'foreground-tab', gesture: click('https://other.com/page'), now }), 'window');
+  assert.strictEqual(decide({ url: 'https://other.com/page', from: 'https://film.site/', disposition: 'foreground-tab', gesture: click('https://other.com/page'), now }), 'tab');
   assert.strictEqual(decide({ url: 'https://shady.net/', from: 'https://film.site/', disposition: 'foreground-tab', gesture: click(), now }), 'deny');
   assert.strictEqual(decide({ url: 'https://login.other.com/', from: 'https://film.site/', features: 'width=480,height=640', gesture: click(), now }), 'window');
+});
+
+test('a same-site link the person clicked with target=_blank opens a new tab', () => {
+  assert.strictEqual(decide({ url: 'https://site.com/b', from: 'https://site.com/a', disposition: 'foreground-tab', gesture: click('https://site.com/b'), now }), 'tab');
+});
+
+test('adult sites and adult ad networks never open from another site, even after a click', () => {
+  assert.strictEqual(decide({ url: 'https://www.hotpornclips.com/', from: 'https://film.site/', gesture: click('https://www.hotpornclips.com/'), now }), 'deny');
+  assert.strictEqual(decide({ url: 'https://s.magsrv.com/x', from: 'https://film.site/', gesture: click('https://s.magsrv.com/x'), now }), 'deny');
+  assert.strictEqual(decide({ url: 'https://meet-milfs-now.com/', from: 'https://film.site/', features: 'width=600,height=600', gesture: click(), now }), 'deny');
+});
+
+test('a sized window to an unrelated page after a click anywhere is dropped', () => {
+  assert.strictEqual(decide({ url: 'https://win-prize.example/landing', from: 'https://film.site/', features: 'width=600,height=600', gesture: click(), now }), 'deny');
+  assert.strictEqual(decide({ url: 'https://shop.example/checkout', from: 'https://film.site/', features: 'width=600,height=600', gesture: click(), now }), 'window');
 });
