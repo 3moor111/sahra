@@ -1396,3 +1396,7 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .sl-links-in { min-height: 0; overflow: hidden; }
 .sl-folder.closed .sl-links { grid-template-rows: 0fr; opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .sl-links { transition: none; } }
+
+/* Forgot password, on the sign-in screen */
+#forgotForm h3 { font-size: 18px; font-weight: 700; }
+#authForgot { align-self: center; margin-top: -4px; }

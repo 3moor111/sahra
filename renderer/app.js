@@ -528,6 +528,7 @@ const App = {
       mode = b.dataset.auth;
       $$('[data-auth]').forEach((x) => x.classList.toggle('active', x === b));
       $$('.signup-only').forEach((n) => n.classList.toggle('hidden', mode !== 'signup'));
+      $$('.signin-only').forEach((n) => n.classList.toggle('hidden', mode !== 'signin'));
       $('#authSubmit').textContent = t(mode === 'signup' ? 'auth.signup' : 'auth.signin');
       $('#authPass').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
       $('#authMsg').textContent = '';
@@ -546,6 +547,46 @@ const App = {
         msg.textContent = '';
         this.go('menu', { replace: true });
       } catch (err) { msg.className = 'form-msg err'; msg.textContent = err.message; } finally { $('#authSubmit').disabled = false; }
+    });
+    // Forgot password: username -> a code to the recovery email -> a new password.
+    const forgot = $('#forgotForm');
+    let codeSent = false;
+    const showForgot = (on) => {
+      forgot.classList.toggle('hidden', !on);
+      $('#authForm').classList.toggle('hidden', on);
+      $('.auth .seg').classList.toggle('hidden', on);
+      codeSent = false;
+      $('.forgot-step2').classList.add('hidden');
+      $('#forgotSubmit').textContent = t('rec.send');
+      $('#forgotMsg').textContent = '';
+      if (on) { $('#forgotUser').value = $('#authUser').value; $('#forgotUser').focus(); }
+    };
+    $('#authForgot').addEventListener('click', () => showForgot(true));
+    $('#forgotBack').addEventListener('click', () => showForgot(false));
+    forgot.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = $('#forgotMsg'), btn = $('#forgotSubmit');
+      msg.className = 'form-msg';
+      btn.disabled = true;
+      try {
+        if (!codeSent) {
+          await Account.requestPasswordCode($('#forgotUser').value);
+          codeSent = true;
+          $('.forgot-step2').classList.remove('hidden');
+          btn.textContent = t('acc.changePass');
+          msg.textContent = t('rec.sent');
+          $('#forgotCode').focus();
+        } else {
+          await Account.resetPasswordWithCode($('#forgotUser').value, $('#forgotCode').value, $('#forgotPass').value);
+          const user = $('#forgotUser').value;
+          showForgot(false);
+          $('#authUser').value = user;
+          $('#authPass').value = '';
+          $('#authPass').focus();
+          $('#authMsg').className = 'form-msg';
+          $('#authMsg').textContent = t('rec.done');
+        }
+      } catch (err) { msg.className = 'form-msg err'; msg.textContent = err.message; } finally { btn.disabled = false; }
     });
     $('#authGoogle').addEventListener('click', async () => {
       const msg = $('#authGoogleMsg');
@@ -1795,6 +1836,8 @@ const App = {
     $('#accountPanel').classList.toggle('hidden', !Account.signedIn);
     $('#accPassBtn').classList.toggle('hidden', !Account.hasPassword);
     if (!Account.hasPassword) $('#accPassForm').classList.add('hidden');
+    $('#accRecBtn').classList.toggle('hidden', !Account.hasPassword);
+    if (Account.hasPassword) Account.recoveryEmail().then((e) => { this.recEmail = e; this.renderRecovery(); });
     $('#setLang').value = s.lang;
     $('#setLiveFmt').value = s.liveFmt;
     $('#setRatings').checked = s.ratingsEnabled !== false;
@@ -1832,6 +1875,11 @@ const App = {
     }
   },
 
+  renderRecovery() {
+    const e = this.recEmail;
+    $('#accRecState').textContent = e === null ? t('rec.notReadyShort') : e ? e : t('rec.none');
+  },
+
   /** One section of the settings page at a time; the choice is remembered for next time. */
   setSect(name) {
     const tabs = $$('#setNav .set-tab');
@@ -1861,6 +1909,20 @@ const App = {
       try { await Account.changePassword(oldP, a); showPass(false); toast(t('acc.passChanged'), 5000); }
       catch (err) { toast(err.message, 6000); }
       finally { btn.disabled = false; }
+    });
+    // Recovery email: where a "Forgot password?" code goes.
+    const recForm = $('#accRecForm');
+    const showRec = (on) => { recForm.classList.toggle('hidden', !on); $('#accRecBtn').classList.toggle('hidden', on); if (on) $('#accRecEmail').focus(); };
+    $('#accRecBtn').addEventListener('click', () => { if (this.recEmail === null) return toast(t('rec.notReady'), 6000); $('#accRecEmail').value = this.recEmail || ''; $('#accRecRemove').classList.toggle('hidden', !this.recEmail); showRec(true); });
+    $('#accRecCancel').addEventListener('click', () => showRec(false));
+    recForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try { await Account.setRecoveryEmail($('#accRecEmail').value); this.recEmail = $('#accRecEmail').value.trim(); showRec(false); this.renderRecovery(); toast(t('rec.saved'), 5000); }
+      catch (err) { toast(err.message, 6000); }
+    });
+    $('#accRecRemove').addEventListener('click', async () => {
+      try { await Account.removeRecoveryEmail(); this.recEmail = ''; showRec(false); this.renderRecovery(); toast(t('rec.removed'), 5000); }
+      catch (err) { toast(err.message, 6000); }
     });
     $('#accSignOutAll').addEventListener('click', async () => {
       if (!confirm(t('acc.signOutAllQ'))) return;

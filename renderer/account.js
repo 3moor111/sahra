@@ -119,6 +119,37 @@ const Account = {
     if (error) throw new Error(/same|different/i.test(error.message) ? t('acc.passSame') : this.friendlyError(error));
   },
 
+  // ---------- Recovery email and "Forgot password?" (supabase/migration-2026-12-recovery-email.sql) ----------
+  /** The recovery email of the signed-in account: a string, '' (none), or null (not set up on the server). */
+  async recoveryEmail() {
+    if (!this.sb || !this.user) return null;
+    const { data, error } = await this.sb.from('recovery_emails').select('email').eq('user_id', this.user.id).maybeSingle();
+    if (error) return null;
+    return data?.email || '';
+  },
+  async setRecoveryEmail(email) {
+    const e = String(email || '').trim();
+    if (!/^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,24}$/.test(e)) throw new Error(t('rec.bad'));
+    const { error } = await this.sb.from('recovery_emails').upsert({ user_id: this.user.id, email: e, updated_at: new Date().toISOString() });
+    if (error) throw new Error(t('rec.notReady'));
+  },
+  async removeRecoveryEmail() {
+    const { error } = await this.sb.from('recovery_emails').delete().eq('user_id', this.user.id);
+    if (error) throw new Error(error.message);
+  },
+  /** Ask for a code (the answer is the same whether or not the account has a recovery email). */
+  async requestPasswordCode(username) {
+    if (!this.sb) throw new Error(t('rec.notReady'));
+    const { data, error } = await this.sb.functions.invoke('password-reset', { body: { action: 'send', username: username.trim().toLowerCase(), lang: settings.get().lang } });
+    if (error || !data?.ok) throw new Error(t('rec.notReady'));
+  },
+  async resetPasswordWithCode(username, code, password) {
+    if (!this.sb) throw new Error(t('rec.notReady'));
+    const { data, error } = await this.sb.functions.invoke('password-reset', { body: { action: 'reset', username: username.trim().toLowerCase(), code: String(code).trim(), password } });
+    if (error) throw new Error(t('rec.notReady'));
+    if (!data?.ok) throw new Error(t({ short: 'acc.passShort', expired: 'rec.expired', code: 'rec.wrongCode' }[data?.error] || 'rec.notReady'));
+  },
+
   /** Sign out here, or (everywhere) on every device signed in to this account. */
   async signOut({ everywhere } = {}) {
     await this.setPresence(null);

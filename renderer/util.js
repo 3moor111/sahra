@@ -281,3 +281,21 @@ Object.assign(I18N.en, {
 // Links: platforms are on the Streaming screen
 Object.assign(I18N.ar, { 'link.sub': 'أي صفحة فيها فيديو، أو رابط ‎.mp4 / .m3u8 مباشر. كل شخص يفتحه بحسابه.' });
 Object.assign(I18N.en, { 'link.sub': 'Any page with a video, or a direct .mp4 / .m3u8 link. Everyone opens it with their own account.' });
+
+// Recovery email and "Forgot password?"
+Object.assign(I18N.ar, {
+  'rec.title': 'إيميل الاسترجاع', 'rec.none': 'غير مضاف بعد', 'rec.why': 'إذا نسيت كلمة المرور، يصل إلى هذا الإيميل رمز لتغييرها. لا يراه أحد غيرك.', 'rec.ph': 'you@example.com',
+  'rec.remove': 'إزالة', 'rec.saved': 'تم حفظ إيميل الاسترجاع.', 'rec.removed': 'تمت إزالة إيميل الاسترجاع.', 'rec.bad': 'اكتب إيميلاً صحيحاً.',
+  'rec.notReady': 'استعادة كلمة المرور غير مفعّلة بعد في سهرة.', 'rec.notReadyShort': 'غير مفعّل بعد',
+  'rec.forgot': 'نسيت كلمة المرور؟', 'rec.forgotTitle': 'تغيير كلمة مرور منسية', 'rec.forgotLede': 'اكتب اسم المستخدم. إذا كان للحساب إيميل استرجاع، يصل إليه رمز من 6 أرقام.',
+  'rec.code': 'الرمز من الإيميل', 'rec.send': 'إرسال الرمز', 'rec.backToSignIn': 'الرجوع لتسجيل الدخول',
+  'rec.sent': 'إذا كان للحساب إيميل استرجاع فقد أُرسل إليه رمز. يصلح لمدة 15 دقيقة.', 'rec.expired': 'انتهت صلاحية الرمز. اطلب رمزاً جديداً.', 'rec.wrongCode': 'الرمز غير صحيح.', 'rec.done': 'تم تغيير كلمة المرور. سجّل الدخول بها الآن.',
+});
+Object.assign(I18N.en, {
+  'rec.title': 'Recovery email', 'rec.none': 'Not added yet', 'rec.why': 'If you forget your password, a code to change it goes to this email. Only you can see it.', 'rec.ph': 'you@example.com',
+  'rec.remove': 'Remove', 'rec.saved': 'Recovery email saved.', 'rec.removed': 'Recovery email removed.', 'rec.bad': 'Enter a valid email.',
+  'rec.notReady': "Password recovery isn't set up in Sahra yet.", 'rec.notReadyShort': 'Not set up yet',
+  'rec.forgot': 'Forgot password?', 'rec.forgotTitle': 'Change a forgotten password', 'rec.forgotLede': 'Enter your username. If the account has a recovery email, a 6-digit code goes to it.',
+  'rec.code': 'Code from the email', 'rec.send': 'Send the code', 'rec.backToSignIn': 'Back to sign in',
+  'rec.sent': 'If the account has a recovery email, a code was sent to it. It works for 15 minutes.', 'rec.expired': 'The code has expired. Ask for a new one.', 'rec.wrongCode': 'That code is wrong.', 'rec.done': 'Your password was changed. Sign in with it now.',
+});

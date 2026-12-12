@@ -130,6 +130,19 @@
             <label class="field"><span data-i18n="auth.password">Password</span><input id="authPass" class="input" type="password" autocomplete="current-password" required minlength="6" /></label>
             <button class="btn btn-primary btn-block btn-lg" type="submit" id="authSubmit" data-i18n="auth.signin">Sign in</button>
             <p id="authMsg" class="form-msg" role="alert"></p>
+            <button id="authForgot" class="link-btn signin-only" type="button" data-i18n="rec.forgot">Forgot password?</button>
+          </form>
+          <form id="forgotForm" class="form glass hidden" autocomplete="off">
+            <h3 data-i18n="rec.forgotTitle">Change a forgotten password</h3>
+            <p class="muted small" id="forgotLede" data-i18n="rec.forgotLede">Enter your username. If the account has a recovery email, a 6-digit code goes to it.</p>
+            <label class="field"><span data-i18n="auth.username">Username</span><input id="forgotUser" class="input" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]+" /></label>
+            <div class="forgot-step2 hidden">
+              <label class="field"><span data-i18n="rec.code">Code from the email</span><input id="forgotCode" class="input num" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" /></label>
+              <label class="field"><span data-i18n="acc.passNew">New password</span><input id="forgotPass" class="input" type="password" autocomplete="new-password" minlength="6" /></label>
+            </div>
+            <button class="btn btn-primary btn-block btn-lg" type="submit" id="forgotSubmit" data-i18n="rec.send">Send the code</button>
+            <p id="forgotMsg" class="form-msg" role="alert"></p>
+            <button id="forgotBack" class="link-btn" type="button" data-i18n="rec.backToSignIn">Back to sign in</button>
           </form>
           <button id="authOffline" class="link-btn" type="button" data-i18n="auth.offline">Continue without an account</button>
         </div>
@@ -402,6 +415,12 @@
                       <input id="accPassNew" class="input" type="password" autocomplete="new-password" data-i18n-ph="acc.passNew" placeholder="New password" />
                       <input id="accPassNew2" class="input" type="password" autocomplete="new-password" data-i18n-ph="acc.passNew2" placeholder="New password again" />
                       <div class="form-actions"><button type="button" class="btn btn-ghost" id="accPassCancel" data-i18n="common.cancel">Cancel</button><button class="btn btn-primary" data-i18n="acc.changePass">Change password</button></div>
+                    </form>
+                    <button class="acc-row" id="accRecBtn" type="button"><svg class="ic"><use href="#i-send"/></svg><span><b data-i18n="rec.title">Recovery email</b><small class="muted" id="accRecState"></small></span></button>
+                    <form class="acc-pass hidden" id="accRecForm" autocomplete="off">
+                      <small class="muted" data-i18n="rec.why">If you forget your password, a code to change it goes to this email. Only you can see it.</small>
+                      <input id="accRecEmail" class="input" type="email" autocomplete="email" data-i18n-ph="rec.ph" placeholder="you@example.com" />
+                      <div class="form-actions"><button type="button" class="btn btn-ghost btn-danger hidden" id="accRecRemove" data-i18n="rec.remove">Remove</button><button type="button" class="btn btn-ghost" id="accRecCancel" data-i18n="common.cancel">Cancel</button><button class="btn btn-primary" data-i18n="set.save">Save</button></div>
                     </form>
                     <button class="acc-row" id="accSignOutAll" type="button"><svg class="ic"><use href="#i-logout"/></svg><span><b data-i18n="acc.signOutAll">Sign out of all devices</b><small class="muted" data-i18n="acc.signOutAllSub">Every device signed in to this account, this one included, signs out.</small></span></button>
                   </div>
