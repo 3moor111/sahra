@@ -641,9 +641,38 @@ const App = {
     this.tvRendered = true;
     $$('#tvTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     $('#tvBody').scrollTop = 0;
+    $('#tvTabs [data-tab="trending"]')?.classList.toggle('hidden', !Ratings.tmdbReady());
+    if (tab === 'trending') return this.renderTrending(); // TMDB only: works without a playlist
     if (!this.iptv) return this.tvEmpty();
     if (tab === 'home') this.renderHome();
     else this.renderBrowse(tab);
+  },
+
+  /** Trending tab: this week's films and series on TMDB, in Arabic or English, as poster grids.
+   *  A tap opens the playlist's own title when it has it, otherwise TMDB's info and where to watch. */
+  renderTrending() {
+    const body = $('#tvBody');
+    body.className = 'tv-body browse-mode';
+    body.innerHTML = '';
+    const seg = el('div', { class: 'seg trend-seg' },
+      el('button', { class: 'tab', type: 'button', 'data-lang': 'ar', onclick: () => { Ratings.setTrendingLang('ar'); this.renderTrending(); } }, 'عربي'),
+      el('button', { class: 'tab', type: 'button', 'data-lang': 'en', onclick: () => { Ratings.setTrendingLang('en'); this.renderTrending(); } }, 'English'));
+    const lang = Ratings.trendingLang();
+    for (const b of seg.querySelectorAll('.tab')) b.classList.toggle('active', b.dataset.lang === lang);
+    body.append(el('div', { class: 'browse-head trend-head' }, el('h2', {}, t('tv.trending')), seg));
+    if (!Ratings.tmdbReady()) { body.append(el('div', { class: 'empty' }, t('trending.off'))); return; }
+    const rows = el('div', { class: 'rows', style: 'margin-top:0' });
+    body.append(rows);
+    for (const kind of ['movies', 'series']) {
+      const sec = el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, t(kind === 'series' ? 'trending.series' : 'trending.movies'))), this.skeletonRow(kind));
+      rows.append(sec);
+      Ratings.fetchTrending(kind, lang).catch(() => null).then((items) => {
+        if (!sec.isConnected) return;
+        if (!items || !items.length) { sec.querySelector('.skel-row').replaceWith(el('div', { class: 'empty' }, t('trending.none'))); return; }
+        sec.querySelector('.skel-row').replaceWith(el('div', { class: 'grid' }, items.map((tm, i) => this.trendingTile(tm, i))));
+        Ratings.scan(sec);
+      });
+    }
   },
 
   tvEmpty() {
@@ -673,8 +702,7 @@ const App = {
     const plan = [['live', 'Live now'], ['movies', 'Movies'], ['series', 'Series'], ['movies', 'More movies', 1]];
     const history = HistoryCore.visible(Account.history, 'iptv').filter((h) => h.source?.host === hostOf(this.iptv.acc.server || ''));
     if (history.length) rows.append(this.historyRow(history));
-    // Trending rows first (TMDB, hidden entirely when no key is set), then the provider rows.
-    if (Ratings.tmdbReady()) rows.append(this.trendingRow('movies'), this.trendingRow('series'));
+    // Trending has its own tab now (renderTrending), so Home is the playlist's own rows.
     const slots = plan.map(([kind, title, offset]) => {
       const row = el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, title)), this.skeletonRow(kind));
       rows.append(row);
@@ -778,42 +806,6 @@ const App = {
   },
 
   /** A TMDB trending row: title + عربي/English toggle + poster strip. */
-  trendingRow(kind) {
-    const strip = el('div', { class: 'strip' });
-    const scroll = (dir) => strip.scrollBy({ left: (document.dir === 'rtl' ? -dir : dir) * strip.clientWidth * 0.85, behavior: 'smooth' });
-    const sec = el('section', { class: 'row trending-row' },
-      el('div', { class: 'row-head' },
-        el('h3', {}, t(kind === 'series' ? 'trending.series' : 'trending.movies')),
-        el('div', { class: 'row-nav' },
-          el('div', { class: 'seg' },
-            el('button', { class: 'tab', type: 'button', 'data-lang': 'ar', onclick: () => this.setTrendingLang(kind, sec, 'ar') }, 'عربي'),
-            el('button', { class: 'tab', type: 'button', 'data-lang': 'en', onclick: () => this.setTrendingLang(kind, sec, 'en') }, 'English')),
-          el('button', { type: 'button', 'aria-label': 'Scroll back', onclick: () => scroll(-1) }, icon('i-back')),
-          el('button', { type: 'button', 'aria-label': 'Scroll forward', onclick: () => scroll(1) }, icon('i-chevron')))),
-      strip);
-    this.loadTrendingRow(kind, sec, strip);
-    return sec;
-  },
-
-  /** Fill a trending row (or remove it when TMDB has nothing to show). Never throws. */
-  async loadTrendingRow(kind, sec, strip) {
-    const lang = Ratings.trendingLang();
-    for (const b of sec.querySelectorAll('.seg .tab')) b.classList.toggle('active', b.dataset.lang === lang);
-    strip.replaceChildren(...Array.from({ length: 8 }, () => el('div', { class: 'skel', style: 'width:168px;height:252px' })));
-    let items = null;
-    try { items = await Ratings.fetchTrending(kind, lang); } catch { items = null; }
-    if (!sec.isConnected) return;
-    if (!items || !items.length) { sec.remove(); return; }
-    strip.replaceChildren(...items.map((tm, i) => this.trendingTile(tm, i)));
-    Ratings.scan(sec);
-  },
-
-  setTrendingLang(kind, sec, lang) {
-    Ratings.setTrendingLang(lang);
-    const strip = sec.querySelector('.strip');
-    if (strip) this.loadTrendingRow(kind, sec, strip);
-  },
-
   /** A TMDB trending title as a poster card. Tap resolves it against the playlist. */
   trendingTile(tm, i) {
     const item = { kind: tm.kind, name: tm.title, logo: tm.poster || '', trending: true, year: tm.year, raw: { rating: tm.tmdbRating || 0 }, tm };
@@ -870,6 +862,7 @@ const App = {
           genres.length ? el('div', { class: 'detail-group' }, el('span', { class: 'micro' }, t('trending.genres')), el('div', { class: 'chip-row' }, genres.map((g) => el('span', { class: 'chip' }, g)))) : null,
           tm.overview ? el('p', { class: 'detail-plot' }, tm.overview) : null,
           el('p', { class: 'muted' }, t('trending.notInPlaylist')),
+          this.whereGroup(tm),
           el('div', { class: 'detail-actions' },
             tm.kind === 'movies' ? el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => Ratings.openLetterboxd(tm.title, tm.year) }, icon('i-star'), t('lb.rate')) : null)),
         el('aside', { class: 'side-panel side-movie glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
@@ -956,9 +949,7 @@ const App = {
     // Trending row at the top of the Movies / Series lists (TMDB, hidden when no key is set).
     // NOTE: the trending skeleton uses plain .skel tiles, never .skel-row, so open()
     // below can never mistake it for the grid placeholder.
-    if ((kind === 'movies' || kind === 'series') && Ratings.tmdbReady()) {
-      body.insertBefore(this.trendingRow(kind), body.querySelector('.skel-row'));
-    }
+    // (Trending moved to its own tab: renderTrending.)
     let cats;
     try { cats = await this.iptv.categories(kind); } catch (e) { body.append(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); return; }
     const open = async (id) => {
@@ -1009,9 +1000,64 @@ const App = {
     }
     if ($('#tvSearch').value.trim() !== q) return;
     body.querySelector('.skel-row').remove();
-    if (!out.length) body.append(el('div', { class: 'empty' }, `Nothing found for “${q}”.`));
+    const global = kinds.length > 1 && Ratings.tmdbReady();
+    if (!out.length) body.append(el('div', { class: global ? 'muted where-none' : 'empty' }, t('search.noPlaylist', { q })));
     else body.append(el('div', { class: 'rows', style: 'margin-top:0' }, out));
     Ratings.scan(body);
+    if (global) this.whereSearch(q, body);
+  },
+
+  /** Global search, part two: where each matching film or series is, on the playlist or the app's platforms. */
+  async whereSearch(q, body) {
+    const sec = el('section', { class: 'where' }, el('div', { class: 'row-head' }, el('h3', {}, t('where.title'))), this.skeletonRow('movies'));
+    body.append(sec);
+    const lang = settings.get().lang === 'ar' ? 'ar' : 'en-US';
+    let json = null;
+    try { json = await Ratings.tmdbJson('search/multi', `query=${encodeURIComponent(q)}&language=${lang}`); } catch { json = null; }
+    if (!sec.isConnected || $('#tvSearch').value.trim() !== q) return;
+    const hits = WhereCore.pickResults(json, 8);
+    if (!hits.length) { sec.remove(); return; }
+    const list = el('div', { class: 'where-list' }, hits.map((r) => this.whereCard(Ratings.normalizeTrending(r.kind, r))));
+    sec.querySelector('.skel-row').replaceWith(list);
+    sec.append(el('p', { class: 'where-credit muted' }, t('where.credit')));
+  },
+
+  /** One search hit: poster, title and year, then where it is. */
+  whereCard(tm) {
+    const open = async () => { const m = await this.findInPlaylist(tm.kind, tm).catch(() => null); if (m) this.openDetail(m); else this.openTrendingInfo(tm); };
+    const img = (tm.poster || '').replace(/"/g, '%22');
+    return el('div', { class: 'where-card' },
+      el('button', { class: 'where-art', type: 'button', title: tm.title, onclick: open, style: img ? `background-image:url("${img}")` : '' }, img ? null : shortLabel(tm.title)),
+      el('div', { class: 'where-text' },
+        el('button', { class: 'where-name', type: 'button', onclick: open }, tm.title),
+        el('span', { class: 'muted' }, [t(tm.kind === 'series' ? 'where.series' : 'where.movie'), tm.year].filter(Boolean).join(' · ')),
+        this.whereChips(tm)));
+  },
+
+  /** Chips that fill in once known: the playlist (when it has the title), then each platform that streams it. */
+  whereChips(tm) {
+    const row = el('div', { class: 'chip-row where-chips' }, el('span', { class: 'chip chip-wait' }, t('where.checking')));
+    (async () => {
+      const type = tm.kind === 'series' ? 'tv' : 'movie';
+      const [match, prov] = await Promise.all([
+        this.findInPlaylist(tm.kind, tm).catch(() => null),
+        tm.tmdbId ? Ratings.tmdbJson(`${type}/${tm.tmdbId}/watch/providers`).catch(() => null) : null,
+      ]);
+      const chips = [];
+      if (match) chips.push(el('button', { class: 'chip chip-on', type: 'button', onclick: () => this.openDetail(match) }, icon('i-play', 'ic'), t('where.iptv')));
+      const { ids } = WhereCore.platformsFrom(prov);
+      for (const id of ids) {
+        const p = PLATFORMS.find((x) => x.id === id);
+        if (p) chips.push(el('button', { class: 'chip', type: 'button', title: t('where.openOn', { p: p.name }), onclick: () => { this.openPlatform(p); toast(t('where.searchThere', { t: tm.title, p: p.name }), 6000); } }, p.name));
+      }
+      row.replaceChildren(...(chips.length ? chips : [el('span', { class: 'muted' }, t('where.nowhere'))]));
+    })();
+    return row;
+  },
+
+  /** "Where to watch" block for the TMDB info view. */
+  whereGroup(tm) {
+    return el('div', { class: 'detail-group' }, el('span', { class: 'micro' }, t('where.title')), this.whereChips(tm));
   },
 
   // Detail page: backdrop + info on one side, episodes / poster panel on the other

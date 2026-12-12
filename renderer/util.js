@@ -314,3 +314,19 @@ Object.assign(I18N.en, {
   'music.lib.playlists': 'Playlists', 'music.lib.songs': 'Songs', 'music.lib.artists': 'Artists', 'music.lib.history': 'History',
   'yt.switch': 'Switch account', 'yt.googleAccount': 'Google account',
 });
+
+// Trending tab and "where to watch" search
+Object.assign(I18N.ar, {
+  'tv.trending': 'الترند', 'trending.none': 'لا يوجد ترند الآن. حاول لاحقاً.', 'trending.off': 'الترند غير متاح الآن.',
+  'search.noPlaylist': 'لا يوجد "{q}" في قائمتك.',
+  'where.title': 'أين تشاهده', 'where.movie': 'فيلم', 'where.series': 'مسلسل', 'where.checking': 'جارٍ البحث…',
+  'where.iptv': 'في قائمتك', 'where.nowhere': 'غير متوفر في قائمتك ولا في منصات سهرة', 'where.openOn': 'افتح {p}',
+  'where.searchThere': 'ابحث عن {t} داخل {p}', 'where.credit': 'بيانات المنصات من TMDB وJustWatch، وقد تختلف حسب بلدك.',
+});
+Object.assign(I18N.en, {
+  'tv.trending': 'Trending', 'trending.none': 'Nothing trending right now. Try again later.', 'trending.off': "Trending isn't available right now.",
+  'search.noPlaylist': 'No "{q}" in your playlist.',
+  'where.title': 'Where to watch', 'where.movie': 'Film', 'where.series': 'Series', 'where.checking': 'Checking…',
+  'where.iptv': 'On your playlist', 'where.nowhere': "Not on your playlist or Sahra's platforms", 'where.openOn': 'Open {p}',
+  'where.searchThere': 'Search for {t} on {p}', 'where.credit': 'Platform data from TMDB and JustWatch; it can differ by country.',
+});

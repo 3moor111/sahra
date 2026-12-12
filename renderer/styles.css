@@ -1415,3 +1415,26 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .yt-menu-who > span { display: flex; flex-direction: column; min-width: 0; }
 .yt-avatar-lg { width: 40px; height: 40px; }
 .yt-menu .vp-item { width: 100%; }
+
+/* ---------- Trending tab + "where to watch" search ---------- */
+/* The عربي/English buttons sat inside .row-nav, whose 32px square buttons squeezed them over the arrows. */
+.row-nav .seg .tab { width: auto; height: 28px; padding: 0 12px; background: none; }
+.row-nav .seg .tab.active { background: var(--bg-4); color: var(--text); }
+.row-nav .seg { margin-inline-end: 8px; }
+.trend-head { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.where { margin-top: 28px; }
+.where-none { padding: 0 48px 8px; }
+.where-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; padding: 14px 48px 0; }
+.where-card { display: flex; gap: 14px; padding: 10px; border-radius: 16px; background: rgb(var(--fg-rgb) / 0.04); border: 1px solid var(--line); }
+.where-art { flex: 0 0 72px; height: 108px; border-radius: 10px; background: var(--bg-3) center / cover no-repeat; display: grid; place-items: center; font-weight: 700; color: var(--muted); }
+.where-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.where-name { font-weight: 600; font-size: 15px; text-align: start; color: var(--text); unicode-bidi: plaintext; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.where-name:hover { text-decoration: underline; }
+.where-chips { gap: 6px; }
+.where-chips .chip { height: 30px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; }
+.where-chips .chip:hover { background: rgb(var(--fg-rgb) / 0.12); }
+.chip.chip-on { background: var(--red); color: #fff; border-color: transparent; font-weight: 600; }
+.chip.chip-on .ic { width: 14px; height: 14px; }
+.chip.chip-wait { opacity: 0.6; }
+.where-credit { padding: 12px 48px 0; font-size: 12px; }
+@media (max-width: 720px) { .where-list { padding-inline: 16px; grid-template-columns: 1fr; } .where-none, .where-credit { padding-inline: 16px; } }
