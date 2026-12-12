@@ -35,6 +35,11 @@ android {
         }
     }
     buildTypes {
+        // Test builds (the "Test build" workflow): installed next to the real app, never over it.
+        debug {
+            applicationIdSuffix '.test'
+            versionNameSuffix '-test'
+        }
         release {
             if (keyProps['storeFile']) signingConfig signingConfigs.release
             minifyEnabled false
