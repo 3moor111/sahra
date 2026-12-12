@@ -51,3 +51,12 @@ test('the current app version has notes', () => {
   const pkg = require('../package.json');
   assert.ok(W.NOTES[pkg.version], `add What's new notes for ${pkg.version}`);
 });
+
+test('a test build (0.6.0-test.3) shows the notes of 0.6.0, once', () => {
+  assert.equal(W.base('0.6.0-test.3'), '0.6.0');
+  assert.equal(W.notesFor(current + '-test.3', 'en'), W.NOTES[current].en);
+  const s = storage({ [W.SEEN_KEY]: '0.5.4' });
+  assert.equal(W.check(current + '-test.3', s), true);
+  assert.equal(s._data[W.SEEN_KEY], current);
+  assert.equal(W.check(current, s), false); // the real release after the test build: already seen
+});

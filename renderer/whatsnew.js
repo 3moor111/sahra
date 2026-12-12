@@ -34,6 +34,9 @@ const WhatsNew = (() => {
     },
   };
 
+  /** '0.6.0-test.3' -> '0.6.0' (a test build shows the notes of the version it leads to). */
+  const base = (v) => String(v || '').split(/[-+]/)[0];
+
   /** -1, 0 or 1, comparing '0.10.2' and '0.9.9' as numbers. */
   function compare(a, b) {
     const pa = String(a || '0').split('.').map((x) => parseInt(x, 10) || 0);
@@ -47,7 +50,7 @@ const WhatsNew = (() => {
 
   /** Notes for this version in this language, or null. */
   function notesFor(version, lang) {
-    const n = NOTES[version];
+    const n = NOTES[base(version)];
     if (!n) return null;
     return n[lang === 'ar' ? 'ar' : 'en'] || n.en || null;
   }
@@ -58,6 +61,7 @@ const WhatsNew = (() => {
    * which never saved a seen version).
    */
   function shouldShow({ seen, current, hasData }) {
+    current = base(current); seen = seen ? base(seen) : seen;
     if (!current || !NOTES[current]) return false;
     if (!seen) return !!hasData;
     return compare(current, seen) > 0;
@@ -66,6 +70,7 @@ const WhatsNew = (() => {
   /** Decide with real storage, and remember the version either way. */
   function check(current, storage) {
     const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    current = base(current);
     if (!store || !current) return false;
     let seen = null, hasData = false;
     try {
@@ -77,7 +82,7 @@ const WhatsNew = (() => {
     return show;
   }
 
-  const api = { NOTES, SEEN_KEY, compare, notesFor, shouldShow, check };
+  const api = { NOTES, SEEN_KEY, base, compare, notesFor, shouldShow, check };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();
