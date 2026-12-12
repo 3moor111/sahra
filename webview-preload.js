@@ -318,7 +318,15 @@ if (STREAM_SITE.test(location.hostname)) {
   document.addEventListener('play', () => setTimeout(sendMeta, 1500), true);
   const FIELD = 'input[type="email"], input[autocomplete~="username"], input[autocomplete~="email"], input[name="userLoginId"], input[name*="email" i], input[id*="email" i], input[name*="login" i][type="text"], input[type="tel"][autocomplete~="username"]';
   const field = () => [...document.querySelectorAll(FIELD)].find((n) => n.offsetParent !== null && n.type !== 'password' && n.type !== 'hidden');
-  const remember = () => { const f = field(); if (f && f.value.trim()) ipcRenderer.send('stream:email', f.value.trim()); };
+  // A sign-in with no email field (a phone number and code, or a password only): remember that this
+  // platform was signed in, without any detail.
+  const SECRET = 'input[type="password"], input[autocomplete~="one-time-code"], input[name*="otp" i], input[inputmode="numeric"][maxlength="1"], input[inputmode="numeric"][maxlength="4"], input[inputmode="numeric"][maxlength="6"]';
+  const remember = () => {
+    const f = field();
+    if (f && f.value.trim()) return ipcRenderer.send('stream:email', f.value.trim());
+    const s = [...document.querySelectorAll(SECRET)].find((n) => n.offsetParent !== null && n.value);
+    if (s) ipcRenderer.send('stream:signedin');
+  };
   // Pressing Continue / Sign in, or Enter in the form: the value is what was really used.
   document.addEventListener('submit', remember, true);
   document.addEventListener('click', (e) => { if (e.target.closest?.('button, [role="button"], input[type="submit"]')) remember(); }, true);

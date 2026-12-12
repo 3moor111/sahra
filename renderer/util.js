@@ -299,3 +299,6 @@ Object.assign(I18N.en, {
   'rec.code': 'Code from the email', 'rec.send': 'Send the code', 'rec.backToSignIn': 'Back to sign in',
   'rec.sent': 'If the account has a recovery email, a code was sent to it. It works for 15 minutes.', 'rec.expired': 'The code has expired. Ask for a new one.', 'rec.wrongCode': 'That code is wrong.', 'rec.done': 'Your password was changed. Sign in with it now.',
 });
+
+Object.assign(I18N.ar, { 'stream.signedIn': 'مسجّل الدخول' });
+Object.assign(I18N.en, { 'stream.signedIn': 'Signed in' });

@@ -1170,9 +1170,11 @@ const App = {
           el('span', { class: 'st-open', 'aria-hidden': 'true' }, icon('i-play'), t('stream.open'))),
         el('span', { class: 'st-text' }, el('b', {}, p.name), el('small', {}, t('pf.' + p.id))));
       // The email this platform was signed in with: shown under the tile, with a way to forget it.
+      // '*': signed in, but no email was seen (a phone number, Google, or a sign-in cookie).
+      const who = email === '*' ? t('stream.signedIn') : email;
       const acct = email ? el('div', { class: 'st-acct' },
         el('i', { class: 'dot dot-on', 'aria-hidden': 'true' }),
-        el('span', { class: 'st-email', title: email }, email),
+        el('span', { class: 'st-email', title: who }, who),
         el('button', { class: 'st-forget', type: 'button', title: t('stream.forget'), 'aria-label': `${t('stream.forget')}: ${p.name}`, onclick: () => this.forgetPlatformLogin(p) }, icon('i-x'))) : null;
       return el('div', { class: 'stream-item', role: 'listitem', style: `--b1:${p.b1};--b2:${p.b2};--i:${i}` }, tile, acct);
     }));

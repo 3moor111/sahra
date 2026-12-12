@@ -303,7 +303,38 @@ ipcMain.on('stream:email', (e, email) => {
   saveStreamLogins(map);
 });
 ipcMain.handle('stream:email:get', (e) => { if (!fromWebview(e)) return null; const id = streamIdOf(e.sender.getURL()); return id ? loadStreamLogins()[id] || null : null; });
-appHandle('stream:logins', () => loadStreamLogins());
+// A platform signed in without an email we saw (phone and code, Google): kept as SIGNED_IN.
+const SIGNED_IN = '*';
+ipcMain.on('stream:signedin', (e) => {
+  if (!fromWebview(e)) return;
+  const id = streamIdOf(e.sender.getURL());
+  if (!id) return;
+  const map = loadStreamLogins();
+  if (map[id]) return;
+  map[id] = SIGNED_IN;
+  saveStreamLogins(map);
+});
+// Platforms whose sign-in cookie is known: a tile shows signed in whenever that cookie is there,
+// however the sign-in was made (also before this version, and with Google or a phone number).
+const LOGIN_COOKIES = {
+  netflix: { domain: 'netflix.com', names: ['NetflixId', 'SecureNetflixId'] },
+  prime: { domain: 'amazon.com', names: ['at-main', 'sess-at-main', 'x-main'] },
+  apple: { domain: 'apple.com', names: ['myacinfo', 'media-user-token'] },
+  yango: { domain: 'yango.com', names: ['Session_id'] },
+};
+async function streamLoginsNow() {
+  const map = loadStreamLogins();
+  const jar = session.fromPartition(WEB_PARTITION).cookies;
+  await Promise.all(Object.entries(LOGIN_COOKIES).map(async ([id, c]) => {
+    try {
+      const has = (await jar.get({ domain: c.domain })).some((k) => c.names.includes(k.name) && k.value);
+      if (has && !map[id]) map[id] = SIGNED_IN;
+      if (!has && map[id] === SIGNED_IN) delete map[id]; // signed out on the site itself
+    } catch {}
+  }));
+  return map;
+}
+appHandle('stream:logins', () => streamLoginsNow());
 appHandle('stream:forget', (_e, id) => { const map = loadStreamLogins(); delete map[id]; saveStreamLogins(map); return map; });
 
 // ---------- IPC ----------
