@@ -277,3 +277,7 @@ Object.assign(I18N.en, {
   'acc.passShort': 'Use at least 6 characters.', 'acc.passMismatch': "The new passwords don't match.", 'acc.passWrong': 'The current password is wrong.', 'acc.passSame': 'Choose a password different from the current one.', 'acc.passChanged': 'Your password was changed.',
   'acc.signOutAll': 'Sign out of all devices', 'acc.signOutAllSub': 'Every device signed in to this account, this one included, signs out.', 'acc.signOutAllQ': 'Sign out of every device, this one included?', 'acc.signedOutAll': 'Signed out of all devices.',
 });
+
+// Links: platforms are on the Streaming screen
+Object.assign(I18N.ar, { 'link.sub': 'أي صفحة فيها فيديو، أو رابط ‎.mp4 / .m3u8 مباشر. كل شخص يفتحه بحسابه.' });
+Object.assign(I18N.en, { 'link.sub': 'Any page with a video, or a direct .mp4 / .m3u8 link. Everyone opens it with their own account.' });

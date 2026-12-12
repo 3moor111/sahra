@@ -1389,3 +1389,10 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
   .set-nav { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
   .set-tab { white-space: nowrap; flex: none; }
 }
+
+/* Saved-link folders open and close smoothly in place (the list is not drawn again, so the page
+   does not jump). The inner box clips the rows while the height animates. */
+.sl-links { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--mid) var(--ease), opacity var(--mid) var(--ease); }
+.sl-links-in { min-height: 0; overflow: hidden; }
+.sl-folder.closed .sl-links { grid-template-rows: 0fr; opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .sl-links { transition: none; } }

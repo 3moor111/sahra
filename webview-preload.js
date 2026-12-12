@@ -2,6 +2,15 @@
 // <video> on the page, reports play/pause/seek to the app and applies remote commands.
 const { ipcRenderer, webFrame } = require('electron');
 
+// Tell Sahra about each real click or key press (with the link clicked, if any), so a window the person
+// asked for can open while ad pop-ups are dropped (popup-policy.js).
+const gesture = (e) => {
+  if (!e.isTrusted) return;
+  const a = e.target?.closest?.('a[href]');
+  try { ipcRenderer.send('web:gesture', a ? a.href : ''); } catch {}
+};
+for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, gesture, true);
+
 // The preload runs in every frame (embed players live in iframes from other sites). Each frame reports
 // its own video with its size; the app follows the frame with the biggest one.
 const TOP = (() => { try { return window === window.top; } catch { return false; } })();

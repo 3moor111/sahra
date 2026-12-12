@@ -24,6 +24,7 @@
     "afterSign": "build/vmp-sign-win.js",
     "files": [
       "main.js",
+      "popup-policy.js",
       "preload.js",
       "turnstile-preload.js",
       "webview-preload.js",

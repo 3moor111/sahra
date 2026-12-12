@@ -1180,7 +1180,6 @@ const App = {
 
   bindLink() {
     $('#linkForm').addEventListener('submit', (e) => { e.preventDefault(); this.openLink($('#linkInput').value); $('#linkInput').value = ''; });
-    $$('#s-link .chip').forEach((b) => b.addEventListener('click', () => this.openLink(b.dataset.url)));
     $('#linkPaste').addEventListener('click', async () => {
       try { const txt = (await navigator.clipboard.readText()).trim(); if (txt) { $('#linkInput').value = txt; this.openLink(txt); $('#linkInput').value = ''; } else toast(t('link.clipEmpty')); }
       catch { $('#linkInput').focus(); }
@@ -1318,6 +1317,7 @@ const App = {
   },
 
   rememberLink(url, title) {
+    if (platformOf(url)) return; // streaming platforms live on their own screen, not in Links
     try {
       const list = JSON.parse(localStorage.getItem('sahra.recentLinks') || '[]').filter((x) => x.url !== url);
       list.unshift({ url, title: title || hostOf(url), at: Date.now() });
@@ -1326,7 +1326,7 @@ const App = {
     this.renderRecentLinks();
   },
 
-  recentLinks() { try { return JSON.parse(localStorage.getItem('sahra.recentLinks') || '[]'); } catch { return []; } },
+  recentLinks() { try { return JSON.parse(localStorage.getItem('sahra.recentLinks') || '[]').filter((x) => !platformOf(x.url)); } catch { return []; } },
   saveRecentLinks(list) { try { localStorage.setItem('sahra.recentLinks', JSON.stringify(list.slice(0, 8))); } catch {} this.renderRecentLinks(); },
 
   /** "Paste a link": recent sites, like Continue watching: × on each, "Clear all" asks first, both can be undone. */
@@ -1424,14 +1424,19 @@ const App = {
         input.addEventListener('blur', () => finish(true));
         block.append(el('div', { class: 'sl-folder-head' }, el('span', { class: 'sl-folder-ic' }, icon('i-folder')), input));
       } else {
-        block.append(el('button', { class: 'sl-folder-head', type: 'button', onclick: () => { closed ? collapsed.delete(fid) : collapsed.add(fid); this.renderSavedLinks(); } },
+        block.append(el('button', { class: 'sl-folder-head', type: 'button', 'aria-expanded': String(!closed), onclick: (e) => {
+          const shut = !block.classList.contains('closed');
+          shut ? collapsed.add(fid) : collapsed.delete(fid);
+          block.classList.toggle('closed', shut);
+          e.currentTarget.setAttribute('aria-expanded', String(!shut));
+        } },
           el('span', { class: 'sl-folder-ic' }, icon('i-folder')),
           el('span', { class: 'sl-folder-name' }, folder ? folder.name : t('sl.unsorted')),
           el('span', { class: 'sl-count' }, String(links.length)),
           icon('i-chevron', 'ic chev sl-chev')));
       }
       if (folder) block.append(el('button', { class: 'cw-remove sl-more', type: 'button', title: t('common.menu'), 'aria-label': t('common.menu'), onclick: (e) => { e.stopPropagation(); this.openFolderMenu(e.currentTarget, folder); } }, icon('i-more')));
-      if (!closed) block.append(el('div', { class: 'sl-links' }, ...links.map((l) => this.savedLinkRow(l))));
+      block.append(el('div', { class: 'sl-links' }, el('div', { class: 'sl-links-in' }, ...links.map((l) => this.savedLinkRow(l)))));
       return block;
     };
     for (const f of state.folders) { const b = folderBlock(f); if (b) blocks.push(b); }

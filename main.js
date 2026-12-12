@@ -28,6 +28,7 @@ if (!app.requestSingleInstanceLock()) {
 const WEB_PARTITION = 'persist:web'; // YouTube / Netflix / websites keep their own logins here
 const ACCOUNTS_FILE = () => path.join(app.getPath('userData'), 'accounts.json');
 let win;
+const PopupPolicy = require('./popup-policy.js');
 const AUTH_HOSTS = /(^|\.)(accounts\.google\.com|google\.com|youtube\.com|appleid\.apple\.com|facebook\.com|login\.microsoftonline\.com|login\.live\.com)$/;
 let pendingSourceId = null;
 
@@ -133,14 +134,10 @@ function createWindow() {
   win.webContents.on('did-attach-webview', (_e, wc) => {
     // Pop-ups: a sign-in window or a link on the same site opens inside the same view; anything else
     // (ad pop-ups and pop-unders) is dropped.
-    wc.setWindowOpenHandler(({ url }) => {
-      try {
-        const to = new URL(url).hostname, from = new URL(wc.getURL()).hostname;
-        const site = (h) => h.split('.').slice(-2).join('.');
-        if (site(to) === site(from) || AUTH_HOSTS.test(to)) wc.loadURL(url);
-      } catch {}
-      return { action: 'deny' };
-    });
+    // Pop-ups (popup-policy.js): a sign-in or payment window, or a link the person clicked that opens a
+    // new window, opens as a real window beside Sahra, still linked to the page that opened it; a link
+    // on the same site opens in the same view; ad pop-ups and pop-unders are dropped.
+    popupHandler(wc);
     // Streaming platforms keep their sign-in in cookies or in the page's own storage (WATCH IT keeps a token
     // there). Write both to disk soon after each page change and every minute while one is open, so a
     // sign-in is never lost if Sahra is closed suddenly.
@@ -151,6 +148,40 @@ function createWindow() {
     wc.on('did-navigate-in-page', save);
     const every = setInterval(() => { if (wc.isDestroyed()) return clearInterval(every); if (onStream()) flushWebLogins(); }, 60000);
     wc.once('destroyed', () => { clearInterval(every); clearTimeout(saveSoon); flushWebLogins(); });
+  });
+}
+
+// The person's last click or key in each website view, sent by webview-preload.js (any frame), so the
+// pop-up rule can tell a window they asked for from one a page opened on its own.
+const gestures = new Map(); // webContents id -> { at, href }
+ipcMain.on('web:gesture', (e, href) => {
+  if (!fromWebview(e) && !popupWins.has(e.sender.id)) return;
+  gestures.set(e.sender.id, { at: Date.now(), href: typeof href === 'string' ? href.slice(0, 2048) : '' });
+});
+const popupWins = new Set(); // webContents ids of pop-up windows Sahra opened for a website
+
+function popupHandler(wc) {
+  wc.setWindowOpenHandler(({ url, disposition, features }) => {
+    const what = PopupPolicy.decide({ url, from: wc.getURL(), disposition, features, gesture: gestures.get(wc.id) });
+    if (what === 'same') { try { wc.loadURL(url); } catch {} return { action: 'deny' }; }
+    if (what !== 'window') { diag('pop-up dropped', (() => { try { return new URL(url).hostname; } catch { return '?'; } })()); return { action: 'deny' }; }
+    gestures.delete(wc.id); // one click, one window
+    const size = (k, d) => Math.min(Math.max(+((features || '').match(new RegExp(k + '\\s*=\\s*(\\d+)', 'i')) || [])[1] || d, 320), 1400);
+    return {
+      action: 'allow',
+      overrideBrowserWindowOptions: {
+        width: size('width', 520), height: size('height', 680), parent: win || undefined, autoHideMenuBar: true,
+        backgroundColor: '#0d0d10', title: 'Sahra',
+        webPreferences: { partition: WEB_PARTITION, preload: path.join(__dirname, 'webview-preload.js'), nodeIntegration: false, contextIsolation: true, sandbox: true },
+      },
+    };
+  });
+  wc.on('did-create-window', (child) => {
+    const cwc = child.webContents;
+    popupWins.add(cwc.id);
+    cwc.once('destroyed', () => { popupWins.delete(cwc.id); gestures.delete(cwc.id); });
+    popupHandler(cwc); // a pop-up's own pop-ups follow the same rule
+    child.setMenuBarVisibility(false);
   });
 }
 
