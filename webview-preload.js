@@ -1,6 +1,12 @@
 // Injected into every <webview> (YouTube, Netflix, any site). Finds the main
 // <video> on the page, reports play/pause/seek to the app and applies remote commands.
 const { ipcRenderer, webFrame } = require('electron');
+// The same thin rounded scrollbar as the app, on every site (a site's own scrollbar-color still wins).
+try {
+  webFrame.insertCSS('::-webkit-scrollbar{width:10px;height:10px;background:transparent}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}'
+    + '::-webkit-scrollbar-thumb{background:rgba(128,128,128,.4);border-radius:999px;border:3px solid transparent;background-clip:padding-box;min-height:40px}'
+    + '::-webkit-scrollbar-thumb:hover{background-color:rgba(128,128,128,.65)}::-webkit-scrollbar-button{display:none;width:0;height:0}', { cssOrigin: 'user' });
+} catch { /* not every frame accepts it */ }
 
 // Tell Sahra about each real click or key press (with the link clicked, if any), so a window the person
 // asked for can open while ad pop-ups are dropped (popup-policy.js).

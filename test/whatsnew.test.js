@@ -1,0 +1,53 @@
+// renderer/whatsnew.js: shown once after an update, never on a fresh install, in the app's language.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const W = require('../renderer/whatsnew.js');
+
+function storage(initial = {}) {
+  const data = { ...initial };
+  return {
+    getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => { data[k] = String(v); },
+    key: (i) => Object.keys(data)[i] ?? null, get length() { return Object.keys(data).length; }, _data: data,
+  };
+}
+const current = Object.keys(W.NOTES)[0];
+
+test('compare reads versions as numbers', () => {
+  assert.equal(W.compare('0.10.0', '0.9.9'), 1);
+  assert.equal(W.compare('0.6.0', '0.6'), 0);
+  assert.equal(W.compare('0.5.4', '0.6.0'), -1);
+});
+
+test('every version with notes has both languages, same length', () => {
+  for (const [v, n] of Object.entries(W.NOTES)) {
+    assert.ok(n.ar.length && n.en.length, v);
+    assert.equal(n.ar.length, n.en.length, v);
+  }
+  assert.equal(W.notesFor(current, 'ar'), W.NOTES[current].ar);
+  assert.equal(W.notesFor(current, 'fr'), W.NOTES[current].en);
+  assert.equal(W.notesFor('9.9.9', 'en'), null);
+});
+
+test('fresh install: nothing shown, version remembered', () => {
+  const s = storage();
+  assert.equal(W.check(current, s), false);
+  assert.equal(s._data[W.SEEN_KEY], current);
+});
+
+test('upgrade from a version before this screen (data, no seen version): shown once', () => {
+  const s = storage({ 'sahra.settings': '{}' });
+  assert.equal(W.check(current, s), true);
+  assert.equal(W.check(current, s), false);
+});
+
+test('upgrade from an older seen version: shown; same or older: not; no notes: not', () => {
+  assert.equal(W.check(current, storage({ [W.SEEN_KEY]: '0.0.1' })), true);
+  assert.equal(W.check(current, storage({ [W.SEEN_KEY]: current })), false);
+  assert.equal(W.check(current, storage({ [W.SEEN_KEY]: '99.0.0' })), false);
+  assert.equal(W.shouldShow({ seen: '0.0.1', current: '9.9.9', hasData: true }), false);
+});
+
+test('the current app version has notes', () => {
+  const pkg = require('../package.json');
+  assert.ok(W.NOTES[pkg.version], `add What's new notes for ${pkg.version}`);
+});

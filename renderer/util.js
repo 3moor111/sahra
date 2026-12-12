@@ -330,3 +330,7 @@ Object.assign(I18N.en, {
   'where.iptv': 'On your playlist', 'where.nowhere': "Not on your playlist or Sahra's platforms", 'where.openOn': 'Open {p}',
   'where.searchThere': 'Search for {t} on {p}', 'where.credit': 'Platform data from TMDB and JustWatch; it can differ by country.',
 });
+
+// What's new (renderer/whatsnew.js)
+Object.assign(I18N.ar, { 'wn.title': 'الجديد في سهرة', 'wn.version': 'الإصدار {v}', 'wn.ok': 'تمام', 'wn.show': 'ما الجديد' });
+Object.assign(I18N.en, { 'wn.title': "What's new in Sahra", 'wn.version': 'Version {v}', 'wn.ok': 'Got it', 'wn.show': "What's new" });

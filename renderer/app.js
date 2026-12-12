@@ -78,6 +78,29 @@ const App = {
     }, reduce ? 300 : 780);
   },
 
+  /** Once after an update: what changed (renderer/whatsnew.js). */
+  maybeWhatsNew(version) {
+    this.appVersion = version || this.appVersion;
+    $('#updWhatsNew')?.classList.toggle('hidden', !WhatsNew.notesFor(this.appVersion, 'en'));
+    if (WhatsNew.check(this.appVersion)) setTimeout(() => this.showWhatsNew(), 1200); // after the start screen settles
+  },
+  showWhatsNew() {
+    const notes = WhatsNew.notesFor(this.appVersion, settings.get().lang);
+    if (!notes || $('#whatsNew')) return;
+    const close = () => { back.classList.add('closing'); setTimeout(() => back.remove(), 200); document.removeEventListener('keydown', esc, true); };
+    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    const back = el('div', { id: 'whatsNew', class: 'wn-back', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'wnTitle', onclick: (e) => { if (e.target === back) close(); } },
+      el('div', { class: 'wn-card glass' },
+        el('div', { class: 'wn-head' },
+          el('span', { class: 'wn-badge' }, t('wn.version', { v: this.appVersion })),
+          el('h2', { id: 'wnTitle' }, t('wn.title'))),
+        el('ul', { class: 'wn-list' }, notes.map((n) => el('li', {}, n))),
+        el('div', { class: 'form-actions' }, el('button', { class: 'btn btn-primary', type: 'button', onclick: close }, t('wn.ok')))));
+    document.body.append(back);
+    document.addEventListener('keydown', esc, true);
+    back.querySelector('.btn-primary').focus();
+  },
+
   /** Updates: a small card when a new version is downloading or ready, and the Settings panel. */
   bindUpdates() {
     const U = window.sahra.updates;
@@ -113,9 +136,10 @@ const App = {
     };
     this.renderUpdate = render;
     U.on(render);
-    U.get().then(render);
+    U.get().then((st) => { render(st); this.maybeWhatsNew(st?.version || window.SAHRA_VERSION); });
     $('#updCheck').addEventListener('click', () => U.check().then(render));
     $('#updInstall').addEventListener('click', () => U.install());
+    $('#updWhatsNew')?.addEventListener('click', () => this.showWhatsNew());
   },
 
   async init() {
@@ -821,7 +845,7 @@ const App = {
     this._plIndex = this._plIndex || {};
     const key = kind + ':' + accId;
     if (!this._plIndex[key]) {
-      const all = await this.iptv.items(kind, 'all').catch(() => []);
+      const all = this.iptv ? await this.iptv.items(kind, 'all').catch(() => []) : [];
       this._plIndex[key] = all || [];
     }
     return Ratings.matchPlaylistItem(tm, this._plIndex[key]);
@@ -994,7 +1018,7 @@ const App = {
     const out = [];
     const kinds = ['live', 'movies', 'series'].includes(this.tab) ? [this.tab] : ['live', 'movies', 'series'];
     for (const kind of kinds) {
-      const all = await this.iptv.items(kind, 'all').catch(() => []);
+      const all = this.iptv ? await this.iptv.items(kind, 'all').catch(() => []) : [];
       const hits = all.filter((i) => (i.name || '').toLowerCase().includes(ql)).slice(0, 40);
       if (hits.length) out.push(this.row(`${t('nav.' + kind)} · ${hits.length}`, hits, kind, () => this.renderBrowse(kind)));
     }

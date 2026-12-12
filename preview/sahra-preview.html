@@ -43,9 +43,14 @@ ul { margin: 0; padding: 0; list-style: none; }
 ::selection { background: var(--red); color: #fff; }
 input { caret-color: var(--gold); }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 10px; }
-* { scrollbar-width: thin; scrollbar-color: var(--bg-4) transparent; }
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: var(--bg-4); border-radius: 10px; border: 3px solid var(--bg); }
+/* A thin rounded scrollbar in the theme's colours, everywhere. (No scrollbar-width/scrollbar-color on
+   every element: in Chromium those win over the ::-webkit-scrollbar styles and draw the plain bar.) */
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgb(var(--fg-rgb) / 0.16); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; min-height: 40px; }
+::-webkit-scrollbar-thumb:hover { background-color: rgb(var(--fg-rgb) / 0.3); }
+::-webkit-scrollbar-thumb:active { background-color: rgb(var(--fg-rgb) / 0.42); }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
@@ -307,7 +312,7 @@ main#screens { position: absolute; inset: 0; }
 .detail::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgb(var(--bg-rgb) / 0.96) 0%, rgb(var(--bg-rgb) / 0.7) 45%, rgb(var(--bg-rgb) / 0.25) 100%), linear-gradient(0deg, rgb(var(--bg-rgb) / 0.85), transparent 50%); }
 [dir="rtl"] .detail::before { background: linear-gradient(270deg, rgb(var(--bg-rgb) / 0.96) 0%, rgb(var(--bg-rgb) / 0.7) 45%, rgb(var(--bg-rgb) / 0.25) 100%), linear-gradient(0deg, rgb(var(--bg-rgb) / 0.85), transparent 50%); }
 .detail-inner { position: relative; z-index: 2; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); gap: 40px; padding: 84px 48px 40px; }
-.detail-info { display: flex; flex-direction: column; justify-content: center; gap: 16px; max-width: 620px; min-height: 0; overflow: auto; }
+.detail-info { display: flex; flex-direction: column; justify-content: safe center; gap: 16px; max-width: 620px; min-height: 0; overflow: auto; } /* safe: a tall column starts at its top instead of spilling past it */
 .detail-title { font-size: clamp(34px, 4.5vw, 58px); font-weight: 700; line-height: 1.05; text-wrap: balance; }
 .detail-group { display: flex; flex-direction: column; gap: 8px; }
 .detail-plot { color: #dcd6cd; line-height: 1.6; max-width: 62ch; }
@@ -524,7 +529,10 @@ main#screens { position: absolute; inset: 0; }
 /* ---------- Responsive ---------- */
 @media (max-width: 1180px) { .cards { grid-template-columns: repeat(3, minmax(0, 180px)); } }
 @media (max-width: 900px) {
-  .detail-inner { grid-template-columns: 1fr; overflow: auto; }
+  .detail-inner { grid-template-columns: 1fr; grid-template-rows: max-content max-content; overflow: auto; align-content: start; }
+  /* One column: the details take their full height and the page scrolls, instead of a squeezed box
+     whose title and buttons end up out of reach (seen on a tablet in portrait). */
+  .detail-info { overflow: visible; max-width: none; }
   .side-panel { min-height: 420px; }
   .settings-grid { grid-template-columns: minmax(0, 1fr); }
   .tv-search { width: 180px; }
@@ -915,7 +923,6 @@ body.revealing .app { animation: appReveal .55s ease both; }
    ===================================================================== */
 #s-menu { overflow-x: hidden; }
 #s-menu .start { position: relative; z-index: 1; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 22px; padding: max(40px, 4.6vh) 40px 28px; } /* top-anchored: rows that load later never move the logo */
-.app[data-screen="menu"] #profileBtn { display: none; }
 
 /* Ambient background: three slow coloured lights and a faint Sadu weave */
 .ambient { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
@@ -1060,6 +1067,8 @@ body.revealing .app { animation: appReveal .55s ease both; }
    party doesn't appear twice. The drawer itself never auto-hides once opened. */
 #fsPartyBtn { position: absolute; z-index: 8; top: 14px; inset-inline-end: 16px; display: none; transition: opacity var(--slow); }
 #s-player.vfull #fsPartyBtn:not(.hidden), #s-player.site-full #fsPartyBtn:not(.hidden) { display: inline-flex; }
+/* In a call the voice bar stays in that corner over the picture: sit just below it, not under it. */
+.app.in-voice[data-screen="player"] #s-player.vfull #fsPartyBtn, .app.in-voice[data-screen="player"] #s-player.site-full #fsPartyBtn { top: 66px; }
 .player.idle #fsPartyBtn { opacity: 0; pointer-events: none; }
 #s-player.vfull #playerRoomBtn { display: none; }
 /* Chat toasts: a stack (up to 3) at the bottom. Normally fixed to the window; inside .player
@@ -1182,9 +1191,9 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .sl-chev { flex: none; color: var(--muted); transition: transform var(--fast) var(--ease); }
 .sl-folder:not(.closed) .sl-chev { transform: rotate(90deg); }
 [dir="rtl"] .sl-folder:not(.closed) .sl-chev { transform: scaleX(-1) rotate(90deg); }
-.sl-folder.closed .sl-links { display: none; }
+/* closed folder: collapsed by the grid-rows rule further down (keeps the animation) */
 .sl-links { display: grid; gap: 8px; padding: 0 10px 10px; }
-.sl-more { top: 50%; margin-top: -15px; }
+.sl-more { top: 13px; margin-top: 0; } /* centred on the 50px folder title row, not the whole (open) folder */
 .sl-folder:hover .sl-more, .sl-folder:focus-within .sl-more { opacity: 1; transform: none; }
 .sl-empty { font-size: 13px; color: var(--muted); padding: 2px 2px 8px; }
 .sl-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; font-size: 14px; }
@@ -1322,6 +1331,138 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .vote-hit-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .vote-hit > .ic { color: var(--muted); flex-shrink: 0; }
 
+/* ---------- 0.6: Continue watching filters, episodes in the player ---------- */
+.cw-filters { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 10px; }
+.cw-filters .chip { height: 30px; padding: 0 12px; }
+.cw-none { padding: 24px 4px; }
+.episode.is-here { background: rgb(var(--fg-rgb) / .08); box-shadow: inset 0 0 0 1px var(--line-2); }
+.ep-bar { position: absolute; inset: auto 0 0 0; height: 4px; background: rgba(255,255,255,.25); }
+.ep-bar > i { display: block; height: 100%; background: var(--red); }
+
+.vp-nextcard { position: absolute; inset-inline-end: 28px; bottom: 108px; z-index: 3; display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 16px; border-radius: 16px; background: rgb(var(--bg-rgb) / .92); backdrop-filter: blur(18px); border: 1px solid var(--line-2); box-shadow: var(--shadow); animation: vpMenu var(--mid) var(--ease); max-width: min(440px, calc(100% - 56px)); }
+.vp-nextcard.hidden { display: none; }
+.vp-nc-text { display: grid; gap: 2px; min-width: 0; }
+.vp-nc-text small { color: var(--muted); font-size: 12px; }
+.vp-nc-text b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vp-nextcard .btn svg { width: 16px; height: 16px; }
+
+.vp-eps { position: absolute; top: 16px; bottom: 108px; inset-inline-end: 24px; width: min(360px, calc(100% - 48px)); z-index: 4; display: flex; flex-direction: column; border-radius: 18px; background: rgb(var(--bg-rgb) / .94); backdrop-filter: blur(20px); border: 1px solid var(--line-2); box-shadow: var(--shadow); animation: vpMenu var(--mid) var(--ease); overflow: hidden; }
+.vp-eps-head { display: flex; align-items: center; gap: 10px; padding: 12px 10px 12px 16px; border-bottom: 1px solid var(--line); }
+.vp-eps-head b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vp-eps-head select { width: auto; }
+.vp-eps-list { flex: 1; overflow-y: auto; padding: 6px; }
+.vp-ep { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; text-align: start; }
+.vp-ep:hover { background: rgb(var(--fg-rgb) / .08); }
+.vp-ep.on { background: rgb(var(--fg-rgb) / .1); font-weight: 600; }
+.vp-ep-n { width: 28px; color: var(--muted); text-align: center; flex: none; }
+.vp-ep-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vp-ep-now { font-size: 12px; color: var(--red); flex: none; }
+
+/* ---------- Settings from every screen ----------
+   The corner's profile button now shows on the start screen too. In the player, where the corner
+   steps aside, the top bar has its own settings button, which shows and hides with the controls
+   (also over a full-size picture). */
+#playerSettings { margin-inline-start: 2px; }
+/* The player never scrolls: a control or a menu that slides in from below used to make the
+   screen scrollable for a moment, and the scrollbar that appeared nudged the picture sideways. */
+#s-player, #s-player .player { overflow: hidden; }
+/* Over a full-size picture the floating Watch party pill sits at the top end: keep the bar's own
+   buttons (settings) clear of it. */
+#s-player.vfull:has(#fsPartyBtn:not(.hidden)) .player-top { padding-inline-end: calc(var(--corner-w, 0px) + 200px); }
+
+/* ---------- Settings in sections ----------
+   A list of sections on the side, one section showing at a time. Save sits under the sections
+   that have something to save (look, player, room). */
+.set-page { max-width: 1080px; }
+.set-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 22px; align-items: start; }
+.set-nav { position: sticky; top: 90px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 20px; background: rgb(var(--fg-rgb) / .04); border: 1px solid var(--line); }
+.set-tab { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 14px; text-align: start; font-size: 14.5px; font-weight: 500; color: var(--muted); transition: background var(--fast), color var(--fast); }
+.set-tab .ic { width: 20px; height: 20px; flex: none; }
+.set-tab:hover { background: rgb(var(--fg-rgb) / .06); color: var(--text); }
+.set-tab.on { background: rgb(var(--fg-rgb) / .1); color: var(--text); }
+.set-tab.on .ic { color: var(--red); }
+.set-body { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.set-sect { display: none; flex-direction: column; gap: 20px; }
+.set-sect.on { display: flex; animation: set-in var(--mid) var(--ease); }
+@keyframes set-in { from { opacity: 0; transform: translateY(6px); } }
+.set-save { display: none; justify-content: flex-end; }
+.set-save.on { display: flex; }
+.acc-rows { display: flex; flex-direction: column; gap: 6px; }
+.acc-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 14px; text-align: start; transition: background var(--fast); }
+.acc-row:hover { background: rgb(var(--fg-rgb) / .06); }
+.acc-row > span { display: flex; flex-direction: column; gap: 2px; }
+.acc-row b { font-weight: 600; }
+.acc-row .ic { width: 22px; height: 22px; flex: none; color: var(--muted); }
+.acc-pass { display: flex; flex-direction: column; gap: 10px; padding: 4px 14px 12px; }
+@media (max-width: 820px) {
+  .set-layout { grid-template-columns: minmax(0, 1fr); }
+  .set-nav { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+  .set-tab { white-space: nowrap; flex: none; }
+}
+
+/* Saved-link folders open and close smoothly in place (the list is not drawn again, so the page
+   does not jump). The inner box clips the rows while the height animates. */
+.sl-links { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--mid) var(--ease), opacity var(--mid) var(--ease); }
+.sl-links-in { min-height: 0; overflow: hidden; }
+.sl-folder.closed .sl-links { grid-template-rows: 0fr; opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .sl-links { transition: none; } }
+
+/* Forgot password, on the sign-in screen */
+#forgotForm h3 { font-size: 18px; font-weight: 700; }
+#authForgot { align-self: center; margin-top: -4px; }
+
+/* ---------- Music, laid out like a music app in Sahra's style ---------- */
+.qp-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(4, auto); grid-auto-columns: minmax(300px, 30%); gap: 4px 18px; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; }
+.qp-grid::-webkit-scrollbar { display: none; }
+.qp-grid > li { list-style: none; min-width: 0; }
+.music-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 22px 18px; }
+.music-grid .music-card { width: auto; }
+.music-chips { margin: 4px 0 18px; }
+.music-detail-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.liked-art { display: grid; place-items: center; background: linear-gradient(145deg, var(--red), #4b0d0a); color: #fff; }
+.liked-art .ic { width: 46px; height: 46px; }
+.yt-menu-who { display: flex; align-items: center; gap: 12px; }
+.yt-menu-who > span { display: flex; flex-direction: column; min-width: 0; }
+.yt-avatar-lg { width: 40px; height: 40px; }
+.yt-menu .vp-item { width: 100%; }
+
+/* ---------- Trending tab + "where to watch" search ---------- */
+/* The عربي/English buttons sat inside .row-nav, whose 32px square buttons squeezed them over the arrows. */
+.row-nav .seg .tab { width: auto; height: 28px; padding: 0 12px; background: none; }
+.row-nav .seg .tab.active { background: var(--bg-4); color: var(--text); }
+.row-nav .seg { margin-inline-end: 8px; }
+.trend-head { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.where { margin-top: 28px; }
+.where-none { padding: 0 48px 8px; }
+.where-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; padding: 14px 48px 0; }
+.where-card { display: flex; gap: 14px; padding: 10px; border-radius: 16px; background: rgb(var(--fg-rgb) / 0.04); border: 1px solid var(--line); }
+.where-art { flex: 0 0 72px; height: 108px; border-radius: 10px; background: var(--bg-3) center / cover no-repeat; display: grid; place-items: center; font-weight: 700; color: var(--muted); }
+.where-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.where-name { font-weight: 600; font-size: 15px; text-align: start; color: var(--text); unicode-bidi: plaintext; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.where-name:hover { text-decoration: underline; }
+.where-chips { gap: 6px; }
+.where-chips .chip { height: 30px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; }
+.where-chips .chip:hover { background: rgb(var(--fg-rgb) / 0.12); }
+.chip.chip-on { background: var(--red); color: #fff; border-color: transparent; font-weight: 600; }
+.chip.chip-on .ic { width: 14px; height: 14px; }
+.chip.chip-wait { opacity: 0.6; }
+.where-credit { padding: 12px 48px 0; font-size: 12px; }
+@media (max-width: 720px) { .where-list { padding-inline: 16px; grid-template-columns: 1fr; } .where-none, .where-credit { padding-inline: 16px; } }
+
+/* ---------- What's new (renderer/whatsnew.js) ---------- */
+.wn-back { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: rgb(0 0 0 / 0.55); animation: wnFade var(--mid) var(--ease); }
+.wn-back.closing { opacity: 0; transition: opacity 0.2s; }
+.wn-card { width: min(520px, 100%); max-height: min(80vh, 640px); overflow: auto; border-radius: 22px; padding: 26px 26px 20px; display: flex; flex-direction: column; gap: 16px; animation: wnRise var(--mid) var(--ease); }
+.wn-head { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.wn-head h2 { font-size: 24px; font-weight: 700; }
+.wn-badge { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--red); color: #fff; }
+.wn-list { display: flex; flex-direction: column; gap: 10px; padding-inline-start: 20px; line-height: 1.55; }
+.wn-list li::marker { color: var(--red); }
+.wn-card .form-actions { justify-content: flex-end; }
+@keyframes wnFade { from { opacity: 0; } }
+@keyframes wnRise { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
+@media (prefers-reduced-motion: reduce) { .wn-back, .wn-card { animation: none; } }
+
 /* preview frame */
 .app { height: 100%; }
 .preview-tag { height: 28px; padding: 0 10px; border-radius: 999px; border: 1px dashed var(--line-2); color: var(--wool-3); font-size: 12px; display: inline-flex; align-items: center; }
@@ -1439,6 +1580,19 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
             <label class="field"><span data-i18n="auth.password">Password</span><input id="authPass" class="input" type="password" autocomplete="current-password" required minlength="6" /></label>
             <button class="btn btn-primary btn-block btn-lg" type="submit" id="authSubmit" data-i18n="auth.signin">Sign in</button>
             <p id="authMsg" class="form-msg" role="alert"></p>
+            <button id="authForgot" class="link-btn signin-only" type="button" data-i18n="rec.forgot">Forgot password?</button>
+          </form>
+          <form id="forgotForm" class="form glass hidden" autocomplete="off">
+            <h3 data-i18n="rec.forgotTitle">Change a forgotten password</h3>
+            <p class="muted small" id="forgotLede" data-i18n="rec.forgotLede">Enter your username. If the account has a recovery email, a 6-digit code goes to it.</p>
+            <label class="field"><span data-i18n="auth.username">Username</span><input id="forgotUser" class="input" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]+" /></label>
+            <div class="forgot-step2 hidden">
+              <label class="field"><span data-i18n="rec.code">Code from the email</span><input id="forgotCode" class="input num" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" /></label>
+              <label class="field"><span data-i18n="acc.passNew">New password</span><input id="forgotPass" class="input" type="password" autocomplete="new-password" minlength="6" /></label>
+            </div>
+            <button class="btn btn-primary btn-block btn-lg" type="submit" id="forgotSubmit" data-i18n="rec.send">Send the code</button>
+            <p id="forgotMsg" class="form-msg" role="alert"></p>
+            <button id="forgotBack" class="link-btn" type="button" data-i18n="rec.backToSignIn">Back to sign in</button>
           </form>
           <button id="authOffline" class="link-btn" type="button" data-i18n="auth.offline">Continue without an account</button>
         </div>
@@ -1518,6 +1672,7 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
           <svg class="tv-logo" aria-hidden="true"><use href="#logo"/></svg>
           <nav class="tv-tabs" id="tvTabs">
             <button class="active" data-tab="home" type="button" data-i18n="tv.home">Home</button>
+            <button data-tab="trending" type="button" data-i18n="tv.trending">Trending</button>
             <button data-tab="live" type="button" data-i18n="nav.live">Live TV</button>
             <button data-tab="movies" type="button" data-i18n="nav.movies">Movies</button>
             <button data-tab="series" type="button" data-i18n="nav.series">Series</button>
@@ -1536,7 +1691,7 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
           <svg class="tv-logo" aria-hidden="true"><use href="#logo"/></svg>
           <b class="tv-section" data-i18n="screen.music">Music</b>
           <label class="tv-search"><svg class="ic"><use href="#i-search"/></svg><input id="musicSearch" type="search" placeholder="Search songs or artists" data-i18n-ph="music.search" autocomplete="off" /></label>
-          <button id="musicSignIn" class="btn btn-ghost btn-sm" type="button" data-i18n="music.signin">Sign in</button>
+          <button id="musicAccount" class="btn btn-ghost btn-sm yt-account hidden" type="button"><span data-i18n="music.signin">Sign in</span></button>
         </header>
         <div class="tv-body browse-mode" id="musicBody"></div>
       </section>
@@ -1577,7 +1732,7 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
         <div class="center-stage">
           <span class="stage-art" style="--c1:#E8B931;--c2:#7A5A08"><svg><use href="#o-link"/></svg></span>
           <h2 class="stage-h" data-i18n="link.title">Paste a link</h2>
-          <p class="muted" data-i18n="link.sub">Shahid, Prime Video, any page with a video, or a direct .mp4 / .m3u8 link. Everyone opens it with their own account.</p>
+          <p class="muted" data-i18n="link.sub">Any page with a video, or a direct .mp4 / .m3u8 link. Everyone opens it with their own account.</p>
           <form id="linkForm" class="link-form">
             <input id="linkInput" class="input input-xl" placeholder="https://" autocomplete="off" />
             <button class="btn btn-glass btn-lg" type="button" id="linkPaste"><svg class="ic"><use href="#i-copy"/></svg><span data-i18n="link.paste">Paste</span></button>
@@ -1589,12 +1744,6 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
             <li><b data-i18n="link.perk2">Video only</b><span data-i18n="link.perk2s">When a page plays a video, press “Play video only” to watch it in Sahra’s player.</span></li>
             <li><b data-i18n="link.perk3">Together</b><span data-i18n="link.perk3s">With Watch together on, everyone opens the same page in sync.</span></li>
           </ul>
-          <div class="chip-row">
-            <button class="chip" data-url="https://shahid.mbc.net" type="button">Shahid</button>
-            <button class="chip" data-url="https://www.primevideo.com" type="button">Prime Video</button>
-            <button class="chip" data-url="https://www.disneyplus.com" type="button">Disney+</button>
-            <button class="chip" data-url="https://www.osnplus.com" type="button">OSN+</button>
-          </div>
           <div class="recent-links hidden" id="recentLinks"><div class="cw-head"><h3 data-i18n="link.recent">Recent</h3><div class="cw-actions" id="recentActions"></div></div><div id="recentList" class="recent-list"></div></div>
           <div class="saved-links" id="savedLinks"><div class="cw-head"><h3 data-i18n="sl.title">Saved links</h3><div class="cw-actions" id="savedActions"></div></div><div id="savedList" class="saved-list"></div></div>
         </div>
@@ -1653,6 +1802,7 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
             <span id="syncBadge" class="status-pill hidden"><i class="dot"></i><span></span></span>
             <button id="btnResync" class="btn btn-glass btn-sm hidden" type="button"><svg class="ic"><use href="#i-sync"/></svg><span data-i18n="player.resync">Resync</span></button>
             <button id="playerRoomBtn" class="btn btn-glass btn-sm hidden" type="button" aria-label="Room"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="party.title">Watch party</span></button>
+            <button id="playerSettings" class="back back-glass" type="button" aria-label="Settings" title="Settings"><svg class="ic"><use href="#i-settings"/></svg></button>
           </div>
           <button id="fsPartyBtn" class="btn btn-glass hidden" type="button" aria-label="Watch party"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="party.title">Watch party</span></button>
           <div class="reactions-layer" id="reactionsLayer" aria-hidden="true"></div>
@@ -1689,93 +1839,143 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 
       <!-- ============ PROFILE & SETTINGS ============ -->
       <section class="screen" id="s-settings">
-        <div class="page">
+        <div class="page set-page">
           <div class="me-card glass">
             <span class="avatar avatar-lg" id="meAvatar"></span>
             <div class="grow"><h2 id="meName">Guest</h2><p class="muted small" id="meStatus"></p></div>
             <button class="btn btn-ghost btn-danger" id="btnSignOut" type="button"><svg class="ic"><use href="#i-logout"/></svg><span data-i18n="auth.signout">Sign out</span></button>
             <button class="btn btn-ghost btn-danger hidden" id="btnDeleteAcc" type="button"><svg class="ic"><use href="#i-trash"/></svg><span data-i18n="acc.delete">Delete account</span></button>
           </div>
-          <div class="settings-grid">
-            <section class="panel glass">
-              <div class="side-head"><h3 data-i18n="friends.title">Friends</h3></div>
-              <form id="addFriendForm" class="add-friend"><input id="addFriendInput" class="input input-sm" placeholder="Add by username" data-i18n-ph="friends.addPh" autocomplete="off" /><button class="icon-btn icon-btn-solid" aria-label="Add friend"><svg class="ic"><use href="#i-user-plus"/></svg></button></form>
-              <ul class="friends" id="friendsList"></ul>
-            </section>
-            <section class="panel glass form">
-              <label class="field"><span data-i18n="set.theme">Theme</span>
+          <div class="set-layout">
+            <nav class="set-nav" id="setNav" aria-label="Settings sections">
+              <button type="button" class="set-tab" data-sect="account"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="sect.account">Account &amp; friends</span></button>
+              <button type="button" class="set-tab" data-sect="look"><svg class="ic"><use href="#i-star"/></svg><span data-i18n="sect.look">Look &amp; language</span></button>
+              <button type="button" class="set-tab" data-sect="play"><svg class="ic"><use href="#i-play"/></svg><span data-i18n="sect.play">Player &amp; IPTV</span></button>
+              <button type="button" class="set-tab" data-sect="room"><svg class="ic"><use href="#i-mic"/></svg><span data-i18n="sect.room">Room &amp; voice</span></button>
+              <button type="button" class="set-tab" data-sect="prayer"><svg class="ic"><use href="#i-info"/></svg><span data-i18n="prayer.title">Prayer times</span></button>
+              <button type="button" class="set-tab" data-sect="about"><svg class="ic"><use href="#i-sync"/></svg><span data-i18n="sect.about">About &amp; updates</span></button>
+            </nav>
+            <div class="set-body">
+              <div class="set-sect" data-sect="account">
+                <section class="panel glass form" id="accountPanel">
+                  <div class="side-head"><h3 data-i18n="sect.accountCtl">Your account</h3></div>
+                  <div class="acc-rows">
+                    <button class="acc-row" id="accPassBtn" type="button"><svg class="ic"><use href="#i-edit"/></svg><span><b data-i18n="acc.changePass">Change password</b><small class="muted" data-i18n="acc.changePassSub">Choose a new password for this account.</small></span></button>
+                    <form class="acc-pass hidden" id="accPassForm" autocomplete="off">
+                      <input id="accPassOld" class="input" type="password" autocomplete="current-password" data-i18n-ph="acc.passOld" placeholder="Current password" />
+                      <input id="accPassNew" class="input" type="password" autocomplete="new-password" data-i18n-ph="acc.passNew" placeholder="New password" />
+                      <input id="accPassNew2" class="input" type="password" autocomplete="new-password" data-i18n-ph="acc.passNew2" placeholder="New password again" />
+                      <div class="form-actions"><button type="button" class="btn btn-ghost" id="accPassCancel" data-i18n="common.cancel">Cancel</button><button class="btn btn-primary" data-i18n="acc.changePass">Change password</button></div>
+                    </form>
+                    <button class="acc-row" id="accRecBtn" type="button"><svg class="ic"><use href="#i-send"/></svg><span><b data-i18n="rec.title">Recovery email</b><small class="muted" id="accRecState"></small></span></button>
+                    <form class="acc-pass hidden" id="accRecForm" autocomplete="off">
+                      <small class="muted" data-i18n="rec.why">If you forget your password, a code to change it goes to this email. Only you can see it.</small>
+                      <input id="accRecEmail" class="input" type="email" autocomplete="email" data-i18n-ph="rec.ph" placeholder="you@example.com" />
+                      <div class="form-actions"><button type="button" class="btn btn-ghost btn-danger hidden" id="accRecRemove" data-i18n="rec.remove">Remove</button><button type="button" class="btn btn-ghost" id="accRecCancel" data-i18n="common.cancel">Cancel</button><button class="btn btn-primary" data-i18n="set.save">Save</button></div>
+                    </form>
+                    <button class="acc-row" id="accSignOutAll" type="button"><svg class="ic"><use href="#i-logout"/></svg><span><b data-i18n="acc.signOutAll">Sign out of all devices</b><small class="muted" data-i18n="acc.signOutAllSub">Every device signed in to this account, this one included, signs out.</small></span></button>
+                  </div>
+                </section>
+                <section class="panel glass">
+                <div class="side-head"><h3 data-i18n="friends.title">Friends</h3></div>
+                <form id="addFriendForm" class="add-friend"><input id="addFriendInput" class="input input-sm" placeholder="Add by username" data-i18n-ph="friends.addPh" autocomplete="off" /><button class="icon-btn icon-btn-solid" aria-label="Add friend"><svg class="ic"><use href="#i-user-plus"/></svg></button></form>
+                <ul class="friends" id="friendsList"></ul>
+                </section>
+
+              </div>
+              <div class="set-sect" data-sect="look">
+                <section class="panel glass form">
+                  <label class="field"><span data-i18n="set.theme">Theme</span>
                 <select id="setTheme" class="input"><option value="system" data-i18n="theme.system">Same as Windows</option><option value="light" data-i18n="theme.light">Light</option><option value="dark" data-i18n="theme.dark">Dark</option></select></label>
-              <label class="field"><span data-i18n="set.lang">Language</span>
+                  <label class="field"><span data-i18n="set.lang">Language</span>
                 <select id="setLang" class="input"><option value="en">English</option><option value="ar">العربية</option></select></label>
-              <label class="field"><span data-i18n="set.liveFmt">Live stream format</span>
+                  <label class="field"><span data-i18n="set.color">Your colour</span><span class="swatches" id="setColor"></span></label>
+                </section>
+              </div>
+              <div class="set-sect" data-sect="play">
+                <section class="panel glass form">
+                  <label class="field"><span data-i18n="set.liveFmt">Live stream format</span>
                 <select id="setLiveFmt" class="input"><option value="m3u8">HLS (.m3u8)</option><option value="ts">MPEG-TS (.ts)</option></select></label>
-              <label class="switch"><input type="checkbox" id="setRatings" /><span class="track"><i></i></span><span data-i18n="set.ratings">IMDb ratings for IPTV films &amp; series</span></label>
-              <label class="field"><span data-i18n="set.ratingsCard">Rating shown on posters</span>
+                  <label class="switch"><input type="checkbox" id="setRatings" /><span class="track"><i></i></span><span data-i18n="set.ratings">IMDb ratings for IPTV films &amp; series</span></label>
+                  <label class="field"><span data-i18n="set.ratingsCard">Rating shown on posters</span>
                 <select id="setRatingsCard" class="input"><option value="imdb">IMDb</option><option value="provider" data-i18n="set.ratingsProvider">IPTV provider</option></select></label>
-              <label class="field"><span data-i18n="set.tmdbKey">TMDB API key (optional — for Arabic titles)</span>
+                  <label class="field"><span data-i18n="set.tmdbKey">TMDB API key (optional — for Arabic titles)</span>
                 <input id="setTmdbKey" class="input" type="password" autocomplete="off" placeholder="TMDB API key" />
                 <span class="muted small" data-i18n="set.tmdbHint">Free key from themoviedb.org → Settings → API. Matches Arabic titles and improves ratings.</span></label>
-              <label class="field"><span data-i18n="set.omdbKey">OMDb API key (optional — for vote counts)</span>
+                  <label class="field"><span data-i18n="set.omdbKey">OMDb API key (optional — for vote counts)</span>
                 <input id="setOmdbKey" class="input" type="password" autocomplete="off" placeholder="OMDb API key" />
                 <span class="muted small" data-i18n="set.omdbHint">Free key from omdbapi.com. Adds the IMDb vote count on the detail page.</span></label>
-              <label class="field"><span data-i18n="set.color">Your colour</span><span class="swatches" id="setColor"></span></label>
-              <button class="btn" data-go="playlists" type="button"><svg class="ic"><use href="#i-list"/></svg><span data-i18n="nav.playlists">IPTV playlists</span></button>
-              <details class="advanced">
+                  <button class="btn" data-go="playlists" type="button"><svg class="ic"><use href="#i-list"/></svg><span data-i18n="nav.playlists">IPTV playlists</span></button>
+                </section>
+              </div>
+              <div class="set-sect" data-sect="room">
+                <section class="panel glass form" id="voiceSettings">
+                <div class="side-head"><h3 data-i18n="voice.settings">Voice</h3></div>
+                <label class="field"><span data-i18n="voice.input">Microphone</span><select id="setMicIn" class="input"></select></label>
+                <div class="mic-test">
+                <button id="micTest" class="btn btn-sm" type="button" data-i18n="voice.test">Test microphone</button>
+                <span id="micMeter" class="mic-meter hidden" aria-hidden="true"><i id="micLevel"></i></span>
+                <button id="micAllow" class="link-btn hidden" type="button" data-i18n="voice.allowMic">Allow the microphone to see its name</button>
+                </div>
+                <label class="field" id="spkField"><span data-i18n="voice.output">Speakers</span><select id="setSpkOut" class="input"></select></label>
+                <div class="field"><span data-i18n="voice.mode">Input mode</span>
+                <div class="seg" id="setVoiceMode" role="group">
+                <button class="tab" type="button" data-mode="vad" data-i18n="voice.vad">Voice activity</button>
+                <button class="tab" type="button" data-mode="ptt" data-i18n="voice.ptt">Push to talk</button>
+                </div>
+                </div>
+                <label class="switch"><input type="checkbox" id="setChatSound" /><span class="track"><i></i></span><span data-i18n="chat.soundSetting">Sound for new chat messages</span></label>
+                <div class="field" id="pttField"><span data-i18n="voice.pttKey">Push-to-talk key</span>
+                <div class="ptt-row"><button id="setPttKey" class="btn key-cap" type="button">`</button><small class="muted" data-i18n="voice.pttHint">Hold it while Sahra is the active window. Click to choose another key.</small></div>
+                </div>
+                <label class="switch"><input type="checkbox" id="setRoomSearch" /><span class="track"><i></i></span><span data-i18n="vote.letSearch">Let the room search my IPTV</span></label>
+                <label class="switch"><input type="checkbox" id="setDuck" /><span class="track"><i></i></span><span data-i18n="duck.setting">Lower the film while someone talks in voice</span></label>
+                <div class="field" id="duckField"><span data-i18n="duck.strength">How much lower</span>
+                <div class="seg" id="setDuckLevel" role="group">
+                <button class="tab" type="button" data-level="light" data-i18n="duck.light">Light</button>
+                <button class="tab" type="button" data-level="medium" data-i18n="duck.medium">Medium</button>
+                <button class="tab" type="button" data-level="strong" data-i18n="duck.strong">Strong</button>
+                </div>
+                </div>
+                <label class="switch" id="duckSelfRow"><input type="checkbox" id="setDuckSelf" /><span class="track"><i></i></span><span data-i18n="duck.self">Also when I talk</span></label>
+                </section>
+
+                <section class="panel glass form">
+                  <details class="advanced">
                 <summary data-i18n="set.advanced">Advanced</summary>
                 <div class="form">
                   <label class="field"><span data-i18n="set.server">Room server</span><input id="setServer" class="input" placeholder="wss://sahra-rooms.onrender.com" /></label>
                   <label class="field"><span data-i18n="set.turn">TURN server (for strict networks)</span><input id="setTurn" class="input" placeholder="turn:user:pass@turn.example.com:3478" /></label>
                 </div>
               </details>
-              <div class="form-actions"><button id="saveSettings" class="btn btn-primary" type="button" data-i18n="set.save">Save</button></div>
-            </section>
-            <section class="panel glass update-panel">
-              <div class="side-head"><h3 data-i18n="upd.title">Updates</h3></div>
-              <p class="update-line"><b id="updVersion">Sahra</b> <span id="updStatus" class="muted"></span></p>
-              <div class="update-bar hidden" id="updBar"><i></i></div>
-              <div class="form-actions">
+                </section>
+              </div>
+              <div class="set-sect" data-sect="prayer">
+                <section class="panel glass form" id="prayerSettings">
+                <div class="side-head"><h3 data-i18n="prayer.title">Prayer times</h3></div>
+                <label class="switch"><input type="checkbox" id="setPrayer" /><span class="track"><i></i></span><span data-i18n="prayer.setting">Pause at prayer times</span></label>
+                <label class="field"><span data-i18n="prayer.city">City</span><select id="setPrayerCity" class="input"></select></label>
+                <label class="field"><span data-i18n="prayer.method">Calculation method</span><select id="setPrayerMethod" class="input"></select></label>
+                <div id="prayerToday" class="prayer-today"></div>
+                <small class="muted" data-i18n="prayer.hint">In a room, the host's city sets the times for everyone. The film pauses at the adhan and waits until the host presses play.</small>
+                </section>
+
+              </div>
+              <div class="set-sect" data-sect="about">
+                <section class="panel glass update-panel">
+                <div class="side-head"><h3 data-i18n="upd.title">Updates</h3></div>
+                <p class="update-line"><b id="updVersion">Sahra</b> <span id="updStatus" class="muted"></span></p>
+                <div class="update-bar hidden" id="updBar"><i></i></div>
+                <div class="form-actions">
                 <button id="updCheck" class="btn" type="button" data-i18n="upd.check">Check for updates</button>
                 <button id="updInstall" class="btn btn-primary hidden" type="button" data-i18n="upd.restart">Restart to update</button>
-              </div>
-            </section>
-            <section class="panel glass form" id="prayerSettings">
-              <div class="side-head"><h3 data-i18n="prayer.title">Prayer times</h3></div>
-              <label class="switch"><input type="checkbox" id="setPrayer" /><span class="track"><i></i></span><span data-i18n="prayer.setting">Pause at prayer times</span></label>
-              <label class="field"><span data-i18n="prayer.city">City</span><select id="setPrayerCity" class="input"></select></label>
-              <label class="field"><span data-i18n="prayer.method">Calculation method</span><select id="setPrayerMethod" class="input"></select></label>
-              <div id="prayerToday" class="prayer-today"></div>
-              <small class="muted" data-i18n="prayer.hint">In a room, the host's city sets the times for everyone. The film pauses at the adhan and waits until the host presses play.</small>
-            </section>
-            <section class="panel glass form" id="voiceSettings">
-              <div class="side-head"><h3 data-i18n="voice.settings">Voice</h3></div>
-              <label class="field"><span data-i18n="voice.input">Microphone</span><select id="setMicIn" class="input"></select></label>
-              <div class="mic-test">
-                <button id="micTest" class="btn btn-sm" type="button" data-i18n="voice.test">Test microphone</button>
-                <span id="micMeter" class="mic-meter hidden" aria-hidden="true"><i id="micLevel"></i></span>
-                <button id="micAllow" class="link-btn hidden" type="button" data-i18n="voice.allowMic">Allow the microphone to see its name</button>
-              </div>
-              <label class="field" id="spkField"><span data-i18n="voice.output">Speakers</span><select id="setSpkOut" class="input"></select></label>
-              <div class="field"><span data-i18n="voice.mode">Input mode</span>
-                <div class="seg" id="setVoiceMode" role="group">
-                  <button class="tab" type="button" data-mode="vad" data-i18n="voice.vad">Voice activity</button>
-                  <button class="tab" type="button" data-mode="ptt" data-i18n="voice.ptt">Push to talk</button>
+                <button id="updWhatsNew" class="btn btn-ghost hidden" type="button" data-i18n="wn.show">What's new</button>
                 </div>
+                </section>
+
               </div>
-              <label class="switch"><input type="checkbox" id="setChatSound" /><span class="track"><i></i></span><span data-i18n="chat.soundSetting">Sound for new chat messages</span></label>
-              <div class="field" id="pttField"><span data-i18n="voice.pttKey">Push-to-talk key</span>
-                <div class="ptt-row"><button id="setPttKey" class="btn key-cap" type="button">`</button><small class="muted" data-i18n="voice.pttHint">Hold it while Sahra is the active window. Click to choose another key.</small></div>
-              </div>
-              <label class="switch"><input type="checkbox" id="setRoomSearch" /><span class="track"><i></i></span><span data-i18n="vote.letSearch">Let the room search my IPTV</span></label>
-              <label class="switch"><input type="checkbox" id="setDuck" /><span class="track"><i></i></span><span data-i18n="duck.setting">Lower the film while someone talks in voice</span></label>
-              <div class="field" id="duckField"><span data-i18n="duck.strength">How much lower</span>
-                <div class="seg" id="setDuckLevel" role="group">
-                  <button class="tab" type="button" data-level="light" data-i18n="duck.light">Light</button>
-                  <button class="tab" type="button" data-level="medium" data-i18n="duck.medium">Medium</button>
-                  <button class="tab" type="button" data-level="strong" data-i18n="duck.strong">Strong</button>
-                </div>
-              </div>
-              <label class="switch" id="duckSelfRow"><input type="checkbox" id="setDuckSelf" /><span class="track"><i></i></span><span data-i18n="duck.self">Also when I talk</span></label>
-            </section>
+              <div class="set-save" id="setSaveBar"><button id="saveSettings" class="btn btn-primary" type="button" data-i18n="set.save">Save</button></div>
+            </div>
           </div>
         </div>
       </section>
@@ -1976,7 +2176,7 @@ const I18N = {
     'voice.record': 'تسجيل رسالة صوتية', 'voice.recording': 'جارٍ التسجيل…', 'voice.play': 'تشغيل', 'voice.pause': 'إيقاف مؤقت', 'voice.position': 'موضع التشغيل', 'voice.you': 'أنت',
     'voice.serverOld': 'خادم الغرف لا يدعم الصوت بعد. حدّث الخادم ثم أعد الدخول للغرفة.', 'voice.micBlocked': 'لا يمكن الوصول إلى الميكروفون. اسمح لسهرة باستخدامه من إعدادات النظام.', 'voice.noMic': 'لم يُعثر على ميكروفون.', 'voice.tooShort': 'الرسالة قصيرة جداً. اضغط مرة وتحدّث ثم أرسل.', 'voice.tooBig': 'الرسالة الصوتية كبيرة جداً.', 'voice.cantPlay': 'تعذّر تشغيل هذه الرسالة الصوتية.',
     'link.clearAsk': 'مسح كل الروابط الأخيرة؟', 'link.cleared': 'تم مسح الروابط الأخيرة', 'link.removed': 'أُزيل الرابط من الأخيرة',
-    'sl.title': 'الروابط المحفوظة', 'sl.newFolder': 'مجلد جديد', 'sl.newFolderName': 'اسم المجلد', 'sl.create': 'إنشاء', 'sl.unsorted': 'غير مصنّفة', 'sl.empty': 'احفظ رابطاً ليظهر هنا لاحقاً، داخل مجلد أو بدونه.', 'sl.pickFolder': 'احفظ في…', 'sl.moveTo': 'انقل إلى…', 'sl.saved': 'تم الحفظ في {name}', 'sl.moved': 'تم النقل إلى {name}', 'sl.removed': 'أُزيل الرابط المحفوظ', 'sl.folderRemoved': 'تم حذف المجلد. نُقلت روابطه إلى غير المصنّفة.', 'sl.deleteAsk': 'حذف "{name}"؟ ستنتقل روابطه إلى غير المصنّفة.', 'sl.save': 'حفظ', 'sl.move': 'نقل إلى مجلد', 'sl.rename': 'إعادة تسمية', 'sl.delete': 'حذف',
+    'sl.title': 'الروابط المحفوظة', 'sl.newFolder': 'مجلد جديد', 'sl.newFolderName': 'اسم المجلد', 'sl.create': 'إنشاء', 'sl.unsorted': 'غير مصنّفة', 'sl.empty': 'احفظ رابطاً ليظهر هنا لاحقاً، داخل مجلد أو بدونه.', 'sl.pickFolder': 'احفظ في…', 'sl.moveTo': 'انقل إلى…', 'sl.saved': 'تم الحفظ في {name}', 'sl.moved': 'تم النقل إلى {name}', 'sl.removed': 'أُزيل الرابط المحفوظ', 'sl.folderRemoved': 'تم حذف المجلد. نُقلت روابطه إلى غير المصنّفة.', 'sl.deleteAsk': 'حذف "{name}"؟ ستنتقل روابطه إلى غير المصنّفة.', 'sl.save': 'حفظ', 'sl.move': 'نقل إلى مجلد', 'sl.rename': 'إعادة تسمية', 'sl.delete': 'حذف', 'sl.yesDelete': 'نعم، احذف', 'sl.needUrl': 'اكتب رابطاً أو الصقه أولاً.',
     'room.shareIptv': 'الضيوف يشغّلون IPTV الخاص بي مباشرة', 'room.shareIptvSub': 'جودة كاملة لا تعتمد على سرعة إنترنتك. يستخدم حساب IPTV الخاص بك على أجهزتهم، فتأكد من عدد الشاشات المسموح بها في اشتراكك.', 'room.directPlaying': 'يعمل مباشرة بجودة كاملة.', 'room.ownCopy': 'فتح نسختي من الملف', 'room.ownCopyPlaying': 'تعمل نسختك من الملف بجودة كاملة ومتزامنة مع الغرفة.',
     'upd.cardDownloading': 'جارٍ تنزيل سهرة {v}', 'upd.cardDownloadingSub': '{p}٪ · يمكنك متابعة المشاهدة', 'upd.cardAvailable': 'صدر سهرة {v}', 'upd.cardAvailableSub': 'نزّله من صفحة الإصدار.',
     'music.likedSongs': 'أغانٍ أعجبتك', 'music.yourPlaylists': 'قوائمك', 'music.yourArtists': 'فنانون تتابعهم', 'music.artist': 'فنان',
@@ -2009,7 +2209,7 @@ const I18N = {
     'player.nothing': 'لا شيء قيد التشغيل', 'player.resync': 'مزامنة', 'player.stop': 'إيقاف', 'player.empty': 'لم يبدأ التشغيل بعد.',
     'acc.lede': 'بيانات IPTV محفوظة مشفّرة على هذا الجهاز ولا تُرسل إلى أي غرفة.', 'acc.xtream': 'خادم + اسم مستخدم', 'acc.m3u': 'رابط M3U',
     'acc.name': 'اسم القائمة', 'acc.server': 'عنوان الخادم', 'acc.user': 'اسم المستخدم', 'acc.pass': 'كلمة المرور', 'acc.m3uUrl': 'رابط M3U', 'acc.add': 'أضف القائمة', 'acc.unlimited': 'غير محدود',
-    'set.lang': 'اللغة', 'set.liveFmt': 'صيغة البث المباشر', 'set.color': 'لونك في الغرف', 'set.advanced': 'متقدم', 'set.server': 'خادم الغرف', 'set.turn': 'خادم TURN (للشبكات المقيدة)', 'set.save': 'حفظ', 'set.ratings': 'تقييمات IMDb لأفلام ومسلسلات IPTV', 'set.ratingsCard': 'التقييم الظاهر على البوستر', 'set.ratingsImdb': 'IMDb', 'set.ratingsProvider': 'مزوّد IPTV', 'set.tmdbKey': 'مفتاح TMDB (اختياري — للعناوين العربية)', 'set.tmdbHint': 'مفتاح مجاني من themoviedb.org ← Settings ← API. يطابق العناوين العربية ويحسّن التقييمات.', 'set.omdbKey': 'مفتاح OMDb (اختياري — لعدد الأصوات)', 'set.omdbHint': 'مفتاح مجاني من omdbapi.com. يضيف عدد أصوات IMDb في صفحة التفاصيل.', 'lb.rate': 'قيّم على Letterboxd',
+    'set.lang': 'اللغة', 'set.liveFmt': 'صيغة البث المباشر', 'set.color': 'لونك في الغرف', 'set.advanced': 'متقدم', 'set.server': 'خادم الغرف', 'set.turn': 'خادم TURN (للشبكات المقيدة)', 'set.save': 'حفظ', 'set.ratings': 'تقييمات IMDb لأفلام ومسلسلات IPTV', 'set.ratingsCard': 'التقييم الظاهر على البوستر', 'set.ratingsImdb': 'IMDb', 'set.ratingsProvider': 'مزوّد IPTV', 'set.tmdbKey': 'مفتاحك الخاص لـ TMDB (اختياري)', 'set.tmdbHint': 'تجلب سهرة الترند والعناوين العربية دون مفتاح. إن أضفت مفتاحك من themoviedb.org فستستخدمه بدلاً من مفتاح سهرة.', 'set.omdbKey': 'مفتاح OMDb (اختياري — لعدد الأصوات)', 'set.omdbHint': 'مفتاح مجاني من omdbapi.com. يضيف عدد أصوات IMDb في صفحة التفاصيل.', 'lb.rate': 'قيّم على Letterboxd',
     'trending.movies': 'الرائج · أفلام', 'trending.series': 'الرائج · مسلسلات', 'trending.genres': 'الأنواع', 'trending.notInPlaylist': 'هذا العمل غير موجود في قائمتك. المعلومات هنا من TMDB فقط، ولا يوجد تشغيل من هنا.', 'trending.fromTmdb': 'البيانات والبوستر من TMDB.',
     'status.online': 'متصل', 'status.offline': 'غير متصل', 'status.inRoom': 'في غرفة', 'status.localOnly': 'بدون حساب',
     'friend.invite': 'دعوة', 'friend.join': 'انضم', 'friend.accept': 'قبول', 'friend.pending': 'بانتظار الموافقة',
@@ -2025,6 +2225,7 @@ const I18N = {
     'stream.open': 'افتح', 'stream.arabic': 'عربي', 'app.recovered': 'واجهت سهرة مشكلة وأُعيد تشغيلها. نكمل من حيث توقفت…', 'web.crashed': 'توقفت الصفحة عن العمل. نعيد فتحها من حيث توقفت…', 'link.expired': 'انتهت صلاحية رابط الفيديو. نعيد فتح الصفحة من حيث توقفت…', 'stream.forget': 'نسيان البريد المحفوظ', 'stream.forgotten': 'لن يُملأ بريدك في {name} تلقائياً بعد الآن. يبقى تسجيل دخولك في الموقع كما هو.',
     'pf.netflix': 'مسلسلات وأفلام عالمية', 'pf.shahid': 'مسلسلات عربية وقنوات MBC مباشرة', 'pf.osn': 'إنتاجات HBO وأعمال عربية حصرية', 'pf.disney': 'ديزني وبيكسار ومارفل وحرب النجوم',
     'pf.prime': 'أفلام ومسلسلات وأعمال Amazon الأصلية', 'pf.watchit': 'دراما وأفلام مصرية', 'pf.yango': 'أفلام ومسلسلات عربية وعالمية', 'pf.apple': 'أعمال Apple الأصلية',
+    'iptv.ispQuota': 'حوّل مزود الإنترنت الطلب إلى صفحة تنبيه: يبدو أن باقة الإنترنت نفدت. جدّد الباقة، أو افتح أي موقع في المتصفح واختر "متابعة التصفح"، ثم حاول مرة أخرى.', 'iptv.html': 'أرسل الخادم صفحة ويب بدلاً من بيانات IPTV. تأكد من رابط الخادم، فقد يكون مزود الإنترنت يحجبه.',
     'screen.iptv': 'IPTV', 'screen.link': 'الروابط', 'screen.screen': 'مشاركة الشاشة', 'screen.file': 'ملف فيديو', 'screen.together': 'شاهدوا معاً', 'screen.player': 'قيد التشغيل', 'screen.playlists': 'قوائم التشغيل', 'screen.settings': 'الإعدادات',
   },
   en: {
@@ -2042,7 +2243,7 @@ const I18N = {
     'voice.record': 'Record a voice message', 'voice.play': 'Play', 'voice.pause': 'Pause', 'voice.position': 'Playback position', 'voice.you': 'You',
     'voice.serverOld': "The room server doesn't support voice yet. Update the server, then rejoin the room.", 'voice.micBlocked': "Sahra can't use the microphone. Allow it in your system settings.", 'voice.noMic': 'No microphone found.', 'voice.tooShort': 'Too short. Tap once, talk, then send.', 'voice.tooBig': 'That voice message is too large.', 'voice.cantPlay': "This voice message can't play.",
     'link.clearAsk': 'Clear all recent links?', 'link.cleared': 'Recent links cleared', 'link.removed': 'Link removed from Recent',
-    'sl.title': 'Saved links', 'sl.newFolder': 'New folder', 'sl.newFolderName': 'Folder name', 'sl.create': 'Create', 'sl.unsorted': 'Unsorted', 'sl.empty': 'Save a link to find it here later, in a folder or not.', 'sl.pickFolder': 'Save to…', 'sl.moveTo': 'Move to…', 'sl.saved': 'Saved to {name}', 'sl.moved': 'Moved to {name}', 'sl.removed': 'Saved link removed', 'sl.folderRemoved': 'Folder deleted. Its links moved to Unsorted.', 'sl.deleteAsk': 'Delete "{name}"? Its links move to Unsorted.', 'sl.save': 'Save', 'sl.move': 'Move to folder', 'sl.rename': 'Rename', 'sl.delete': 'Delete',
+    'sl.title': 'Saved links', 'sl.newFolder': 'New folder', 'sl.newFolderName': 'Folder name', 'sl.create': 'Create', 'sl.unsorted': 'Unsorted', 'sl.empty': 'Save a link to find it here later, in a folder or not.', 'sl.pickFolder': 'Save to…', 'sl.moveTo': 'Move to…', 'sl.saved': 'Saved to {name}', 'sl.moved': 'Moved to {name}', 'sl.removed': 'Saved link removed', 'sl.folderRemoved': 'Folder deleted. Its links moved to Unsorted.', 'sl.deleteAsk': 'Delete "{name}"? Its links move to Unsorted.', 'sl.save': 'Save', 'sl.move': 'Move to folder', 'sl.rename': 'Rename', 'sl.delete': 'Delete', 'sl.yesDelete': 'Yes, delete', 'sl.needUrl': 'Type or paste a link first.',
     'room.shareIptv': 'Guests play my IPTV directly', 'room.shareIptvSub': 'Full quality, not limited by your internet. Uses your IPTV login on their devices, so check how many screens your plan allows.', 'room.directPlaying': 'Playing directly at full quality.', 'room.ownCopy': 'Open my own copy', 'room.ownCopyPlaying': 'Your copy plays at full quality, in sync with the room.',
     'upd.cardDownloading': 'Downloading Sahra {v}', 'upd.cardDownloadingSub': '{p}% · you can keep watching', 'upd.cardAvailable': 'Sahra {v} is out', 'upd.cardAvailableSub': 'Download it from the release page.',
     'music.likedSongs': 'Songs you liked', 'music.yourPlaylists': 'Your playlists', 'music.yourArtists': 'Artists you follow', 'music.artist': 'Artist',
@@ -2074,8 +2275,9 @@ const I18N = {
     'stream.open': 'Open', 'stream.arabic': 'Arabic', 'app.recovered': 'Sahra had a problem and restarted. Continuing where you were…', 'web.crashed': 'The page stopped working. Opening it again where you were…', 'link.expired': 'The video link expired. Opening the page again where you were…', 'web.back': 'Previous page', 'web.forward': 'Next page', 'link.choose': 'Choose a video', 'link.videoN': 'Video {n}', 'link.latest': 'Latest', 'link.stream': 'Stream', 'link.foundMany': '{n} videos on this page', 'stream.forget': 'Forget saved email', 'stream.forgotten': "{name} won't fill in your email any more. You stay signed in on the site itself.",
     'pf.netflix': 'Series and films from everywhere', 'pf.shahid': 'Arabic series and live MBC channels', 'pf.osn': 'HBO and exclusive Arabic originals', 'pf.disney': 'Disney, Pixar, Marvel, Star Wars',
     'pf.prime': 'Films, series and Amazon originals', 'pf.watchit': 'Egyptian drama and films', 'pf.yango': 'Arabic and international films and series', 'pf.apple': 'Apple Originals',
+    'iptv.ispQuota': 'Your internet provider redirected the request to a notice page: your data quota looks used up. Renew it, or open any site in a browser and choose "Continue browsing", then try again.', 'iptv.html': 'The server sent a web page instead of IPTV data. Check the server URL; your internet provider may also be blocking it.',
     'screen.iptv': 'IPTV', 'screen.music': 'Music', 'card.musicT': 'Music', 'screen.link': 'Links', 'screen.screen': 'Share screen', 'screen.file': 'Video file', 'screen.together': 'Watch together', 'screen.player': 'Now playing', 'screen.playlists': 'Playlists', 'screen.settings': 'Settings',
-    'set.ratings': 'IMDb ratings for IPTV films & series', 'set.ratingsCard': 'Rating shown on posters', 'set.ratingsImdb': 'IMDb', 'set.ratingsProvider': 'IPTV provider', 'set.tmdbKey': 'TMDB API key (optional — for Arabic titles)', 'set.tmdbHint': 'Free key from themoviedb.org → Settings → API. Matches Arabic titles and improves ratings.', 'set.omdbKey': 'OMDb API key (optional — for vote counts)', 'set.omdbHint': 'Free key from omdbapi.com. Adds the IMDb vote count on the detail page.', 'lb.rate': 'Rate on Letterboxd',
+    'set.ratings': 'IMDb ratings for IPTV films & series', 'set.ratingsCard': 'Rating shown on posters', 'set.ratingsImdb': 'IMDb', 'set.ratingsProvider': 'IPTV provider', 'set.tmdbKey': 'Your own TMDB key (optional)', 'set.tmdbHint': 'Sahra gets trending titles and Arabic names without a key. Add your own from themoviedb.org to use it instead of Sahra\'s.', 'set.omdbKey': 'OMDb API key (optional — for vote counts)', 'set.omdbHint': 'Free key from omdbapi.com. Adds the IMDb vote count on the detail page.', 'lb.rate': 'Rate on Letterboxd',
     'trending.movies': 'Trending movies', 'trending.series': 'Trending series', 'trending.genres': 'Genres', 'trending.notInPlaylist': 'This title is not in your playlist. Info here is from TMDB only — nothing plays from here.', 'trending.fromTmdb': 'Data and poster from TMDB.',
   },
 };
@@ -2105,6 +2307,213 @@ function applyI18n() {
 }
 
 
+// ---------- Strings added in 0.6 (Continue watching, episodes) ----------
+Object.assign(I18N.ar, {
+  'common.close': 'إغلاق',
+  'cw.filter': 'نوع المحتوى', 'cw.f.all': 'الكل', 'cw.f.iptv': 'IPTV', 'cw.f.youtube': 'يوتيوب', 'cw.f.music': 'موسيقى', 'cw.f.platforms': 'المنصات', 'cw.f.links': 'روابط', 'cw.noneHere': 'لا شيء هنا للمتابعة.',
+  'detail.continueEp': 'تابع {ep} · {t}', 'detail.playEp': 'شغّل {ep}', 'detail.resumeAt': 'استكمل من {t}', 'detail.fromStart': 'من البداية', 'detail.playEp1': 'شغّل الحلقة الأولى', 'detail.play': 'تشغيل',
+  'ep.list': 'الحلقات', 'ep.next': 'الحلقة التالية', 'ep.nextIn': 'الحلقة التالية خلال {n}', 'ep.playNow': 'شغّل الآن', 'ep.season': 'الموسم {n}', 'ep.seasonLabel': 'الموسم', 'ep.seasons1': 'موسم واحد', 'ep.seasonsN': '{n} مواسم', 'ep.episode': 'الحلقة {n}', 'ep.now': 'تُعرض الآن', 'ep.count': '{n} حلقة',
+});
+Object.assign(I18N.en, {
+  'common.close': 'Close',
+  'cw.filter': 'Kind', 'cw.f.all': 'All', 'cw.f.iptv': 'IPTV', 'cw.f.youtube': 'YouTube', 'cw.f.music': 'Music', 'cw.f.platforms': 'Platforms', 'cw.f.links': 'Links', 'cw.noneHere': 'Nothing to continue here.',
+  'detail.continueEp': 'Continue {ep} · {t}', 'detail.playEp': 'Play {ep}', 'detail.resumeAt': 'Resume from {t}', 'detail.fromStart': 'From the start', 'detail.playEp1': 'Play episode 1', 'detail.play': 'Play',
+  'ep.list': 'Episodes', 'ep.next': 'Next episode', 'ep.nextIn': 'Next episode in {n}', 'ep.playNow': 'Play now', 'ep.season': 'Season {n}', 'ep.seasonLabel': 'Season', 'ep.seasons1': '1 season', 'ep.seasonsN': '{n} seasons', 'ep.episode': 'Episode {n}', 'ep.now': 'Playing', 'ep.count': '{n} episodes',
+});
+
+// Settings in sections and account controls
+Object.assign(I18N.ar, {
+  'sect.account': 'الحساب والأصدقاء', 'sect.look': 'المظهر واللغة', 'sect.play': 'المشغل و IPTV', 'sect.room': 'الغرفة والصوت', 'sect.about': 'عن سهرة والتحديثات', 'sect.accountCtl': 'حسابك',
+  'acc.changePass': 'تغيير كلمة المرور', 'acc.changePassSub': 'اختر كلمة مرور جديدة لهذا الحساب.', 'acc.passOld': 'كلمة المرور الحالية', 'acc.passNew': 'كلمة المرور الجديدة', 'acc.passNew2': 'كلمة المرور الجديدة مرة أخرى',
+  'acc.passShort': 'استخدم 6 أحرف على الأقل.', 'acc.passMismatch': 'كلمتا المرور الجديدتان غير متطابقتين.', 'acc.passWrong': 'كلمة المرور الحالية غير صحيحة.', 'acc.passSame': 'اختر كلمة مرور مختلفة عن الحالية.', 'acc.passChanged': 'تم تغيير كلمة المرور.',
+  'acc.signOutAll': 'تسجيل الخروج من كل الأجهزة', 'acc.signOutAllSub': 'كل جهاز مسجّل الدخول بهذا الحساب سيخرج، وهذا الجهاز معها.', 'acc.signOutAllQ': 'تسجيل الخروج من كل الأجهزة، وهذا الجهاز معها؟', 'acc.signedOutAll': 'تم تسجيل الخروج من كل الأجهزة.',
+});
+Object.assign(I18N.en, {
+  'sect.account': 'Account & friends', 'sect.look': 'Look & language', 'sect.play': 'Player & IPTV', 'sect.room': 'Room & voice', 'sect.about': 'About & updates', 'sect.accountCtl': 'Your account',
+  'acc.changePass': 'Change password', 'acc.changePassSub': 'Choose a new password for this account.', 'acc.passOld': 'Current password', 'acc.passNew': 'New password', 'acc.passNew2': 'New password again',
+  'acc.passShort': 'Use at least 6 characters.', 'acc.passMismatch': "The new passwords don't match.", 'acc.passWrong': 'The current password is wrong.', 'acc.passSame': 'Choose a password different from the current one.', 'acc.passChanged': 'Your password was changed.',
+  'acc.signOutAll': 'Sign out of all devices', 'acc.signOutAllSub': 'Every device signed in to this account, this one included, signs out.', 'acc.signOutAllQ': 'Sign out of every device, this one included?', 'acc.signedOutAll': 'Signed out of all devices.',
+});
+
+// Links: platforms are on the Streaming screen
+Object.assign(I18N.ar, { 'link.sub': 'أي صفحة فيها فيديو، أو رابط ‎.mp4 / .m3u8 مباشر. كل شخص يفتحه بحسابه.' });
+Object.assign(I18N.en, { 'link.sub': 'Any page with a video, or a direct .mp4 / .m3u8 link. Everyone opens it with their own account.' });
+
+// Recovery email and "Forgot password?"
+Object.assign(I18N.ar, {
+  'rec.title': 'إيميل الاسترجاع', 'rec.none': 'غير مضاف بعد', 'rec.why': 'إذا نسيت كلمة المرور، يصل إلى هذا الإيميل رمز لتغييرها. لا يراه أحد غيرك.', 'rec.ph': 'you@example.com',
+  'rec.remove': 'إزالة', 'rec.saved': 'تم حفظ إيميل الاسترجاع.', 'rec.removed': 'تمت إزالة إيميل الاسترجاع.', 'rec.bad': 'اكتب إيميلاً صحيحاً.',
+  'rec.notReady': 'استعادة كلمة المرور غير مفعّلة بعد في سهرة.', 'rec.notReadyShort': 'غير مفعّل بعد',
+  'rec.forgot': 'نسيت كلمة المرور؟', 'rec.forgotTitle': 'تغيير كلمة مرور منسية', 'rec.forgotLede': 'اكتب اسم المستخدم. إذا كان للحساب إيميل استرجاع، يصل إليه رمز من 6 أرقام.',
+  'rec.code': 'الرمز من الإيميل', 'rec.send': 'إرسال الرمز', 'rec.backToSignIn': 'الرجوع لتسجيل الدخول',
+  'rec.sent': 'إذا كان للحساب إيميل استرجاع فقد أُرسل إليه رمز. يصلح لمدة 15 دقيقة.', 'rec.expired': 'انتهت صلاحية الرمز. اطلب رمزاً جديداً.', 'rec.wrongCode': 'الرمز غير صحيح.', 'rec.done': 'تم تغيير كلمة المرور. سجّل الدخول بها الآن.',
+});
+Object.assign(I18N.en, {
+  'rec.title': 'Recovery email', 'rec.none': 'Not added yet', 'rec.why': 'If you forget your password, a code to change it goes to this email. Only you can see it.', 'rec.ph': 'you@example.com',
+  'rec.remove': 'Remove', 'rec.saved': 'Recovery email saved.', 'rec.removed': 'Recovery email removed.', 'rec.bad': 'Enter a valid email.',
+  'rec.notReady': "Password recovery isn't set up in Sahra yet.", 'rec.notReadyShort': 'Not set up yet',
+  'rec.forgot': 'Forgot password?', 'rec.forgotTitle': 'Change a forgotten password', 'rec.forgotLede': 'Enter your username. If the account has a recovery email, a 6-digit code goes to it.',
+  'rec.code': 'Code from the email', 'rec.send': 'Send the code', 'rec.backToSignIn': 'Back to sign in',
+  'rec.sent': 'If the account has a recovery email, a code was sent to it. It works for 15 minutes.', 'rec.expired': 'The code has expired. Ask for a new one.', 'rec.wrongCode': 'That code is wrong.', 'rec.done': 'Your password was changed. Sign in with it now.',
+});
+
+Object.assign(I18N.ar, { 'stream.signedIn': 'مسجّل الدخول' });
+Object.assign(I18N.en, { 'stream.signedIn': 'Signed in' });
+
+// Music: playlist pages, library parts, Google account menu
+Object.assign(I18N.ar, {
+  'music.playlist': 'قائمة تشغيل', 'music.songsN': '{n} أغنية', 'music.shuffle': 'تشغيل عشوائي', 'music.playlistError': 'تعذّر فتح قائمة التشغيل هذه.',
+  'music.lib.playlists': 'قوائم التشغيل', 'music.lib.songs': 'الأغاني', 'music.lib.artists': 'الفنانون', 'music.lib.history': 'السجل',
+  'yt.switch': 'تبديل الحساب', 'yt.googleAccount': 'حساب Google',
+});
+Object.assign(I18N.en, {
+  'music.playlist': 'Playlist', 'music.songsN': '{n} songs', 'music.shuffle': 'Shuffle', 'music.playlistError': "This playlist couldn't be opened.",
+  'music.lib.playlists': 'Playlists', 'music.lib.songs': 'Songs', 'music.lib.artists': 'Artists', 'music.lib.history': 'History',
+  'yt.switch': 'Switch account', 'yt.googleAccount': 'Google account',
+});
+
+// Trending tab and "where to watch" search
+Object.assign(I18N.ar, {
+  'tv.trending': 'الترند', 'trending.none': 'لا يوجد ترند الآن. حاول لاحقاً.', 'trending.off': 'الترند غير متاح الآن.',
+  'search.noPlaylist': 'لا يوجد "{q}" في قائمتك.',
+  'where.title': 'أين تشاهده', 'where.movie': 'فيلم', 'where.series': 'مسلسل', 'where.checking': 'جارٍ البحث…',
+  'where.iptv': 'في قائمتك', 'where.nowhere': 'غير متوفر في قائمتك ولا في منصات سهرة', 'where.openOn': 'افتح {p}',
+  'where.searchThere': 'ابحث عن {t} داخل {p}', 'where.credit': 'بيانات المنصات من TMDB وJustWatch، وقد تختلف حسب بلدك.',
+});
+Object.assign(I18N.en, {
+  'tv.trending': 'Trending', 'trending.none': 'Nothing trending right now. Try again later.', 'trending.off': "Trending isn't available right now.",
+  'search.noPlaylist': 'No "{q}" in your playlist.',
+  'where.title': 'Where to watch', 'where.movie': 'Film', 'where.series': 'Series', 'where.checking': 'Checking…',
+  'where.iptv': 'On your playlist', 'where.nowhere': "Not on your playlist or Sahra's platforms", 'where.openOn': 'Open {p}',
+  'where.searchThere': 'Search for {t} on {p}', 'where.credit': 'Platform data from TMDB and JustWatch; it can differ by country.',
+});
+
+// What's new (renderer/whatsnew.js)
+Object.assign(I18N.ar, { 'wn.title': 'الجديد في سهرة', 'wn.version': 'الإصدار {v}', 'wn.ok': 'تمام', 'wn.show': 'ما الجديد' });
+Object.assign(I18N.en, { 'wn.title': "What's new in Sahra", 'wn.version': 'Version {v}', 'wn.ok': 'Got it', 'wn.show': "What's new" });
+
+</script>
+<script>
+/* Continue watching: pure helpers (no DOM), shared by account.js and app.js and tested in node.
+ * - One entry per title: every episode of a series shares the series' entry, so the row never
+ *   shows the same series twice and always resumes at the last episode and second watched.
+ * - Clean names: "Series · E2" instead of provider file names like "Name ...ar.Al.Mout.S01E02".
+ * - Kinds for the filter chips (All, IPTV, YouTube, Music, Platforms, Links). */
+const HistoryCore = {
+  FINISHED: 0.95,
+
+  /** "S01E02", "s1 e2", "S1.E2", "1x02" inside a title → { name, season, episode } (name is what comes before). */
+  parseEpisodeTitle(title) {
+    const s = String(title || '');
+    const m = s.match(/^(.*?)[\s._\-|·:]*\bS(\d{1,3})[\s._-]*E(\d{1,4})\b/i) || s.match(/^(.*?)[\s._\-|·:]*\b(\d{1,2})x(\d{1,3})\b/i);
+    if (!m) return null;
+    return { name: HistoryCore.cleanName(m[1]), season: Number(m[2]), episode: Number(m[3]) };
+  },
+
+  /** A provider's series name without dots for spaces, a trailing separator or a file-style tail. */
+  cleanName(name) {
+    let s = String(name || '').trim();
+    // "Anbar El Mout ...ar.Al.Mout" → keep the readable part before a run of dots.
+    s = s.replace(/\s*\.{2,}.*$/, '');
+    if (!/\s/.test(s) && /\./.test(s)) s = s.replace(/\./g, ' '); // Dotted.File.Name
+    return s.replace(/[\s\-|·:_]+$/, '').trim();
+  },
+
+  /** "E2" / "S2 E3" (English) or "ح2" / "م2 ح3" (Arabic). Season 1 is left out when it is the only one. */
+  episodeLabel(season, episode, lang, { showSeason } = {}) {
+    const s = Number(season), e = Number(episode);
+    if (!Number.isFinite(e)) return '';
+    const withSeason = showSeason || (Number.isFinite(s) && s > 1);
+    if (lang === 'ar') return withSeason ? `م${s} ح${e}` : `ح${e}`;
+    return withSeason ? `S${s} E${e}` : `E${e}`;
+  },
+
+  /** An Arabic series name reads its episode number in Arabic ("ح2"), whatever the app's language. */
+  labelLang(name, lang) { return lang === 'ar' || /[\u0600-\u06FF]/.test(String(name || '')) ? 'ar' : 'en'; },
+
+  /** "Series · E2" for an episode, the series name alone otherwise. */
+  episodeName(name, season, episode, lang, opts) {
+    return `${name} · ${HistoryCore.episodeLabel(season, episode, HistoryCore.labelLang(name, lang), opts)}`;
+  },
+
+  /** What a history row is called on screen. */
+  displayTitle(row, lang) {
+    const src = (row && row.source) || {};
+    if (src.seriesName && Number.isFinite(Number(src.episode))) return HistoryCore.episodeName(src.seriesName, src.season, src.episode, lang);
+    const p = HistoryCore.parseEpisodeTitle(row && row.title);
+    if (p && p.name) return HistoryCore.episodeName(p.name, p.season, p.episode, lang);
+    return (row && row.title) || '';
+  },
+
+  /** The saved key that every episode of one IPTV series shares; null for anything else. */
+  seriesKey(source) {
+    if (!source || source.kind !== 'iptv' || source.streamType !== 'episode' || !source.seriesId) return null;
+    return `iptv:${source.host || ''}:series:${source.seriesId}`;
+  },
+
+  /** Rows that stand for the same title share this: the series key, or (older rows saved per episode)
+   *  the series name read from the title on the same server. */
+  groupKey(row) {
+    const src = (row && row.source) || {};
+    const sk = HistoryCore.seriesKey(src);
+    if (sk) return sk;
+    if (src.kind === 'iptv' && src.streamType === 'episode') {
+      const p = HistoryCore.parseEpisodeTitle(row.title);
+      if (p && p.name) return `iptv:${src.host || ''}:series-name:${p.name.toLowerCase()}`;
+    }
+    return row && row.key;
+  },
+
+  /** Same series by name: lets an older per-episode row and a new series row be told apart from others. */
+  sameTitle(a, b) {
+    const ga = HistoryCore.groupKey(a), gb = HistoryCore.groupKey(b);
+    if (ga === gb) return true;
+    const sa = (a && a.source) || {}, sb = (b && b.source) || {};
+    if (sa.kind !== 'iptv' || sb.kind !== 'iptv' || sa.host !== sb.host) return false;
+    const na = (sa.seriesName || (HistoryCore.parseEpisodeTitle(a.title) || {}).name || '').toLowerCase();
+    const nb = (sb.seriesName || (HistoryCore.parseEpisodeTitle(b.title) || {}).name || '').toLowerCase();
+    return !!na && na === nb;
+  },
+
+  /** Newest first, one row per title (history is already newest first). */
+  dedupe(rows) {
+    const out = [];
+    for (const r of rows || []) if (!out.some((o) => HistoryCore.sameTitle(o, r))) out.push(r);
+    return out;
+  },
+
+  isFinished(row) { return !!(row && row.duration && row.position / row.duration > HistoryCore.FINISHED); },
+
+  /** Filter chip a row belongs to. */
+  category(row) {
+    const src = (row && row.source) || {};
+    if (row && row.kind === 'iptv') return 'iptv';
+    if (src.yt || (row && row.kind === 'youtube')) return 'youtube';
+    if (row && row.kind === 'music') return 'music';
+    if (src.platform || (src.page && src.page.platform)) return 'platforms';
+    return 'links';
+  },
+  CATEGORIES: ['all', 'iptv', 'youtube', 'music', 'platforms', 'links'],
+
+  /** What Continue watching shows: unfinished, one per title, optionally one kind only. */
+  visible(rows, cat = 'all') {
+    return HistoryCore.dedupe((rows || []).filter((h) => h && h.title && !HistoryCore.isFinished(h)))
+      .filter((h) => cat === 'all' || HistoryCore.category(h) === cat);
+  },
+
+  /** Episodes of a series in watching order: [{ season, ep }] from Xtream's { '1': [...], '2': [...] }. */
+  episodeOrder(seasons) {
+    const out = [];
+    for (const s of Object.keys(seasons || {}).sort((a, b) => Number(a) - Number(b))) {
+      const list = [...(seasons[s] || [])].sort((a, b) => Number(a.episode_num) - Number(b.episode_num));
+      for (const ep of list) out.push({ season: s, ep });
+    }
+    return out;
+  },
+};
+
+if (typeof module !== 'undefined' && module.exports) module.exports = HistoryCore;
+
 </script>
 <script>
 /* IPTV playlists: Xtream Codes API (server + username + password) and plain M3U URLs.
@@ -2121,7 +2530,25 @@ class IPTV {
 
   api(action, params) {
     const { server, username, password } = this.acc;
-    return window.sahra.xtream({ server, username, password, action, params });
+    return window.sahra.xtream({ server, username, password, action, params }).catch((e) => { throw IPTV.friendlyError(e); });
+  }
+
+  /** Why a reply that should be JSON or M3U is not: 'iptv:isp-quota' when an internet provider swapped in
+   * its own notice page (e.g. Telecom Egypt's "you have consumed 100% of your quota" redirect, which takes
+   * over every plain-http request), 'iptv:html' for any other web page, '' when it is not HTML at all.
+   * main.js keeps a copy of this check (it cannot load this file). */
+  static htmlReason(text) {
+    const head = String(text || '').slice(0, 20000);
+    if (!/<html|<!doctype/i.test(head)) return '';
+    return /quota|consumed\s+\d+\s*%|redirection page|tedata\.net|استهلاك|باقت/i.test(head) ? 'iptv:isp-quota' : 'iptv:html';
+  }
+
+  /** Turns the codes above, as they come back through IPC, into a message the user can act on. */
+  static friendlyError(e) {
+    const m = String((e && e.message) || e);
+    if (m.includes('iptv:isp-quota')) return new Error(t('iptv.ispQuota'));
+    if (m.includes('iptv:html')) return new Error(t('iptv.html'));
+    return e;
   }
 
   async cached(key, fn) {
@@ -2144,7 +2571,10 @@ class IPTV {
   async loadM3U() {
     if (this.m3u) return this.m3u;
     const text = await window.sahra.fetchText(this.acc.m3u);
-    if (!/#EXTM3U|#EXTINF/.test(text)) throw new Error('That URL is not an M3U playlist.');
+    if (!/#EXTM3U|#EXTINF/.test(text)) {
+      const why = IPTV.htmlReason(text);
+      throw why ? IPTV.friendlyError(new Error(why)) : new Error('That URL is not an M3U playlist.');
+    }
     this.m3u = IPTV.parseM3U(text);
     return this.m3u;
   }
@@ -2226,7 +2656,11 @@ class IPTV {
   roomSource(item) {
     const live = item.kind === 'live';
     if (!this.isXtream) return { kind: 'iptv', title: item.name, live, relayOnly: true };
-    return { kind: 'iptv', title: item.name, live, host: hostOf(this.acc.server), streamType: item.kind, streamId: item.id, ext: item.ext };
+    const src = { kind: 'iptv', title: item.name, live, host: hostOf(this.acc.server), streamType: item.kind, streamId: item.id, ext: item.ext };
+    // An episode also names its series (id, name, season, number): Continue watching keeps one place per
+    // series, and the player offers the next episode and the episode list.
+    if (item.kind === 'episode' && item.seriesId) Object.assign(src, { seriesId: String(item.seriesId), seriesName: item.seriesName, season: Number(item.season), episode: Number(item.episode) });
+    return src;
   }
 
   /** A guest with their own login on the same IPTV server can play the stream directly. */
@@ -2395,16 +2829,56 @@ const Ratings = (() => {
     return '';
   }
   function tmdbKey() { return settingsVal('tmdbApiKey'); }
+
+  /* ---------- TMDB: the person's own key, or the room server's (server/tmdb-proxy.js) ---------- */
+
+  let proxyOffUntil = 0; // the server has no TMDB key (503): don't ask again for a while
+  const PROXY_OFF_MS = 10 * 60 * 1000;
+  /** 'wss://sahra-rooms.onrender.com' -> 'https://sahra-rooms.onrender.com', or '' when unset. */
+  function proxyBase() {
+    const srv = settingsVal('server') || (typeof DEFAULT_SERVER !== 'undefined' ? DEFAULT_SERVER : '');
+    const m = srv.match(/^(wss?|https?):\/\/([^/?#\s]+)/i);
+    if (!m) return '';
+    const secure = /^(wss|https)$/i.test(m[1]);
+    return `${secure ? 'https' : 'http'}://${m[2]}`;
+  }
+  /** TMDB features can run: the person's own key, or the room server's while it hasn't said no. */
+  function tmdbReady() { return !!tmdbKey() || (!!proxyBase() && Date.now() >= proxyOffUntil); }
+  /** URL for a TMDB path + query string. With a personal key, TMDB directly; otherwise the room server. */
+  function tmdbUrl(path, query = '') {
+    const key = tmdbKey();
+    if (key) return `${TMDB}/${path}?api_key=${encodeURIComponent(key)}${query ? `&${query}` : ''}`;
+    const base = proxyBase();
+    return base ? `${base}/tmdb/3/${path}${query ? `?${query}` : ''}` : '';
+  }
+  /** JSON from TMDB (either route). A 503 from the room server means it has no key: stop asking for a while. */
+  async function tmdbJson(path, query) {
+    const url = tmdbUrl(path, query);
+    if (!url) return null;
+    try { return await httpJson(url); } catch (e) {
+      if (!tmdbKey() && /HTTP 503/.test(String(e && e.message))) proxyOffUntil = Date.now() + PROXY_OFF_MS;
+      throw e;
+    }
+  }
   function omdbKey() { return settingsVal('omdbApiKey'); }
 
   /* ---------- HTTP helper ---------- */
 
   /** Parsed JSON, or null on non-2xx / bad JSON. Network errors throw. */
-  async function httpJson(url) {
+  /** JSON from url; null for "not found". Throws on a network error, a timeout or a busy server, so the
+   *  caller does not cache those as "no rating". The time limit matters on weak Wi-Fi: a request that
+   *  never answers would keep one of the MAX_IN_FLIGHT lookup slots forever, and with all of them stuck
+   *  no other poster would get its rating. */
+  async function httpJson(url, timeoutMs = 12000) {
     if (typeof fetch === 'undefined') return null;
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    try { return await res.json(); } catch { return null; }
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(url, ctl ? { signal: ctl.signal } : undefined);
+      if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) return null;
+      try { return await res.json(); } catch { return null; }
+    } finally { if (timer) clearTimeout(timer); }
   }
 
   /* ---------- Cinemeta lookup (keyless default) ---------- */
@@ -2426,7 +2900,7 @@ const Ratings = (() => {
     const json = await httpJson(`${API}/catalog/${type}/top/search=${encodeURIComponent(clean)}.json`);
     const best = pickBest(clean, qYear, json && json.metas);
     if (!best) return null;
-    const rating = await cinemetaRating(kind, best.id);
+    const rating = await ratingFor(kind, best.id);
     if (rating == null) return null;
     return { imdb: rating, votes: null, source: 'cinemeta', imdbId: best.id, name: best.name || null };
   }
@@ -2443,14 +2917,12 @@ const Ratings = (() => {
 
   /** Best TMDB search hit, or null. Tries language ar, then en-US when the first returns nothing. */
   async function tmdbSearch(kind, title, year) {
-    const key = tmdbKey();
-    if (!key) return null;
+    if (!tmdbReady()) return null;
     const type = kind === 'series' ? 'tv' : 'movie';
     const yearParam = type === 'tv' ? 'first_air_date_year' : 'year';
     const q = encodeURIComponent(title);
     for (const lang of ['ar', 'en-US']) {
-      const u = `${TMDB}/search/${type}?api_key=${encodeURIComponent(key)}&query=${q}&language=${lang}${year ? `&${yearParam}=${year}` : ''}`;
-      const json = await httpJson(u);
+      const json = await tmdbJson(`search/${type}`, `query=${q}&language=${lang}${year ? `&${yearParam}=${year}` : ''}`);
       const results = (json && json.results) || [];
       if (!results.length) continue; // nothing at all in this language — try the next
       let best = null, bestScore = -1;
@@ -2469,10 +2941,9 @@ const Ratings = (() => {
   }
 
   async function tmdbImdbId(kind, tmdbId) {
-    const key = tmdbKey();
-    if (!key || !tmdbId) return null;
+    if (!tmdbReady() || !tmdbId) return null;
     const type = kind === 'series' ? 'tv' : 'movie';
-    const json = await httpJson(`${TMDB}/${type}/${tmdbId}/external_ids?api_key=${encodeURIComponent(key)}`);
+    const json = await tmdbJson(`${type}/${tmdbId}/external_ids`);
     return (json && json.imdb_id) || null;
   }
 
@@ -2485,20 +2956,41 @@ const Ratings = (() => {
     if (!hit) return null;
     const imdbId = await tmdbImdbId(kind, hit.tmdbId);
     if (!imdbId) return null;
-    const rating = await cinemetaRating(kind, imdbId);
+    const rating = await ratingFor(kind, imdbId);
     if (rating == null) return null;
     return { imdb: rating, votes: null, source: 'tmdb', imdbId, name: hit.latin || hit.title };
   }
 
   /* ---------- OMDb vote counts (optional key) ---------- */
 
-  async function omdbVotes(imdbId) {
+  /** OMDb's answer for an IMDb id (fetched once per id per session), or null without a key. */
+  const omdbSeen = new Map();
+  function omdbInfo(imdbId) {
     const key = omdbKey();
-    if (!key || !imdbId) return null;
-    const json = await httpJson(`${OMDB}/?apikey=${encodeURIComponent(key)}&i=${encodeURIComponent(imdbId)}`);
-    if (!json || json.Response !== 'True') return null;
-    const n = parseInt(String(json.imdbVotes || '').replace(/[^0-9]/g, ''), 10);
+    if (!key || !imdbId) return Promise.resolve(null);
+    if (!omdbSeen.has(imdbId)) {
+      const p = httpJson(`${OMDB}/?apikey=${encodeURIComponent(key)}&i=${encodeURIComponent(imdbId)}`)
+        .then((json) => (json && json.Response === 'True' ? json : null));
+      p.catch(() => omdbSeen.delete(imdbId)); // a network error may work next time
+      omdbSeen.set(imdbId, p);
+    }
+    return omdbSeen.get(imdbId);
+  }
+
+  async function omdbVotes(imdbId) {
+    const json = await omdbInfo(imdbId);
+    const n = parseInt(String((json && json.imdbVotes) || '').replace(/[^0-9]/g, ''), 10);
     return Number.isFinite(n) && n > 0 ? n : null;
+  }
+
+  /** The IMDb rating: Cinemeta first (no key); for titles it has not rated yet (new releases), OMDb when
+   *  the person added a key. */
+  async function ratingFor(kind, imdbId) {
+    const r = await cinemetaRating(kind, imdbId);
+    if (r != null) return r;
+    const json = await omdbInfo(imdbId);
+    const o = parseFloat(json && json.imdbRating);
+    return Number.isFinite(o) && o > 0 ? o : null;
   }
 
   /** 3012456 -> '3M'; 812000 -> '812K'; 42 -> '42'. */
@@ -2543,14 +3035,14 @@ const Ratings = (() => {
     return l;
   }
 
-  /** Trending/discover URL for kind + language. Needs the user's TMDB key. */
-  function trendingUrl(kind, lang) {
-    const key = tmdbKey();
+  /** Trending/discover path + query for kind + language. */
+  function trendingPath(kind, lang) {
     const type = kind === 'series' ? 'tv' : 'movie';
-    const k = `api_key=${encodeURIComponent(key)}`;
-    if (lang === 'ar') return `${TMDB}/discover/${type}?${k}&language=ar&sort_by=popularity.desc&with_original_language=ar`;
-    return `${TMDB}/trending/${type}/day?${k}&language=en-US`;
+    if (lang === 'ar') return [`discover/${type}`, 'language=ar&sort_by=popularity.desc&with_original_language=ar'];
+    return [`trending/${type}/day`, 'language=en-US'];
   }
+  /** Trending/discover URL (the person's key, or the room server's). */
+  function trendingUrl(kind, lang) { return tmdbUrl(...trendingPath(kind, lang)); }
 
   /** One TMDB result -> a trending item the UI can render. */
   function normalizeTrending(kind, r) {
@@ -2606,9 +3098,9 @@ const Ratings = (() => {
   async function fetchTrending(kind, lang) {
     const cached = trendCacheGet(kind, lang);
     if (cached) return cached;
-    if (!tmdbKey()) return null;
+    if (!tmdbReady()) return null;
     let json = null;
-    try { json = await httpJson(trendingUrl(kind, lang)); } catch { json = null; }
+    try { json = await tmdbJson(...trendingPath(kind, lang)); } catch { json = null; }
     if (!json || !Array.isArray(json.results)) return null;
     const items = json.results.slice(0, 20).map((r) => normalizeTrending(kind, r)).filter((i) => i.title);
     if (!items.length) return null;
@@ -2664,7 +3156,7 @@ const Ratings = (() => {
       let failed = false; // a network error anywhere: do NOT cache the miss
       let out = null;
       try {
-        if (tmdbKey()) { try { out = await tmdbLookup(kind, title, year); } catch { failed = true; } }
+        if (tmdbReady()) { try { out = await tmdbLookup(kind, title, year); } catch { failed = true; } }
         if (!out) { try { out = await cinemetaLookup(kind, title, year); } catch { failed = true; } }
       } catch { failed = true; }
       if (!out) {
@@ -2725,6 +3217,7 @@ const Ratings = (() => {
   }
 
   let observer = null;
+  const watched = new Map(); // observed element -> the badges inside it
   /** Observe every not-yet-seen [data-rating-badge] under root; resolve as it scrolls into view. */
   function scan(root) {
     if (!enabled()) return;
@@ -2742,11 +3235,19 @@ const Ratings = (() => {
         for (const e of entries) {
           if (!e.isIntersecting) continue;
           observer.unobserve(e.target);
-          enqueue(() => resolveBadge(e.target));
+          const list = watched.get(e.target) || [];
+          watched.delete(e.target);
+          for (const b of list) enqueue(() => resolveBadge(b));
         }
       }, { rootMargin: '300px' });
     }
-    for (const b of badges) observer.observe(b);
+    // Watch the poster (or the detail line) the badge sits in: a badge with no rating yet is display:none,
+    // has no box, and so would never count as on screen.
+    for (const b of badges) {
+      const target = (b.closest && b.closest('.poster-card, .meta')) || b.parentElement || b;
+      if (!watched.has(target)) { watched.set(target, []); observer.observe(target); }
+      watched.get(target).push(b);
+    }
   }
 
   /* ---------- Letterboxd (Phase 2: verified direct film page, search fallback) ---------- */
@@ -2872,7 +3373,7 @@ const Ratings = (() => {
     lookup, scan, enabled, cardSource, paintBadge,
     letterboxdUrl, openExternalUrl, resolveLetterboxd, openLetterboxd,
     letterboxdSlug, letterboxdCandidates, verifyLetterboxd,
-    formatVotes, tmdbKey, omdbKey,
+    formatVotes, tmdbKey, omdbKey, tmdbReady, tmdbUrl, tmdbJson, proxyBase,
     fetchTrending, trendingUrl, trendingLang, setTrendingLang, tmdbImage,
     normalizeTrending, matchPlaylistItem, genreNames,
     trendCacheKey, trendCacheGet, trendCacheSet, TREND_TTL_MS,
@@ -2885,12 +3386,155 @@ const Ratings = (() => {
 
 </script>
 <script>
-/* Saved links + folders for the Any-link screen (local only, like Recent links).
+/* "Where to watch": which of the app's platforms carry a title, from TMDB's watch providers
+ * (data by JustWatch). Pure helpers, so they run in node tests; the App does the fetching and drawing
+ * (renderer/app.js search).
+ */
+const WhereCore = (() => {
+  // TMDB provider name -> the platform id in PLATFORMS (renderer/app.js).
+  const RULES = [
+    ['netflix', /^netflix/i],
+    ['shahid', /shahid/i],
+    ['osn', /\bosn/i],
+    ['disney', /disney/i],
+    ['prime', /amazon prime|prime video/i],
+    ['watchit', /watch\s?it/i],
+    ['yango', /yango/i],
+    ['apple', /^apple tv/i],
+  ];
+  const KINDS = ['flatrate', 'free', 'ads']; // included with a subscription, or free; not rent/buy
+  const REGIONS = ['EG', 'AE', 'SA']; // Egypt first; the Gulf lists cover most Arabic platforms
+
+  function platformId(name) {
+    const hit = RULES.find(([, re]) => re.test(String(name || '')));
+    return hit ? hit[0] : null;
+  }
+
+  /** TMDB /watch/providers answer -> platform ids for the first region that lists any, in RULES order. */
+  function platformsFrom(json, regions = REGIONS) {
+    const res = (json && json.results) || {};
+    for (const r of regions) {
+      const entry = res[r];
+      if (!entry) continue;
+      const ids = new Set();
+      for (const k of KINDS) for (const p of entry[k] || []) { const id = platformId(p.provider_name); if (id) ids.add(id); }
+      if (ids.size) return { region: r, ids: RULES.map(([id]) => id).filter((id) => ids.has(id)) };
+    }
+    return { region: null, ids: [] };
+  }
+
+  /** TMDB search/multi answer -> up to n films and series, most popular first, people dropped. */
+  function pickResults(json, n = 6) {
+    const list = ((json && json.results) || []).filter((r) => r && (r.media_type === 'movie' || r.media_type === 'tv') && (r.title || r.name));
+    return list.slice(0, n).map((r) => ({ ...r, kind: r.media_type === 'tv' ? 'series' : 'movies' }));
+  }
+
+  const api = { RULES, KINDS, REGIONS, platformId, platformsFrom, pickResults };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  return api;
+})();
+
+</script>
+<script>
+/* "What's new": once after each update, a short list of what changed, in the app's language.
+ * Shown again from Settings > About. A fresh install sees nothing (there is nothing "new" to it).
+ * Add an entry to NOTES with every version that people should hear about.
+ */
+const WhatsNew = (() => {
+  const SEEN_KEY = 'sahra.seenVersion';
+
+  const NOTES = {
+    '0.6.0': {
+      ar: [
+        'المسلسلات: زر الحلقة التالية وقائمة الحلقات داخل المشغّل.',
+        'متابعة المشاهدة: مكان واحد لكل عنوان، يفتح صفحة العمل، ويكمّل من حيث توقفت حتى لو فتحت الحلقة بنفسك.',
+        'أسماء الحلقات صارت نظيفة: اسم المسلسل ورقم الحلقة فقط.',
+        'زر الإعدادات داخل المشغّل وفي كل الشاشات، والإعدادات مقسّمة إلى أقسام.',
+        'الحساب: تغيير كلمة المرور، والخروج من كل الأجهزة، وإيميل لاسترداد كلمة المرور.',
+        'الروابط المحفوظة على حسابك، فتظهر على أي جهاز.',
+        'النوافذ المنبثقة التي تفتحها بنفسك تعمل، والإعلانات تُحجب.',
+        'الموسيقى: قوائم التشغيل تفتح كصفحة، وتصميم جديد، وزر لحساب Google.',
+        'تبويب الترند، وبحث شامل يوضح أين تجد العمل: في قائمتك أو على المنصات.',
+        'IPTV يفتح ملء الشاشة، وعلامة تسجيل الدخول على كل المنصات.',
+      ],
+      en: [
+        'Series: a Next episode button and an episode list inside the player.',
+        'Continue watching: one place per title, opens its page, and resumes even when you open the episode yourself.',
+        'Episode names are clean now: just the series and the episode number.',
+        'A settings button in the player and on every screen, and Settings split into sections.',
+        'Account: change your password, sign out of every device, and a recovery email for a forgotten password.',
+        'Saved links live on your account, so they show on any device.',
+        "Pop-ups you open yourself now work, and ad pop-ups stay blocked.",
+        'Music: playlists open as a page, a new layout, and a Google account button.',
+        'A Trending tab, and a search that shows where a title is: your playlist or the platforms.',
+        'IPTV opens full screen, and every platform shows when you are signed in.',
+      ],
+    },
+  };
+
+  /** -1, 0 or 1, comparing '0.10.2' and '0.9.9' as numbers. */
+  function compare(a, b) {
+    const pa = String(a || '0').split('.').map((x) => parseInt(x, 10) || 0);
+    const pb = String(b || '0').split('.').map((x) => parseInt(x, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const d = (pa[i] || 0) - (pb[i] || 0);
+      if (d) return d > 0 ? 1 : -1;
+    }
+    return 0;
+  }
+
+  /** Notes for this version in this language, or null. */
+  function notesFor(version, lang) {
+    const n = NOTES[version];
+    if (!n) return null;
+    return n[lang === 'ar' ? 'ar' : 'en'] || n.en || null;
+  }
+
+  /**
+   * Show now? Only after an update: the version moved up since the last one seen, and it has notes.
+   * hasData: this device ran Sahra before (an upgrade from a version older than this feature,
+   * which never saved a seen version).
+   */
+  function shouldShow({ seen, current, hasData }) {
+    if (!current || !NOTES[current]) return false;
+    if (!seen) return !!hasData;
+    return compare(current, seen) > 0;
+  }
+
+  /** Decide with real storage, and remember the version either way. */
+  function check(current, storage) {
+    const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (!store || !current) return false;
+    let seen = null, hasData = false;
+    try {
+      seen = store.getItem(SEEN_KEY);
+      if (!seen) for (let i = 0; i < (store.length || 0); i++) { const k = store.key(i); if (k && k.startsWith('sahra.') && k !== SEEN_KEY) { hasData = true; break; } }
+    } catch { return false; }
+    const show = shouldShow({ seen, current, hasData });
+    if (!seen || compare(current, seen) > 0) { try { store.setItem(SEEN_KEY, current); } catch {} }
+    return show;
+  }
+
+  const api = { NOTES, SEEN_KEY, compare, notesFor, shouldShow, check };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  return api;
+})();
+
+</script>
+<script>
+/* Saved links + folders for the Any-link screen. Kept on this device, and on the Sahra account
+ * when signed in (table saved_links, supabase/migration-2026-12-saved-links.sql), so they show
+ * on every device.
  *
  * Store: localStorage 'sahra.savedLinks.v1', shape
  *   { folders: [{id, name, createdAt}], links: [{id, url, title, folderId|null, addedAt}] }
  * folderId null = Unsorted. Deleting a folder never deletes its links: they
- * move to Unsorted. No sync in this phase (recentLinks is local-only too).
+ * move to Unsorted. Recent links stay on the device.
+ *
+ * Sync (createSync): the account copy is one JSON document per person. The first time a person
+ * signs in on a device, the links already on it are merged into the account copy once (nothing
+ * is lost). After that the account copy wins on every pull, and every change is pushed, so a
+ * delete on one device stays deleted everywhere.
  *
  * Pure store: every function takes/returns plain state, so it runs in node
  * tests with a fake storage. The App wires it to localStorage and renders the
@@ -2925,14 +3569,46 @@ const SavedLinks = (() => {
     return { folders, links };
   }
 
-  function createStore(storage) {
+  /** Union of two states: folders by id, links by URL. `a` wins where both have the same link. */
+  function merge(a, b) {
+    const A = normalize(a), B = normalize(b);
+    const folders = [...A.folders];
+    const ids = new Set(folders.map((f) => f.id));
+    const byName = new Map(folders.map((f) => [f.name.toLowerCase(), f.id]));
+    const remap = new Map();
+    for (const f of B.folders) {
+      if (ids.has(f.id)) continue;
+      const same = byName.get(f.name.toLowerCase()); // same folder made on two devices: one folder
+      if (same) { remap.set(f.id, same); continue; }
+      folders.push(f); ids.add(f.id); byName.set(f.name.toLowerCase(), f.id);
+    }
+    const links = [...A.links];
+    const urls = new Set(links.map((l) => l.url));
+    for (const l of B.links) {
+      if (urls.has(l.url)) continue;
+      urls.add(l.url);
+      links.push({ ...l, folderId: l.folderId ? (remap.get(l.folderId) || l.folderId) : null });
+    }
+    links.sort((x, y) => y.addedAt - x.addedAt);
+    return normalize({ folders, links });
+  }
+
+  const same = (a, b) => JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
+
+  function createStore(storage, onChange) {
     const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
     function load() {
       try { return normalize(JSON.parse(store.getItem(KEY) || 'null')); } catch { return normalize(null); }
     }
-    function save(state) { try { store.setItem(KEY, JSON.stringify(state)); } catch {} return state; }
+    /** quiet: a copy that came from the account (no push back). */
+    function save(state, { quiet } = {}) {
+      try { store.setItem(KEY, JSON.stringify(state)); } catch {}
+      if (!quiet && onChange) { try { onChange(state); } catch {} }
+      return state;
+    }
+    function clear() { try { store.removeItem(KEY); } catch {} }
     return {
-      KEY, load, save,
+      KEY, load, save, clear,
       addFolder(name) {
         const s = load();
         const f = { id: uid(), name: String(name || '').trim().slice(0, 60), createdAt: Date.now() };
@@ -2986,7 +3662,60 @@ const SavedLinks = (() => {
     };
   }
 
-  const api = { KEY, normalize, uid, createStore };
+  /**
+   * Keeps the store in step with the account copy.
+   * remote: { pull() -> state | null (no copy yet) | undefined (could not read), push(state) -> Promise }
+   * userId(): the signed-in person, or null.
+   */
+  function createSync({ store, remote, userId, storage, delayMs = 800 }) {
+    const flags = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    const flagKey = (id) => `sahra.savedLinks.synced.${id}`;
+    let timer = null, pushing = Promise.resolve();
+    const synced = (id) => { try { return flags.getItem(flagKey(id)) === '1'; } catch { return false; } };
+    const mark = (id) => { try { flags.setItem(flagKey(id), '1'); } catch {} };
+
+    function push() {
+      const id = userId();
+      if (!id || !synced(id)) return pushing; // first pull (the merge) not done yet
+      const state = store.load();
+      pushing = pushing.then(() => remote.push(state)).catch(() => {});
+      return pushing;
+    }
+    return {
+      synced: () => { const id = userId(); return !!id && synced(id); },
+      /** A local change: push it shortly (several quick changes make one push). */
+      schedule() {
+        if (!userId()) return;
+        clearTimeout(timer);
+        timer = setTimeout(push, delayMs);
+      },
+      flush() { clearTimeout(timer); return push(); },
+      /** Read the account copy. Resolves true when the links on screen changed. Never throws. */
+      async pull() {
+        const id = userId();
+        if (!id) return false;
+        let theirs;
+        try { theirs = await remote.pull(); } catch { theirs = undefined; }
+        if (theirs === undefined || userId() !== id) return false; // offline, or the table is not there yet
+        const mine = store.load();
+        if (!synced(id)) { // first time on this device: merge once, keep everything
+          const merged = merge(theirs || null, mine);
+          try { await remote.push(merged); } catch { return false; } // try again next pull
+          mark(id);
+          store.save(merged, { quiet: true });
+          return !same(merged, mine);
+        }
+        if (theirs === null) { await push(); return false; } // account copy missing: this device has it
+        if (same(theirs, mine)) return false;
+        store.save(normalize(theirs), { quiet: true });
+        return true;
+      },
+      /** Signing out: the links belong to the account, so they leave this device with it. */
+      signedOut(id) { clearTimeout(timer); if (id && synced(id)) store.clear(); },
+    };
+  }
+
+  const api = { KEY, normalize, uid, merge, createStore, createSync };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();
@@ -3012,6 +3741,8 @@ const VP_ICONS = {
   exitFull: '<path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
+  next: '<path d="M6 5.5v13l9-6.5z" fill="currentColor" stroke="none"/><path d="M18 5.5v13"/>',
+  list: '<rect x="3.5" y="5" width="4" height="4" rx="1"/><rect x="3.5" y="15" width="4" height="4" rx="1"/><path d="M11 7h9.5M11 17h9.5M11 12h9.5"/>',
 };
 function vpIcon(name, cls = 'ic') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -3030,7 +3761,7 @@ class VideoControls {
   /**
    * @param host     element that holds the video (fullscreen target is the whole player)
    * @param video    the <video>
-   * @param opts     { live, hls, canSeek }
+   * @param opts     { live, hls, canSeek, full } (full: open as the video alone, whatever was remembered)
    */
   constructor(host, video, opts = {}) {
     this.v = video;
@@ -3038,7 +3769,7 @@ class VideoControls {
     this.host = host;
     const prefs = VP_PREFS.get();
     this.screenEl = host.closest('#s-player');
-    this.screenEl?.classList.toggle('vfull', !!prefs.full);
+    this.screenEl?.classList.toggle('vfull', opts.full ?? !!prefs.full);
     video.controls = false;
     if (typeof prefs.volume === 'number') video.volume = prefs.volume;
     if (prefs.muted) video.muted = true;
@@ -3156,6 +3887,15 @@ class VideoControls {
     VP_PREFS.set({ full: on });
     this.render();
   }
+  /** Another button in the control row (the episode list, the next episode), placed before the
+   * subtitles button. Returns it, so the caller can hide or remove it. */
+  addButton(name, label, onclick, { before = this.ccBtn, cls = '' } = {}) {
+    const b = el('button', { class: 'vp-btn ' + cls, type: 'button', 'aria-label': label, title: label, onclick: (e) => { e.stopPropagation(); onclick(e); } });
+    b.append(vpIcon(name));
+    before.before(b);
+    return b;
+  }
+
   /** Replace a button's icon only when it changes: swapping it on every timeupdate removed the
    * icon under the mouse between press and release, so clicks were lost. */
   setIcon(b, name) {
@@ -3403,7 +4143,7 @@ function duckable(media) {
 
 class MediaAdapter {
   // Direct media: IPTV streams (.m3u8 / .ts), .mp4 links, local files.
-  constructor(stage, { url, file, live, title, onDead }) {
+  constructor(stage, { url, file, live, title, onDead, full }) {
     this.live = !!live;
     this.suppressUntil = 0;
     this.onLocal = () => {};
@@ -3438,12 +4178,17 @@ class MediaAdapter {
     } else {
       v.src = url;
     }
+    this.url = url;
     v.addEventListener('error', () => {
       // A video taken from a platform's page that Sahra's player cannot play: back to the page, same minute.
       if (onDead) return onDead(v.currentTime || 0);
+      // A film or episode whose connection the provider dropped (left playing or paused for a long time):
+      // open it again from the same second instead of leaving a frozen picture.
+      if (!this.live && !file && !this.hls && !this.mpegts && this.lastGood > 0 && this.reload('error')) return;
       if (!this.hls && !this.mpegts) toast('This video format could not be played.');
     });
-    this.controls = new VideoControls(stage, v, { live, hls: this.hls });
+    if (!live && !file) this.watchStalls(v);
+    this.controls = new VideoControls(stage, v, { live, hls: this.hls, full });
     // A channel that never sends video: say so instead of leaving a black screen.
     this.stallTimer = setTimeout(() => {
       if (v.readyState < 2 && v.isConnected) {
@@ -3453,10 +4198,59 @@ class MediaAdapter {
 
     for (const ev of ['play', 'pause', 'seeked']) {
       v.addEventListener(ev, () => {
-        if (Date.now() < this.suppressUntil) return;
+        if (this.reloading || Date.now() < this.suppressUntil) return;
         this.onLocal(ev === 'seeked' ? 'seek' : ev, this.state());
       });
     }
+  }
+
+  /** Films and episodes: when the picture stops for a while with the video still meant to play
+   * (the provider closed a connection left open too long), load it again and carry on from the
+   * same second. Up to 4 tries; a try that plays again resets the count. */
+  watchStalls(v) {
+    this.lastGood = 0;
+    this.tries = 0;
+    const check = () => {
+      clearTimeout(this.stallWatch);
+      if (v.paused || v.ended) return;
+      const at = v.currentTime;
+      this.stallWatch = setTimeout(() => {
+        if (!v.isConnected || v.paused || v.ended) return;
+        if (v.readyState < 3 && Math.abs(v.currentTime - at) < 0.5 && this.lastGood > 0) this.reload('stall');
+      }, 12000);
+    };
+    v.addEventListener('waiting', check);
+    v.addEventListener('stalled', check);
+    v.addEventListener('timeupdate', () => {
+      if (v.readyState >= 3 && !v.paused) { this.lastGood = v.currentTime; if (this.reloading && v.currentTime > this.reloadAt + 1) this.reloading = false; }
+      if (this.tries && v.currentTime > (this.reloadAt || 0) + 30) this.tries = 0;
+    });
+    v.addEventListener('playing', () => clearTimeout(this.stallWatch));
+    v.addEventListener('pause', () => clearTimeout(this.stallWatch));
+  }
+
+  /** Open the same address again at the last second that played. Returns false when out of tries. */
+  reload(why) {
+    const v = this.video;
+    if (this.tries >= 4 || !this.url) return false;
+    this.tries++;
+    const at = Math.max(0, (this.lastGood || v.currentTime || 0) - 2);
+    this.reloadAt = at;
+    this.reloading = true;
+    clearTimeout(this.stallWatch);
+    console.info('[player] reopening the video after', why, 'at', Math.round(at));
+    if (this.hls) {
+      this.hls.stopLoad();
+      this.hls.startLoad(at);
+      v.currentTime = at;
+      v.play().catch(() => {});
+    } else {
+      v.src = this.url;
+      v.load();
+      v.addEventListener('loadedmetadata', () => { v.currentTime = at; v.play().catch(() => {}); }, { once: true });
+    }
+    setTimeout(() => { this.reloading = false; }, 15000);
+    return true;
   }
 
   state() {
@@ -3501,6 +4295,7 @@ class MediaAdapter {
   destroy() {
     this.duck.stop();
     clearTimeout(this.stallTimer);
+    clearTimeout(this.stallWatch);
     this.controls?.destroy();
     this.hls?.destroy();
     this.mpegts?.destroy();
@@ -4410,6 +5205,7 @@ class MusicAdapter {
       this.tDur.textContent = fmtTime(this.last.duration);
     }
     this.highlight();
+    MusicNotify.sync(this);
   }
 
   // Our own buttons: the page script mutes its echo for 700ms, so report to the room here.
@@ -4548,8 +5344,66 @@ class MusicAdapter {
 
   setDuck(f, sec) { this.duckF = f; this.engine.setDuck?.(f, sec); }
 
-  destroy() { this.engine.destroy(); this.root.remove(); }
+  destroy() { this.engine.destroy(); this.root.remove(); MusicNotify.left(this); }
 }
+
+/* Music in the background on Android (window.sahra.music, MusicService.java): Sahra keeps running while a
+ * song is loaded, and the song shows in the notification shade and on the lock screen with its buttons.
+ * Those buttons act exactly like the player's own, so a room hears the same. The desktop app has none of
+ * this to do: it keeps playing when minimised and the system media keys already work. */
+const MusicNotify = {
+  sent: null, // what Android shows now: { key, playing, at, pos }
+  hideTimer: null,
+  bound: false,
+  api() { return window.sahra?.music || null; },
+  bind() {
+    const api = this.api();
+    if (!api || this.bound) return;
+    this.bound = true;
+    api.onAction(({ action, ms }) => {
+      const a = Player.adapter instanceof MusicAdapter ? Player.adapter : null;
+      if (action === 'close') { this.hide(); if (a) App.stop(); return; }
+      if (!a) return this.hide(); // nothing to control any more
+      if (action === 'next') return Music.next();
+      if (action === 'prev') return Music.prev();
+      if (action === 'seek' && Number.isFinite(ms)) return a.seekTo(ms / 1000);
+      if ((action === 'play' && a.last.paused) || (action === 'pause' && !a.last.paused)) a.toggle();
+    });
+  },
+  /** Called on every player update: tells Android only when the song, play/pause or the position jumps. */
+  sync(adapter) {
+    const api = this.api();
+    if (!api || Player.adapter !== adapter) return;
+    this.bind();
+    clearTimeout(this.hideTimer);
+    const src = adapter.src || {};
+    const st = adapter.last || {};
+    const playing = !st.paused;
+    const pos = Math.max(0, st.time || 0);
+    const dur = Number.isFinite(st.duration) && st.duration > 0 ? st.duration : 0;
+    const key = [src.videoId, src.title, src.artist, src.art, Math.round(dur)].join('|');
+    const now = Date.now();
+    const prev = this.sent;
+    // Android moves the bar on its own while playing; only a seek or a stall needs telling.
+    const expected = prev ? prev.pos + (prev.playing ? (now - prev.at) / 1000 : 0) : 0;
+    if (prev && prev.key === key && prev.playing === playing && Math.abs(expected - pos) < 3) return;
+    this.sent = { key, playing, at: now, pos };
+    api.show({ title: src.title || '', artist: [src.artist, src.album].filter(Boolean).join(' · '), art: src.art || '', playing, positionMs: Math.round(pos * 1000), durationMs: Math.round(dur * 1000) })
+      .catch(() => { this.sent = null; }); // Android refused (started from the background): try again on the next update
+  },
+  /** The music player closed. The next song builds a new one at once, so wait a moment before hiding. */
+  left(adapter) {
+    if (!this.api() || !this.sent) return;
+    clearTimeout(this.hideTimer);
+    this.hideTimer = setTimeout(() => { if (!(Player.adapter instanceof MusicAdapter) || Player.adapter === adapter) this.hide(); }, 2500);
+  },
+  hide() {
+    clearTimeout(this.hideTimer);
+    if (!this.sent) return;
+    this.sent = null;
+    this.api()?.hide();
+  },
+};
 
 /** Preview build only: a clock in place of the YouTube Music webview. */
 class PreviewEngine {
@@ -4579,6 +5433,8 @@ const Player = {
     stage.innerHTML = '';
     const map = { media: MediaAdapter, web: WebAdapter, stream: StreamAdapter, preview: LocalPreviewAdapter, music: MusicAdapter };
     if (kind === 'media' && opts) opts.title = opts.title || source.title;
+    // IPTV (channels, films, series) always opens as the video alone, edge to edge.
+    if (kind === 'media' && opts && source?.kind === 'iptv') opts.full = true;
     this.adapter = kind === 'preview' ? new LocalPreviewAdapter(stage, opts) : new map[kind](stage, opts);
     this.kind = kind;
     this.source = source;
@@ -4635,6 +5491,113 @@ const Player = {
     f.disabled = !(this.kind === 'web' && this.adapter?.canGoForward?.());
     f.title = t('web.forward');
     f.setAttribute('aria-label', t('web.forward'));
+  },
+};
+
+</script>
+<script>
+/* Series episodes inside the player: an "Episodes" button that opens the list (seasons and
+ * episodes, the one playing marked), a "Next episode" button, and a card near the end of an
+ * episode that starts the next one (counting down once the episode ends; Cancel stops it).
+ * Only for the person who started the episode: in a room, guests follow what the host plays. */
+const EpisodesUI = {
+  nav: null, // { series: { id, name, logo }, seasons, order: [{ season, ep }], idx }
+  NEXT_CARD_SEC: 40, // the card shows this many seconds before the end
+  COUNTDOWN: 8,
+
+  /** Called by App.playIptv for an episode that knows its series. */
+  async attach(item, iptv) {
+    const token = (this.token = {});
+    this.nav = null;
+    let res;
+    try { res = await iptv.seriesInfo(item.seriesId); } catch { return; }
+    const a = Player.adapter;
+    if (this.token !== token || !a?.controls || String(Player.source?.streamId) !== String(item.id)) return;
+    const order = HistoryCore.episodeOrder(res.seasons);
+    const idx = order.findIndex((o) => String(o.ep.id) === String(item.id));
+    if (idx < 0) return;
+    this.nav = { series: { id: item.seriesId, name: item.seriesName, logo: item.logo }, seasons: res.seasons, order, idx };
+    this.build(a);
+  },
+
+  /** The episode after the one playing, or null at the end of the series. */
+  next() { return this.nav ? this.nav.order[this.nav.idx + 1] || null : null; },
+
+  itemFor(o) { return App.epItem(this.nav.series, o.season, o.ep); },
+
+  label(o) {
+    const multi = Object.keys(this.nav.seasons || {}).length > 1;
+    return HistoryCore.episodeLabel(o.season, o.ep.episode_num, HistoryCore.labelLang(this.nav.series.name, settings.get().lang), { showSeason: multi });
+  },
+
+  play(o) {
+    if (!o || !App.canStart()) return;
+    App.playIptv(this.itemFor(o));
+  },
+
+  build(a) {
+    const c = a.controls, v = a.video;
+    this.listBtn = c.addButton('list', t('ep.list'), () => this.togglePanel(c));
+    const nx = this.next();
+    if (nx) this.nextBtn = c.addButton('next', `${t('ep.next')} · ${this.label(nx)}`, () => this.play(this.next()), { before: this.listBtn });
+    if (!nx) return;
+    // Near the end: offer the next episode. When it ends: count down, then play it.
+    const card = el('div', { class: 'vp-nextcard hidden', role: 'status' });
+    c.ui.append(card);
+    let shown = false, cancelled = false, timer = null;
+    const paint = (count) => {
+      card.replaceChildren(
+        el('div', { class: 'vp-nc-text' }, el('small', {}, count != null ? t('ep.nextIn', { n: count }) : t('ep.next')), el('b', {}, `${this.nav.series.name} · ${this.label(nx)}`)),
+        el('button', { class: 'btn btn-white btn-sm', type: 'button', onclick: (e) => { e.stopPropagation(); clearInterval(timer); this.play(nx); } }, vpIcon('play'), t('ep.playNow')),
+        el('button', { class: 'vp-btn', type: 'button', 'aria-label': t('common.cancel'), title: t('common.cancel'), onclick: (e) => { e.stopPropagation(); cancelled = true; clearInterval(timer); card.classList.add('hidden'); } }, icon('i-x')));
+    };
+    v.addEventListener('timeupdate', () => {
+      const left = v.duration - v.currentTime;
+      const near = Number.isFinite(left) && v.duration > 300 && left <= this.NEXT_CARD_SEC;
+      if (near && !shown && !cancelled) { shown = true; paint(null); card.classList.remove('hidden'); }
+      if (!near && shown && !timer) { shown = false; card.classList.add('hidden'); } // jumped back
+    });
+    v.addEventListener('ended', () => {
+      if (cancelled || timer) return;
+      let n = this.COUNTDOWN;
+      paint(n);
+      card.classList.remove('hidden');
+      timer = setInterval(() => {
+        if (!card.isConnected) return clearInterval(timer);
+        if (--n <= 0) { clearInterval(timer); this.play(nx); } else paint(n);
+      }, 1000);
+    });
+  },
+
+  togglePanel(c) {
+    const old = c.ui.querySelector('.vp-eps');
+    if (old) return old.remove();
+    const nav = this.nav;
+    const keys = Object.keys(nav.seasons).sort((a, b) => Number(a) - Number(b));
+    const cur = nav.order[nav.idx];
+    const list = el('div', { class: 'vp-eps-list' });
+    const sel = el('select', { class: 'input input-sm', 'aria-label': t('ep.seasonLabel') }, keys.map((k) => el('option', { value: k, selected: String(k) === String(cur.season) }, t('ep.season', { n: k }))));
+    const render = () => {
+      const eps = nav.order.filter((o) => String(o.season) === sel.value);
+      list.replaceChildren(...eps.map((o) => {
+        const on = String(o.ep.id) === String(cur.ep.id);
+        const title = o.ep.title && !/^episode \d+$/i.test(o.ep.title) && !HistoryCore.parseEpisodeTitle(o.ep.title) ? o.ep.title : '';
+        return el('button', { class: 'vp-ep' + (on ? ' on' : ''), type: 'button', 'aria-current': on ? 'true' : 'false', onclick: (e) => { e.stopPropagation(); if (!on) this.play(o); } },
+          el('span', { class: 'vp-ep-n num' }, String(o.ep.episode_num)),
+          el('span', { class: 'vp-ep-t' }, title || t('ep.episode', { n: o.ep.episode_num })),
+          on ? el('span', { class: 'vp-ep-now' }, t('ep.now')) : null);
+      }));
+      list.querySelector('.on')?.scrollIntoView({ block: 'center' });
+    };
+    sel.addEventListener('change', render);
+    sel.addEventListener('click', (e) => e.stopPropagation());
+    const panel = el('div', { class: 'vp-eps', role: 'dialog', 'aria-label': t('ep.list') },
+      el('div', { class: 'vp-eps-head' }, el('b', {}, nav.series.name), keys.length > 1 ? sel : el('span', { class: 'muted' }, t('ep.count', { n: nav.order.length })),
+        el('button', { class: 'vp-btn', type: 'button', 'aria-label': t('common.close'), title: t('common.close'), onclick: (e) => { e.stopPropagation(); panel.remove(); } }, icon('i-x'))),
+      list);
+    panel.addEventListener('click', (e) => e.stopPropagation());
+    c.ui.append(panel);
+    render();
   },
 };
 
@@ -6695,6 +7658,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { Voice, N
 
 </script>
 <script>
+const HISTORY_MAX = 40; // Continue watching keeps this many titles (one per title, see history-core.js)
 /* Online accounts (Supabase): sign in, profile, friends, who is online, invites, watch history.
  * Without a configured project, or with "continue without an account", everything
  * falls back to a local profile and local history. */
@@ -6799,14 +7763,68 @@ const Account = {
     return m;
   },
 
-  async signOut() {
+  /** A username account has a password; one made with Google does not. */
+  get hasPassword() {
+    const ids = this.user?.identities;
+    return !!this.user && (ids?.length ? ids.some((i) => i.provider === 'email') : this.user.app_metadata?.provider === 'email');
+  },
+
+  /** New password for a username account. The current one is checked first, so a device left
+   *  signed in cannot be used to take the account over. */
+  async changePassword(current, next) {
+    if (!this.sb || !this.user) throw new Error(t('acc.deleteNoAccount'));
+    const check = await this.sb.auth.signInWithPassword({ email: this.user.email, password: current });
+    if (check.error) throw new Error(/invalid login/i.test(check.error.message) ? t('acc.passWrong') : this.friendlyError(check.error));
+    const { error } = await this.sb.auth.updateUser({ password: next });
+    if (error) throw new Error(/same|different/i.test(error.message) ? t('acc.passSame') : this.friendlyError(error));
+  },
+
+  // ---------- Recovery email and "Forgot password?" (supabase/migration-2026-12-recovery-email.sql) ----------
+  /** The recovery email of the signed-in account: a string, '' (none), or null (not set up on the server). */
+  async recoveryEmail() {
+    if (!this.sb || !this.user) return null;
+    const { data, error } = await this.sb.from('recovery_emails').select('email').eq('user_id', this.user.id).maybeSingle();
+    if (error) return null;
+    return data?.email || '';
+  },
+  async setRecoveryEmail(email) {
+    const e = String(email || '').trim();
+    if (!/^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,24}$/.test(e)) throw new Error(t('rec.bad'));
+    const { error } = await this.sb.from('recovery_emails').upsert({ user_id: this.user.id, email: e, updated_at: new Date().toISOString() });
+    if (error) throw new Error(t('rec.notReady'));
+  },
+  async removeRecoveryEmail() {
+    const { error } = await this.sb.from('recovery_emails').delete().eq('user_id', this.user.id);
+    if (error) throw new Error(error.message);
+  },
+  /** Ask for a code (the answer is the same whether or not the account has a recovery email). */
+  async requestPasswordCode(username) {
+    if (!this.sb) throw new Error(t('rec.notReady'));
+    const { data, error } = await this.sb.functions.invoke('password-reset', { body: { action: 'send', username: username.trim().toLowerCase(), lang: settings.get().lang } });
+    if (error || !data?.ok) throw new Error(t('rec.notReady'));
+  },
+  async resetPasswordWithCode(username, code, password) {
+    if (!this.sb) throw new Error(t('rec.notReady'));
+    const { data, error } = await this.sb.functions.invoke('password-reset', { body: { action: 'reset', username: username.trim().toLowerCase(), code: String(code).trim(), password } });
+    if (error) throw new Error(t('rec.notReady'));
+    if (!data?.ok) throw new Error(t({ short: 'acc.passShort', expired: 'rec.expired', code: 'rec.wrongCode' }[data?.error] || 'rec.notReady'));
+  },
+
+  /** Sign out here, or (everywhere) on every device signed in to this account. */
+  async signOut({ everywhere } = {}) {
+    await Promise.resolve(this.beforeSignOut?.()).catch(() => {}); // e.g. a saved-links change still waiting to go up
     await this.setPresence(null);
     this.channels?.forEach((c) => this.sb.removeChannel(c));
     this.channels = [];
-    if (this.sb) await this.sb.auth.signOut();
+    if (this.sb) {
+      if (everywhere) { const { error } = await this.sb.auth.signOut({ scope: 'global' }); if (error) throw new Error(error.message); }
+      else await this.sb.auth.signOut();
+    }
     localStorage.removeItem('sahra.local');
+    const wasId = this.user?.id;
     Object.assign(this, { user: null, profile: null, friends: [], history: [], local: false });
     this.online.clear();
+    this.onSignedOut?.(wasId);
     this.emit();
   },
 
@@ -6822,7 +7840,9 @@ const Account = {
     await this.sb.auth.signOut({ scope: 'local' }).catch(() => {}); // the session is gone on the server already
     localStorage.removeItem('sahra.local');
     localStorage.removeItem('sahra.history');
+    const wasId = this.user?.id;
     Object.assign(this, { user: null, profile: null, friends: [], history: [], local: false });
+    this.onSignedOut?.(wasId);
     this.online.clear();
     this.emit();
   },
@@ -6833,10 +7853,23 @@ const Account = {
     this.user = user;
     this.local = false;
     localStorage.removeItem('sahra.local');
-    const { data: p } = await this.sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
-    this.profile = p || { id: user.id, username: user.user_metadata?.username, display_name: user.user_metadata?.display_name || user.user_metadata?.full_name, color: USER_COLORS[0] };
-    settings.set({ name: this.profile.display_name || this.profile.username, color: this.profile.color || settings.get().color });
-    await Promise.all([this.loadFriends(), this.loadHistory()]);
+    // On a weak connection a request can hang with no answer at all, and the app would stay on its
+    // opening screen. Wait a few seconds at most: what arrives later fills in then.
+    const late = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(LATE), ms))]);
+    const LATE = {};
+    const profileReq = this.sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+    const fallback = { id: user.id, username: user.user_metadata?.username, display_name: user.user_metadata?.display_name || user.user_metadata?.full_name, color: USER_COLORS[0] };
+    const applyProfile = (p) => {
+      this.profile = p || fallback;
+      settings.set({ name: this.profile.display_name || this.profile.username, color: this.profile.color || settings.get().color });
+    };
+    const res = await late(profileReq, 6000);
+    if (res === LATE) {
+      applyProfile(null);
+      profileReq.then(({ data }) => { if (data && this.user?.id === user.id) { applyProfile(data); this.emit(); } }, () => {});
+    } else applyProfile(res.data);
+    const lists = Promise.all([this.loadFriends(), this.loadHistory()]);
+    if (await late(lists, 6000) === LATE) lists.then(() => { if (this.user?.id === user.id) this.emit(); }, () => {});
     this.listen();
     this.emit();
   },
@@ -6999,14 +8032,31 @@ const Account = {
   },
 
   keyFor(source) {
+    // Every episode of a series shares one entry: Continue watching keeps one place per title.
+    const series = typeof HistoryCore !== 'undefined' && HistoryCore.seriesKey(source);
+    if (series) return series;
     if (source.kind === 'iptv') return `iptv:${source.host || ''}:${source.streamType}:${source.streamId || source.title}`;
     if (source.kind === 'web' || source.kind === 'media') return `${source.kind}:${source.url}`;
     if (source.kind === 'music') return `music:${source.videoId}`;
     return null; // screen shares and local files are not resumable
   },
 
+  // ---------- Saved links (supabase/migration-2026-12-saved-links.sql) ----------
+  /** The account's saved links: a state, null when there is none yet, undefined when it can't be read. */
+  async pullSavedLinks() {
+    if (!this.sb || !this.user) return undefined;
+    const { data, error } = await this.sb.from('saved_links').select('data').eq('user_id', this.user.id).maybeSingle();
+    if (error) return undefined; // offline, or the table isn't there yet: links stay on this device
+    return data ? data.data : null;
+  },
+  async pushSavedLinks(state) {
+    if (!this.sb || !this.user) return;
+    const { error } = await this.sb.from('saved_links').upsert({ user_id: this.user.id, data: state, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    if (error) throw new Error(error.message);
+  },
+
   async loadHistory() {
-    const { data } = await this.sb.from('watch_history').select('*').eq('user_id', this.user.id).order('updated_at', { ascending: false }).limit(12);
+    const { data } = await this.sb.from('watch_history').select('*').eq('user_id', this.user.id).order('updated_at', { ascending: false }).limit(HISTORY_MAX);
     this.history = data || [];
     this.cleanWebHistory();
   },
@@ -7039,7 +8089,10 @@ const Account = {
     if (!key || !source.title) return;
     if (source.direct) { source = { ...source }; delete source.direct; } // the host's IPTV login stays out of history
     const row = { key, kind: source.kind, title: source.title, source, position: Math.floor(position || 0), duration: Number.isFinite(duration) ? Math.floor(duration) : null, updated_at: new Date().toISOString() };
-    this.history = [row, ...this.history.filter((h) => h.key !== key)].slice(0, 12);
+    // Older entries of the same title (saved one per episode before) give way to this one.
+    const older = typeof HistoryCore !== 'undefined' ? this.history.filter((h) => h.key !== key && HistoryCore.sameTitle(h, row)).map((h) => h.key) : [];
+    this.history = [row, ...this.history.filter((h) => h.key !== key && !older.includes(h.key))].slice(0, HISTORY_MAX);
+    if (older.length && this.user && this.sb) this.sb.from('watch_history').delete().eq('user_id', this.user.id).in('key', older).then(() => {}, () => {});
     if (this.user && this.sb) {
       await this.sb.from('watch_history').upsert({ ...row, user_id: this.user.id }, { onConflict: 'user_id,key' });
     } else {
@@ -7425,7 +8478,7 @@ const Music = {
       const q = e.target.value.trim();
       timer = setTimeout(() => (q.length >= 2 ? this.search(q) : this.renderView(this.view === 'search' ? (this.beforeSearch || 'home') : this.view)), 350);
     });
-    $('#musicSignIn').addEventListener('click', () => this.signIn());
+    $('#musicAccount').addEventListener('click', () => YouTube.accountClick('music'));
   },
 
   enter() { if (!this.rendered) this.renderView('home'); },
@@ -7490,7 +8543,24 @@ const Music = {
     const mine = el('div', { class: 'music-mine' });
     rows.append(mine);
     this.renderMine(mine);
-    for (const s of shelves) rows.append(this.shelf(s.title, s.items));
+    let picked = false;
+    for (const s of shelves) {
+      const songs = s.items.filter((x) => x.kind === 'song');
+      if (!picked && songs.length >= 8 && songs.length === s.items.length) { picked = true; rows.append(this.quickPicks(s.title, songs)); continue; }
+      rows.append(this.shelf(s.title, s.items));
+    }
+  },
+
+  /** Songs in columns of four, scrolling sideways: many songs to pick from at a glance. */
+  quickPicks(title, songs) {
+    const grid = el('div', { class: 'qp-grid' }, songs.slice(0, 20).map((s, i) => this.songRow(s, i, () => this.play(songs, i))));
+    const scroll = (d) => grid.scrollBy({ left: (document.dir === 'rtl' ? -d : d) * grid.clientWidth * 0.85, behavior: 'smooth' });
+    return el('section', { class: 'row qp' },
+      el('div', { class: 'row-head' }, el('h3', {}, title),
+        el('div', { class: 'row-nav' },
+          el('button', { type: 'button', 'aria-label': 'Scroll back', onclick: () => scroll(-1) }, icon('i-back')),
+          el('button', { type: 'button', 'aria-label': 'Scroll forward', onclick: () => scroll(1) }, icon('i-chevron')))),
+      grid);
   },
 
   /** Explore: new releases and charts, each behind its own call so one failing
@@ -7537,24 +8607,47 @@ const Music = {
     if (!st.signedIn) {
       rows.append(el('p', { class: 'music-note' }, t('music.signInNote')),
         el('div', { class: 'music-note' }, el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.signIn() }, t('music.signin'))));
-    } else {
-      const [liked, lists, artists] = await Promise.all([YouTube.likedSongs().catch(() => []), YouTube.musicPlaylists().catch(() => []), YouTube.artists().catch(() => [])]);
-      if (!box.isConnected) return;
-      if (liked.length) {
-        rows.append(el('div', { class: 'music-lib-head' }, el('h2', {}, t('music.likedSongs')),
-          el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => this.play(liked, 0, { keep: true }) }, t('music.playAll'))),
-          el('ol', { class: 'song-list' }, liked.map((s, i) => this.songRow(s, i, () => this.play(liked, i)))));
-      }
-      if (lists.length) rows.append(this.shelf(t('music.yourPlaylists'), lists));
-      if (artists.length) rows.append(this.shelf(t('music.yourArtists'), artists));
-      if (!liked.length && !lists.length && !artists.length) rows.append(el('p', { class: 'music-note' }, t('yt.nothing')));
+      this.libHistory(rows);
+      return;
     }
-    rows.append(el('p', { class: 'music-note' }, t('music.savedAlbumsNote')));
+    const [liked, lists, artists] = await Promise.all([YouTube.likedSongs().catch(() => []), YouTube.musicPlaylists().catch(() => []), YouTube.artists().catch(() => [])]);
+    if (!box.isConnected) return;
+    const parts = { playlists: lists.length, songs: liked.length, artists: artists.length, history: 1 };
+    let part = localStorage.getItem('sahra.musicLib') || 'playlists';
+    if (!parts[part]) part = Object.keys(parts).find((k) => parts[k]) || 'history';
+    const chips = el('div', { class: 'cw-filters music-chips', role: 'group' });
+    const view = el('div', { class: 'music-lib-view' });
+    const show = (k) => {
+      part = k;
+      localStorage.setItem('sahra.musicLib', k);
+      chips.querySelectorAll('.chip').forEach((c) => { c.classList.toggle('active', c.dataset.k === k); c.setAttribute('aria-pressed', String(c.dataset.k === k)); });
+      view.replaceChildren();
+      if (k === 'playlists') {
+        // Liked songs come first, as their own tile, like in music apps.
+        const tiles = liked.length ? [{ likedPseudo: true, title: t('music.likedSongs'), subtitle: t('music.songsN', { n: liked.length }) }, ...lists] : lists;
+        view.append(el('div', { class: 'music-grid' }, tiles.map((it, i) => it.likedPseudo
+          ? el('button', { class: 'music-card', type: 'button', style: `--i:${i}`, onclick: () => show('songs') },
+              el('div', { class: 'music-art liked-art' }, icon('i-star')), el('span', { class: 'music-title' }, it.title), el('span', { class: 'music-sub' }, it.subtitle))
+          : this.card(it, i, lists))));
+      } else if (k === 'songs') {
+        view.append(el('div', { class: 'music-lib-head' }, el('h2', {}, t('music.likedSongs')),
+          el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => this.play(liked, 0, { keep: true }) }, t('music.playAll'))),
+          el('ol', { class: 'song-list' }, liked.map((s, i) => this.songRow(s, i, () => this.play(liked, i, { keep: true })))));
+      } else if (k === 'artists') {
+        view.append(el('div', { class: 'music-grid' }, artists.map((it, i) => this.card(it, i, artists))));
+      } else this.libHistory(view);
+    };
+    for (const k of Object.keys(parts)) if (parts[k]) chips.append(el('button', { class: 'chip', type: 'button', 'data-k': k, onclick: () => show(k) }, t('music.lib.' + k)));
+    rows.append(chips, view);
+    show(part);
+  },
+
+  libHistory(box) {
     const hist = this.history();
-    rows.append(el('div', { class: 'music-lib-head' }, el('h2', {}, t('music.history')),
+    box.append(el('div', { class: 'music-lib-head' }, el('h2', {}, t('music.history')),
       hist.length ? el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => this.clearHistory() }, t('music.clearHistory')) : null));
-    if (hist.length) rows.append(el('ol', { class: 'song-list' }, hist.map((s, i) => this.songRow(s, i, () => this.play(hist, i)))));
-    else rows.append(el('p', { class: 'music-note' }, t('music.noHistory')));
+    if (hist.length) box.append(el('ol', { class: 'song-list' }, hist.map((s, i) => this.songRow(s, i, () => this.play(hist, i)))));
+    else box.append(el('p', { class: 'music-note' }, t('music.noHistory')));
   },
 
   async renderMine(box) {
@@ -7568,12 +8661,7 @@ const Music = {
     if (artists.length) box.append(this.shelf(t('music.yourArtists'), artists));
   },
 
-  renderSignIn() {
-    const b = $('#musicSignIn');
-    if (!b) return;
-    const st = YouTube.status;
-    b.classList.toggle('hidden', st.signedIn || !YouTube.ready);
-  },
+  renderSignIn() { YouTube.renderAccount(); },
 
   shelf(title, items) {
     const strip = el('div', { class: 'strip' }, items.map((it, i) => this.card(it, i, items)));
@@ -7614,7 +8702,42 @@ const Music = {
   openDetailOrCollection(it) {
     const kind = this.detailKind(it);
     if (kind === 'album' || kind === 'artist') return this.openDetail(it);
-    return this.openCollection(it);
+    return this.openPlaylist(it);
+  },
+
+  /** The songs of a playlist or a mix (private ones through the YouTube sign-in). */
+  async collectionSongs(it) {
+    if (it.mine) return (await YouTube.playlistVideos(it.playlistId)).map((v) => YouTube.songFrom(v));
+    return it.playlistId || it.videoId ? YTM.queue({ videoId: it.videoId, playlistId: it.playlistId }) : YTM.tracks(it.browseId);
+  },
+
+  /** A playlist's own page, like an album's: its picture, name, how many songs, Play all, Shuffle,
+   * and every song in order. Nothing plays until a song or Play is pressed. */
+  async openPlaylist(it) {
+    this.returnView = this.view === 'detail' ? this.returnView : (this.view === 'search' ? (this.beforeSearch || 'home') : this.view);
+    this.view = 'detail';
+    const body = $('#musicBody');
+    body.innerHTML = '';
+    body.append(this.skeleton(4));
+    let songs = [];
+    try { songs = await this.collectionSongs(it); } catch (e) { toast(t('music.playlistError')); return this.renderView(this.returnView || 'home'); }
+    if (this.view !== 'detail') return;
+    body.innerHTML = '';
+    const art = it.art || songs[0]?.art || '';
+    body.append(el('div', { class: 'browse-head' },
+      el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.renderView(this.returnView || 'home') }, icon('i-back'))));
+    const shuffle = () => { const s = songs.slice(); for (let i = s.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s[i], s[j]] = [s[j], s[i]]; } this.play(s, 0, { keep: true }); };
+    body.append(el('div', { class: 'music-detail-head' },
+      el('div', { class: 'music-detail-art', style: art ? `background-image:url("${art.replace(/"/g, '%22')}")` : '' }),
+      el('div', { class: 'music-detail-meta' },
+        el('small', { class: 'muted' }, t('music.playlist')),
+        el('h2', {}, it.title),
+        el('p', { class: 'muted' }, [it.subtitle, songs.length ? t('music.songsN', { n: songs.length }) : ''].filter(Boolean).join(' · ')),
+        songs.length ? el('div', { class: 'music-detail-actions' },
+          el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.play(songs, 0, { keep: true }) }, icon('i-play'), t('music.playAll')),
+          el('button', { class: 'btn btn-glass', type: 'button', onclick: shuffle }, icon('i-sync'), t('music.shuffle'))) : null)));
+    if (songs.length) body.append(el('ol', { class: 'song-list' }, songs.map((s, i) => this.songRow(s, i, () => this.play(songs, i, { keep: true })))));
+    else body.append(el('div', { class: 'empty' }, t('yt.nothing')));
   },
 
   /** Album / artist detail: header art, title and subtitle, its song list, and
@@ -7725,9 +8848,7 @@ const Music = {
 
   /** The same Google sign-in as the YouTube screen: one sign-in brings your liked songs, playlists and artists. */
   async signIn() {
-    await YouTube.signIn();
-    this.rendered = false;
-    this.renderView('home');
+    await YouTube.signIn(); // YouTube.accountChanged() draws Music again
   },
 };
 
@@ -7909,18 +9030,27 @@ const YouTube = {
     if (!this.status.signedIn && this.ready && (await window.sahra.youtube?.pending?.().catch(() => false))) this.signIn();
     return this.status;
   },
+  /** The Google account button, on the YouTube and Music screens alike: the picture and name when
+   * signed in (a menu to switch account or sign out), Sign in otherwise. */
   renderAccount() {
-    const b = $('#ytAccount');
-    if (!b) return;
     const p = this.status.profile;
-    if (this.status.signedIn) {
-      b.replaceChildren(p?.avatar ? el('img', { class: 'yt-avatar', src: p.avatar, alt: '', referrerpolicy: 'no-referrer' }) : el('span', { class: 'yt-avatar yt-initial' }, (p?.name || 'Y').slice(0, 1)), el('span', {}, p?.name || t('yt.account')));
-      b.title = t('yt.signOut');
-    } else {
-      b.replaceChildren(el('span', {}, t('yt.signin')));
-      b.title = '';
+    for (const b of [$('#ytAccount'), $('#musicAccount')]) {
+      if (!b) continue;
+      if (this.status.signedIn) {
+        b.replaceChildren(p?.avatar ? el('img', { class: 'yt-avatar', src: p.avatar, alt: '', referrerpolicy: 'no-referrer' }) : el('span', { class: 'yt-avatar yt-initial' }, (p?.name || 'Y').slice(0, 1)), el('span', {}, p?.name || t('yt.account')));
+        b.title = t('yt.account');
+      } else {
+        b.replaceChildren(el('span', {}, t('yt.signin')));
+        b.title = '';
+      }
+      b.classList.toggle('hidden', !this.ready && !this.status.signedIn);
     }
-    b.classList.toggle('hidden', !this.ready && !this.status.signedIn);
+  },
+  /** After a sign-in, a switch or a sign-out: both screens show the new account's things. */
+  accountChanged() {
+    this.renderAccount();
+    this.renderHome();
+    if (typeof Music !== 'undefined') { Music.rendered = false; if (App.screen === 'music') Music.renderView('home'); }
   },
   async signIn() {
     if (!this.ready) return toast(t('yt.notSetUp'), 5000);
@@ -7943,29 +9073,37 @@ const YouTube = {
       this.signingIn = false;
       localStorage.removeItem('sahra.ytSignFrom');
       panel.close();
-      this.renderAccount();
-      this.renderHome();
+      this.accountChanged();
     }
   },
-  async signOut() {
+  async signOut({ quiet } = {}) {
     await window.sahra.youtube.signOut(this.client());
     this.status = { signedIn: false };
     this.cache.clear();
-    this.renderAccount();
-    this.renderHome();
-    toast(t('yt.signedOut'));
+    this.accountChanged();
+    if (!quiet) toast(t('yt.signedOut'));
   },
-  accountClick() {
-    if (!this.status.signedIn) return this.signIn();
+  /** Another Google account: sign out, then sign in again (Google asks which account). */
+  async switchAccount() {
+    await this.signOut({ quiet: true });
+    await this.signIn();
+  },
+  accountClick(screen = 'youtube') {
+    if (!this.status.signedIn) return screen === 'music' ? Music.signIn() : this.signIn();
     const pop = $('#ytAccountMenu');
     if (pop) return pop.remove();
+    const p = this.status.profile;
+    const btn = screen === 'music' ? $('#musicAccount') : $('#ytAccount');
     const menu = el('div', { id: 'ytAccountMenu', class: 'yt-menu glass' },
-      el('b', {}, this.status.profile?.name || t('yt.account')),
+      el('div', { class: 'yt-menu-who' },
+        p?.avatar ? el('img', { class: 'yt-avatar yt-avatar-lg', src: p.avatar, alt: '', referrerpolicy: 'no-referrer' }) : el('span', { class: 'yt-avatar yt-avatar-lg yt-initial' }, (p?.name || 'Y').slice(0, 1)),
+        el('span', {}, el('b', {}, p?.name || t('yt.account')), el('small', { class: 'muted' }, t('yt.googleAccount')))),
       el('small', { class: 'muted' }, t('yt.staysSignedIn')),
-      el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => { menu.remove(); this.signOut(); } }, t('yt.signOut')));
-    $('#s-youtube .tv-nav').append(menu);
+      el('button', { class: 'vp-item', type: 'button', onclick: () => { menu.remove(); this.switchAccount(); } }, icon('i-users', 'ic'), el('span', {}, t('yt.switch'))),
+      el('button', { class: 'vp-item', type: 'button', onclick: () => { menu.remove(); this.signOut(); } }, icon('i-logout', 'ic'), el('span', {}, t('yt.signOut'))));
+    $(`#s-${screen} .tv-nav`).append(menu);
     menu.querySelector('button').focus();
-    setTimeout(() => document.addEventListener('click', function off(e) { if (!menu.contains(e.target) && e.target !== $('#ytAccount')) { menu.remove(); document.removeEventListener('click', off); } }), 0);
+    setTimeout(() => document.addEventListener('click', function off(e) { if (!menu.contains(e.target) && !btn?.contains(e.target)) { menu.remove(); document.removeEventListener('click', off); } }), 0);
   },
   /** Desktop: the browser does the work; say so until it comes back. */
   waitPanel() {
@@ -9144,6 +10282,29 @@ const App = {
     }, reduce ? 300 : 780);
   },
 
+  /** Once after an update: what changed (renderer/whatsnew.js). */
+  maybeWhatsNew(version) {
+    this.appVersion = version || this.appVersion;
+    $('#updWhatsNew')?.classList.toggle('hidden', !WhatsNew.notesFor(this.appVersion, 'en'));
+    if (WhatsNew.check(this.appVersion)) setTimeout(() => this.showWhatsNew(), 1200); // after the start screen settles
+  },
+  showWhatsNew() {
+    const notes = WhatsNew.notesFor(this.appVersion, settings.get().lang);
+    if (!notes || $('#whatsNew')) return;
+    const close = () => { back.classList.add('closing'); setTimeout(() => back.remove(), 200); document.removeEventListener('keydown', esc, true); };
+    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    const back = el('div', { id: 'whatsNew', class: 'wn-back', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'wnTitle', onclick: (e) => { if (e.target === back) close(); } },
+      el('div', { class: 'wn-card glass' },
+        el('div', { class: 'wn-head' },
+          el('span', { class: 'wn-badge' }, t('wn.version', { v: this.appVersion })),
+          el('h2', { id: 'wnTitle' }, t('wn.title'))),
+        el('ul', { class: 'wn-list' }, notes.map((n) => el('li', {}, n))),
+        el('div', { class: 'form-actions' }, el('button', { class: 'btn btn-primary', type: 'button', onclick: close }, t('wn.ok')))));
+    document.body.append(back);
+    document.addEventListener('keydown', esc, true);
+    back.querySelector('.btn-primary').focus();
+  },
+
   /** Updates: a small card when a new version is downloading or ready, and the Settings panel. */
   bindUpdates() {
     const U = window.sahra.updates;
@@ -9179,9 +10340,10 @@ const App = {
     };
     this.renderUpdate = render;
     U.on(render);
-    U.get().then(render);
+    U.get().then((st) => { render(st); this.maybeWhatsNew(st?.version || window.SAHRA_VERSION); });
     $('#updCheck').addEventListener('click', () => U.check().then(render));
     $('#updInstall').addEventListener('click', () => U.install());
+    $('#updWhatsNew')?.addEventListener('click', () => this.showWhatsNew());
   },
 
   async init() {
@@ -9213,10 +10375,19 @@ const App = {
     Player.onLocal = (ev, st) => Room.onLocal(ev, st);
     Player.onNavigate = (url) => this.onWebNavigate(url);
     Account.on(() => this.refresh());
+    Account.on(() => { if (Account.user?.id && this._savedPulled?.id !== Account.user.id) this.pullSavedLinks(true); });
+    Account.beforeSignOut = () => this.savedSync().flush();
+    Account.onSignedOut = (id) => { this._savedPulled = null; this.savedSync().signedOut(id); this.renderSavedLinks(); };
     await this.activate(localStorage.getItem('sahra.active'));
     RoomUI.render();
     let state = 'local';
-    try { state = await Account.init(); } catch (e) { console.warn('Accounts unavailable', e); }
+    // A request that never answers (weak Wi-Fi) must not keep the opening screen up: after 12 s go on
+    // to the menu, and to sign-in later if it turns out there is no saved sign-in.
+    const accountInit = Account.init();
+    try {
+      state = await Promise.race([accountInit, new Promise((r) => setTimeout(() => r('slow'), 12000))]);
+      if (state === 'slow') accountInit.then((s) => { if (s === 'signed-out' && this.screen === 'menu') this.go('auth', { replace: true }); }, () => {});
+    } catch (e) { console.warn('Accounts unavailable', e); }
     await introDone;
     this.go(state === 'signed-out' ? 'auth' : 'menu', { replace: true });
     // Back after a crash of the interface: carry on with what was playing a moment ago.
@@ -9270,6 +10441,7 @@ const App = {
     if (name === 'screen') this.loadScreenSources();
     if (name === 'playlists') this.renderAccounts();
     if (name === 'settings') this.renderSettings();
+    if (name === 'link') this.pullSavedLinks();
     // Phones: no automatic keyboard over half the screen; the Paste button and the box are a tap away.
     if (name === 'link' && !document.documentElement.classList.contains('touch')) setTimeout(() => $('#linkInput').focus(), 80);
     if (name === 'together' && Room.inRoom) this.toggleDrawer(true);
@@ -9314,8 +10486,7 @@ const App = {
     $('#playerRoomBtn').addEventListener('click', () => this.toggleDrawer());
     $('#fsPartyBtn').addEventListener('click', () => this.toggleDrawer());
     $('#closeDrawer').addEventListener('click', () => this.toggleDrawer(false));
-    // App settings from inside the room: the profile button is hidden on the menu and player
-    // screens, so the drawer is the way in. Back returns to the player (go() pushes it).
+    // App settings from inside the room as well. Back returns to the player (go() pushes it).
     const ds = $('#drawerSettings');
     ds.title = t('screen.settings');
     ds.setAttribute('aria-label', t('screen.settings'));
@@ -9325,6 +10496,11 @@ const App = {
     // Stop what plays in the background without opening it first.
     $('#nowPlaying .np-close').addEventListener('click', (e) => { e.stopPropagation(); this.stop(); });
     $('#profileBtn').addEventListener('click', () => this.go('settings'));
+    // Settings from inside the player (the corner steps aside there). The video keeps playing,
+    // and Back returns to it.
+    const ps = $('#playerSettings');
+    ps.title = t('screen.settings'); ps.setAttribute('aria-label', t('screen.settings'));
+    ps.addEventListener('click', (e) => { e.stopPropagation(); this.go('settings'); });
     $('#chatForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const v = $('#chatInput').value.trim();
@@ -9439,15 +10615,20 @@ const App = {
    *  Each card has its own remove button; "Clear all" asks first. Both can be undone. */
   renderSideRecent() {
     const box = $('#sideRecent');
-    const seen = new Set();
-    const items = (Account.history || []).filter((h) => h.title && !(h.duration && h.position / h.duration > 0.95) && !seen.has(h.title) && seen.add(h.title)).slice(0, 8);
+    const lang = settings.get().lang;
+    const all = HistoryCore.visible(Account.history);
+    // Filter chips: one per kind that has something to continue, plus All.
+    const cats = HistoryCore.CATEGORIES.filter((c) => c === 'all' || all.some((h) => HistoryCore.category(h) === c));
+    let cat = localStorage.getItem('sahra.cwFilter') || 'all';
+    if (!cats.includes(cat)) cat = 'all';
+    const items = HistoryCore.visible(Account.history, cat).slice(0, 12);
     // The start screen re-renders on every room, friend and progress update: rebuild this row only when what
     // it shows changed, so the cards don't flash and replay their entrance (and an open "Clear all?" stays).
-    const sig = JSON.stringify([settings.get().lang, items.map((h) => [h.title, h.kind, h.source?.image || h.source?.art || '', h.duration ? Math.round((h.position / h.duration) * 100) : 0])]);
+    const sig = JSON.stringify([lang, cat, cats, items.map((h) => [h.key, h.title, h.kind, h.source?.image || h.source?.art || '', h.duration ? Math.round((h.position / h.duration) * 100) : 0])]);
     if (sig === this.recentSig) return;
     const firstShow = this.recentSig === undefined;
     this.recentSig = sig;
-    if (!items.length) return box.replaceChildren();
+    if (!all.length) return box.replaceChildren();
     const scrolled = box.querySelector('.cw-row')?.scrollLeft || 0;
     box.classList.toggle('cw-static', !firstShow); // only the first appearance animates
     const actions = el('div', { class: 'cw-actions' });
@@ -9459,19 +10640,25 @@ const App = {
       no.focus();
     };
     showClear();
-    box.replaceChildren(el('div', { class: 'cw-head' }, el('h3', {}, t('browse.continue')), actions), el('div', { class: 'cw-row' }, items.map((h, i) => {
+    const chips = cats.length > 2 ? el('div', { class: 'cw-filters', role: 'tablist', 'aria-label': t('cw.filter') }, cats.map((c) => el('button', {
+      class: 'chip' + (c === cat ? ' active' : ''), type: 'button', role: 'tab', 'aria-selected': c === cat ? 'true' : 'false',
+      onclick: () => { localStorage.setItem('sahra.cwFilter', c); this.renderSideRecent(); },
+    }, t('cw.f.' + c)))) : null;
+    box.replaceChildren(el('div', { class: 'cw-head' }, el('h3', {}, t('browse.continue')), actions), chips, el('div', { class: 'cw-row' }, items.map((h, i) => {
       const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
       const img = h.source?.image || h.source?.art || '';
+      const name = HistoryCore.displayTitle(h, lang);
       const item = el('div', { class: 'cw-item', style: `--i:${i}` });
-      item.append(el('button', { class: 'cw-card', type: 'button', title: h.title, onclick: () => this.resume(h) },
+      item.append(el('button', { class: 'cw-card', type: 'button', title: name, onclick: () => this.resume(h) },
         el('span', { class: 'cw-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' },
-          img ? null : el('span', { class: 'ph' }, shortLabel(h.title)),
+          img ? null : el('span', { class: 'ph' }, shortLabel(name)),
           el('span', { class: 'cw-play', 'aria-hidden': 'true' }, icon('i-play')),
           pct ? el('i', { class: 'cw-bar' }, el('i', { style: `width:${pct}%` })) : null),
-        el('span', { class: 'cw-text' }, el('b', {}, h.title), el('small', {}, h.source?.site ? h.source.site : h.source?.yt ? 'YouTube' : { iptv: 'IPTV', youtube: 'YouTube', music: t('card.musicT'), web: t('card.linkT') }[h.kind] || t('card.fileT')))),
-      el('button', { class: 'cw-remove', type: 'button', title: t('cw.remove'), 'aria-label': `${t('cw.remove')}: ${h.title}`, onclick: () => this.removeRecent(h, item) }, icon('i-x')));
+        el('span', { class: 'cw-text' }, el('b', {}, name), el('small', {}, h.source?.site ? h.source.site : h.source?.yt ? 'YouTube' : { iptv: 'IPTV', youtube: 'YouTube', music: t('card.musicT'), web: t('card.linkT') }[h.kind] || t('card.fileT')))),
+      el('button', { class: 'cw-remove', type: 'button', title: t('cw.remove'), 'aria-label': `${t('cw.remove')}: ${name}`, onclick: () => this.removeRecent(h, item) }, icon('i-x')));
       return item;
     })));
+    if (!items.length) box.querySelector('.cw-row').append(el('p', { class: 'muted cw-none' }, t('cw.noneHere')));
     if (scrolled) box.querySelector('.cw-row').scrollLeft = scrolled;
   },
 
@@ -9479,7 +10666,7 @@ const App = {
     item.classList.add('removing');
     await new Promise((r) => setTimeout(r, 220));
     // The row shows one card per title: take every saved entry with that title.
-    const removed = await Account.removeHistory(Account.history.filter((x) => x.title === h.title).map((x) => x.key));
+    const removed = await Account.removeHistory(Account.history.filter((x) => x.title === h.title || HistoryCore.sameTitle(x, h)).map((x) => x.key));
     toast(t('cw.removed'), 6000, { label: t('cw.undo'), onclick: () => Account.restoreHistory(removed) });
   },
 
@@ -9490,6 +10677,8 @@ const App = {
 
   resume(h) {
     const s = h.source || {};
+    // A film or a series episode from a playlist opens its info page; Continue is the first button there.
+    if (s.kind === 'iptv' && !s.live && (s.streamType === 'movies' || s.streamType === 'episode') && !h.direct) return this.openTitleFromHistory(h);
     if (s.kind === 'iptv') {
       const url = IPTV.resolveForGuest(s, this.accounts);
       if (!url) return toast('Add the playlist this came from to play it again.');
@@ -9497,6 +10686,42 @@ const App = {
     } else if (s.kind === 'music') Music.play([{ ...s }], 0);
     else if (s.yt) YouTube.play({ videoId: s.yt, title: s.title, thumb: s.image });
     else if (s.url) this.openLink(s.url, s.platform ? s.title : undefined, s.platform && h.position > 5 ? { resumeAt: h.position, resumeDur: h.duration } : undefined);
+  },
+
+  /** Continue watching → the title's info page in the IPTV screen (switching to the playlist it came from). */
+  async openTitleFromHistory(h) {
+    const s = h.source;
+    const acc = this.accounts.find((a) => a.type === 'xtream' && hostOf(a.server) === s.host);
+    if (!acc) return toast('Add the playlist this came from to play it again.');
+    if (this.iptv?.acc.id !== acc.id) await this.activate(acc.id);
+    let item = null;
+    if (s.streamType === 'movies') item = { kind: 'movies', id: String(s.streamId), ext: s.ext, name: s.title, logo: s.image || '' };
+    else if (s.seriesId) item = { kind: 'series', id: String(s.seriesId), name: s.seriesName || s.title, logo: s.image || '' };
+    else {
+      // Saved before episodes knew their series: find the series by the name in the title.
+      const p = HistoryCore.parseEpisodeTitle(h.title);
+      const all = p ? await this.iptv.items('series', 'all').catch(() => []) : [];
+      const want = p && p.name.toLowerCase();
+      const hit = want && all.find((x) => HistoryCore.cleanName(x.name).toLowerCase() === want);
+      if (hit) item = hit;
+    }
+    if (!item) return this.resume({ ...h, direct: true });
+    if (this.screen !== 'iptv') this.go('iptv');
+    this.openDetail(item);
+  },
+
+  /** The saved place for a playlist title: the series' entry (any episode) or the film's. */
+  savedFor(item) {
+    const host = this.iptv && hostOf(this.iptv.acc.server || '');
+    const name = HistoryCore.cleanName(item.name).toLowerCase();
+    return Account.history.find((h) => {
+      const s = h.source || {};
+      if (s.kind !== 'iptv' || s.host !== host) return false;
+      if (item.kind === 'movies') return s.streamType === 'movies' && String(s.streamId) === String(item.id);
+      if (item.kind === 'series') return s.streamType === 'episode' && (String(s.seriesId) === String(item.id) || (!s.seriesId && (HistoryCore.parseEpisodeTitle(h.title)?.name || '').toLowerCase() === name));
+      if (item.kind === 'episode') return s.streamType === 'episode' && String(s.streamId) === String(item.id);
+      return false;
+    }) || null;
   },
 
   saveProgress() {
@@ -9517,7 +10742,15 @@ const App = {
     if (Account.isLinkOnlySource(Player.source)) return;
     const st = Player.adapter.state();
     if (st.paused && st.time === 0) return;
-    Account.saveProgress(Player.source, st.time, Player.adapter.video ? Player.adapter.video.duration : NaN).catch(() => {});
+    const dur = Player.adapter.video ? Player.adapter.video.duration : NaN;
+    // An episode watched to the end: the series' place moves on to the next episode, from its start.
+    const nx = Player.source.seriesId && dur > 0 && st.time / dur > HistoryCore.FINISHED && EpisodesUI.nav && EpisodesUI.next();
+    if (nx && this.iptv) {
+      const it = EpisodesUI.itemFor(nx);
+      Account.saveProgress({ ...this.iptv.roomSource(it), image: it.logo || undefined }, 0, NaN).catch(() => {});
+      return;
+    }
+    Account.saveProgress(Player.source, st.time, dur).catch(() => {});
   },
 
   // ---------- Sign in ----------
@@ -9527,6 +10760,7 @@ const App = {
       mode = b.dataset.auth;
       $$('[data-auth]').forEach((x) => x.classList.toggle('active', x === b));
       $$('.signup-only').forEach((n) => n.classList.toggle('hidden', mode !== 'signup'));
+      $$('.signin-only').forEach((n) => n.classList.toggle('hidden', mode !== 'signin'));
       $('#authSubmit').textContent = t(mode === 'signup' ? 'auth.signup' : 'auth.signin');
       $('#authPass').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
       $('#authMsg').textContent = '';
@@ -9545,6 +10779,46 @@ const App = {
         msg.textContent = '';
         this.go('menu', { replace: true });
       } catch (err) { msg.className = 'form-msg err'; msg.textContent = err.message; } finally { $('#authSubmit').disabled = false; }
+    });
+    // Forgot password: username -> a code to the recovery email -> a new password.
+    const forgot = $('#forgotForm');
+    let codeSent = false;
+    const showForgot = (on) => {
+      forgot.classList.toggle('hidden', !on);
+      $('#authForm').classList.toggle('hidden', on);
+      $('.auth .seg').classList.toggle('hidden', on);
+      codeSent = false;
+      $('.forgot-step2').classList.add('hidden');
+      $('#forgotSubmit').textContent = t('rec.send');
+      $('#forgotMsg').textContent = '';
+      if (on) { $('#forgotUser').value = $('#authUser').value; $('#forgotUser').focus(); }
+    };
+    $('#authForgot').addEventListener('click', () => showForgot(true));
+    $('#forgotBack').addEventListener('click', () => showForgot(false));
+    forgot.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = $('#forgotMsg'), btn = $('#forgotSubmit');
+      msg.className = 'form-msg';
+      btn.disabled = true;
+      try {
+        if (!codeSent) {
+          await Account.requestPasswordCode($('#forgotUser').value);
+          codeSent = true;
+          $('.forgot-step2').classList.remove('hidden');
+          btn.textContent = t('acc.changePass');
+          msg.textContent = t('rec.sent');
+          $('#forgotCode').focus();
+        } else {
+          await Account.resetPasswordWithCode($('#forgotUser').value, $('#forgotCode').value, $('#forgotPass').value);
+          const user = $('#forgotUser').value;
+          showForgot(false);
+          $('#authUser').value = user;
+          $('#authPass').value = '';
+          $('#authPass').focus();
+          $('#authMsg').className = 'form-msg';
+          $('#authMsg').textContent = t('rec.done');
+        }
+      } catch (err) { msg.className = 'form-msg err'; msg.textContent = err.message; } finally { btn.disabled = false; }
     });
     $('#authGoogle').addEventListener('click', async () => {
       const msg = $('#authGoogleMsg');
@@ -9595,9 +10869,38 @@ const App = {
     this.tvRendered = true;
     $$('#tvTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     $('#tvBody').scrollTop = 0;
+    $('#tvTabs [data-tab="trending"]')?.classList.toggle('hidden', !Ratings.tmdbReady());
+    if (tab === 'trending') return this.renderTrending(); // TMDB only: works without a playlist
     if (!this.iptv) return this.tvEmpty();
     if (tab === 'home') this.renderHome();
     else this.renderBrowse(tab);
+  },
+
+  /** Trending tab: this week's films and series on TMDB, in Arabic or English, as poster grids.
+   *  A tap opens the playlist's own title when it has it, otherwise TMDB's info and where to watch. */
+  renderTrending() {
+    const body = $('#tvBody');
+    body.className = 'tv-body browse-mode';
+    body.innerHTML = '';
+    const seg = el('div', { class: 'seg trend-seg' },
+      el('button', { class: 'tab', type: 'button', 'data-lang': 'ar', onclick: () => { Ratings.setTrendingLang('ar'); this.renderTrending(); } }, 'عربي'),
+      el('button', { class: 'tab', type: 'button', 'data-lang': 'en', onclick: () => { Ratings.setTrendingLang('en'); this.renderTrending(); } }, 'English'));
+    const lang = Ratings.trendingLang();
+    for (const b of seg.querySelectorAll('.tab')) b.classList.toggle('active', b.dataset.lang === lang);
+    body.append(el('div', { class: 'browse-head trend-head' }, el('h2', {}, t('tv.trending')), seg));
+    if (!Ratings.tmdbReady()) { body.append(el('div', { class: 'empty' }, t('trending.off'))); return; }
+    const rows = el('div', { class: 'rows', style: 'margin-top:0' });
+    body.append(rows);
+    for (const kind of ['movies', 'series']) {
+      const sec = el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, t(kind === 'series' ? 'trending.series' : 'trending.movies'))), this.skeletonRow(kind));
+      rows.append(sec);
+      Ratings.fetchTrending(kind, lang).catch(() => null).then((items) => {
+        if (!sec.isConnected) return;
+        if (!items || !items.length) { sec.querySelector('.skel-row').replaceWith(el('div', { class: 'empty' }, t('trending.none'))); return; }
+        sec.querySelector('.skel-row').replaceWith(el('div', { class: 'grid' }, items.map((tm, i) => this.trendingTile(tm, i))));
+        Ratings.scan(sec);
+      });
+    }
   },
 
   tvEmpty() {
@@ -9625,10 +10928,9 @@ const App = {
     const rows = el('div', { class: 'rows' });
     body.append(hero, rows);
     const plan = [['live', 'Live now'], ['movies', 'Movies'], ['series', 'Series'], ['movies', 'More movies', 1]];
-    const history = Account.history.filter((h) => h.kind === 'iptv' && h.source?.host === hostOf(this.iptv.acc.server || ''));
+    const history = HistoryCore.visible(Account.history, 'iptv').filter((h) => h.source?.host === hostOf(this.iptv.acc.server || ''));
     if (history.length) rows.append(this.historyRow(history));
-    // Trending rows first (TMDB, hidden entirely when no key is set), then the provider rows.
-    if (Ratings.tmdbKey()) rows.append(this.trendingRow('movies'), this.trendingRow('series'));
+    // Trending has its own tab now (renderTrending), so Home is the playlist's own rows.
     const slots = plan.map(([kind, title, offset]) => {
       const row = el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, title)), this.skeletonRow(kind));
       rows.append(row);
@@ -9732,42 +11034,6 @@ const App = {
   },
 
   /** A TMDB trending row: title + عربي/English toggle + poster strip. */
-  trendingRow(kind) {
-    const strip = el('div', { class: 'strip' });
-    const scroll = (dir) => strip.scrollBy({ left: (document.dir === 'rtl' ? -dir : dir) * strip.clientWidth * 0.85, behavior: 'smooth' });
-    const sec = el('section', { class: 'row trending-row' },
-      el('div', { class: 'row-head' },
-        el('h3', {}, t(kind === 'series' ? 'trending.series' : 'trending.movies')),
-        el('div', { class: 'row-nav' },
-          el('div', { class: 'seg' },
-            el('button', { class: 'tab', type: 'button', 'data-lang': 'ar', onclick: () => this.setTrendingLang(kind, sec, 'ar') }, 'عربي'),
-            el('button', { class: 'tab', type: 'button', 'data-lang': 'en', onclick: () => this.setTrendingLang(kind, sec, 'en') }, 'English')),
-          el('button', { type: 'button', 'aria-label': 'Scroll back', onclick: () => scroll(-1) }, icon('i-back')),
-          el('button', { type: 'button', 'aria-label': 'Scroll forward', onclick: () => scroll(1) }, icon('i-chevron')))),
-      strip);
-    this.loadTrendingRow(kind, sec, strip);
-    return sec;
-  },
-
-  /** Fill a trending row (or remove it when TMDB has nothing to show). Never throws. */
-  async loadTrendingRow(kind, sec, strip) {
-    const lang = Ratings.trendingLang();
-    for (const b of sec.querySelectorAll('.seg .tab')) b.classList.toggle('active', b.dataset.lang === lang);
-    strip.replaceChildren(...Array.from({ length: 8 }, () => el('div', { class: 'skel', style: 'width:168px;height:252px' })));
-    let items = null;
-    try { items = await Ratings.fetchTrending(kind, lang); } catch { items = null; }
-    if (!sec.isConnected) return;
-    if (!items || !items.length) { sec.remove(); return; }
-    strip.replaceChildren(...items.map((tm, i) => this.trendingTile(tm, i)));
-    Ratings.scan(sec);
-  },
-
-  setTrendingLang(kind, sec, lang) {
-    Ratings.setTrendingLang(lang);
-    const strip = sec.querySelector('.strip');
-    if (strip) this.loadTrendingRow(kind, sec, strip);
-  },
-
   /** A TMDB trending title as a poster card. Tap resolves it against the playlist. */
   trendingTile(tm, i) {
     const item = { kind: tm.kind, name: tm.title, logo: tm.poster || '', trending: true, year: tm.year, raw: { rating: tm.tmdbRating || 0 }, tm };
@@ -9783,7 +11049,7 @@ const App = {
     this._plIndex = this._plIndex || {};
     const key = kind + ':' + accId;
     if (!this._plIndex[key]) {
-      const all = await this.iptv.items(kind, 'all').catch(() => []);
+      const all = this.iptv ? await this.iptv.items(kind, 'all').catch(() => []) : [];
       this._plIndex[key] = all || [];
     }
     return Ratings.matchPlaylistItem(tm, this._plIndex[key]);
@@ -9824,6 +11090,7 @@ const App = {
           genres.length ? el('div', { class: 'detail-group' }, el('span', { class: 'micro' }, t('trending.genres')), el('div', { class: 'chip-row' }, genres.map((g) => el('span', { class: 'chip' }, g)))) : null,
           tm.overview ? el('p', { class: 'detail-plot' }, tm.overview) : null,
           el('p', { class: 'muted' }, t('trending.notInPlaylist')),
+          this.whereGroup(tm),
           el('div', { class: 'detail-actions' },
             tm.kind === 'movies' ? el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => Ratings.openLetterboxd(tm.title, tm.year) }, icon('i-star'), t('lb.rate')) : null)),
         el('aside', { class: 'side-panel side-movie glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
@@ -9838,12 +11105,13 @@ const App = {
 
   historyCard(h, i) {
     const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
-    return el('button', { class: 'channel-card', type: 'button', style: `--i:${i}`, onclick: () => this.resume(h) },
+    const name = HistoryCore.displayTitle(h, settings.get().lang);
+    return el('button', { class: 'channel-card', type: 'button', title: name, style: `--i:${i}`, onclick: () => this.resume(h) },
       el('div', { class: 'channel-img' }, h.source?.image
-        ? el('img', { class: 'cover', src: h.source.image, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(el('span', { class: 'ph' }, shortLabel(h.title))) })
-        : el('span', { class: 'ph' }, shortLabel(h.title)),
+        ? el('img', { class: 'cover', src: h.source.image, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(el('span', { class: 'ph' }, shortLabel(name))) })
+        : el('span', { class: 'ph' }, shortLabel(name)),
         pct ? el('i', { style: `position:absolute;inset:auto 0 0 0;height:4px;background:linear-gradient(90deg,var(--red) ${pct}%,rgba(255,255,255,.2) ${pct}%)` }) : null),
-      el('span', { class: 'channel-name' }, h.title));
+      el('span', { class: 'channel-name' }, name));
   },
 
   /** Films (or series episodes) from this playlist that were started and not finished. */
@@ -9851,7 +11119,7 @@ const App = {
     if (!this.iptv) return [];
     const host = hostOf(this.iptv.acc.server || '');
     const type = kind === 'series' ? 'episode' : 'movies';
-    return Account.history.filter((h) => h.kind === 'iptv' && h.source?.host === host && h.source?.streamType === type && !(h.duration && h.position / h.duration > 0.95));
+    return HistoryCore.visible(Account.history, 'iptv').filter((h) => h.source?.host === host && h.source?.streamType === type);
   },
 
   // ---------- My list (per playlist, on this computer) ----------
@@ -9909,9 +11177,7 @@ const App = {
     // Trending row at the top of the Movies / Series lists (TMDB, hidden when no key is set).
     // NOTE: the trending skeleton uses plain .skel tiles, never .skel-row, so open()
     // below can never mistake it for the grid placeholder.
-    if ((kind === 'movies' || kind === 'series') && Ratings.tmdbKey()) {
-      body.insertBefore(this.trendingRow(kind), body.querySelector('.skel-row'));
-    }
+    // (Trending moved to its own tab: renderTrending.)
     let cats;
     try { cats = await this.iptv.categories(kind); } catch (e) { body.append(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); return; }
     const open = async (id) => {
@@ -9956,15 +11222,70 @@ const App = {
     const out = [];
     const kinds = ['live', 'movies', 'series'].includes(this.tab) ? [this.tab] : ['live', 'movies', 'series'];
     for (const kind of kinds) {
-      const all = await this.iptv.items(kind, 'all').catch(() => []);
+      const all = this.iptv ? await this.iptv.items(kind, 'all').catch(() => []) : [];
       const hits = all.filter((i) => (i.name || '').toLowerCase().includes(ql)).slice(0, 40);
       if (hits.length) out.push(this.row(`${t('nav.' + kind)} · ${hits.length}`, hits, kind, () => this.renderBrowse(kind)));
     }
     if ($('#tvSearch').value.trim() !== q) return;
     body.querySelector('.skel-row').remove();
-    if (!out.length) body.append(el('div', { class: 'empty' }, `Nothing found for “${q}”.`));
+    const global = kinds.length > 1 && Ratings.tmdbReady();
+    if (!out.length) body.append(el('div', { class: global ? 'muted where-none' : 'empty' }, t('search.noPlaylist', { q })));
     else body.append(el('div', { class: 'rows', style: 'margin-top:0' }, out));
     Ratings.scan(body);
+    if (global) this.whereSearch(q, body);
+  },
+
+  /** Global search, part two: where each matching film or series is, on the playlist or the app's platforms. */
+  async whereSearch(q, body) {
+    const sec = el('section', { class: 'where' }, el('div', { class: 'row-head' }, el('h3', {}, t('where.title'))), this.skeletonRow('movies'));
+    body.append(sec);
+    const lang = settings.get().lang === 'ar' ? 'ar' : 'en-US';
+    let json = null;
+    try { json = await Ratings.tmdbJson('search/multi', `query=${encodeURIComponent(q)}&language=${lang}`); } catch { json = null; }
+    if (!sec.isConnected || $('#tvSearch').value.trim() !== q) return;
+    const hits = WhereCore.pickResults(json, 8);
+    if (!hits.length) { sec.remove(); return; }
+    const list = el('div', { class: 'where-list' }, hits.map((r) => this.whereCard(Ratings.normalizeTrending(r.kind, r))));
+    sec.querySelector('.skel-row').replaceWith(list);
+    sec.append(el('p', { class: 'where-credit muted' }, t('where.credit')));
+  },
+
+  /** One search hit: poster, title and year, then where it is. */
+  whereCard(tm) {
+    const open = async () => { const m = await this.findInPlaylist(tm.kind, tm).catch(() => null); if (m) this.openDetail(m); else this.openTrendingInfo(tm); };
+    const img = (tm.poster || '').replace(/"/g, '%22');
+    return el('div', { class: 'where-card' },
+      el('button', { class: 'where-art', type: 'button', title: tm.title, onclick: open, style: img ? `background-image:url("${img}")` : '' }, img ? null : shortLabel(tm.title)),
+      el('div', { class: 'where-text' },
+        el('button', { class: 'where-name', type: 'button', onclick: open }, tm.title),
+        el('span', { class: 'muted' }, [t(tm.kind === 'series' ? 'where.series' : 'where.movie'), tm.year].filter(Boolean).join(' · ')),
+        this.whereChips(tm)));
+  },
+
+  /** Chips that fill in once known: the playlist (when it has the title), then each platform that streams it. */
+  whereChips(tm) {
+    const row = el('div', { class: 'chip-row where-chips' }, el('span', { class: 'chip chip-wait' }, t('where.checking')));
+    (async () => {
+      const type = tm.kind === 'series' ? 'tv' : 'movie';
+      const [match, prov] = await Promise.all([
+        this.findInPlaylist(tm.kind, tm).catch(() => null),
+        tm.tmdbId ? Ratings.tmdbJson(`${type}/${tm.tmdbId}/watch/providers`).catch(() => null) : null,
+      ]);
+      const chips = [];
+      if (match) chips.push(el('button', { class: 'chip chip-on', type: 'button', onclick: () => this.openDetail(match) }, icon('i-play', 'ic'), t('where.iptv')));
+      const { ids } = WhereCore.platformsFrom(prov);
+      for (const id of ids) {
+        const p = PLATFORMS.find((x) => x.id === id);
+        if (p) chips.push(el('button', { class: 'chip', type: 'button', title: t('where.openOn', { p: p.name }), onclick: () => { this.openPlatform(p); toast(t('where.searchThere', { t: tm.title, p: p.name }), 6000); } }, p.name));
+      }
+      row.replaceChildren(...(chips.length ? chips : [el('span', { class: 'muted' }, t('where.nowhere'))]));
+    })();
+    return row;
+  },
+
+  /** "Where to watch" block for the TMDB info view. */
+  whereGroup(tm) {
+    return el('div', { class: 'detail-group' }, el('span', { class: 'micro' }, t('where.title')), this.whereChips(tm));
   },
 
   // Detail page: backdrop + info on one side, episodes / poster panel on the other
@@ -9985,6 +11306,22 @@ const App = {
     const chipList = (label, val) => val ? el('div', { class: 'detail-group' }, el('span', { class: 'micro' }, label), el('div', { class: 'chip-row' }, String(val).split(/[,/]/).map((s) => s.trim()).filter(Boolean).slice(0, 6).map((s) => el('span', { class: 'chip' }, s)))) : null;
     const playItem = isSeries ? null : (item.kind === 'series' ? { ...item, kind: 'movies' } : item);
     const firstEp = () => { const s = Object.keys(seasons).sort((a, b) => a - b)[0]; const ep = s && seasons[s][0]; return ep && this.epItem(item, s, ep); };
+    // Where you left this title: the film's minute, or the series' last episode and minute.
+    const saved = this.savedFor(isSeries ? item : playItem || item);
+    let resumeBtn = null, savedEp = null;
+    if (saved && isSeries) {
+      const order = HistoryCore.episodeOrder(seasons);
+      const sid = String(saved.source.streamId);
+      const at = order.find((o) => String(o.ep.id) === sid) || (() => { const p = HistoryCore.parseEpisodeTitle(saved.title); return p && order.find((o) => Number(o.season) === p.season && Number(o.ep.episode_num) === p.episode); })();
+      if (at) {
+        savedEp = { ...at, pct: saved.duration ? Math.min(100, (saved.position / saved.duration) * 100) : 0 };
+        const label = HistoryCore.episodeLabel(at.season, at.ep.episode_num, HistoryCore.labelLang(item.name, settings.get().lang), { showSeason: Object.keys(seasons).length > 1 });
+        resumeBtn = el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => this.playIptv(this.epItem(item, at.season, at.ep)) },
+          icon('i-play'), saved.position > 5 ? t('detail.continueEp', { ep: label, t: fmtTime(saved.position) }) : t('detail.playEp', { ep: label }));
+      }
+    } else if (saved && !isSeries && saved.position > 5 && !HistoryCore.isFinished(saved)) {
+      resumeBtn = el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => this.playIptv(playItem) }, icon('i-play'), t('detail.resumeAt', { t: fmtTime(saved.position) }));
+    }
     d.innerHTML = '';
     d.append(
       el('div', { class: 'detail-bg' + (backdrop ? '' : ' blurred'), style: `background-image:url("${(backdrop || poster).replace(/"/g, '%22')}")` }),
@@ -9998,13 +11335,14 @@ const App = {
           chipList('Director', info.director),
           info.plot || info.description ? el('p', { class: 'detail-plot' }, info.plot || info.description) : null,
           el('div', { class: 'detail-actions' },
-            el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => { const it = playItem || firstEp(); it && this.playIptv(it); } }, icon('i-play'), isSeries ? 'Play episode 1' : 'Play'),
+            resumeBtn,
+            el('button', { class: 'btn ' + (resumeBtn ? 'btn-glass' : 'btn-white') + ' btn-lg', type: 'button', onclick: () => { const it = playItem || firstEp(); it && this.playIptv(it, { fromStart: !!resumeBtn }); } }, icon('i-play'), resumeBtn ? t('detail.fromStart') : isSeries ? t('detail.playEp1') : t('detail.play')),
             Room.inRoom ? null : el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => { if (await this.ensureRoom()) { const it = playItem || firstEp(); it && this.playIptv(it); } } }, icon('i-users'), 'Watch together'),
             this.myListButton(item),
             // Films only — Letterboxd has no series. Direct film page when the
             // slug verifies, Letterboxd film search otherwise (never an unverified slug).
             item.kind === 'movies' ? el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => Ratings.openLetterboxd(info.name || item.name, lbYear) }, icon('i-star'), t('lb.rate')) : null)),
-        isSeries ? this.episodePanel(item, info, seasons) : el('aside', { class: 'side-panel side-movie glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
+        isSeries ? this.episodePanel(item, info, seasons, savedEp) : el('aside', { class: 'side-panel side-movie glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
           el('p', { class: 'muted small' }, 'Plays from your IPTV playlist. In a room, family without the playlist get your picture streamed to them.')))));
     Ratings.scan(d);
   },
@@ -10019,30 +11357,39 @@ const App = {
 
   closeDetail() { $('#detail').classList.add('hidden'); $('#detail').innerHTML = ''; },
 
+  /** An episode to play: its title is just the series and the episode number (providers often put a
+   *  file name in the episode title), and it carries its series so Continue watching keeps one place. */
   epItem(series, s, ep) {
-    return { kind: 'episode', id: String(ep.id), ext: ep.container_extension || 'mp4', name: `${series.name} S${s}E${ep.episode_num}${ep.title && !/^episode \d+$/i.test(ep.title) ? ' · ' + ep.title : ''}`, logo: series.logo };
+    const name = HistoryCore.cleanName(series.name) || series.name;
+    return { kind: 'episode', id: String(ep.id), ext: ep.container_extension || 'mp4', seriesId: String(series.id), seriesName: name, season: Number(s), episode: Number(ep.episode_num),
+      name: HistoryCore.episodeName(name, s, ep.episode_num, settings.get().lang), logo: series.logo };
   },
 
-  episodePanel(item, info, seasons) {
+  episodePanel(item, info, seasons, savedEp) {
     const keys = Object.keys(seasons).sort((a, b) => a - b);
     const list = el('div', { class: 'episodes' });
-    const sel = el('select', { class: 'input input-sm', 'aria-label': 'Season' }, keys.map((k) => el('option', { value: k }, 'Season ' + k)));
+    const sel = el('select', { class: 'input input-sm', 'aria-label': t('ep.seasonLabel') }, keys.map((k) => el('option', { value: k, selected: savedEp && String(savedEp.season) === String(k) }, t('ep.season', { n: k }))));
     const filter = el('input', { class: 'input input-sm', placeholder: 'Search episodes', type: 'search' });
     const render = () => {
       const s = sel.value, q = filter.value.toLowerCase();
       list.innerHTML = '';
       (seasons[s] || []).filter((ep) => !q || `${ep.episode_num} ${ep.title}`.toLowerCase().includes(q)).forEach((ep, i) => {
         const thumb = ep.info?.movie_image || info.cover || item.logo || '';
-        list.append(el('button', { class: 'episode', type: 'button', style: `--i:${i}`, onclick: () => this.playIptv(this.epItem(item, s, ep)) },
-          el('div', { class: 'ep-thumb', style: thumb ? `background-image:url("${thumb.replace(/"/g, '%22')}")` : '' }, el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
-          el('div', {}, el('div', { class: 'ep-title' }, `${ep.episode_num}. ${ep.title || 'Episode ' + ep.episode_num}`), el('div', { class: 'ep-meta num' }, [ep.info?.duration, ep.info?.releasedate || ep.info?.air_date].filter(Boolean).join(' · ')))));
+        const here = savedEp && String(savedEp.ep.id) === String(ep.id);
+        // Provider titles that are only a file name ("Name.S01E02") or "Episode 2" say nothing: show the number.
+        const title = ep.title && !/^episode \d+$/i.test(ep.title) && !HistoryCore.parseEpisodeTitle(ep.title) ? ep.title : t('ep.episode', { n: ep.episode_num });
+        list.append(el('button', { class: 'episode' + (here ? ' is-here' : ''), type: 'button', style: `--i:${i}`, onclick: () => this.playIptv(this.epItem(item, s, ep)) },
+          el('div', { class: 'ep-thumb', style: thumb ? `background-image:url("${thumb.replace(/"/g, '%22')}")` : '' }, el('span', { class: 'poster-play' }, el('span', {}, icon('i-play'))),
+            here && savedEp.pct ? el('i', { class: 'ep-bar' }, el('i', { style: `width:${savedEp.pct}%` })) : null),
+          el('div', {}, el('div', { class: 'ep-title' }, `${ep.episode_num}. ${title}`), el('div', { class: 'ep-meta num' }, [ep.info?.duration, ep.info?.releasedate || ep.info?.air_date].filter(Boolean).join(' · ')))));
       });
       if (!list.children.length) list.append(el('p', { class: 'empty-note' }, 'No episodes found.'));
     };
     sel.addEventListener('change', render);
     filter.addEventListener('input', render);
     render();
-    return el('aside', { class: 'side-panel glass' }, el('div', { class: 'sp-head' }, el('b', {}, `${keys.length} season${keys.length === 1 ? '' : 's'}`), sel), el('div', { class: 'sp-search' }, filter), list);
+    if (savedEp) setTimeout(() => list.querySelector('.is-here')?.scrollIntoView({ block: 'center' }), 60);
+    return el('aside', { class: 'side-panel glass' }, el('div', { class: 'sp-head' }, el('b', {}, t(keys.length === 1 ? 'ep.seasons1' : 'ep.seasonsN', { n: keys.length })), sel), el('div', { class: 'sp-search' }, filter), list);
   },
 
   spinner() {
@@ -10068,10 +11415,14 @@ const App = {
     }
   },
 
-  playIptv(item) {
+  playIptv(item, { fromStart } = {}) {
     const url = this.iptv.streamUrl(item);
     const source = { ...this.iptv.roomSource(item), relay: 'ondemand', image: item.logo || undefined };
-    this.startPlayback('media', source, { url, live: item.kind === 'live' });
+    // Opening a film or an episode yourself carries on from where you left it.
+    const saved = !fromStart && item.kind !== 'live' && this.savedFor(item);
+    const at = saved && !HistoryCore.isFinished(saved) && saved.position > 5 ? saved.position : 0;
+    this.startPlayback('media', source, { url, live: item.kind === 'live' }, at);
+    if (item.kind === 'episode' && item.seriesId && Player.source === source) EpisodesUI.attach(item, this.iptv);
   },
 
   // ---------- Streaming platforms ----------
@@ -10097,9 +11448,11 @@ const App = {
           el('span', { class: 'st-open', 'aria-hidden': 'true' }, icon('i-play'), t('stream.open'))),
         el('span', { class: 'st-text' }, el('b', {}, p.name), el('small', {}, t('pf.' + p.id))));
       // The email this platform was signed in with: shown under the tile, with a way to forget it.
+      // '*': signed in, but no email was seen (a phone number, Google, or a sign-in cookie).
+      const who = email === '*' ? t('stream.signedIn') : email;
       const acct = email ? el('div', { class: 'st-acct' },
         el('i', { class: 'dot dot-on', 'aria-hidden': 'true' }),
-        el('span', { class: 'st-email', title: email }, email),
+        el('span', { class: 'st-email', title: who }, who),
         el('button', { class: 'st-forget', type: 'button', title: t('stream.forget'), 'aria-label': `${t('stream.forget')}: ${p.name}`, onclick: () => this.forgetPlatformLogin(p) }, icon('i-x'))) : null;
       return el('div', { class: 'stream-item', role: 'listitem', style: `--b1:${p.b1};--b2:${p.b2};--i:${i}` }, tile, acct);
     }));
@@ -10148,7 +11501,6 @@ const App = {
 
   bindLink() {
     $('#linkForm').addEventListener('submit', (e) => { e.preventDefault(); this.openLink($('#linkInput').value); $('#linkInput').value = ''; });
-    $$('#s-link .chip').forEach((b) => b.addEventListener('click', () => this.openLink(b.dataset.url)));
     $('#linkPaste').addEventListener('click', async () => {
       try { const txt = (await navigator.clipboard.readText()).trim(); if (txt) { $('#linkInput').value = txt; this.openLink(txt); $('#linkInput').value = ''; } else toast(t('link.clipEmpty')); }
       catch { $('#linkInput').focus(); }
@@ -10164,9 +11516,11 @@ const App = {
     $('#playFound').addEventListener('click', (e) => { e.stopPropagation(); this.playFound(); });
     $('#cleanBtn').addEventListener('click', (e) => { e.stopPropagation(); const a = Player.adapter; a?.setCleanWanted?.(!a.controls); });
     document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.found-menu, #playFound')) this.closeFoundMenu(); }, true);
+    $('#linkSave').addEventListener('click', () => this.saveLinkFlow($('#linkInput').value, null, $('#linkSave')));
     $('#linkSave').title = t('sl.save');
     this.renderRecentLinks();
     this.renderSavedLinks();
+    this.pullSavedLinks();
   },
 
   /** Every video the page loads is kept (a page can hold several); false when it is one already known. */
@@ -10285,6 +11639,7 @@ const App = {
   },
 
   rememberLink(url, title) {
+    if (platformOf(url)) return; // streaming platforms live on their own screen, not in Links
     try {
       const list = JSON.parse(localStorage.getItem('sahra.recentLinks') || '[]').filter((x) => x.url !== url);
       list.unshift({ url, title: title || hostOf(url), at: Date.now() });
@@ -10293,7 +11648,7 @@ const App = {
     this.renderRecentLinks();
   },
 
-  recentLinks() { try { return JSON.parse(localStorage.getItem('sahra.recentLinks') || '[]'); } catch { return []; } },
+  recentLinks() { try { return JSON.parse(localStorage.getItem('sahra.recentLinks') || '[]').filter((x) => !platformOf(x.url)); } catch { return []; } },
   saveRecentLinks(list) { try { localStorage.setItem('sahra.recentLinks', JSON.stringify(list.slice(0, 8))); } catch {} this.renderRecentLinks(); },
 
   /** "Paste a link": recent sites, like Continue watching: × on each, "Clear all" asks first, both can be undone. */
@@ -10333,7 +11688,23 @@ const App = {
   },
 
   // ---------- Saved links + folders (Any link) ----------
-  savedStore() { return (this._savedStore ||= SavedLinks.createStore()); },
+  savedStore() { return (this._savedStore ||= SavedLinks.createStore(undefined, () => this.savedSync().schedule())); },
+  /** Saved links follow the account (pulled on sign-in and when the Links screen opens, pushed on each change). */
+  savedSync() {
+    return (this._savedSync ||= SavedLinks.createSync({
+      store: this.savedStore(),
+      userId: () => Account.user?.id || null,
+      remote: { pull: () => Account.pullSavedLinks(), push: (st) => Account.pushSavedLinks(st) },
+    }));
+  },
+  pullSavedLinks(force) {
+    const id = Account.user?.id;
+    if (!id) return;
+    const now = Date.now();
+    if (!force && this._savedPulled?.id === id && now - this._savedPulled.at < 30000) return;
+    this._savedPulled = { id, at: now };
+    this.savedSync().pull().then((changed) => { if (changed) this.renderSavedLinks(); });
+  },
 
   renderSavedLinks() {
     const box = $('#savedLinks');
@@ -10373,7 +11744,7 @@ const App = {
             this.savedStore().deleteFolder(fid);
             this.renderSavedLinks();
             toast(t('sl.folderRemoved'), 8000, { label: t('cw.undo'), onclick: () => { this.savedStore().save(old); this.renderSavedLinks(); } });
-          } }, t('cw.yes')),
+          } }, t('sl.yesDelete')),
           el('button', { class: 'cw-clear', type: 'button', onclick: () => { this._savedConfirmDelete = null; this.renderSavedLinks(); } }, t('common.cancel'))));
       }
       const closed = collapsed.has(fid);
@@ -10391,14 +11762,19 @@ const App = {
         input.addEventListener('blur', () => finish(true));
         block.append(el('div', { class: 'sl-folder-head' }, el('span', { class: 'sl-folder-ic' }, icon('i-folder')), input));
       } else {
-        block.append(el('button', { class: 'sl-folder-head', type: 'button', onclick: () => { closed ? collapsed.delete(fid) : collapsed.add(fid); this.renderSavedLinks(); } },
+        block.append(el('button', { class: 'sl-folder-head', type: 'button', 'aria-expanded': String(!closed), onclick: (e) => {
+          const shut = !block.classList.contains('closed');
+          shut ? collapsed.add(fid) : collapsed.delete(fid);
+          block.classList.toggle('closed', shut);
+          e.currentTarget.setAttribute('aria-expanded', String(!shut));
+        } },
           el('span', { class: 'sl-folder-ic' }, icon('i-folder')),
           el('span', { class: 'sl-folder-name' }, folder ? folder.name : t('sl.unsorted')),
           el('span', { class: 'sl-count' }, String(links.length)),
           icon('i-chevron', 'ic chev sl-chev')));
       }
       if (folder) block.append(el('button', { class: 'cw-remove sl-more', type: 'button', title: t('common.menu'), 'aria-label': t('common.menu'), onclick: (e) => { e.stopPropagation(); this.openFolderMenu(e.currentTarget, folder); } }, icon('i-more')));
-      if (!closed) block.append(el('div', { class: 'sl-links' }, ...links.map((l) => this.savedLinkRow(l))));
+      block.append(el('div', { class: 'sl-links' }, el('div', { class: 'sl-links-in' }, ...links.map((l) => this.savedLinkRow(l)))));
       return block;
     };
     for (const f of state.folders) { const b = folderBlock(f); if (b) blocks.push(b); }
@@ -10440,7 +11816,7 @@ const App = {
   /** Save a link into a folder: asks which folder with a small picker. */
   saveLinkFlow(url, title, anchor) {
     let u = String(url || '').trim();
-    if (!u) { toast(t('link.clipEmpty')); $('#linkInput')?.focus(); return; }
+    if (!u) { toast(t('sl.needUrl')); $('#linkInput')?.focus(); return; }
     if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
     const name = (title && String(title).trim()) || hostOf(u).replace(/^www\./, '');
     this.openFolderPicker(anchor, { title: t('sl.pickFolder'), onPick: (fid, fname) => {
@@ -10752,6 +12128,13 @@ const App = {
     $('#meStatus').textContent = Account.signedIn ? '@' + me.username + ' · ' + t('status.online') : t('status.localOnly');
     $('#btnSignOut').classList.toggle('hidden', !Account.signedIn && !Account.local);
     $('#btnDeleteAcc').classList.toggle('hidden', !Account.signedIn);
+    // The account section: a password can be changed only on a username account (Google has its own),
+    // and signing out everywhere needs a signed-in account.
+    $('#accountPanel').classList.toggle('hidden', !Account.signedIn);
+    $('#accPassBtn').classList.toggle('hidden', !Account.hasPassword);
+    if (!Account.hasPassword) $('#accPassForm').classList.add('hidden');
+    $('#accRecBtn').classList.toggle('hidden', !Account.hasPassword);
+    if (Account.hasPassword) Account.recoveryEmail().then((e) => { this.recEmail = e; this.renderRecovery(); });
     $('#setLang').value = s.lang;
     $('#setLiveFmt').value = s.liveFmt;
     $('#setRatings').checked = s.ratingsEnabled !== false;
@@ -10789,7 +12172,64 @@ const App = {
     }
   },
 
+  renderRecovery() {
+    const e = this.recEmail;
+    $('#accRecState').textContent = e === null ? t('rec.notReadyShort') : e ? e : t('rec.none');
+  },
+
+  /** One section of the settings page at a time; the choice is remembered for next time. */
+  setSect(name) {
+    const tabs = $$('#setNav .set-tab');
+    if (!tabs.some((b) => b.dataset.sect === name)) name = 'account';
+    this.setSection = name;
+    localStorage.setItem('sahra.setSect', name);
+    tabs.forEach((b) => { const on = b.dataset.sect === name; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'true' : 'false'); });
+    $$('#s-settings .set-sect').forEach((d) => d.classList.toggle('on', d.dataset.sect === name));
+    $('#setSaveBar').classList.toggle('on', ['look', 'play', 'room'].includes(name));
+  },
+
   bindSettings() {
+    $$('#setNav .set-tab').forEach((b) => b.addEventListener('click', () => this.setSect(b.dataset.sect)));
+    this.setSect(localStorage.getItem('sahra.setSect') || 'account');
+    // Account: change the password (checked against the current one first) and sign out everywhere.
+    const passForm = $('#accPassForm');
+    const showPass = (on) => { passForm.classList.toggle('hidden', !on); $('#accPassBtn').classList.toggle('hidden', on); if (on) $('#accPassOld').focus(); else passForm.reset(); };
+    $('#accPassBtn').addEventListener('click', () => showPass(true));
+    $('#accPassCancel').addEventListener('click', () => showPass(false));
+    passForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const oldP = $('#accPassOld').value, a = $('#accPassNew').value, b = $('#accPassNew2').value;
+      if (a.length < 6) return toast(t('acc.passShort'));
+      if (a !== b) return toast(t('acc.passMismatch'));
+      const btn = passForm.querySelector('.btn-primary');
+      btn.disabled = true;
+      try { await Account.changePassword(oldP, a); showPass(false); toast(t('acc.passChanged'), 5000); }
+      catch (err) { toast(err.message, 6000); }
+      finally { btn.disabled = false; }
+    });
+    // Recovery email: where a "Forgot password?" code goes.
+    const recForm = $('#accRecForm');
+    const showRec = (on) => { recForm.classList.toggle('hidden', !on); $('#accRecBtn').classList.toggle('hidden', on); if (on) $('#accRecEmail').focus(); };
+    $('#accRecBtn').addEventListener('click', () => { if (this.recEmail === null) return toast(t('rec.notReady'), 6000); $('#accRecEmail').value = this.recEmail || ''; $('#accRecRemove').classList.toggle('hidden', !this.recEmail); showRec(true); });
+    $('#accRecCancel').addEventListener('click', () => showRec(false));
+    recForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try { await Account.setRecoveryEmail($('#accRecEmail').value); this.recEmail = $('#accRecEmail').value.trim(); showRec(false); this.renderRecovery(); toast(t('rec.saved'), 5000); }
+      catch (err) { toast(err.message, 6000); }
+    });
+    $('#accRecRemove').addEventListener('click', async () => {
+      try { await Account.removeRecoveryEmail(); this.recEmail = ''; showRec(false); this.renderRecovery(); toast(t('rec.removed'), 5000); }
+      catch (err) { toast(err.message, 6000); }
+    });
+    $('#accSignOutAll').addEventListener('click', async () => {
+      if (!confirm(t('acc.signOutAllQ'))) return;
+      try {
+        if (Room.inRoom) Room.leave();
+        await Account.signOut({ everywhere: true });
+        toast(t('acc.signedOutAll'), 5000);
+        this.go(Account.configured ? 'auth' : 'menu', { replace: true });
+      } catch (err) { toast(err.message, 6000); }
+    });
     $('#saveSettings').addEventListener('click', async () => {
       const lang = $('#setLang').value;
       // A new language: drawn screens (music shelves, YouTube rows, the empty IPTV page) are drawn again in it.
@@ -10799,7 +12239,12 @@ const App = {
         YouTube.cache?.clear?.();
         if (!this.iptv && $('#tvBody .empty')) queueMicrotask(() => this.tvEmpty());
       }
+      const before = settings.get();
       settings.set({ liveFmt: $('#setLiveFmt').value, server: $('#setServer').value.trim() || DEFAULT_SERVER, turn: $('#setTurn').value.trim(), lang, ratingsEnabled: $('#setRatings').checked, ratingsCard: $('#setRatingsCard').value, tmdbApiKey: $('#setTmdbKey').value.trim(), omdbApiKey: $('#setOmdbKey').value.trim() });
+      // Posters already drawn carry the old rating choice, and a new TMDB key adds the Trending rows:
+      // draw the IPTV page again next time it opens.
+      const after = settings.get();
+      if (['ratingsEnabled', 'ratingsCard', 'tmdbApiKey', 'omdbApiKey'].some((k) => before[k] !== after[k])) this.tvRendered = false;
       if (this.pickedColor) await Account.updateProfile({ color: this.pickedColor }).catch(() => {});
       applyI18n();
       this.renderSettings();
