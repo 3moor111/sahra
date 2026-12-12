@@ -1785,6 +1785,11 @@ const App = {
     $('#meStatus').textContent = Account.signedIn ? '@' + me.username + ' · ' + t('status.online') : t('status.localOnly');
     $('#btnSignOut').classList.toggle('hidden', !Account.signedIn && !Account.local);
     $('#btnDeleteAcc').classList.toggle('hidden', !Account.signedIn);
+    // The account section: a password can be changed only on a username account (Google has its own),
+    // and signing out everywhere needs a signed-in account.
+    $('#accountPanel').classList.toggle('hidden', !Account.signedIn);
+    $('#accPassBtn').classList.toggle('hidden', !Account.hasPassword);
+    if (!Account.hasPassword) $('#accPassForm').classList.add('hidden');
     $('#setLang').value = s.lang;
     $('#setLiveFmt').value = s.liveFmt;
     $('#setRatings').checked = s.ratingsEnabled !== false;
@@ -1822,7 +1827,45 @@ const App = {
     }
   },
 
+  /** One section of the settings page at a time; the choice is remembered for next time. */
+  setSect(name) {
+    const tabs = $$('#setNav .set-tab');
+    if (!tabs.some((b) => b.dataset.sect === name)) name = 'account';
+    this.setSection = name;
+    localStorage.setItem('sahra.setSect', name);
+    tabs.forEach((b) => { const on = b.dataset.sect === name; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'true' : 'false'); });
+    $$('#s-settings .set-sect').forEach((d) => d.classList.toggle('on', d.dataset.sect === name));
+    $('#setSaveBar').classList.toggle('on', ['look', 'play', 'room'].includes(name));
+  },
+
   bindSettings() {
+    $$('#setNav .set-tab').forEach((b) => b.addEventListener('click', () => this.setSect(b.dataset.sect)));
+    this.setSect(localStorage.getItem('sahra.setSect') || 'account');
+    // Account: change the password (checked against the current one first) and sign out everywhere.
+    const passForm = $('#accPassForm');
+    const showPass = (on) => { passForm.classList.toggle('hidden', !on); $('#accPassBtn').classList.toggle('hidden', on); if (on) $('#accPassOld').focus(); else passForm.reset(); };
+    $('#accPassBtn').addEventListener('click', () => showPass(true));
+    $('#accPassCancel').addEventListener('click', () => showPass(false));
+    passForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const oldP = $('#accPassOld').value, a = $('#accPassNew').value, b = $('#accPassNew2').value;
+      if (a.length < 6) return toast(t('acc.passShort'));
+      if (a !== b) return toast(t('acc.passMismatch'));
+      const btn = passForm.querySelector('.btn-primary');
+      btn.disabled = true;
+      try { await Account.changePassword(oldP, a); showPass(false); toast(t('acc.passChanged'), 5000); }
+      catch (err) { toast(err.message, 6000); }
+      finally { btn.disabled = false; }
+    });
+    $('#accSignOutAll').addEventListener('click', async () => {
+      if (!confirm(t('acc.signOutAllQ'))) return;
+      try {
+        if (Room.inRoom) Room.leave();
+        await Account.signOut({ everywhere: true });
+        toast(t('acc.signedOutAll'), 5000);
+        this.go(Account.configured ? 'auth' : 'menu', { replace: true });
+      } catch (err) { toast(err.message, 6000); }
+    });
     $('#saveSettings').addEventListener('click', async () => {
       const lang = $('#setLang').value;
       // A new language: drawn screens (music shelves, YouTube rows, the empty IPTV page) are drawn again in it.

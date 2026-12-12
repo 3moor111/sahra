@@ -1359,3 +1359,33 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 /* Over a full-size picture the floating Watch party pill sits at the top end: keep the bar's own
    buttons (settings) clear of it. */
 #s-player.vfull:has(#fsPartyBtn:not(.hidden)) .player-top { padding-inline-end: calc(var(--corner-w, 0px) + 200px); }
+
+/* ---------- Settings in sections ----------
+   A list of sections on the side, one section showing at a time. Save sits under the sections
+   that have something to save (look, player, room). */
+.set-page { max-width: 1080px; }
+.set-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 22px; align-items: start; }
+.set-nav { position: sticky; top: 90px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 20px; background: rgb(var(--fg-rgb) / .04); border: 1px solid var(--line); }
+.set-tab { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 14px; text-align: start; font-size: 14.5px; font-weight: 500; color: var(--muted); transition: background var(--fast), color var(--fast); }
+.set-tab .ic { width: 20px; height: 20px; flex: none; }
+.set-tab:hover { background: rgb(var(--fg-rgb) / .06); color: var(--text); }
+.set-tab.on { background: rgb(var(--fg-rgb) / .1); color: var(--text); }
+.set-tab.on .ic { color: var(--red); }
+.set-body { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.set-sect { display: none; flex-direction: column; gap: 20px; }
+.set-sect.on { display: flex; animation: set-in var(--mid) var(--ease); }
+@keyframes set-in { from { opacity: 0; transform: translateY(6px); } }
+.set-save { display: none; justify-content: flex-end; }
+.set-save.on { display: flex; }
+.acc-rows { display: flex; flex-direction: column; gap: 6px; }
+.acc-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 14px; text-align: start; transition: background var(--fast); }
+.acc-row:hover { background: rgb(var(--fg-rgb) / .06); }
+.acc-row > span { display: flex; flex-direction: column; gap: 2px; }
+.acc-row b { font-weight: 600; }
+.acc-row .ic { width: 22px; height: 22px; flex: none; color: var(--muted); }
+.acc-pass { display: flex; flex-direction: column; gap: 10px; padding: 4px 14px 12px; }
+@media (max-width: 820px) {
+  .set-layout { grid-template-columns: minmax(0, 1fr); }
+  .set-nav { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+  .set-tab { white-space: nowrap; flex: none; }
+}

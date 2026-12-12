@@ -263,3 +263,17 @@ Object.assign(I18N.en, {
   'detail.continueEp': 'Continue {ep} · {t}', 'detail.playEp': 'Play {ep}', 'detail.resumeAt': 'Resume from {t}', 'detail.fromStart': 'From the start', 'detail.playEp1': 'Play episode 1', 'detail.play': 'Play',
   'ep.list': 'Episodes', 'ep.next': 'Next episode', 'ep.nextIn': 'Next episode in {n}', 'ep.playNow': 'Play now', 'ep.season': 'Season {n}', 'ep.seasonLabel': 'Season', 'ep.seasons1': '1 season', 'ep.seasonsN': '{n} seasons', 'ep.episode': 'Episode {n}', 'ep.now': 'Playing', 'ep.count': '{n} episodes',
 });
+
+// Settings in sections and account controls
+Object.assign(I18N.ar, {
+  'sect.account': 'الحساب والأصدقاء', 'sect.look': 'المظهر واللغة', 'sect.play': 'المشغل و IPTV', 'sect.room': 'الغرفة والصوت', 'sect.about': 'عن سهرة والتحديثات', 'sect.accountCtl': 'حسابك',
+  'acc.changePass': 'تغيير كلمة المرور', 'acc.changePassSub': 'اختر كلمة مرور جديدة لهذا الحساب.', 'acc.passOld': 'كلمة المرور الحالية', 'acc.passNew': 'كلمة المرور الجديدة', 'acc.passNew2': 'كلمة المرور الجديدة مرة أخرى',
+  'acc.passShort': 'استخدم 6 أحرف على الأقل.', 'acc.passMismatch': 'كلمتا المرور الجديدتان غير متطابقتين.', 'acc.passWrong': 'كلمة المرور الحالية غير صحيحة.', 'acc.passSame': 'اختر كلمة مرور مختلفة عن الحالية.', 'acc.passChanged': 'تم تغيير كلمة المرور.',
+  'acc.signOutAll': 'تسجيل الخروج من كل الأجهزة', 'acc.signOutAllSub': 'كل جهاز مسجّل الدخول بهذا الحساب سيخرج، وهذا الجهاز معها.', 'acc.signOutAllQ': 'تسجيل الخروج من كل الأجهزة، وهذا الجهاز معها؟', 'acc.signedOutAll': 'تم تسجيل الخروج من كل الأجهزة.',
+});
+Object.assign(I18N.en, {
+  'sect.account': 'Account & friends', 'sect.look': 'Look & language', 'sect.play': 'Player & IPTV', 'sect.room': 'Room & voice', 'sect.about': 'About & updates', 'sect.accountCtl': 'Your account',
+  'acc.changePass': 'Change password', 'acc.changePassSub': 'Choose a new password for this account.', 'acc.passOld': 'Current password', 'acc.passNew': 'New password', 'acc.passNew2': 'New password again',
+  'acc.passShort': 'Use at least 6 characters.', 'acc.passMismatch': "The new passwords don't match.", 'acc.passWrong': 'The current password is wrong.', 'acc.passSame': 'Choose a password different from the current one.', 'acc.passChanged': 'Your password was changed.',
+  'acc.signOutAll': 'Sign out of all devices', 'acc.signOutAllSub': 'Every device signed in to this account, this one included, signs out.', 'acc.signOutAllQ': 'Sign out of every device, this one included?', 'acc.signedOutAll': 'Signed out of all devices.',
+});

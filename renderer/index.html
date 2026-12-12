@@ -381,93 +381,136 @@
 
       <!-- ============ PROFILE & SETTINGS ============ -->
       <section class="screen" id="s-settings">
-        <div class="page">
+        <div class="page set-page">
           <div class="me-card glass">
             <span class="avatar avatar-lg" id="meAvatar"></span>
             <div class="grow"><h2 id="meName">Guest</h2><p class="muted small" id="meStatus"></p></div>
             <button class="btn btn-ghost btn-danger" id="btnSignOut" type="button"><svg class="ic"><use href="#i-logout"/></svg><span data-i18n="auth.signout">Sign out</span></button>
             <button class="btn btn-ghost btn-danger hidden" id="btnDeleteAcc" type="button"><svg class="ic"><use href="#i-trash"/></svg><span data-i18n="acc.delete">Delete account</span></button>
           </div>
-          <div class="settings-grid">
-            <section class="panel glass">
-              <div class="side-head"><h3 data-i18n="friends.title">Friends</h3></div>
-              <form id="addFriendForm" class="add-friend"><input id="addFriendInput" class="input input-sm" placeholder="Add by username" data-i18n-ph="friends.addPh" autocomplete="off" /><button class="icon-btn icon-btn-solid" aria-label="Add friend"><svg class="ic"><use href="#i-user-plus"/></svg></button></form>
-              <ul class="friends" id="friendsList"></ul>
-            </section>
-            <section class="panel glass form">
-              <label class="field"><span data-i18n="set.theme">Theme</span>
+          <div class="set-layout">
+            <nav class="set-nav" id="setNav" aria-label="Settings sections">
+              <button type="button" class="set-tab" data-sect="account"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="sect.account">Account &amp; friends</span></button>
+              <button type="button" class="set-tab" data-sect="look"><svg class="ic"><use href="#i-star"/></svg><span data-i18n="sect.look">Look &amp; language</span></button>
+              <button type="button" class="set-tab" data-sect="play"><svg class="ic"><use href="#i-play"/></svg><span data-i18n="sect.play">Player &amp; IPTV</span></button>
+              <button type="button" class="set-tab" data-sect="room"><svg class="ic"><use href="#i-mic"/></svg><span data-i18n="sect.room">Room &amp; voice</span></button>
+              <button type="button" class="set-tab" data-sect="prayer"><svg class="ic"><use href="#i-info"/></svg><span data-i18n="prayer.title">Prayer times</span></button>
+              <button type="button" class="set-tab" data-sect="about"><svg class="ic"><use href="#i-sync"/></svg><span data-i18n="sect.about">About &amp; updates</span></button>
+            </nav>
+            <div class="set-body">
+              <div class="set-sect" data-sect="account">
+                <section class="panel glass form" id="accountPanel">
+                  <div class="side-head"><h3 data-i18n="sect.accountCtl">Your account</h3></div>
+                  <div class="acc-rows">
+                    <button class="acc-row" id="accPassBtn" type="button"><svg class="ic"><use href="#i-edit"/></svg><span><b data-i18n="acc.changePass">Change password</b><small class="muted" data-i18n="acc.changePassSub">Choose a new password for this account.</small></span></button>
+                    <form class="acc-pass hidden" id="accPassForm" autocomplete="off">
+                      <input id="accPassOld" class="input" type="password" autocomplete="current-password" data-i18n-ph="acc.passOld" placeholder="Current password" />
+                      <input id="accPassNew" class="input" type="password" autocomplete="new-password" data-i18n-ph="acc.passNew" placeholder="New password" />
+                      <input id="accPassNew2" class="input" type="password" autocomplete="new-password" data-i18n-ph="acc.passNew2" placeholder="New password again" />
+                      <div class="form-actions"><button type="button" class="btn btn-ghost" id="accPassCancel" data-i18n="common.cancel">Cancel</button><button class="btn btn-primary" data-i18n="acc.changePass">Change password</button></div>
+                    </form>
+                    <button class="acc-row" id="accSignOutAll" type="button"><svg class="ic"><use href="#i-logout"/></svg><span><b data-i18n="acc.signOutAll">Sign out of all devices</b><small class="muted" data-i18n="acc.signOutAllSub">Every device signed in to this account, this one included, signs out.</small></span></button>
+                  </div>
+                </section>
+                <section class="panel glass">
+                <div class="side-head"><h3 data-i18n="friends.title">Friends</h3></div>
+                <form id="addFriendForm" class="add-friend"><input id="addFriendInput" class="input input-sm" placeholder="Add by username" data-i18n-ph="friends.addPh" autocomplete="off" /><button class="icon-btn icon-btn-solid" aria-label="Add friend"><svg class="ic"><use href="#i-user-plus"/></svg></button></form>
+                <ul class="friends" id="friendsList"></ul>
+                </section>
+
+              </div>
+              <div class="set-sect" data-sect="look">
+                <section class="panel glass form">
+                  <label class="field"><span data-i18n="set.theme">Theme</span>
                 <select id="setTheme" class="input"><option value="system" data-i18n="theme.system">Same as Windows</option><option value="light" data-i18n="theme.light">Light</option><option value="dark" data-i18n="theme.dark">Dark</option></select></label>
-              <label class="field"><span data-i18n="set.lang">Language</span>
+                  <label class="field"><span data-i18n="set.lang">Language</span>
                 <select id="setLang" class="input"><option value="en">English</option><option value="ar">العربية</option></select></label>
-              <label class="field"><span data-i18n="set.liveFmt">Live stream format</span>
+                  <label class="field"><span data-i18n="set.color">Your colour</span><span class="swatches" id="setColor"></span></label>
+                </section>
+              </div>
+              <div class="set-sect" data-sect="play">
+                <section class="panel glass form">
+                  <label class="field"><span data-i18n="set.liveFmt">Live stream format</span>
                 <select id="setLiveFmt" class="input"><option value="m3u8">HLS (.m3u8)</option><option value="ts">MPEG-TS (.ts)</option></select></label>
-              <label class="switch"><input type="checkbox" id="setRatings" /><span class="track"><i></i></span><span data-i18n="set.ratings">IMDb ratings for IPTV films &amp; series</span></label>
-              <label class="field"><span data-i18n="set.ratingsCard">Rating shown on posters</span>
+                  <label class="switch"><input type="checkbox" id="setRatings" /><span class="track"><i></i></span><span data-i18n="set.ratings">IMDb ratings for IPTV films &amp; series</span></label>
+                  <label class="field"><span data-i18n="set.ratingsCard">Rating shown on posters</span>
                 <select id="setRatingsCard" class="input"><option value="imdb">IMDb</option><option value="provider" data-i18n="set.ratingsProvider">IPTV provider</option></select></label>
-              <label class="field"><span data-i18n="set.tmdbKey">TMDB API key (optional — for Arabic titles)</span>
+                  <label class="field"><span data-i18n="set.tmdbKey">TMDB API key (optional — for Arabic titles)</span>
                 <input id="setTmdbKey" class="input" type="password" autocomplete="off" placeholder="TMDB API key" />
                 <span class="muted small" data-i18n="set.tmdbHint">Free key from themoviedb.org → Settings → API. Matches Arabic titles and improves ratings.</span></label>
-              <label class="field"><span data-i18n="set.omdbKey">OMDb API key (optional — for vote counts)</span>
+                  <label class="field"><span data-i18n="set.omdbKey">OMDb API key (optional — for vote counts)</span>
                 <input id="setOmdbKey" class="input" type="password" autocomplete="off" placeholder="OMDb API key" />
                 <span class="muted small" data-i18n="set.omdbHint">Free key from omdbapi.com. Adds the IMDb vote count on the detail page.</span></label>
-              <label class="field"><span data-i18n="set.color">Your colour</span><span class="swatches" id="setColor"></span></label>
-              <button class="btn" data-go="playlists" type="button"><svg class="ic"><use href="#i-list"/></svg><span data-i18n="nav.playlists">IPTV playlists</span></button>
-              <details class="advanced">
+                  <button class="btn" data-go="playlists" type="button"><svg class="ic"><use href="#i-list"/></svg><span data-i18n="nav.playlists">IPTV playlists</span></button>
+                </section>
+              </div>
+              <div class="set-sect" data-sect="room">
+                <section class="panel glass form" id="voiceSettings">
+                <div class="side-head"><h3 data-i18n="voice.settings">Voice</h3></div>
+                <label class="field"><span data-i18n="voice.input">Microphone</span><select id="setMicIn" class="input"></select></label>
+                <div class="mic-test">
+                <button id="micTest" class="btn btn-sm" type="button" data-i18n="voice.test">Test microphone</button>
+                <span id="micMeter" class="mic-meter hidden" aria-hidden="true"><i id="micLevel"></i></span>
+                <button id="micAllow" class="link-btn hidden" type="button" data-i18n="voice.allowMic">Allow the microphone to see its name</button>
+                </div>
+                <label class="field" id="spkField"><span data-i18n="voice.output">Speakers</span><select id="setSpkOut" class="input"></select></label>
+                <div class="field"><span data-i18n="voice.mode">Input mode</span>
+                <div class="seg" id="setVoiceMode" role="group">
+                <button class="tab" type="button" data-mode="vad" data-i18n="voice.vad">Voice activity</button>
+                <button class="tab" type="button" data-mode="ptt" data-i18n="voice.ptt">Push to talk</button>
+                </div>
+                </div>
+                <label class="switch"><input type="checkbox" id="setChatSound" /><span class="track"><i></i></span><span data-i18n="chat.soundSetting">Sound for new chat messages</span></label>
+                <div class="field" id="pttField"><span data-i18n="voice.pttKey">Push-to-talk key</span>
+                <div class="ptt-row"><button id="setPttKey" class="btn key-cap" type="button">`</button><small class="muted" data-i18n="voice.pttHint">Hold it while Sahra is the active window. Click to choose another key.</small></div>
+                </div>
+                <label class="switch"><input type="checkbox" id="setRoomSearch" /><span class="track"><i></i></span><span data-i18n="vote.letSearch">Let the room search my IPTV</span></label>
+                <label class="switch"><input type="checkbox" id="setDuck" /><span class="track"><i></i></span><span data-i18n="duck.setting">Lower the film while someone talks in voice</span></label>
+                <div class="field" id="duckField"><span data-i18n="duck.strength">How much lower</span>
+                <div class="seg" id="setDuckLevel" role="group">
+                <button class="tab" type="button" data-level="light" data-i18n="duck.light">Light</button>
+                <button class="tab" type="button" data-level="medium" data-i18n="duck.medium">Medium</button>
+                <button class="tab" type="button" data-level="strong" data-i18n="duck.strong">Strong</button>
+                </div>
+                </div>
+                <label class="switch" id="duckSelfRow"><input type="checkbox" id="setDuckSelf" /><span class="track"><i></i></span><span data-i18n="duck.self">Also when I talk</span></label>
+                </section>
+
+                <section class="panel glass form">
+                  <details class="advanced">
                 <summary data-i18n="set.advanced">Advanced</summary>
                 <div class="form">
                   <label class="field"><span data-i18n="set.server">Room server</span><input id="setServer" class="input" placeholder="wss://sahra-rooms.onrender.com" /></label>
                   <label class="field"><span data-i18n="set.turn">TURN server (for strict networks)</span><input id="setTurn" class="input" placeholder="turn:user:pass@turn.example.com:3478" /></label>
                 </div>
               </details>
-              <div class="form-actions"><button id="saveSettings" class="btn btn-primary" type="button" data-i18n="set.save">Save</button></div>
-            </section>
-            <section class="panel glass update-panel">
-              <div class="side-head"><h3 data-i18n="upd.title">Updates</h3></div>
-              <p class="update-line"><b id="updVersion">Sahra</b> <span id="updStatus" class="muted"></span></p>
-              <div class="update-bar hidden" id="updBar"><i></i></div>
-              <div class="form-actions">
+                </section>
+              </div>
+              <div class="set-sect" data-sect="prayer">
+                <section class="panel glass form" id="prayerSettings">
+                <div class="side-head"><h3 data-i18n="prayer.title">Prayer times</h3></div>
+                <label class="switch"><input type="checkbox" id="setPrayer" /><span class="track"><i></i></span><span data-i18n="prayer.setting">Pause at prayer times</span></label>
+                <label class="field"><span data-i18n="prayer.city">City</span><select id="setPrayerCity" class="input"></select></label>
+                <label class="field"><span data-i18n="prayer.method">Calculation method</span><select id="setPrayerMethod" class="input"></select></label>
+                <div id="prayerToday" class="prayer-today"></div>
+                <small class="muted" data-i18n="prayer.hint">In a room, the host's city sets the times for everyone. The film pauses at the adhan and waits until the host presses play.</small>
+                </section>
+
+              </div>
+              <div class="set-sect" data-sect="about">
+                <section class="panel glass update-panel">
+                <div class="side-head"><h3 data-i18n="upd.title">Updates</h3></div>
+                <p class="update-line"><b id="updVersion">Sahra</b> <span id="updStatus" class="muted"></span></p>
+                <div class="update-bar hidden" id="updBar"><i></i></div>
+                <div class="form-actions">
                 <button id="updCheck" class="btn" type="button" data-i18n="upd.check">Check for updates</button>
                 <button id="updInstall" class="btn btn-primary hidden" type="button" data-i18n="upd.restart">Restart to update</button>
-              </div>
-            </section>
-            <section class="panel glass form" id="prayerSettings">
-              <div class="side-head"><h3 data-i18n="prayer.title">Prayer times</h3></div>
-              <label class="switch"><input type="checkbox" id="setPrayer" /><span class="track"><i></i></span><span data-i18n="prayer.setting">Pause at prayer times</span></label>
-              <label class="field"><span data-i18n="prayer.city">City</span><select id="setPrayerCity" class="input"></select></label>
-              <label class="field"><span data-i18n="prayer.method">Calculation method</span><select id="setPrayerMethod" class="input"></select></label>
-              <div id="prayerToday" class="prayer-today"></div>
-              <small class="muted" data-i18n="prayer.hint">In a room, the host's city sets the times for everyone. The film pauses at the adhan and waits until the host presses play.</small>
-            </section>
-            <section class="panel glass form" id="voiceSettings">
-              <div class="side-head"><h3 data-i18n="voice.settings">Voice</h3></div>
-              <label class="field"><span data-i18n="voice.input">Microphone</span><select id="setMicIn" class="input"></select></label>
-              <div class="mic-test">
-                <button id="micTest" class="btn btn-sm" type="button" data-i18n="voice.test">Test microphone</button>
-                <span id="micMeter" class="mic-meter hidden" aria-hidden="true"><i id="micLevel"></i></span>
-                <button id="micAllow" class="link-btn hidden" type="button" data-i18n="voice.allowMic">Allow the microphone to see its name</button>
-              </div>
-              <label class="field" id="spkField"><span data-i18n="voice.output">Speakers</span><select id="setSpkOut" class="input"></select></label>
-              <div class="field"><span data-i18n="voice.mode">Input mode</span>
-                <div class="seg" id="setVoiceMode" role="group">
-                  <button class="tab" type="button" data-mode="vad" data-i18n="voice.vad">Voice activity</button>
-                  <button class="tab" type="button" data-mode="ptt" data-i18n="voice.ptt">Push to talk</button>
                 </div>
+                </section>
+
               </div>
-              <label class="switch"><input type="checkbox" id="setChatSound" /><span class="track"><i></i></span><span data-i18n="chat.soundSetting">Sound for new chat messages</span></label>
-              <div class="field" id="pttField"><span data-i18n="voice.pttKey">Push-to-talk key</span>
-                <div class="ptt-row"><button id="setPttKey" class="btn key-cap" type="button">`</button><small class="muted" data-i18n="voice.pttHint">Hold it while Sahra is the active window. Click to choose another key.</small></div>
-              </div>
-              <label class="switch"><input type="checkbox" id="setRoomSearch" /><span class="track"><i></i></span><span data-i18n="vote.letSearch">Let the room search my IPTV</span></label>
-              <label class="switch"><input type="checkbox" id="setDuck" /><span class="track"><i></i></span><span data-i18n="duck.setting">Lower the film while someone talks in voice</span></label>
-              <div class="field" id="duckField"><span data-i18n="duck.strength">How much lower</span>
-                <div class="seg" id="setDuckLevel" role="group">
-                  <button class="tab" type="button" data-level="light" data-i18n="duck.light">Light</button>
-                  <button class="tab" type="button" data-level="medium" data-i18n="duck.medium">Medium</button>
-                  <button class="tab" type="button" data-level="strong" data-i18n="duck.strong">Strong</button>
-                </div>
-              </div>
-              <label class="switch" id="duckSelfRow"><input type="checkbox" id="setDuckSelf" /><span class="track"><i></i></span><span data-i18n="duck.self">Also when I talk</span></label>
-            </section>
+              <div class="set-save" id="setSaveBar"><button id="saveSettings" class="btn btn-primary" type="button" data-i18n="set.save">Save</button></div>
+            </div>
           </div>
         </div>
       </section>

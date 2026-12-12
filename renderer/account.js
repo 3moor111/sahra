@@ -103,11 +103,31 @@ const Account = {
     return m;
   },
 
-  async signOut() {
+  /** A username account has a password; one made with Google does not. */
+  get hasPassword() {
+    const ids = this.user?.identities;
+    return !!this.user && (ids?.length ? ids.some((i) => i.provider === 'email') : this.user.app_metadata?.provider === 'email');
+  },
+
+  /** New password for a username account. The current one is checked first, so a device left
+   *  signed in cannot be used to take the account over. */
+  async changePassword(current, next) {
+    if (!this.sb || !this.user) throw new Error(t('acc.deleteNoAccount'));
+    const check = await this.sb.auth.signInWithPassword({ email: this.user.email, password: current });
+    if (check.error) throw new Error(/invalid login/i.test(check.error.message) ? t('acc.passWrong') : this.friendlyError(check.error));
+    const { error } = await this.sb.auth.updateUser({ password: next });
+    if (error) throw new Error(/same|different/i.test(error.message) ? t('acc.passSame') : this.friendlyError(error));
+  },
+
+  /** Sign out here, or (everywhere) on every device signed in to this account. */
+  async signOut({ everywhere } = {}) {
     await this.setPresence(null);
     this.channels?.forEach((c) => this.sb.removeChannel(c));
     this.channels = [];
-    if (this.sb) await this.sb.auth.signOut();
+    if (this.sb) {
+      if (everywhere) { const { error } = await this.sb.auth.signOut({ scope: 'global' }); if (error) throw new Error(error.message); }
+      else await this.sb.auth.signOut();
+    }
     localStorage.removeItem('sahra.local');
     Object.assign(this, { user: null, profile: null, friends: [], history: [], local: false });
     this.online.clear();
