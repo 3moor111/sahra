@@ -17,6 +17,8 @@ const VP_ICONS = {
   exitFull: '<path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
+  next: '<path d="M6 5.5v13l9-6.5z" fill="currentColor" stroke="none"/><path d="M18 5.5v13"/>',
+  list: '<rect x="3.5" y="5" width="4" height="4" rx="1"/><rect x="3.5" y="15" width="4" height="4" rx="1"/><path d="M11 7h9.5M11 17h9.5M11 12h9.5"/>',
 };
 function vpIcon(name, cls = 'ic') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -161,6 +163,15 @@ class VideoControls {
     VP_PREFS.set({ full: on });
     this.render();
   }
+  /** Another button in the control row (the episode list, the next episode), placed before the
+   * subtitles button. Returns it, so the caller can hide or remove it. */
+  addButton(name, label, onclick, { before = this.ccBtn, cls = '' } = {}) {
+    const b = el('button', { class: 'vp-btn ' + cls, type: 'button', 'aria-label': label, title: label, onclick: (e) => { e.stopPropagation(); onclick(e); } });
+    b.append(vpIcon(name));
+    before.before(b);
+    return b;
+  }
+
   /** Replace a button's icon only when it changes: swapping it on every timeupdate removed the
    * icon under the mouse between press and release, so clicks were lost. */
   setIcon(b, name) {

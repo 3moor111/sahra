@@ -1,0 +1,55 @@
+// renderer/history-core.js: one Continue-watching place per title, clean episode names, filter kinds.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const H = require('../renderer/history-core.js');
+
+const ep = (host, seriesId, streamId, extra = {}) => ({ kind: 'iptv', host, streamType: 'episode', streamId, seriesId, ...extra });
+
+test('parseEpisodeTitle reads old saved titles', () => {
+  assert.deepEqual(H.parseEpisodeTitle('عنبر الموت S1E2 · Anbar.Al.Mout.S01E02.ar.WEB'), { name: 'عنبر الموت', season: 1, episode: 2 });
+  assert.deepEqual(H.parseEpisodeTitle('عنبر الموت ...ar.Al.Mout.S01E02'), { name: 'عنبر الموت', season: 1, episode: 2 });
+  assert.deepEqual(H.parseEpisodeTitle('Breaking.Bad.S02E05.720p'), { name: 'Breaking Bad', season: 2, episode: 5 });
+  assert.equal(H.parseEpisodeTitle('The Dark Knight'), null);
+});
+
+test('displayTitle: series name and episode number only', () => {
+  assert.equal(H.displayTitle({ title: 'x', source: { seriesName: 'عنبر الموت', season: 1, episode: 2 } }, 'en'), 'عنبر الموت · ح2');
+  assert.equal(H.displayTitle({ title: 'x', source: { seriesName: 'Dark', season: 2, episode: 3 } }, 'en'), 'Dark · S2 E3');
+  assert.equal(H.displayTitle({ title: 'Dark S1E4 · Dark.S01E04.mkv', source: {} }, 'en'), 'Dark · E4');
+  assert.equal(H.displayTitle({ title: 'Dark S1E4', source: {} }, 'ar'), 'Dark · ح4');
+  assert.equal(H.displayTitle({ title: 'A film', source: {} }, 'en'), 'A film');
+});
+
+test('every episode of a series shares one key', () => {
+  assert.equal(H.seriesKey(ep('h', '77', '1')), 'iptv:h:series:77');
+  assert.equal(H.seriesKey(ep('h', '77', '2')), 'iptv:h:series:77');
+  assert.equal(H.seriesKey({ kind: 'iptv', host: 'h', streamType: 'movies', streamId: '5' }), null);
+});
+
+test('visible: one card per series, newest first, finished hidden', () => {
+  const rows = [
+    { key: 'iptv:h:series:77', kind: 'iptv', title: 'عنبر الموت · ح3', source: ep('h', '77', '3', { seriesName: 'عنبر الموت', season: 1, episode: 3 }), position: 100, duration: 2000 },
+    { key: 'iptv:h:episode:2', kind: 'iptv', title: 'عنبر الموت S1E2 · Anbar.Al.Mout.S01E02', source: { kind: 'iptv', host: 'h', streamType: 'episode', streamId: '2' }, position: 900, duration: 2000 },
+    { key: 'iptv:h:episode:1', kind: 'iptv', title: 'عنبر الموت S1E1 · Anbar.Al.Mout.S01E01', source: { kind: 'iptv', host: 'h', streamType: 'episode', streamId: '1' }, position: 10, duration: 2000 },
+    { key: 'music:a', kind: 'music', title: 'Song', source: { kind: 'music', videoId: 'a' }, position: 1, duration: 200 },
+    { key: 'iptv:h:movies:9', kind: 'iptv', title: 'Done film', source: { kind: 'iptv', host: 'h', streamType: 'movies', streamId: '9' }, position: 1990, duration: 2000 },
+  ];
+  const v = H.visible(rows);
+  assert.deepEqual(v.map((r) => r.key), ['iptv:h:series:77', 'music:a']);
+  assert.deepEqual(H.visible(rows, 'music').map((r) => r.key), ['music:a']);
+  assert.deepEqual(H.visible(rows, 'youtube'), []);
+});
+
+test('category: filter chips', () => {
+  assert.equal(H.category({ kind: 'iptv', source: {} }), 'iptv');
+  assert.equal(H.category({ kind: 'web', source: { yt: 'x' } }), 'youtube');
+  assert.equal(H.category({ kind: 'music', source: {} }), 'music');
+  assert.equal(H.category({ kind: 'web', source: { platform: 'netflix' } }), 'platforms');
+  assert.equal(H.category({ kind: 'media', source: { page: { platform: 'shahid' } } }), 'platforms');
+  assert.equal(H.category({ kind: 'media', source: { url: 'https://x/v.mp4' } }), 'links');
+});
+
+test('episodeOrder: seasons then episode numbers', () => {
+  const o = H.episodeOrder({ 2: [{ id: 'b1', episode_num: 1 }], 1: [{ id: 'a2', episode_num: '2' }, { id: 'a1', episode_num: '1' }] });
+  assert.deepEqual(o.map((x) => x.ep.id), ['a1', 'a2', 'b1']);
+});

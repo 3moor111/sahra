@@ -1,3 +1,4 @@
+const HISTORY_MAX = 40; // Continue watching keeps this many titles (one per title, see history-core.js)
 /* Online accounts (Supabase): sign in, profile, friends, who is online, invites, watch history.
  * Without a configured project, or with "continue without an account", everything
  * falls back to a local profile and local history. */
@@ -315,6 +316,9 @@ const Account = {
   },
 
   keyFor(source) {
+    // Every episode of a series shares one entry: Continue watching keeps one place per title.
+    const series = typeof HistoryCore !== 'undefined' && HistoryCore.seriesKey(source);
+    if (series) return series;
     if (source.kind === 'iptv') return `iptv:${source.host || ''}:${source.streamType}:${source.streamId || source.title}`;
     if (source.kind === 'web' || source.kind === 'media') return `${source.kind}:${source.url}`;
     if (source.kind === 'music') return `music:${source.videoId}`;
@@ -322,7 +326,7 @@ const Account = {
   },
 
   async loadHistory() {
-    const { data } = await this.sb.from('watch_history').select('*').eq('user_id', this.user.id).order('updated_at', { ascending: false }).limit(12);
+    const { data } = await this.sb.from('watch_history').select('*').eq('user_id', this.user.id).order('updated_at', { ascending: false }).limit(HISTORY_MAX);
     this.history = data || [];
     this.cleanWebHistory();
   },
@@ -355,7 +359,10 @@ const Account = {
     if (!key || !source.title) return;
     if (source.direct) { source = { ...source }; delete source.direct; } // the host's IPTV login stays out of history
     const row = { key, kind: source.kind, title: source.title, source, position: Math.floor(position || 0), duration: Number.isFinite(duration) ? Math.floor(duration) : null, updated_at: new Date().toISOString() };
-    this.history = [row, ...this.history.filter((h) => h.key !== key)].slice(0, 12);
+    // Older entries of the same title (saved one per episode before) give way to this one.
+    const older = typeof HistoryCore !== 'undefined' ? this.history.filter((h) => h.key !== key && HistoryCore.sameTitle(h, row)).map((h) => h.key) : [];
+    this.history = [row, ...this.history.filter((h) => h.key !== key && !older.includes(h.key))].slice(0, HISTORY_MAX);
+    if (older.length && this.user && this.sb) this.sb.from('watch_history').delete().eq('user_id', this.user.id).in('key', older).then(() => {}, () => {});
     if (this.user && this.sb) {
       await this.sb.from('watch_history').upsert({ ...row, user_id: this.user.id }, { onConflict: 'user_id,key' });
     } else {

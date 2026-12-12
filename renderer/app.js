@@ -379,15 +379,20 @@ const App = {
    *  Each card has its own remove button; "Clear all" asks first. Both can be undone. */
   renderSideRecent() {
     const box = $('#sideRecent');
-    const seen = new Set();
-    const items = (Account.history || []).filter((h) => h.title && !(h.duration && h.position / h.duration > 0.95) && !seen.has(h.title) && seen.add(h.title)).slice(0, 8);
+    const lang = settings.get().lang;
+    const all = HistoryCore.visible(Account.history);
+    // Filter chips: one per kind that has something to continue, plus All.
+    const cats = HistoryCore.CATEGORIES.filter((c) => c === 'all' || all.some((h) => HistoryCore.category(h) === c));
+    let cat = localStorage.getItem('sahra.cwFilter') || 'all';
+    if (!cats.includes(cat)) cat = 'all';
+    const items = HistoryCore.visible(Account.history, cat).slice(0, 12);
     // The start screen re-renders on every room, friend and progress update: rebuild this row only when what
     // it shows changed, so the cards don't flash and replay their entrance (and an open "Clear all?" stays).
-    const sig = JSON.stringify([settings.get().lang, items.map((h) => [h.title, h.kind, h.source?.image || h.source?.art || '', h.duration ? Math.round((h.position / h.duration) * 100) : 0])]);
+    const sig = JSON.stringify([lang, cat, cats, items.map((h) => [h.key, h.title, h.kind, h.source?.image || h.source?.art || '', h.duration ? Math.round((h.position / h.duration) * 100) : 0])]);
     if (sig === this.recentSig) return;
     const firstShow = this.recentSig === undefined;
     this.recentSig = sig;
-    if (!items.length) return box.replaceChildren();
+    if (!all.length) return box.replaceChildren();
     const scrolled = box.querySelector('.cw-row')?.scrollLeft || 0;
     box.classList.toggle('cw-static', !firstShow); // only the first appearance animates
     const actions = el('div', { class: 'cw-actions' });
@@ -399,19 +404,25 @@ const App = {
       no.focus();
     };
     showClear();
-    box.replaceChildren(el('div', { class: 'cw-head' }, el('h3', {}, t('browse.continue')), actions), el('div', { class: 'cw-row' }, items.map((h, i) => {
+    const chips = cats.length > 2 ? el('div', { class: 'cw-filters', role: 'tablist', 'aria-label': t('cw.filter') }, cats.map((c) => el('button', {
+      class: 'chip' + (c === cat ? ' active' : ''), type: 'button', role: 'tab', 'aria-selected': c === cat ? 'true' : 'false',
+      onclick: () => { localStorage.setItem('sahra.cwFilter', c); this.renderSideRecent(); },
+    }, t('cw.f.' + c)))) : null;
+    box.replaceChildren(el('div', { class: 'cw-head' }, el('h3', {}, t('browse.continue')), actions), chips, el('div', { class: 'cw-row' }, items.map((h, i) => {
       const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
       const img = h.source?.image || h.source?.art || '';
+      const name = HistoryCore.displayTitle(h, lang);
       const item = el('div', { class: 'cw-item', style: `--i:${i}` });
-      item.append(el('button', { class: 'cw-card', type: 'button', title: h.title, onclick: () => this.resume(h) },
+      item.append(el('button', { class: 'cw-card', type: 'button', title: name, onclick: () => this.resume(h) },
         el('span', { class: 'cw-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' },
-          img ? null : el('span', { class: 'ph' }, shortLabel(h.title)),
+          img ? null : el('span', { class: 'ph' }, shortLabel(name)),
           el('span', { class: 'cw-play', 'aria-hidden': 'true' }, icon('i-play')),
           pct ? el('i', { class: 'cw-bar' }, el('i', { style: `width:${pct}%` })) : null),
-        el('span', { class: 'cw-text' }, el('b', {}, h.title), el('small', {}, h.source?.site ? h.source.site : h.source?.yt ? 'YouTube' : { iptv: 'IPTV', youtube: 'YouTube', music: t('card.musicT'), web: t('card.linkT') }[h.kind] || t('card.fileT')))),
-      el('button', { class: 'cw-remove', type: 'button', title: t('cw.remove'), 'aria-label': `${t('cw.remove')}: ${h.title}`, onclick: () => this.removeRecent(h, item) }, icon('i-x')));
+        el('span', { class: 'cw-text' }, el('b', {}, name), el('small', {}, h.source?.site ? h.source.site : h.source?.yt ? 'YouTube' : { iptv: 'IPTV', youtube: 'YouTube', music: t('card.musicT'), web: t('card.linkT') }[h.kind] || t('card.fileT')))),
+      el('button', { class: 'cw-remove', type: 'button', title: t('cw.remove'), 'aria-label': `${t('cw.remove')}: ${name}`, onclick: () => this.removeRecent(h, item) }, icon('i-x')));
       return item;
     })));
+    if (!items.length) box.querySelector('.cw-row').append(el('p', { class: 'muted cw-none' }, t('cw.noneHere')));
     if (scrolled) box.querySelector('.cw-row').scrollLeft = scrolled;
   },
 
@@ -419,7 +430,7 @@ const App = {
     item.classList.add('removing');
     await new Promise((r) => setTimeout(r, 220));
     // The row shows one card per title: take every saved entry with that title.
-    const removed = await Account.removeHistory(Account.history.filter((x) => x.title === h.title).map((x) => x.key));
+    const removed = await Account.removeHistory(Account.history.filter((x) => x.title === h.title || HistoryCore.sameTitle(x, h)).map((x) => x.key));
     toast(t('cw.removed'), 6000, { label: t('cw.undo'), onclick: () => Account.restoreHistory(removed) });
   },
 
@@ -430,6 +441,8 @@ const App = {
 
   resume(h) {
     const s = h.source || {};
+    // A film or a series episode from a playlist opens its info page; Continue is the first button there.
+    if (s.kind === 'iptv' && !s.live && (s.streamType === 'movies' || s.streamType === 'episode') && !h.direct) return this.openTitleFromHistory(h);
     if (s.kind === 'iptv') {
       const url = IPTV.resolveForGuest(s, this.accounts);
       if (!url) return toast('Add the playlist this came from to play it again.');
@@ -437,6 +450,42 @@ const App = {
     } else if (s.kind === 'music') Music.play([{ ...s }], 0);
     else if (s.yt) YouTube.play({ videoId: s.yt, title: s.title, thumb: s.image });
     else if (s.url) this.openLink(s.url, s.platform ? s.title : undefined, s.platform && h.position > 5 ? { resumeAt: h.position, resumeDur: h.duration } : undefined);
+  },
+
+  /** Continue watching → the title's info page in the IPTV screen (switching to the playlist it came from). */
+  async openTitleFromHistory(h) {
+    const s = h.source;
+    const acc = this.accounts.find((a) => a.type === 'xtream' && hostOf(a.server) === s.host);
+    if (!acc) return toast('Add the playlist this came from to play it again.');
+    if (this.iptv?.acc.id !== acc.id) await this.activate(acc.id);
+    let item = null;
+    if (s.streamType === 'movies') item = { kind: 'movies', id: String(s.streamId), ext: s.ext, name: s.title, logo: s.image || '' };
+    else if (s.seriesId) item = { kind: 'series', id: String(s.seriesId), name: s.seriesName || s.title, logo: s.image || '' };
+    else {
+      // Saved before episodes knew their series: find the series by the name in the title.
+      const p = HistoryCore.parseEpisodeTitle(h.title);
+      const all = p ? await this.iptv.items('series', 'all').catch(() => []) : [];
+      const want = p && p.name.toLowerCase();
+      const hit = want && all.find((x) => HistoryCore.cleanName(x.name).toLowerCase() === want);
+      if (hit) item = hit;
+    }
+    if (!item) return this.resume({ ...h, direct: true });
+    if (this.screen !== 'iptv') this.go('iptv');
+    this.openDetail(item);
+  },
+
+  /** The saved place for a playlist title: the series' entry (any episode) or the film's. */
+  savedFor(item) {
+    const host = this.iptv && hostOf(this.iptv.acc.server || '');
+    const name = HistoryCore.cleanName(item.name).toLowerCase();
+    return Account.history.find((h) => {
+      const s = h.source || {};
+      if (s.kind !== 'iptv' || s.host !== host) return false;
+      if (item.kind === 'movies') return s.streamType === 'movies' && String(s.streamId) === String(item.id);
+      if (item.kind === 'series') return s.streamType === 'episode' && (String(s.seriesId) === String(item.id) || (!s.seriesId && (HistoryCore.parseEpisodeTitle(h.title)?.name || '').toLowerCase() === name));
+      if (item.kind === 'episode') return s.streamType === 'episode' && String(s.streamId) === String(item.id);
+      return false;
+    }) || null;
   },
 
   saveProgress() {
@@ -457,7 +506,15 @@ const App = {
     if (Account.isLinkOnlySource(Player.source)) return;
     const st = Player.adapter.state();
     if (st.paused && st.time === 0) return;
-    Account.saveProgress(Player.source, st.time, Player.adapter.video ? Player.adapter.video.duration : NaN).catch(() => {});
+    const dur = Player.adapter.video ? Player.adapter.video.duration : NaN;
+    // An episode watched to the end: the series' place moves on to the next episode, from its start.
+    const nx = Player.source.seriesId && dur > 0 && st.time / dur > HistoryCore.FINISHED && EpisodesUI.nav && EpisodesUI.next();
+    if (nx && this.iptv) {
+      const it = EpisodesUI.itemFor(nx);
+      Account.saveProgress({ ...this.iptv.roomSource(it), image: it.logo || undefined }, 0, NaN).catch(() => {});
+      return;
+    }
+    Account.saveProgress(Player.source, st.time, dur).catch(() => {});
   },
 
   // ---------- Sign in ----------
@@ -565,7 +622,7 @@ const App = {
     const rows = el('div', { class: 'rows' });
     body.append(hero, rows);
     const plan = [['live', 'Live now'], ['movies', 'Movies'], ['series', 'Series'], ['movies', 'More movies', 1]];
-    const history = Account.history.filter((h) => h.kind === 'iptv' && h.source?.host === hostOf(this.iptv.acc.server || ''));
+    const history = HistoryCore.visible(Account.history, 'iptv').filter((h) => h.source?.host === hostOf(this.iptv.acc.server || ''));
     if (history.length) rows.append(this.historyRow(history));
     // Trending rows first (TMDB, hidden entirely when no key is set), then the provider rows.
     if (Ratings.tmdbKey()) rows.append(this.trendingRow('movies'), this.trendingRow('series'));
@@ -778,12 +835,13 @@ const App = {
 
   historyCard(h, i) {
     const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
-    return el('button', { class: 'channel-card', type: 'button', style: `--i:${i}`, onclick: () => this.resume(h) },
+    const name = HistoryCore.displayTitle(h, settings.get().lang);
+    return el('button', { class: 'channel-card', type: 'button', title: name, style: `--i:${i}`, onclick: () => this.resume(h) },
       el('div', { class: 'channel-img' }, h.source?.image
-        ? el('img', { class: 'cover', src: h.source.image, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(el('span', { class: 'ph' }, shortLabel(h.title))) })
-        : el('span', { class: 'ph' }, shortLabel(h.title)),
+        ? el('img', { class: 'cover', src: h.source.image, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(el('span', { class: 'ph' }, shortLabel(name))) })
+        : el('span', { class: 'ph' }, shortLabel(name)),
         pct ? el('i', { style: `position:absolute;inset:auto 0 0 0;height:4px;background:linear-gradient(90deg,var(--red) ${pct}%,rgba(255,255,255,.2) ${pct}%)` }) : null),
-      el('span', { class: 'channel-name' }, h.title));
+      el('span', { class: 'channel-name' }, name));
   },
 
   /** Films (or series episodes) from this playlist that were started and not finished. */
@@ -791,7 +849,7 @@ const App = {
     if (!this.iptv) return [];
     const host = hostOf(this.iptv.acc.server || '');
     const type = kind === 'series' ? 'episode' : 'movies';
-    return Account.history.filter((h) => h.kind === 'iptv' && h.source?.host === host && h.source?.streamType === type && !(h.duration && h.position / h.duration > 0.95));
+    return HistoryCore.visible(Account.history, 'iptv').filter((h) => h.source?.host === host && h.source?.streamType === type);
   },
 
   // ---------- My list (per playlist, on this computer) ----------
@@ -925,6 +983,22 @@ const App = {
     const chipList = (label, val) => val ? el('div', { class: 'detail-group' }, el('span', { class: 'micro' }, label), el('div', { class: 'chip-row' }, String(val).split(/[,/]/).map((s) => s.trim()).filter(Boolean).slice(0, 6).map((s) => el('span', { class: 'chip' }, s)))) : null;
     const playItem = isSeries ? null : (item.kind === 'series' ? { ...item, kind: 'movies' } : item);
     const firstEp = () => { const s = Object.keys(seasons).sort((a, b) => a - b)[0]; const ep = s && seasons[s][0]; return ep && this.epItem(item, s, ep); };
+    // Where you left this title: the film's minute, or the series' last episode and minute.
+    const saved = this.savedFor(isSeries ? item : playItem || item);
+    let resumeBtn = null, savedEp = null;
+    if (saved && isSeries) {
+      const order = HistoryCore.episodeOrder(seasons);
+      const sid = String(saved.source.streamId);
+      const at = order.find((o) => String(o.ep.id) === sid) || (() => { const p = HistoryCore.parseEpisodeTitle(saved.title); return p && order.find((o) => Number(o.season) === p.season && Number(o.ep.episode_num) === p.episode); })();
+      if (at) {
+        savedEp = { ...at, pct: saved.duration ? Math.min(100, (saved.position / saved.duration) * 100) : 0 };
+        const label = HistoryCore.episodeLabel(at.season, at.ep.episode_num, HistoryCore.labelLang(item.name, settings.get().lang), { showSeason: Object.keys(seasons).length > 1 });
+        resumeBtn = el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => this.playIptv(this.epItem(item, at.season, at.ep)) },
+          icon('i-play'), saved.position > 5 ? t('detail.continueEp', { ep: label, t: fmtTime(saved.position) }) : t('detail.playEp', { ep: label }));
+      }
+    } else if (saved && !isSeries && saved.position > 5 && !HistoryCore.isFinished(saved)) {
+      resumeBtn = el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => this.playIptv(playItem) }, icon('i-play'), t('detail.resumeAt', { t: fmtTime(saved.position) }));
+    }
     d.innerHTML = '';
     d.append(
       el('div', { class: 'detail-bg' + (backdrop ? '' : ' blurred'), style: `background-image:url("${(backdrop || poster).replace(/"/g, '%22')}")` }),
@@ -938,13 +1012,14 @@ const App = {
           chipList('Director', info.director),
           info.plot || info.description ? el('p', { class: 'detail-plot' }, info.plot || info.description) : null,
           el('div', { class: 'detail-actions' },
-            el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => { const it = playItem || firstEp(); it && this.playIptv(it); } }, icon('i-play'), isSeries ? 'Play episode 1' : 'Play'),
+            resumeBtn,
+            el('button', { class: 'btn ' + (resumeBtn ? 'btn-glass' : 'btn-white') + ' btn-lg', type: 'button', onclick: () => { const it = playItem || firstEp(); it && this.playIptv(it, { fromStart: !!resumeBtn }); } }, icon('i-play'), resumeBtn ? t('detail.fromStart') : isSeries ? t('detail.playEp1') : t('detail.play')),
             Room.inRoom ? null : el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => { if (await this.ensureRoom()) { const it = playItem || firstEp(); it && this.playIptv(it); } } }, icon('i-users'), 'Watch together'),
             this.myListButton(item),
             // Films only — Letterboxd has no series. Direct film page when the
             // slug verifies, Letterboxd film search otherwise (never an unverified slug).
             item.kind === 'movies' ? el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => Ratings.openLetterboxd(info.name || item.name, lbYear) }, icon('i-star'), t('lb.rate')) : null)),
-        isSeries ? this.episodePanel(item, info, seasons) : el('aside', { class: 'side-panel side-movie glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
+        isSeries ? this.episodePanel(item, info, seasons, savedEp) : el('aside', { class: 'side-panel side-movie glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
           el('p', { class: 'muted small' }, 'Plays from your IPTV playlist. In a room, family without the playlist get your picture streamed to them.')))));
     Ratings.scan(d);
   },
@@ -959,30 +1034,39 @@ const App = {
 
   closeDetail() { $('#detail').classList.add('hidden'); $('#detail').innerHTML = ''; },
 
+  /** An episode to play: its title is just the series and the episode number (providers often put a
+   *  file name in the episode title), and it carries its series so Continue watching keeps one place. */
   epItem(series, s, ep) {
-    return { kind: 'episode', id: String(ep.id), ext: ep.container_extension || 'mp4', name: `${series.name} S${s}E${ep.episode_num}${ep.title && !/^episode \d+$/i.test(ep.title) ? ' · ' + ep.title : ''}`, logo: series.logo };
+    const name = HistoryCore.cleanName(series.name) || series.name;
+    return { kind: 'episode', id: String(ep.id), ext: ep.container_extension || 'mp4', seriesId: String(series.id), seriesName: name, season: Number(s), episode: Number(ep.episode_num),
+      name: HistoryCore.episodeName(name, s, ep.episode_num, settings.get().lang), logo: series.logo };
   },
 
-  episodePanel(item, info, seasons) {
+  episodePanel(item, info, seasons, savedEp) {
     const keys = Object.keys(seasons).sort((a, b) => a - b);
     const list = el('div', { class: 'episodes' });
-    const sel = el('select', { class: 'input input-sm', 'aria-label': 'Season' }, keys.map((k) => el('option', { value: k }, 'Season ' + k)));
+    const sel = el('select', { class: 'input input-sm', 'aria-label': t('ep.seasonLabel') }, keys.map((k) => el('option', { value: k, selected: savedEp && String(savedEp.season) === String(k) }, t('ep.season', { n: k }))));
     const filter = el('input', { class: 'input input-sm', placeholder: 'Search episodes', type: 'search' });
     const render = () => {
       const s = sel.value, q = filter.value.toLowerCase();
       list.innerHTML = '';
       (seasons[s] || []).filter((ep) => !q || `${ep.episode_num} ${ep.title}`.toLowerCase().includes(q)).forEach((ep, i) => {
         const thumb = ep.info?.movie_image || info.cover || item.logo || '';
-        list.append(el('button', { class: 'episode', type: 'button', style: `--i:${i}`, onclick: () => this.playIptv(this.epItem(item, s, ep)) },
-          el('div', { class: 'ep-thumb', style: thumb ? `background-image:url("${thumb.replace(/"/g, '%22')}")` : '' }, el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
-          el('div', {}, el('div', { class: 'ep-title' }, `${ep.episode_num}. ${ep.title || 'Episode ' + ep.episode_num}`), el('div', { class: 'ep-meta num' }, [ep.info?.duration, ep.info?.releasedate || ep.info?.air_date].filter(Boolean).join(' · ')))));
+        const here = savedEp && String(savedEp.ep.id) === String(ep.id);
+        // Provider titles that are only a file name ("Name.S01E02") or "Episode 2" say nothing: show the number.
+        const title = ep.title && !/^episode \d+$/i.test(ep.title) && !HistoryCore.parseEpisodeTitle(ep.title) ? ep.title : t('ep.episode', { n: ep.episode_num });
+        list.append(el('button', { class: 'episode' + (here ? ' is-here' : ''), type: 'button', style: `--i:${i}`, onclick: () => this.playIptv(this.epItem(item, s, ep)) },
+          el('div', { class: 'ep-thumb', style: thumb ? `background-image:url("${thumb.replace(/"/g, '%22')}")` : '' }, el('span', { class: 'poster-play' }, el('span', {}, icon('i-play'))),
+            here && savedEp.pct ? el('i', { class: 'ep-bar' }, el('i', { style: `width:${savedEp.pct}%` })) : null),
+          el('div', {}, el('div', { class: 'ep-title' }, `${ep.episode_num}. ${title}`), el('div', { class: 'ep-meta num' }, [ep.info?.duration, ep.info?.releasedate || ep.info?.air_date].filter(Boolean).join(' · ')))));
       });
       if (!list.children.length) list.append(el('p', { class: 'empty-note' }, 'No episodes found.'));
     };
     sel.addEventListener('change', render);
     filter.addEventListener('input', render);
     render();
-    return el('aside', { class: 'side-panel glass' }, el('div', { class: 'sp-head' }, el('b', {}, `${keys.length} season${keys.length === 1 ? '' : 's'}`), sel), el('div', { class: 'sp-search' }, filter), list);
+    if (savedEp) setTimeout(() => list.querySelector('.is-here')?.scrollIntoView({ block: 'center' }), 60);
+    return el('aside', { class: 'side-panel glass' }, el('div', { class: 'sp-head' }, el('b', {}, t(keys.length === 1 ? 'ep.seasons1' : 'ep.seasonsN', { n: keys.length })), sel), el('div', { class: 'sp-search' }, filter), list);
   },
 
   spinner() {
@@ -1008,10 +1092,14 @@ const App = {
     }
   },
 
-  playIptv(item) {
+  playIptv(item, { fromStart } = {}) {
     const url = this.iptv.streamUrl(item);
     const source = { ...this.iptv.roomSource(item), relay: 'ondemand', image: item.logo || undefined };
-    this.startPlayback('media', source, { url, live: item.kind === 'live' });
+    // Opening a film or an episode yourself carries on from where you left it.
+    const saved = !fromStart && item.kind !== 'live' && this.savedFor(item);
+    const at = saved && !HistoryCore.isFinished(saved) && saved.position > 5 ? saved.position : 0;
+    this.startPlayback('media', source, { url, live: item.kind === 'live' }, at);
+    if (item.kind === 'episode' && item.seriesId && Player.source === source) EpisodesUI.attach(item, this.iptv);
   },
 
   // ---------- Streaming platforms ----------

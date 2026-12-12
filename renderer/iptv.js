@@ -138,7 +138,11 @@ class IPTV {
   roomSource(item) {
     const live = item.kind === 'live';
     if (!this.isXtream) return { kind: 'iptv', title: item.name, live, relayOnly: true };
-    return { kind: 'iptv', title: item.name, live, host: hostOf(this.acc.server), streamType: item.kind, streamId: item.id, ext: item.ext };
+    const src = { kind: 'iptv', title: item.name, live, host: hostOf(this.acc.server), streamType: item.kind, streamId: item.id, ext: item.ext };
+    // An episode also names its series (id, name, season, number): Continue watching keeps one place per
+    // series, and the player offers the next episode and the episode list.
+    if (item.kind === 'episode' && item.seriesId) Object.assign(src, { seriesId: String(item.seriesId), seriesName: item.seriesName, season: Number(item.season), episode: Number(item.episode) });
+    return src;
   }
 
   /** A guest with their own login on the same IPTV server can play the stream directly. */
