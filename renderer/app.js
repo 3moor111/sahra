@@ -455,9 +455,11 @@ const App = {
     if (Room.inRoom) {
       label.append('Room ', el('b', {}, Room.code), ` · ${Room.members.length} ${Room.members.length === 1 ? 'person' : 'people'}`);
       $('#quickJoin').classList.add('hidden');
+      if (!$('#trOpen')) $('#togetherRoom').append(el('button', { id: 'trOpen', class: 'btn btn-sm tr-open', type: 'button', onclick: () => this.toggleDrawer(true) }, icon('i-users'), t('party.title')));
     } else {
       label.append(t('tg.newRoom'));
       $('#quickJoin').classList.remove('hidden');
+      $('#trOpen')?.remove();
     }
   },
 

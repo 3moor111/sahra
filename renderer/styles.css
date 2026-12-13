@@ -426,6 +426,31 @@ main#screens { position: absolute; inset: 0; }
 .chat-form { display: flex; gap: 8px; }
 #btnLeave { align-self: center; }
 
+/* Watch party, flat: one solid surface (no glass), sections as flat blocks, the code in gold.
+   Same type and spacing as the start screen; every control keeps its id, so nothing it does changes. */
+.party.glass { background: var(--bg-2); backdrop-filter: none; border: 1px solid var(--line); }
+.party { width: 360px; border-radius: 18px; padding: 16px; gap: 14px; box-shadow: 0 24px 60px rgb(0 0 0 / .45); scrollbar-width: thin; }
+.party-head { align-items: center; padding-bottom: 2px; }
+.party-head b { font-size: 18px; font-weight: 650; }
+.party-head p { margin: 2px 0 0; }
+.party-head-actions .icon-btn { width: 34px; height: 34px; border-radius: 10px; background: var(--bg-3); }
+.party-code { border: 0; border-radius: 14px; background: var(--bg-3); padding: 12px 12px 12px 14px; }
+.party-code .code-text { color: var(--gold); font-size: 26px; }
+.party-code .btn { height: 34px; border-radius: 10px; background: rgb(var(--fg-rgb) / .08); border: 0; }
+.party .micro { font-size: 12px; letter-spacing: .1em; margin-bottom: -6px; }
+.party .people { gap: 6px; }
+.party .people li { padding: 8px 10px; border-radius: 12px; background: rgb(var(--fg-rgb) / .03); }
+.party .voice-panel, .party .vote-box { border-radius: 14px; background: var(--bg-3); border: 0; }
+.party label.switch { padding: 10px 12px; border-radius: 12px; background: rgb(var(--fg-rgb) / .03); }
+.party .chat { padding: 10px 12px; border-radius: 14px; background: var(--bg-3); min-height: 110px; }
+.party .reactions { gap: 4px; }
+.party .reactions button { flex: 1; height: 38px; border-radius: 10px; background: rgb(var(--fg-rgb) / .04); }
+.party .reactions button:hover { background: rgb(var(--fg-rgb) / .1); transform: none; }
+.party .chat-form .input { height: 42px; border-radius: 12px; background: var(--bg-3); border: 1px solid transparent; }
+.party .chat-form .input:focus { border-color: var(--line-2); }
+.party .chat-form .icon-btn { width: 42px; height: 42px; border-radius: 12px; }
+.party #btnLeave { color: var(--danger); font-weight: 600; padding: 6px 12px; }
+
 /* ---------- Voice: people in voice, join card, corner voice bar, voice messages ---------- */
 .people li { flex-wrap: wrap; }
 .people li .who { flex: 1; min-width: 0; }
@@ -976,6 +1001,17 @@ body.revealing .app { animation: appReveal .55s ease both; }
 #s-menu .together-bar:not(.on) { padding-inline-end: 14px; }
 #s-menu .together-room { display: flex; align-items: center; gap: 10px; }
 #s-menu .together-room.hidden { display: none; }
+/* On: the pill opens into a flat card, the room (or a code to join one) on its own row under the switch */
+#s-menu .home-actions { align-items: flex-start; }
+#s-menu .together-bar.on { flex-wrap: wrap; row-gap: 0; max-width: 460px; padding: 6px 8px 10px 18px; background: var(--bg-2); backdrop-filter: none; border: 1px solid var(--line); border-radius: 16px; }
+#s-menu .together-bar.on .tick { flex: 1 1 auto; min-height: 36px; justify-content: space-between; }
+#s-menu .together-bar.on .together-room { flex-basis: 100%; margin-top: 8px; padding: 10px 0 0; border-inline-start: 0; border-top: 1px solid var(--line); flex-wrap: wrap; justify-content: space-between; }
+#s-menu .tr-label { font-size: 14px; color: var(--muted); }
+#s-menu .tr-label b { color: var(--gold); letter-spacing: .14em; }
+#s-menu .quick-join .input { width: 124px; height: 36px; border-radius: 10px; background: var(--bg-3); border: 1px solid transparent; }
+#s-menu .quick-join .input:focus { border-color: var(--line-2); }
+#s-menu .quick-join .btn, #s-menu .tr-open { height: 36px; border-radius: 10px; }
+:root[data-theme="light"] #s-menu .together-bar.on { background: #fff; }
 .together-bar .switch { position: relative; flex: none; width: 46px; height: 28px; border-radius: 999px; background: rgb(var(--fg-rgb) / .18); transition: background var(--mid) var(--ease); }
 .together-bar .switch i { position: absolute; top: 3px; inset-inline-start: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: inset-inline-start var(--mid) var(--ease); }
 #togetherToggle:checked ~ .switch { background: var(--red); }
