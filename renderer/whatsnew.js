@@ -10,6 +10,11 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.0.1': {
+      items: [
+        { a: 'resume', ar: ['أكمل المشاهدة في WATCH IT', 'لما تدوس على حاجة في صف أكمل المشاهدة جوه WATCH IT، بتفتح صفحة المسلسل الأول زي تطبيق WATCH IT، وتختار منها الحلقة.'], en: ['Continue watching on WATCH IT', "A tap in WATCH IT's Continue watching row now opens the show's page first, as WATCH IT's own app does, so you pick the episode there."] },
+      ],
+    },
     '1.0.0': {
       items: [
         { a: 'home', ar: ['شاشة بداية جديدة', 'آخر حاجة كنت بتتفرج عليها بتظهر كبيرة بصورتها فوق، وزر تابع بيكمّلها على طول.'], en: ['A new start screen', 'What you watched last fills the top with its picture, and Continue picks it up in one tap.'] },
