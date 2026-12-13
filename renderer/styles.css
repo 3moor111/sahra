@@ -1583,3 +1583,32 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 @keyframes wa-glide { to { transform: translateX(calc(var(--d, 1) * 130px)); } }
 [dir="rtl"] .a-smooth .wa-ball { --d: -1; }
 @media (prefers-reduced-motion: reduce) { .wn-art *, .wn-item { animation: none !important; } }
+
+/* Prayer times: a searchable city picker, Egypt first */
+.city-pick { position: relative; }
+.city-pick .input { width: 100%; padding-inline-start: 36px; }
+.city-pick-ic { position: absolute; inset-inline-start: 11px; top: 22px; transform: translateY(-50%); width: 17px; height: 17px; color: var(--muted); pointer-events: none; }
+.city-list { margin-top: 6px; max-height: 300px; overflow-y: auto; padding: 6px; border-radius: 14px;
+  box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.08); animation: city-in 0.16s ease-out; }
+.city-list.hidden { display: none; }
+@keyframes city-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.city-group { position: sticky; top: -6px; padding: 8px 10px 4px; font-size: 12px; font-weight: 700; color: var(--gold); background: rgb(var(--bg-rgb) / 0.94); border-radius: 8px; z-index: 1; }
+.city-opt { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 9px; cursor: pointer; transition: background 0.12s; }
+.city-opt small { font-size: 12px; }
+.city-opt:hover, .city-opt.active { background: rgb(var(--fg-rgb) / 0.08); }
+.city-opt.current { box-shadow: inset 0 0 0 1px var(--gold); }
+.city-none { padding: 12px 10px; }
+#prayerCityWhere { display: block; margin-top: 4px; min-height: 1em; }
+#prayerSettings { gap: 14px; }
+#prayerSettings .prayer-today { margin-top: 2px; }
+
+/* What's new: prayer times (a search box finds the city in a list) */
+.a-prayer .wa-mosque { top: 10px; inset-inline-start: 14px; width: 30px; height: 30px; color: var(--wa); animation: wa-pop 3.2s var(--ease) infinite; }
+.a-prayer .wa-mosque .ic, .a-prayer .wa-mosque svg { width: 100%; height: 100%; }
+.a-prayer .wa-search { top: 12px; inset-inline-start: 54px; inset-inline-end: 14px; height: 14px; border-radius: 7px; background: rgb(var(--fg-rgb) / .12); }
+.a-prayer .wa-search::after { content: ''; position: absolute; inset-block: 4px; inset-inline-start: 8px; width: 0; border-radius: 3px; background: rgb(var(--fg-rgb) / .45); animation: wa-type 3.2s steps(6) infinite; }
+.a-prayer .wa-cityrow { inset-inline: 54px 14px; height: 9px; border-radius: 5px; background: rgb(var(--fg-rgb) / .1); }
+.a-prayer .wa-cityrow.r1 { top: 34px; background: var(--wa); opacity: .85; animation: wa-pop 3.2s var(--ease) infinite; }
+.a-prayer .wa-cityrow.r2 { top: 48px; }
+.a-prayer .wa-cityrow.r3 { top: 62px; inset-inline-end: 40px; }
+@keyframes wa-type { 0% { width: 0; } 45%, 100% { width: 42%; } }

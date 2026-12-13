@@ -117,6 +117,7 @@ const App = {
       settings: () => [s('wa-gear', icon('i-settings'))],
       account: () => [s('wa-person'), s('wa-key')],
       smooth: () => [s('wa-ball')],
+      prayer: () => [s('wa-mosque', icon('i-mosque')), s('wa-search'), s('wa-cityrow r1'), s('wa-cityrow r2'), s('wa-cityrow r3')],
     };
     const art = el('span', { class: 'wn-art a-' + a, 'aria-hidden': 'true' }, ...((parts[a] || (() => []))()));
     if (a === 'trending') {

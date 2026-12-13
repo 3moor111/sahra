@@ -52,3 +52,29 @@ test('names in both languages', () => {
   assert.equal(P.prayerName('fajr', 'en'), 'Fajr');
   assert.equal(P.cityName('cairo', 'ar'), 'القاهرة');
 });
+
+test('cities: every Egyptian governorate first, then the world a country at a time', () => {
+  const firstAbroad = P.CITIES.findIndex((c) => c.cc !== 'EG');
+  assert.ok(P.CITIES.slice(firstAbroad).every((c) => c.cc !== 'EG'), 'no Egyptian city after the first foreign one');
+  const govs = new Set(P.CITIES.filter((c) => c.cc === 'EG').map((c) => c.govEn));
+  assert.ok(govs.size >= 27, `27 governorates, got ${govs.size}`);
+  assert.equal(new Set(P.CITIES.map((c) => c.id)).size, P.CITIES.length, 'ids are unique');
+  // Saved settings from earlier versions still find their city.
+  for (const id of ['cairo', 'alexandria', 'giza', 'mansoura', 'asyut', 'aswan', 'riyadh', 'london']) assert.equal(P.city(id).id, id);
+  for (const c of P.CITIES) assert.ok(P.COUNTRIES[c.cc], `country name for ${c.cc}`);
+});
+
+test('city search: Arabic and English, governorates, spelling forms', () => {
+  const first = (q) => P.searchCities(q)[0]?.id;
+  assert.equal(first('القاهره'), 'cairo');
+  assert.equal(first('قاهرة'), 'cairo');
+  assert.equal(first('الاسكندريه'), 'alexandria');
+  assert.equal(first('Alexandria'), 'alexandria');
+  assert.equal(first('المحله'), 'mahalla');
+  assert.equal(first('شرم'), 'sharm');
+  assert.equal(first('6 october'), 'october');
+  assert.ok(P.searchCities('القليوبية').every((c) => c.govAr === 'القليوبية'));
+  assert.ok(P.searchCities('السعودية').length >= 5);
+  assert.equal(P.searchCities('').length, P.CITIES.length);
+  assert.deepEqual(P.searchCities('zzqq'), []);
+});

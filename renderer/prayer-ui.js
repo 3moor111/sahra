@@ -44,22 +44,72 @@ const Prayer = {
 
   // ---------- Settings ----------
   bindSettings() {
-    const citySel = $('#setPrayerCity'), methodSel = $('#setPrayerMethod');
+    const methodSel = $('#setPrayerMethod');
     $('#setPrayer').checked = this.on;
     $('#setPrayer').addEventListener('change', (e) => this.setOn(e.target.checked));
-    citySel.addEventListener('change', () => { settings.set({ prayerCity: citySel.value }); this.fillSettings(); this.syncMode(); RoomUI.render(); });
     methodSel.addEventListener('change', () => { settings.set({ prayerMethod: methodSel.value }); this.renderToday(); });
+    this.bindCityPicker();
     this.fillSettings();
   },
 
-  /** City and method lists in the person's language (again after a language change). */
+  // ---------- The city picker: type a city, governorate or country in Arabic or English ----------
+  bindCityPicker() {
+    const input = $('#setPrayerCity'), list = $('#prayerCityList');
+    let active = -1;
+    const items = () => [...list.querySelectorAll('.city-opt')];
+    const mark = (i) => {
+      const all = items();
+      active = Math.max(0, Math.min(i, all.length - 1));
+      all.forEach((o, k) => o.classList.toggle('active', k === active));
+      all[active]?.scrollIntoView({ block: 'nearest' });
+    };
+    const open = () => { this.renderCityList(input.value); list.classList.remove('hidden'); input.setAttribute('aria-expanded', 'true'); active = -1; };
+    const close = () => { list.classList.add('hidden'); input.setAttribute('aria-expanded', 'false'); input.value = this.cityLabel; };
+    this.pickCity = (id) => {
+      settings.set({ prayerCity: id });
+      list.classList.add('hidden'); input.setAttribute('aria-expanded', 'false'); input.blur();
+      this.fillSettings(); this.syncMode(); RoomUI.render();
+    };
+    input.addEventListener('focus', () => { input.value = ''; open(); });
+    input.addEventListener('input', () => { this.renderCityList(input.value); list.classList.remove('hidden'); mark(0); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); mark(active + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); mark(active - 1); }
+      else if (e.key === 'Enter') { e.preventDefault(); const o = items()[Math.max(active, 0)]; if (o) this.pickCity(o.dataset.id); }
+      else if (e.key === 'Escape') { e.stopPropagation(); close(); input.blur(); }
+    });
+    // A press on the list must not blur the box before the pick lands.
+    list.addEventListener('mousedown', (e) => e.preventDefault());
+    list.addEventListener('click', (e) => { const o = e.target.closest('.city-opt'); if (o) this.pickCity(o.dataset.id); });
+    input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) close(); }, 120));
+  },
+
+  /** The matching cities, grouped under their country, Egypt first. */
+  renderCityList(query) {
+    const list = $('#prayerCityList'), lang = this.lang, current = this.cityId;
+    const found = SahraPrayer.searchCities(query);
+    list.innerHTML = '';
+    if (!found.length) { list.append(el('div', { class: 'city-none muted' }, t('prayer.noCity'))); return; }
+    let cc = null;
+    for (const c of found) {
+      if (c.cc !== cc) { cc = c.cc; list.append(el('div', { class: 'city-group', role: 'presentation' }, SahraPrayer.countryName(cc, lang))); }
+      const gov = lang === 'ar' ? c.govAr : c.govEn;
+      const name = lang === 'ar' ? c.ar : c.en;
+      list.append(el('div', { class: 'city-opt' + (c.id === current ? ' current' : ''), role: 'option', 'data-id': c.id, 'aria-selected': String(c.id === current) },
+        el('span', {}, name), gov && gov !== name ? el('small', { class: 'muted' }, gov) : null));
+    }
+  },
+
+  /** City and method in the person's language (again after a language change). */
   fillSettings() {
-    const lang = this.lang, citySel = $('#setPrayerCity'), methodSel = $('#setPrayerMethod');
-    citySel.innerHTML = '';
-    for (const c of SahraPrayer.CITIES) citySel.append(el('option', { value: c.id }, lang === 'ar' ? c.ar : c.en));
-    citySel.value = this.cityId;
+    const lang = this.lang, methodSel = $('#setPrayerMethod'), c = SahraPrayer.city(this.cityId);
+    const input = $('#setPrayerCity');
+    if (input && document.activeElement !== input) input.value = this.cityLabel;
+    const gov = lang === 'ar' ? c.govAr : c.govEn;
+    const where = $('#prayerCityWhere');
+    if (where) where.textContent = [gov && gov !== (lang === 'ar' ? c.ar : c.en) ? gov : '', SahraPrayer.countryName(c.cc, lang)].filter(Boolean).join('، ');
     const labels = this.METHOD_LABELS[lang];
-    const auto = SahraPrayer.methodFor(SahraPrayer.city(this.cityId).cc);
+    const auto = SahraPrayer.methodFor(c.cc);
     methodSel.innerHTML = '';
     methodSel.append(el('option', { value: '' }, t('prayer.auto', { m: labels[auto] })));
     for (const m of SahraPrayer.METHODS) methodSel.append(el('option', { value: m }, labels[m]));

@@ -24,34 +24,104 @@ for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, gesture
 // Not on sign-in pages or paid streaming platforms, which are left exactly as their sites made them.
 const LEAVE_ALONE = /(^|\.)(accounts\.google\.[a-z.]+|accounts\.youtube\.com|myaccount\.google\.com|appleid\.apple\.com|login\.live\.com|login\.microsoftonline\.com|netflix\.com|mbc\.net|shahid\.net|osnplus\.com|disneyplus\.com|primevideo\.com|amazon\.com|watchit\.com|yango\.com|apple\.com|youtube\.com|music\.youtube\.com|google\.com)$/i;
 if (!LEAVE_ALONE.test(location.hostname) && /^https?:$/.test(location.protocol)) {
+  // Some ad boxes hide inside a closed "shadow" part of the page that outside code can't look into.
+  // Every such part is opened and marked as soon as the page makes it, so the sweep below can see in.
+  try {
+    webFrame.executeJavaScript(`(() => { try {
+      const orig = Element.prototype.attachShadow;
+      if (orig.__sahra) return;
+      const patched = function (init) { const root = orig.call(this, Object.assign({}, init, { mode: 'open' })); try { this.setAttribute('data-sahra-sr', ''); } catch {} return root; };
+      patched.__sahra = true;
+      Object.defineProperty(Element.prototype, 'attachShadow', { value: patched, configurable: true, writable: true });
+    } catch {} })()`);
+  } catch {}
   ipcRenderer.invoke('adblock:rules').then((r) => {
     if (!r) return;
     const AD = new RegExp(r.ad, 'i');
+    const LABEL = new RegExp(r.label, 'i');
+    const KEEP = new RegExp(r.keep, 'i');
     const adultHost = (h) => r.adult.some((w) => h.includes(w));
     const pageAdult = adultHost(location.hostname.toLowerCase());
+    const siteOf = (h) => { const p = String(h || '').split('.').filter(Boolean); if (p.length <= 2) return p.join('.'); const two = p.slice(-2).join('.'); return /^(co|com|net|org|gov|edu|ac)\.[a-z]{2}$/.test(two) ? p.slice(-3).join('.') : two; };
+    const mySite = siteOf(location.hostname.toLowerCase());
     const hostOfUrl = (u) => { try { return new URL(u, location.href).hostname.toLowerCase(); } catch { return ''; } };
+    const foreign = (u) => { const h = hostOfUrl(u); return !!h && siteOf(h) !== mySite && !KEEP.test(h); };
     const bad = (u) => { const h = hostOfUrl(u); return !!h && h !== location.hostname && (AD.test(h) || (!pageAdult && adultHost(h))); };
     const zOf = (cs) => (cs.zIndex === 'auto' ? 0 : +cs.zIndex || 0);
-    const floating = (n) => { const cs = getComputedStyle(n); return cs.position === 'fixed' || cs.position === 'sticky' || (cs.position === 'absolute' && zOf(cs) >= 1000); };
+    const floatingCs = (cs) => cs.position === 'fixed' || cs.position === 'sticky' || (cs.position === 'absolute' && zOf(cs) >= 100);
+    const floating = (n) => floatingCs(getComputedStyle(n));
     const hasVideo = (n) => !!n.querySelector?.('video');
+    const up = (n) => n.parentElement || (n.parentNode && n.parentNode.host) || null; // climbs out of shadow parts too
+    const top = (n) => n === document.body || n === document.documentElement;
     // The box that holds an ad: climb to the floating card around it, never past the page's body.
-    const holder = (n) => {
+    const holder = (n, steps = 6) => {
       let box = n;
-      for (let up = n.parentElement, i = 0; up && up !== document.body && up !== document.documentElement && i < 6; up = up.parentElement, i++) {
-        if (hasVideo(up)) break;
-        if (floating(up)) { box = up; break; }
+      for (let p = up(n), i = 0; p && !top(p) && i < steps; p = up(p), i++) {
+        if (hasVideo(p)) break;
+        if (floating(p)) { box = p; break; }
       }
       return box;
     };
     const drop = (n) => { try { n.remove(); } catch {} };
-    const sweep = () => {
-      if (!document.body) return;
-      for (const n of document.querySelectorAll('iframe[src], img[src], a[href], embed[src], object[data]')) {
-        const u = n.getAttribute('src') || n.getAttribute('href') || n.getAttribute('data') || '';
+    const small = (b) => b.width > 40 && b.height > 30 && b.width <= innerWidth * 0.7 && b.height <= innerHeight * 0.75;
+    const bgUrl = (n) => { const m = /url\(["']?([^"')]+)/.exec(getComputedStyle(n).backgroundImage || ''); return m ? m[1] : ''; };
+    const hasPicture = (n) => !!n.querySelector('img, iframe, picture, canvas, embed, object') || !!bgUrl(n) || [...n.querySelectorAll('div, a, span')].slice(0, 40).some((c) => !!bgUrl(c));
+    // A floating box that only shows a picture or frame from another site and sends the click to another site.
+    const foreignAdBox = (box) => {
+      if (box.querySelector('input, textarea, select, form, video')) return false;
+      for (const f of box.querySelectorAll('iframe')) {
+        const src = f.getAttribute('src') || '';
+        if (!src || /^(about:|javascript:)/i.test(src) || foreign(src)) return true; // written by a script, or from another site
+      }
+      const pic = [...box.querySelectorAll('img')].some((i) => { const b = i.getBoundingClientRect(); return b.width >= 60 && b.height >= 40; }) || !!bgUrl(box);
+      const out = [...box.querySelectorAll('a[href]')].some((a) => foreign(a.href)) || (box.matches('a[href]') && foreign(box.href));
+      return pic && out;
+    };
+    // A frame fixed over the page: a video player (allowed full screen) stays; one from another site, or one a
+    // script filled with another site's picture and link, goes.
+    const adFrame = (f) => {
+      if (f.hasAttribute('allowfullscreen') || /fullscreen|encrypted-media/i.test(f.getAttribute('allow') || '')) return false;
+      const src = f.getAttribute('src') || '';
+      if (src && !/^(about:|javascript:)/i.test(src)) return foreign(src) || bad(src);
+      try { const body = f.contentDocument && f.contentDocument.body; return !!body && (foreignAdBox(body) || [...body.querySelectorAll('a[href], img[src], iframe[src]')].some((x) => bad(x.getAttribute('href') || x.getAttribute('src')))); } catch { return false; }
+    };
+    const roots = () => [document, ...[...document.querySelectorAll('[data-sahra-sr]')].map((h) => h.shadowRoot).filter(Boolean)];
+    const sweepRoot = (root) => {
+      // 1) Pictures, frames and links from ad networks or adult sites.
+      for (const n of root.querySelectorAll('iframe[src], img[src], img[srcset], a[href], embed[src], object[data], source[src]')) {
+        const u = n.getAttribute('src') || n.getAttribute('href') || n.getAttribute('data') || (n.getAttribute('srcset') || '').split(/[\s,]/)[0] || '';
         if (!bad(u)) continue;
         if (n.tagName === 'A' && !floating(n) && !n.querySelector('img, iframe')) { n.removeAttribute('href'); continue; }
         drop(holder(n));
       }
+      // 2) A floating box labelled as an ad ("Advertisement", "Реклама", "إعلان"…) that holds a picture or frame.
+      const walker = document.createTreeWalker(root === document ? document.body : root, NodeFilter.SHOW_TEXT, {
+        acceptNode: (t) => (t.nodeValue.length < 40 && LABEL.test(t.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
+      });
+      const labelled = [];
+      for (let t = walker.nextNode(); t; t = walker.nextNode()) labelled.push(t.parentElement || t.parentNode?.host);
+      for (const el of labelled) {
+        if (!el || !el.isConnected) continue;
+        for (let p = el, i = 0; p && !top(p) && i < 8; p = up(p), i++) {
+          if (hasVideo(p)) break;
+          const cs = getComputedStyle(p);
+          if (floatingCs(cs) && small(p.getBoundingClientRect()) && hasPicture(p)) { drop(p); break; }
+        }
+      }
+      // 3) Small boxes fixed over the page that show another site's picture and send clicks to another site,
+      //    or carry a frame from another site (the in-page "push" and corner ads of adult networks).
+      for (const n of root.querySelectorAll('div, aside, section, a, ins, span, iframe')) {
+        if (!n.isConnected) continue;
+        const cs = getComputedStyle(n);
+        if (cs.position !== 'fixed' || zOf(cs) < 10 || cs.display === 'none' || cs.visibility === 'hidden') continue;
+        const b = n.getBoundingClientRect();
+        if (!small(b)) continue;
+        if (n.tagName === 'IFRAME' ? adFrame(n) : foreignAdBox(n)) drop(n);
+      }
+    };
+    const sweep = () => {
+      if (!document.body) return;
+      for (const root of roots()) { try { sweepRoot(root); } catch {} }
       // An invisible layer over the whole page (its only job is to catch the first click for an ad).
       const vw = innerWidth, vh = innerHeight;
       for (const n of document.body.querySelectorAll('body > div, body > a, body > ins, body > span')) {
@@ -63,11 +133,16 @@ if (!LEAVE_ALONE.test(location.hostname) && /^https?:$/.test(location.protocol))
         if (see && !(n.innerText || '').trim() && !n.querySelector('img, iframe, input, button, svg, canvas')) drop(n);
       }
     };
-    let pending = 0;
-    const later = () => { if (!pending) pending = setTimeout(() => { pending = 0; sweep(); }, 120); };
+    // At most about two sweeps a second, so pages that change all the time (subtitles, live chat) stay smooth.
+    let pending = 0, last = 0;
+    const later = () => { if (!pending) pending = setTimeout(() => { pending = 0; last = Date.now(); sweep(); }, Math.max(150, 500 - (Date.now() - last))); };
+    const watched = new WeakSet();
+    const watch = (root) => { if (watched.has(root)) return; watched.add(root); new MutationObserver(later).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'href', 'style', 'class', 'data-sahra-sr'] }); };
     const start = () => {
       sweep();
-      new MutationObserver(later).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'href', 'style'] });
+      watch(document.documentElement);
+      // Shadow parts made later get watched too; a slow timer catches boxes that only appear after a scroll or delay.
+      setInterval(() => { for (const h of document.querySelectorAll('[data-sahra-sr]')) if (h.shadowRoot) watch(h.shadowRoot); later(); }, 2500);
     };
     document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start, { once: true }) : start();
   }).catch(() => {});
@@ -391,25 +466,31 @@ if (STREAM_SITE.test(location.hostname)) {
   };
   // Platforms that keep the sign-in in the page's storage, not a cookie (WATCH IT, Shahid, OSN+, Disney+):
   // a saved sign-in token means signed in. Only whether one is there is checked; nothing is read out or kept.
+  // The token can sit under any name, inside a saved app state as escaped text, in session storage or in a
+  // cookie the page can read, and it can appear only after signing in, so the check keeps running a while.
   if (/(^|\.)(watchit\.com|mbc\.net|shahid\.net|osnplus\.com|disneyplus\.com)$/i.test(location.hostname)) {
-    const TOKEN_KEY = /(access|auth|id|refresh|user)?[_-]?token|jwt|session|logged.?in|user.?info|profile/i;
+    const JWT = /eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,}/;
+    const NAMED = /\\?"(access_?token|accessToken|auth_?token|authToken|id_?token|idToken|refresh_?token|refreshToken|jwt|token|userToken|sessionToken)\\?"\s*:\s*\\?"[\w.~+/=-]{20,}/i;
+    const TOKEN_KEY = /(access|auth|id|refresh|user|session)?[_-]?token|jwt|logged.?in|auth/i;
     const looksSigned = (k, v) => {
       if (!v || v.length < 20 || v === 'null' || v === 'undefined') return false;
-      if (TOKEN_KEY.test(k) && /^[\w-]+\.[\w-]+\.[\w-]+$|^"?[\w-]{24,}"?$/.test(v.trim())) return true;
-      if (v[0] === '{' && /"(access_?token|accessToken|token|jwt|idToken|refresh_?token)"\s*:\s*"[\w.-]{20,}"/.test(v)) return true;
-      return false;
+      if (JWT.test(v) || NAMED.test(v)) return true;
+      return TOKEN_KEY.test(k || '') && /^"?[\w.~+/=-]{24,}"?$/.test(v.trim());
     };
     let told = false;
+    const scan = (store) => {
+      try { for (let i = 0; i < store.length; i++) { const k = store.key(i); if (looksSigned(k, store.getItem(k))) return true; } } catch {}
+      return false;
+    };
+    const cookieSigned = () => { try { return document.cookie.split(/;\s*/).some((c) => { const i = c.indexOf('='); return looksSigned(c.slice(0, i), decodeURIComponent(c.slice(i + 1))); }); } catch { return false; } };
     const checkStore = () => {
       if (told) return;
-      try {
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (looksSigned(k, localStorage.getItem(k))) { told = true; ipcRenderer.send('stream:signedin'); return; }
-        }
-      } catch {}
+      if (scan(localStorage) || scan(sessionStorage) || cookieSigned()) { told = true; ipcRenderer.send('stream:signedin'); }
     };
-    for (const ms of [2000, 6000, 15000]) setTimeout(checkStore, ms);
+    setTimeout(checkStore, 1500);
+    const every = setInterval(() => { checkStore(); if (told) clearInterval(every); }, 8000);
+    setTimeout(() => clearInterval(every), 10 * 60e3);
+    addEventListener('storage', checkStore);
   }
   // Pressing Continue / Sign in, or Enter in the form: the value is what was really used.
   document.addEventListener('submit', remember, true);

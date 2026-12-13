@@ -1,5 +1,6 @@
 /* "What's new": once after each update, a card for each change with a small animation, in the app's language.
- * Shown again from Settings > About. A fresh install sees nothing (there is nothing "new" to it).
+ * Shown again from Settings > About. A fresh install of a release sees nothing (there is nothing "new" to it);
+ * every new test build shows it once.
  * Add an entry to NOTES with every version that people should hear about.
  */
 const WhatsNew = (() => {
@@ -12,7 +13,7 @@ const WhatsNew = (() => {
         { a: 'eps', ar: ['الحلقات', 'زر الحلقة التالية وقائمة الحلقات داخل المشغّل، وكل حلقة تعرض لحد فين وصلت فيها.'], en: ['Episodes', 'A Next episode button and an episode list in the player, and every episode shows how far you got.'] },
         { a: 'resume', ar: ['كمّل من مكانك', 'مكان واحد لكل مسلسل أو فيلم في متابعة المشاهدة، يفتح صفحة العمل ويكمّل من آخر حلقة فتحتها.'], en: ['Pick up where you left off', 'One place per title in Continue watching. It opens the title and resumes at the last episode you opened.'] },
         { a: 'clean', ar: ['أسماء نظيفة', 'اسم المسلسل ورقم الحلقة بس، من غير أسماء الملفات الطويلة.'], en: ['Clean names', 'Just the series and the episode number, without long file names.'] },
-        { a: 'adblock', ar: ['حجب الإعلانات', 'الإعلانات والنوافذ والكروت الإعلانية، ومنها الإعلانات الجنسية، بتتحجب على كل المواقع.'], en: ['Ads blocked', 'Ads, pop-ups and ad cards, adult ones included, are blocked on every site.'] },
+        { a: 'adblock', ar: ['حجب الإعلانات', 'الإعلانات والنوافذ والكروت الإعلانية جوه الصفحة، ومنها الإعلانات الجنسية، بتتشال على كل المواقع.'], en: ['Ads blocked', 'Ads, pop-ups and ad cards, adult ones included, are blocked on every site.'] },
         { a: 'tabs', ar: ['تبويبات زي المتصفح', 'أي رابط بيفتح في تبويب جديد جوه سهرة بدل نافذة صغيرة.'], en: ['Tabs like a browser', 'A link that opens a new tab now opens as a tab inside Sahra, not a small window.'] },
         { a: 'signed', ar: ['علامة تسجيل الدخول', 'كل منصة مسجّل فيها عليها علامة، ومنها WATCH IT وأمازون برايم.'], en: ['Signed-in marks', 'Every platform you are signed in to shows a mark, WATCH IT and Prime Video included.'] },
         { a: 'cloud', ar: ['الروابط على حسابك', 'الروابط المحفوظة بتظهر على أي جهاز، وتقدر تضيف رابط من جوه الفولدر نفسه.'], en: ['Links on your account', 'Saved links show on any device, and you can add a link from inside a folder.'] },
@@ -20,6 +21,7 @@ const WhatsNew = (() => {
         { a: 'trending', ar: ['الترند وأين تشاهده', 'تبويب للترند، وبحث بيقولك العمل موجود فين: في قائمتك أو على المنصات.'], en: ['Trending and where to watch', 'A Trending tab, and a search that tells you where a title is: your playlist or the platforms.'] },
         { a: 'settings', ar: ['الإعدادات في كل مكان', 'زر الإعدادات في كل الشاشات وجوه المشغّل، والإعدادات متقسّمة أقسام.'], en: ['Settings everywhere', 'A settings button on every screen and in the player, with Settings split into sections.'] },
         { a: 'account', ar: ['حسابك', 'تغيير كلمة المرور، والخروج من كل الأجهزة، وإيميل لاسترداد كلمة المرور.'], en: ['Your account', 'Change your password, sign out of every device, and a recovery email for a forgotten password.'] },
+        { a: 'prayer', ar: ['مواقيت الصلاة', 'كل مدن مصر الأول وبعدها باقي الدول، وبحث باسم المدينة أو المحافظة بالعربي أو الإنجليزي.'], en: ['Prayer times', 'Every Egyptian city first, then other countries, and a search by city or governorate in Arabic or English.'] },
         { a: 'smooth', ar: ['حركة أنعم', 'التنقل بين الشاشات والتبويبات والخروج من الأفلام والمسلسلات بقى أنعم، وIPTV بيفتح ملء الشاشة.'], en: ['Smoother moves', 'Moving between screens and tabs, and leaving a film or series, is smoother. IPTV opens full screen.'] },
       ],
     },
@@ -59,18 +61,29 @@ const WhatsNew = (() => {
     return compare(current, seen) > 0;
   }
 
-  /** Decide with real storage, and remember the version either way. */
+  /**
+   * Decide with real storage, and remember the version either way.
+   * A test build (0.6.0-test.4) opens the cards once per build, even on a new install, so each new test
+   * build shows its notes. A release opens them once after an update, and not again after its own test build.
+   */
   function check(current, storage) {
     const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
-    current = base(current);
-    if (!store || !current) return false;
+    const full = String(current || '');
+    const ver = base(full);
+    if (!store || !ver) return false;
     let seen = null, hasData = false;
     try {
       seen = store.getItem(SEEN_KEY);
       if (!seen) for (let i = 0; i < (store.length || 0); i++) { const k = store.key(i); if (k && k.startsWith('sahra.') && k !== SEEN_KEY) { hasData = true; break; } }
     } catch { return false; }
-    const show = shouldShow({ seen, current, hasData });
-    if (!seen || compare(current, seen) > 0) { try { store.setItem(SEEN_KEY, current); } catch {} }
+    const remember = () => { try { store.setItem(SEEN_KEY, full); } catch {} };
+    if (full !== ver) { // a test build
+      const show = !!NOTES[ver] && seen !== full;
+      remember();
+      return show;
+    }
+    const show = shouldShow({ seen, current: ver, hasData });
+    if (!seen || compare(ver, base(seen)) > 0) remember();
     return show;
   }
 

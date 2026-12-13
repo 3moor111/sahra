@@ -39,6 +39,7 @@
 
       <!-- UI icons -->
       <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-mosque" viewBox="0 0 24 24"><path d="M12 2.5v1.8"/><path d="M7 11a5 5 0 0 1 10 0"/><path d="M5.5 11h13v9.5h-13z"/><path d="M10 20.5v-3a2 2 0 0 1 4 0v3"/><path d="M2.5 20.5V12l1.25-2L5 12v8.5M19 20.5V12l1.25-2L21.5 12v8.5"/><path d="M1.5 20.5h21"/></symbol>
       <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
@@ -402,7 +403,7 @@
               <button type="button" class="set-tab" data-sect="look"><svg class="ic"><use href="#i-star"/></svg><span data-i18n="sect.look">Look &amp; language</span></button>
               <button type="button" class="set-tab" data-sect="play"><svg class="ic"><use href="#i-play"/></svg><span data-i18n="sect.play">Player &amp; IPTV</span></button>
               <button type="button" class="set-tab" data-sect="room"><svg class="ic"><use href="#i-mic"/></svg><span data-i18n="sect.room">Room &amp; voice</span></button>
-              <button type="button" class="set-tab" data-sect="prayer"><svg class="ic"><use href="#i-info"/></svg><span data-i18n="prayer.title">Prayer times</span></button>
+              <button type="button" class="set-tab" data-sect="prayer"><svg class="ic"><use href="#i-mosque"/></svg><span data-i18n="prayer.title">Prayer times</span></button>
               <button type="button" class="set-tab" data-sect="about"><svg class="ic"><use href="#i-sync"/></svg><span data-i18n="sect.about">About &amp; updates</span></button>
             </nav>
             <div class="set-body">
@@ -504,7 +505,14 @@
                 <section class="panel glass form" id="prayerSettings">
                 <div class="side-head"><h3 data-i18n="prayer.title">Prayer times</h3></div>
                 <label class="switch"><input type="checkbox" id="setPrayer" /><span class="track"><i></i></span><span data-i18n="prayer.setting">Pause at prayer times</span></label>
-                <label class="field"><span data-i18n="prayer.city">City</span><select id="setPrayerCity" class="input"></select></label>
+                <div class="field"><span data-i18n="prayer.city">City</span>
+                  <div class="city-pick" id="prayerCityPick">
+                    <svg class="ic city-pick-ic"><use href="#i-search"/></svg>
+                    <input id="setPrayerCity" class="input" type="search" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="prayerCityList" data-i18n-ph="prayer.searchCity" placeholder="Search by city or governorate" />
+                    <div id="prayerCityList" class="city-list glass hidden" role="listbox"></div>
+                  </div>
+                  <small id="prayerCityWhere" class="muted"></small>
+                </div>
                 <label class="field"><span data-i18n="prayer.method">Calculation method</span><select id="setPrayerMethod" class="input"></select></label>
                 <div id="prayerToday" class="prayer-today"></div>
                 <small class="muted" data-i18n="prayer.hint">In a room, the host's city sets the times for everyone. The film pauses at the adhan and waits until the host presses play.</small>

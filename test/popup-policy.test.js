@@ -46,3 +46,13 @@ test('a sized window to an unrelated page after a click anywhere is dropped', ()
   assert.strictEqual(decide({ url: 'https://win-prize.example/landing', from: 'https://film.site/', features: 'width=600,height=600', gesture: click(), now }), 'deny');
   assert.strictEqual(decide({ url: 'https://shop.example/checkout', from: 'https://film.site/', features: 'width=600,height=600', gesture: click(), now }), 'window');
 });
+
+test('in-page ad boxes: the networks behind them, their labels, and services that are left alone', () => {
+  const P = require('../popup-policy.js');
+  for (const h of ['cdn.kadam.net', 'ads.adnow.com', 'syndication.exdynsrv.com', 'a.magsrv.com', 'go.clickadilla.com', 'an.yandex.ru']) assert.ok(P.AD_HOSTS.test(h), h);
+  for (const h of ['yandex.ru', 'mail.ru', 'example.com', 'netflix.com']) assert.ok(!P.AD_HOSTS.test(h), h);
+  for (const l of ['Advertisement', 'ADVERTISEMENT', 'Реклама', 'إعلان', 'Sponsored', 'Ads by Kadam', 'Ad']) assert.ok(P.AD_LABEL.test(l), l);
+  for (const l of ['Add to list', 'Admin', 'Read more about advertising rules here']) assert.ok(!P.AD_LABEL.test(l), l);
+  for (const h of ['www.google.com', 'challenges.cloudflare.com', 'widget.jivosite.com', 'js.stripe.com']) assert.ok(P.KEEP_HOSTS.test(h), h);
+  assert.ok(!P.KEEP_HOSTS.test('ads.kadam.net'));
+});

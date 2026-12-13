@@ -48,7 +48,7 @@
   const upd = { state: 'idle', version: VERSION };
   const updListeners = [];
   const setUpd = (patch) => { Object.assign(upd, patch); updListeners.forEach((fn) => fn({ ...upd })); };
-  const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  const newer = (a, b) => { const x = a.split(/[-+]/)[0].split('.').map(Number), y = b.split(/[-+]/)[0].split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
   let updAsset = null;
   async function checkUpdate() {
     if (upd.state === 'downloading' || upd.state === 'ready') return { ...upd };

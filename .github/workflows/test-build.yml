@@ -82,7 +82,8 @@ jobs:
           SAHRA_OAUTH_JS: ${{ secrets.SAHRA_OAUTH_JS }}
       - name: Prepare the screens
         run: |
-          node mobile/build-web.js
+          # The test version (0.6.0-test.N) so the app shows What's new once for each test build.
+          SAHRA_VERSION="$(node -p "require('./package.json').version")-test.${{ github.run_number }}" node mobile/build-web.js
           npx cap sync android
       - name: Name it "Sahra test"
         run: sed -i 's#>Sahra</string>#>Sahra test</string>#g' android/app/src/main/res/values/strings.xml

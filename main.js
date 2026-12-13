@@ -179,7 +179,7 @@ function popupHandler(wc) {
       overrideBrowserWindowOptions: {
         width: size('width', 520), height: size('height', 680), parent: win || undefined, autoHideMenuBar: true,
         backgroundColor: '#0d0d10', title: 'Sahra',
-        webPreferences: { partition: WEB_PARTITION, preload: path.join(__dirname, 'webview-preload.js'), nodeIntegration: false, contextIsolation: true, sandbox: true },
+        webPreferences: { partition: WEB_PARTITION, preload: path.join(__dirname, 'webview-preload.js'), nodeIntegration: false, nodeIntegrationInSubFrames: true, contextIsolation: true, sandbox: true },
       },
     };
   });
@@ -326,7 +326,7 @@ ipcMain.on('stream:signedin', (e) => {
 const LOGIN_COOKIES = {
   netflix: { domain: 'netflix.com', names: ['NetflixId', 'SecureNetflixId'] },
   // Amazon names its sign-in cookies by region (at-main, at-acbeg, sess-at-acbae…) and Prime Video adds -av.
-  prime: { domain: ['amazon.com', 'primevideo.com'], names: /^(sess-)?at-(main|acb\w*)(-av)?$|^x-(main|acb\w*)(-av)?$/ },
+  prime: { domain: ['primevideo.com', 'amazon.com', 'amazon.eg', 'amazon.ae', 'amazon.sa', 'amazon.co.uk'], names: /^(sess-)?at-(main|acb\w*)(-av)?$|^x-(main|acb\w*)(-av)?$/ },
   apple: { domain: 'apple.com', names: ['myacinfo', 'media-user-token'] },
   yango: { domain: 'yango.com', names: ['Session_id'] },
 };
@@ -346,7 +346,7 @@ async function streamLoginsNow() {
 }
 appHandle('stream:logins', () => streamLoginsNow());
 // The ad and adult address rules, for the page-side sweeper in webview-preload.js (it can't load files).
-ipcMain.handle('adblock:rules', () => ({ ad: PopupPolicy.AD_HOSTS.source, adult: PopupPolicy.ADULT_WORDS }));
+ipcMain.handle('adblock:rules', () => ({ ad: PopupPolicy.AD_HOSTS.source, adult: PopupPolicy.ADULT_WORDS, label: PopupPolicy.AD_LABEL.source, keep: PopupPolicy.KEEP_HOSTS.source }));
 appHandle('stream:forget', (_e, id) => { const map = loadStreamLogins(); delete map[id]; saveStreamLogins(map); return map; });
 
 // ---------- IPC ----------
@@ -776,13 +776,27 @@ appHandle('window:fs', () => win.isFullScreen());
 // Ads and trackers are blocked in the website profile with Ghostery's open-source engine and the
 // EasyList-based lists (kept on disk and refreshed online).
 function hostOf(u) { try { return new URL(u).hostname; } catch { return ''; } }
+function builtInAdFilters() {
+  const domains = PopupPolicy.AD_HOSTS.source.replace(/^\(\^\|\\\.\)\(|\)\$$/g, '').split('|')
+    .map((d) => d.replace(/\\\./g, '.').replace(/\\d\*/g, '')).filter((d) => /^[a-z0-9.-]+$/i.test(d));
+  return [
+    ...domains.map((d) => `||${d}^$third-party`),
+    '##.adsbygoogle', '##[id^="div-gpt-ad"]', '##[class*="popunder"]', '##[id*="popunder"]', '##.ad-container', '##.ad-banner', '##.ad-slot',
+    '##[data-ad-slot]', '##[class^="ad-overlay"]', '##iframe[src*="/ads/"]', '##a[href*="/aff_c?"]', '##a[href*="clickadu"]',
+  ].join('\n');
+}
 async function setupAdblock(ses) {
   // The full list: ads, trackers and the annoyance lists (pop-up overlays, "allow notifications" traps…).
   const store = (name) => ({ path: path.join(app.getPath('userData'), name), read: fs.promises.readFile, write: fs.promises.writeFile });
   try {
     let blocker;
     try { blocker = await ElectronBlocker.fromPrebuiltFull(fetch, store('adblock-full.bin')); }
-    catch { blocker = await ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, store('adblock.bin')); }
+    catch {
+      try { blocker = await ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, store('adblock.bin')); }
+      // Offline on the first run (no saved list yet): the list built into Sahra still blocks the known
+      // ad networks and the usual ad boxes, and the full lists are fetched again next start.
+      catch (e) { console.warn('Ad lists unavailable, using the built-in list:', e.message); blocker = ElectronBlocker.parse(builtInAdFilters()); }
+    }
     // Sign-in pages stay exactly as their sites made them: no blocked requests, no injected scripts or
     // styles. Google refuses to sign in ("This browser or app may not be secure") on a page that was altered.
     const SIGN_IN = /^(accounts\.google\.[a-z.]+|accounts\.youtube\.com|myaccount\.google\.com|appleid\.apple\.com|login\.live\.com|login\.microsoftonline\.com)$/;

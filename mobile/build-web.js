@@ -27,7 +27,7 @@ for (const f of fs.readdirSync(path.join(fontDir, 'files')).filter((f) => /-norm
 // Android-only pieces: the bridge (instead of Electron's preload), its styles, and the script that
 // runs inside website views.
 for (const f of ['android.js', 'android.css', 'webview-inject.js']) fs.copyFileSync(path.join(__dirname, f), path.join(out, f));
-fs.writeFileSync(path.join(out, 'version.js'), `window.SAHRA_VERSION = ${JSON.stringify(require(path.join(root, 'package.json')).version)};\n`);
+fs.writeFileSync(path.join(out, 'version.js'), `window.SAHRA_VERSION = ${JSON.stringify(process.env.SAHRA_VERSION || require(path.join(root, 'package.json')).version)};\n`);
 
 // The page: libraries from ./node_modules, and the Android pieces load before the app's own scripts.
 let html = fs.readFileSync(path.join(out, 'index.html'), 'utf8').replace(/\.\.\/node_modules\//g, 'node_modules/');

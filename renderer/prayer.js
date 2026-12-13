@@ -17,14 +17,63 @@
   const SOON_MS = 2 * 60e3; // heads-up this long before the adhan
   const LATE_MS = 5 * 60e3; // a break still starts this long after it (app opened or woke a little late)
 
-  // [id, English, Arabic, country, time zone, latitude, longitude]
-  const CITIES = [
-    ['cairo', 'Cairo', 'القاهرة', 'EG', 'Africa/Cairo', 30.0444, 31.2357],
-    ['alexandria', 'Alexandria', 'الإسكندرية', 'EG', 'Africa/Cairo', 31.2001, 29.9187],
-    ['giza', 'Giza', 'الجيزة', 'EG', 'Africa/Cairo', 30.0131, 31.2089],
-    ['mansoura', 'Mansoura', 'المنصورة', 'EG', 'Africa/Cairo', 31.0409, 31.3785],
-    ['asyut', 'Asyut', 'أسيوط', 'EG', 'Africa/Cairo', 27.1783, 31.1859],
-    ['aswan', 'Aswan', 'أسوان', 'EG', 'Africa/Cairo', 24.0889, 32.8998],
+  // Egypt first: every governorate's capital and the main cities, in the order people look for them.
+  // [id, English, Arabic, latitude, longitude, governorate (English), governorate (Arabic), other spellings]
+  const EGYPT = [
+    ['cairo', 'Cairo', 'القاهرة', 30.0444, 31.2357, 'Cairo', 'القاهرة', 'masr misr مصر'],
+    ['giza', 'Giza', 'الجيزة', 30.0131, 31.2089, 'Giza', 'الجيزة', 'gizeh'],
+    ['alexandria', 'Alexandria', 'الإسكندرية', 31.2001, 29.9187, 'Alexandria', 'الإسكندرية', 'alex اسكندريه'],
+    ['newcairo', 'New Cairo', 'القاهرة الجديدة', 30.0074, 31.4913, 'Cairo', 'القاهرة', 'tagamoa التجمع'],
+    ['helwan', 'Helwan', 'حلوان', 29.8414, 31.3008, 'Cairo', 'القاهرة', ''],
+    ['october', '6th of October', 'السادس من أكتوبر', 29.9285, 30.9188, 'Giza', 'الجيزة', 'october 6 6 اكتوبر'],
+    ['sheikhzayed', 'Sheikh Zayed', 'الشيخ زايد', 30.0444, 30.9760, 'Giza', 'الجيزة', 'zayed'],
+    ['newcapital', 'New Administrative Capital', 'العاصمة الإدارية الجديدة', 30.0200, 31.7600, 'Cairo', 'القاهرة', 'capital العاصمه'],
+    ['shubra', 'Shubra El Kheima', 'شبرا الخيمة', 30.1286, 31.2422, 'Qalyubia', 'القليوبية', 'shobra'],
+    ['banha', 'Banha', 'بنها', 30.4660, 31.1858, 'Qalyubia', 'القليوبية', 'benha'],
+    ['obour', 'El Obour', 'العبور', 30.2283, 31.4761, 'Qalyubia', 'القليوبية', 'obour'],
+    ['portsaid', 'Port Said', 'بورسعيد', 31.2653, 32.3019, 'Port Said', 'بورسعيد', 'bur said'],
+    ['suez', 'Suez', 'السويس', 29.9668, 32.5498, 'Suez', 'السويس', ''],
+    ['ismailia', 'Ismailia', 'الإسماعيلية', 30.5965, 32.2715, 'Ismailia', 'الإسماعيلية', ''],
+    ['damietta', 'Damietta', 'دمياط', 31.4165, 31.8133, 'Damietta', 'دمياط', 'dumyat'],
+    ['mansoura', 'Mansoura', 'المنصورة', 31.0409, 31.3785, 'Dakahlia', 'الدقهلية', ''],
+    ['mitghamr', 'Mit Ghamr', 'ميت غمر', 30.7167, 31.2588, 'Dakahlia', 'الدقهلية', ''],
+    ['zagazig', 'Zagazig', 'الزقازيق', 30.5877, 31.5020, 'Sharqia', 'الشرقية', 'sharkia'],
+    ['tenthramadan', '10th of Ramadan', 'العاشر من رمضان', 30.2961, 31.7432, 'Sharqia', 'الشرقية', '10 رمضان'],
+    ['bilbeis', 'Bilbeis', 'بلبيس', 30.4196, 31.5629, 'Sharqia', 'الشرقية', 'belbeis'],
+    ['tanta', 'Tanta', 'طنطا', 30.7865, 31.0004, 'Gharbia', 'الغربية', ''],
+    ['mahalla', 'El Mahalla El Kubra', 'المحلة الكبرى', 30.9697, 31.1669, 'Gharbia', 'الغربية', 'mahalla المحله'],
+    ['shibinelkom', 'Shibin El Kom', 'شبين الكوم', 30.5594, 31.0124, 'Monufia', 'المنوفية', 'shebin menoufia'],
+    ['kafrelsheikh', 'Kafr El Sheikh', 'كفر الشيخ', 31.1107, 30.9388, 'Kafr El Sheikh', 'كفر الشيخ', ''],
+    ['desouk', 'Desouk', 'دسوق', 31.1325, 30.6447, 'Kafr El Sheikh', 'كفر الشيخ', 'disuq'],
+    ['damanhur', 'Damanhur', 'دمنهور', 31.0341, 30.4682, 'Beheira', 'البحيرة', 'damanhour'],
+    ['kafreldawwar', 'Kafr El Dawwar', 'كفر الدوار', 31.1339, 30.1297, 'Beheira', 'البحيرة', ''],
+    ['faiyum', 'Faiyum', 'الفيوم', 29.3084, 30.8428, 'Faiyum', 'الفيوم', 'fayoum fayum'],
+    ['benisuef', 'Beni Suef', 'بني سويف', 29.0661, 31.0994, 'Beni Suef', 'بني سويف', 'bani sweif'],
+    ['minya', 'Minya', 'المنيا', 28.1099, 30.7503, 'Minya', 'المنيا', 'menia'],
+    ['mallawi', 'Mallawi', 'ملوي', 27.7314, 30.8417, 'Minya', 'المنيا', ''],
+    ['asyut', 'Asyut', 'أسيوط', 27.1783, 31.1859, 'Asyut', 'أسيوط', 'assiut'],
+    ['sohag', 'Sohag', 'سوهاج', 26.5591, 31.6957, 'Sohag', 'سوهاج', ''],
+    ['qena', 'Qena', 'قنا', 26.1551, 32.7160, 'Qena', 'قنا', 'kena'],
+    ['luxor', 'Luxor', 'الأقصر', 25.6872, 32.6396, 'Luxor', 'الأقصر', 'louxor'],
+    ['esna', 'Esna', 'إسنا', 25.2934, 32.5540, 'Luxor', 'الأقصر', ''],
+    ['aswan', 'Aswan', 'أسوان', 24.0889, 32.8998, 'Aswan', 'أسوان', ''],
+    ['komombo', 'Kom Ombo', 'كوم أمبو', 24.4527, 32.9286, 'Aswan', 'أسوان', ''],
+    ['edfu', 'Edfu', 'إدفو', 24.9781, 32.8732, 'Aswan', 'أسوان', 'idfu'],
+    ['hurghada', 'Hurghada', 'الغردقة', 27.2579, 33.8116, 'Red Sea', 'البحر الأحمر', 'ghardaqa'],
+    ['safaga', 'Safaga', 'سفاجا', 26.7292, 33.9365, 'Red Sea', 'البحر الأحمر', ''],
+    ['marsaalam', 'Marsa Alam', 'مرسى علم', 25.0676, 34.8790, 'Red Sea', 'البحر الأحمر', ''],
+    ['kharga', 'Kharga', 'الخارجة', 25.4390, 30.5586, 'New Valley', 'الوادي الجديد', 'wadi gedid'],
+    ['matrouh', 'Marsa Matrouh', 'مرسى مطروح', 31.3543, 27.2373, 'Matrouh', 'مطروح', 'matruh'],
+    ['alamein', 'El Alamein', 'العلمين', 30.8306, 28.9550, 'Matrouh', 'مطروح', 'new alamein'],
+    ['siwa', 'Siwa', 'سيوة', 29.2032, 25.5195, 'Matrouh', 'مطروح', ''],
+    ['arish', 'Arish', 'العريش', 31.1316, 33.7984, 'North Sinai', 'شمال سيناء', 'el arish'],
+    ['eltor', 'El Tor', 'الطور', 28.2366, 33.6224, 'South Sinai', 'جنوب سيناء', 'tur'],
+    ['sharm', 'Sharm El Sheikh', 'شرم الشيخ', 27.9158, 34.3300, 'South Sinai', 'جنوب سيناء', 'sharm'],
+    ['dahab', 'Dahab', 'دهب', 28.5000, 34.5130, 'South Sinai', 'جنوب سيناء', ''],
+  ].map(([id, en, ar, lat, lng, govEn, govAr, alt]) => ({ id, en, ar, cc: 'EG', tz: 'Africa/Cairo', lat, lng, govEn, govAr, alt }));
+
+  // Then the rest of the world, a country at a time. [id, English, Arabic, country, time zone, latitude, longitude]
+  const WORLD = [
     ['riyadh', 'Riyadh', 'الرياض', 'SA', 'Asia/Riyadh', 24.7136, 46.6753],
     ['mecca', 'Mecca', 'مكة المكرمة', 'SA', 'Asia/Riyadh', 21.3891, 39.8579],
     ['medina', 'Medina', 'المدينة المنورة', 'SA', 'Asia/Riyadh', 24.5247, 39.5692],
@@ -84,7 +133,38 @@
     ['toronto', 'Toronto', 'تورنتو', 'CA', 'America/Toronto', 43.6532, -79.3832],
     ['montreal', 'Montreal', 'مونتريال', 'CA', 'America/Toronto', 45.5017, -73.5673],
     ['sydney', 'Sydney', 'سيدني', 'AU', 'Australia/Sydney', -33.8688, 151.2093],
-  ].map(([id, en, ar, cc, tz, lat, lng]) => ({ id, en, ar, cc, tz, lat, lng }));
+  ].map(([id, en, ar, cc, tz, lat, lng]) => ({ id, en, ar, cc, tz, lat, lng, govEn: '', govAr: '', alt: '' }));
+  const CITIES = EGYPT.concat(WORLD);
+  const COUNTRIES = {
+    EG: ['Egypt', 'مصر'], SA: ['Saudi Arabia', 'السعودية'], AE: ['United Arab Emirates', 'الإمارات'], KW: ['Kuwait', 'الكويت'], QA: ['Qatar', 'قطر'],
+    BH: ['Bahrain', 'البحرين'], OM: ['Oman', 'عُمان'], YE: ['Yemen', 'اليمن'], JO: ['Jordan', 'الأردن'], PS: ['Palestine', 'فلسطين'], LB: ['Lebanon', 'لبنان'],
+    SY: ['Syria', 'سوريا'], IQ: ['Iraq', 'العراق'], SD: ['Sudan', 'السودان'], LY: ['Libya', 'ليبيا'], TN: ['Tunisia', 'تونس'], DZ: ['Algeria', 'الجزائر'],
+    MA: ['Morocco', 'المغرب'], MR: ['Mauritania', 'موريتانيا'], SO: ['Somalia', 'الصومال'], DJ: ['Djibouti', 'جيبوتي'], TR: ['Turkey', 'تركيا'], IR: ['Iran', 'إيران'],
+    PK: ['Pakistan', 'باكستان'], MY: ['Malaysia', 'ماليزيا'], SG: ['Singapore', 'سنغافورة'], ID: ['Indonesia', 'إندونيسيا'], GB: ['United Kingdom', 'بريطانيا'],
+    FR: ['France', 'فرنسا'], DE: ['Germany', 'ألمانيا'], NL: ['Netherlands', 'هولندا'], BE: ['Belgium', 'بلجيكا'], SE: ['Sweden', 'السويد'], IT: ['Italy', 'إيطاليا'],
+    ES: ['Spain', 'إسبانيا'], US: ['United States', 'أمريكا'], CA: ['Canada', 'كندا'], AU: ['Australia', 'أستراليا'],
+  };
+  function countryName(cc, lang) { const n = COUNTRIES[cc]; return n ? (lang === 'ar' ? n[1] : n[0]) : cc; }
+
+  /** For matching what someone types: Arabic hamza forms, taa marbuta, alef maqsura and diacritics folded;
+   *  Latin accents and case dropped; punctuation becomes a space so words don't run together. */
+  function norm(text) {
+    return String(text || '').toLowerCase().normalize('NFKD')
+      .replace(/[\u064B-\u065F\u0670\u0640\u0300-\u036f]/g, '')
+      .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  }
+  const HAY = new Map(CITIES.map((c) => [c.id, [c.en, c.ar, c.govEn, c.govAr, c.alt, ...(COUNTRIES[c.cc] || [])].map(norm).join('|')]));
+  /** The cities that match what was typed (city, governorate, country or another spelling), Egypt first.
+   *  An empty search gives every city. Arabic "القاهره" and "قاهرة" both find Cairo. */
+  function searchCities(query) {
+    const words = String(query || '').split(/\s+/).map((w) => norm(w.replace(/^(ال|el-?|al-?)/i, ''))).filter(Boolean);
+    if (!words.length) return CITIES.slice();
+    const hits = CITIES.filter((c) => words.every((w) => HAY.get(c.id).includes(w)));
+    // Names that start with what was typed come first, keeping Egypt-first order otherwise.
+    const starts = (c) => [c.en, c.ar].some((n) => norm(n).startsWith(words[0]) || norm(n.replace(/^(ال|el |al )/i, '')).startsWith(words[0]));
+    return hits.filter(starts).concat(hits.filter((c) => !starts(c)));
+  }
   const BY_ID = new Map(CITIES.map((c) => [c.id, c]));
 
   // Methods the host can choose; 'Morocco' is the Ministry's 19° / 17° (no preset in adhan).
@@ -150,5 +230,5 @@
   function prayerName(name, lang) { return (LABELS[lang] || LABELS.en)[name] || LABELS.en[name] || name; }
   function cityName(id, lang) { const c = city(id); return lang === 'ar' ? c.ar : c.en; }
 
-  return { NAMES, CITIES, METHODS, SOON_MS, LATE_MS, cityFromTz, methodFor, city, timesFor, around, dueEvent, prayerName, cityName };
+  return { NAMES, CITIES, COUNTRIES, METHODS, SOON_MS, LATE_MS, cityFromTz, methodFor, city, timesFor, around, dueEvent, prayerName, cityName, countryName, norm, searchCities };
 });

@@ -343,6 +343,8 @@ Object.assign(I18N.en, { 'sl.addHere': 'Add a link here', 'sl.addHerePh': 'Paste
 Object.assign(I18N.ar, { 'web.closeTab': 'إغلاق التبويب', 'web.tabsFull': 'فيه ٨ تبويبات مفتوحة. اقفل واحد عشان تفتح غيره.' });
 Object.assign(I18N.en, { 'web.closeTab': 'Close tab', 'web.tabsFull': '8 tabs are open. Close one to open another.' });
 
+Object.assign(I18N.ar, { 'prayer.searchCity': 'ابحث باسم المدينة أو المحافظة', 'prayer.noCity': 'مفيش مدينة بالاسم ده', 'prayer.today': 'مواقيت النهارده' });
+Object.assign(I18N.en, { 'prayer.searchCity': 'Search by city or governorate', 'prayer.noCity': 'No city by that name', 'prayer.today': "Today's times" });
 // What's new (renderer/whatsnew.js)
 Object.assign(I18N.ar, { 'wn.title': 'الجديد في سهرة', 'wn.version': 'الإصدار {v}', 'wn.ok': 'تمام', 'wn.show': 'ما الجديد' });
 Object.assign(I18N.en, { 'wn.title': "What's new in Sahra", 'wn.version': 'Version {v}', 'wn.ok': 'Got it', 'wn.show': "What's new" });
