@@ -346,5 +346,7 @@ Object.assign(I18N.en, { 'web.closeTab': 'Close tab', 'web.tabsFull': '8 tabs ar
 Object.assign(I18N.ar, { 'prayer.searchCity': 'ابحث باسم المدينة أو المحافظة', 'prayer.noCity': 'مفيش مدينة بالاسم ده', 'prayer.today': 'مواقيت النهارده' });
 Object.assign(I18N.en, { 'prayer.searchCity': 'Search by city or governorate', 'prayer.noCity': 'No city by that name', 'prayer.today': "Today's times" });
 // What's new (renderer/whatsnew.js)
-Object.assign(I18N.ar, { 'wn.title': 'الجديد في سهرة', 'wn.version': 'الإصدار {v}', 'wn.ok': 'تمام', 'wn.show': 'ما الجديد' });
-Object.assign(I18N.en, { 'wn.title': "What's new in Sahra", 'wn.version': 'Version {v}', 'wn.ok': 'Got it', 'wn.show': "What's new" });
+Object.assign(I18N.ar, { 'wn.title': 'إيه الجديد؟', 'wn.version': 'الإصدار {v}', 'wn.ok': 'تمام', 'wn.show': 'ما الجديد',
+  'wn.next': 'التالي', 'wn.prev': 'السابق', 'wn.skip': 'تخطي', 'wn.count': '{i} من {n}', 'wn.oneByOne': 'واحد واحد', 'wn.all': 'كلهم مرة واحدة', 'wn.goTo': 'التحديث {i}' });
+Object.assign(I18N.en, { 'wn.title': "What's new?", 'wn.version': 'Version {v}', 'wn.ok': 'Got it', 'wn.show': "What's new",
+  'wn.next': 'Next', 'wn.prev': 'Previous', 'wn.skip': 'Skip', 'wn.count': '{i} of {n}', 'wn.oneByOne': 'One by one', 'wn.all': 'All at once', 'wn.goTo': 'Update {i}' });

@@ -1,6 +1,8 @@
 /* "What's new": once after each update, a card for each change with a small animation, in the app's language.
  * Shown again from Settings > About. A fresh install of a release sees nothing (there is nothing "new" to it);
  * every new test build shows it once.
+ * It counts as seen only once the person closes it (markSeen), so a start that never got to show it
+ * (the app closed early, the screen covered) shows it again next time.
  * Add an entry to NOTES with every version that people should hear about.
  */
 const WhatsNew = (() => {
@@ -62,7 +64,8 @@ const WhatsNew = (() => {
   }
 
   /**
-   * Decide with real storage, and remember the version either way.
+   * Decide with real storage. When the cards are not due, the version is remembered now; when they are,
+   * it is remembered by markSeen once the person has closed them.
    * A test build (0.6.0-test.4) opens the cards once per build, even on a new install, so each new test
    * build shows its notes. A release opens them once after an update, and not again after its own test build.
    */
@@ -79,15 +82,21 @@ const WhatsNew = (() => {
     const remember = () => { try { store.setItem(SEEN_KEY, full); } catch {} };
     if (full !== ver) { // a test build
       const show = !!NOTES[ver] && seen !== full;
-      remember();
+      if (!show) remember();
       return show;
     }
     const show = shouldShow({ seen, current: ver, hasData });
-    if (!seen || compare(ver, base(seen)) > 0) remember();
+    if (!show && (!seen || compare(ver, base(seen)) > 0)) remember();
     return show;
   }
 
-  const api = { NOTES, SEEN_KEY, base, compare, notesFor, shouldShow, check };
+  /** The person closed the cards for this version: don't open them by themselves again. */
+  function markSeen(current, storage) {
+    const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (store && current) try { store.setItem(SEEN_KEY, String(current)); } catch {}
+  }
+
+  const api = { NOTES, SEEN_KEY, base, compare, notesFor, shouldShow, check, markSeen };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();

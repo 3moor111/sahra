@@ -39,9 +39,11 @@ test('fresh install: nothing shown, version remembered', () => {
   assert.equal(s._data[W.SEEN_KEY], current);
 });
 
-test('upgrade from a version before this screen (data, no seen version): shown once', () => {
+test('upgrade from a version before this screen (data, no seen version): shown until closed, then not', () => {
   const s = storage({ 'sahra.settings': '{}' });
   assert.equal(W.check(current, s), true);
+  assert.equal(W.check(current, s), true); // never closed (the app quit before it showed): shown again
+  W.markSeen(current, s);
   assert.equal(W.check(current, s), false);
 });
 
@@ -62,6 +64,8 @@ test('a test build (0.6.0-test.3) shows the notes of 0.6.0, once', () => {
   assert.deepEqual(W.notesFor(current + '-test.3', 'en'), W.notesFor(current, 'en'));
   const s = storage({ [W.SEEN_KEY]: '0.5.4' });
   assert.equal(W.check(current + '-test.3', s), true);
+  assert.equal(s._data[W.SEEN_KEY], '0.5.4'); // not seen until the person closes it
+  W.markSeen(current + '-test.3', s);
   assert.equal(s._data[W.SEEN_KEY], current + '-test.3');
   assert.equal(W.check(current + '-test.3', s), false); // same build opened again
   assert.equal(W.check(current, s), false); // the real release after the test build: already seen
@@ -70,6 +74,8 @@ test('a test build (0.6.0-test.3) shows the notes of 0.6.0, once', () => {
 test('every new test build shows the cards once, even a fresh install', () => {
   const s = storage({ [W.SEEN_KEY]: current + '-test.3' });
   assert.equal(W.check(current + '-test.4', s), true);
+  W.markSeen(current + '-test.4', s);
   assert.equal(W.check(current + '-test.4', s), false);
+  assert.equal(W.check(current + '-test.5', s), true);
   assert.equal(W.check(current + '-test.5', storage({})), true);
 });
