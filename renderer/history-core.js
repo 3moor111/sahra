@@ -105,6 +105,23 @@ const HistoryCore = {
       .filter((h) => cat === 'all' || HistoryCore.category(h) === cat);
   },
 
+  /** Titles to base suggestions on: IPTV films and series watched lately (finished ones count too),
+   *  newest first, one per title, live channels left out. → [{ kind: 'movies' | 'series', title }] */
+  suggestSeeds(rows, max = 4) {
+    const out = [];
+    for (const r of HistoryCore.dedupe((rows || []).filter((h) => h && h.title))) {
+      const src = r.source || {};
+      if (r.kind !== 'iptv' || src.live || src.streamType === 'live') continue;
+      const series = src.streamType === 'episode' || src.streamType === 'series';
+      const name = series ? (src.seriesName || (HistoryCore.parseEpisodeTitle(r.title) || {}).name || src.title || r.title) : (src.title || r.title);
+      const title = HistoryCore.cleanName(name);
+      if (!title || out.some((o) => o.title.toLowerCase() === title.toLowerCase())) continue;
+      out.push({ kind: series ? 'series' : 'movies', title });
+      if (out.length >= max) break;
+    }
+    return out;
+  },
+
   /** Episodes of a series in watching order: [{ season, ep }] from Xtream's { '1': [...], '2': [...] }. */
   EPS_MAX: 200,
 

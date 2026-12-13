@@ -446,14 +446,14 @@ const App = {
     const h = HistoryCore.visible(Account.history)[0];
     const img = h ? h.source?.image || h.source?.art || '' : '';
     const pct = h?.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
-    const sig = JSON.stringify([lang, h?.key, h?.title, img, Math.round(pct)]);
+    const sig = JSON.stringify([lang, h?.key, h?.title, img, Math.round(pct), this.iptv?.acc.id || '', this.iptvReady === this.iptv?.acc.id]);
     if (sig === this.featSig) return;
+    const sameTitle = this.featKey && h && this.featKey === HistoryCore.groupKey(h);
     this.featSig = sig;
-    const hero = $('#homeHero'), feat = $('#homeFeature'), slot = $('#homeResume'), art = $('#homeArt'), poster = $('#homePoster');
+    this.featKey = h ? HistoryCore.groupKey(h) : null;
+    const hero = $('#homeHero'), feat = $('#homeFeature'), slot = $('#homeResume'), art = $('#homeArt');
     hero.classList.toggle('empty', !h);
-    hero.classList.remove('has-poster');
-    art.classList.remove('on', 'wide');
-    poster.classList.add('hidden');
+    if (!sameTitle) art.classList.remove('on', 'wide', 'tall');
     if (!h) { feat.replaceChildren(); slot.replaceChildren(); return; }
     const name = HistoryCore.displayTitle(h, lang);
     feat.replaceChildren(
@@ -462,23 +462,122 @@ const App = {
         pct ? el('i', { class: 'home-bar', 'aria-hidden': 'true' }, el('i', { style: `width:${pct}%` })) : null,
         pct ? el('span', { class: 'home-pct' }, `${Math.round(pct)}%`) : null));
     slot.replaceChildren(el('button', { class: 'btn btn-primary btn-lg home-resume', type: 'button', onclick: () => this.resume(h) }, icon('i-play'), t('home.resume')));
-    if (!img) return;
-    const probe = new Image();
-    probe.onload = () => {
+    // The picture behind it: a wide scene of the title when the playlist or TMDB has one (sharp, full width),
+    // else its own picture; a tall poster stands sharp at the end side and fades into the screen.
+    const size = (url) => new Promise((done) => {
+      if (!url) return done(null);
+      const p = new Image();
+      p.onload = () => done({ w: p.naturalWidth, h: p.naturalHeight });
+      p.onerror = () => done(null);
+      p.src = url;
+    });
+    const show = (url, wide) => {
       if (this.featSig !== sig) return; // something newer took the hero meanwhile
-      const wide = probe.naturalWidth >= probe.naturalHeight * 1.3;
-      art.style.setProperty('--feat-img', `url("${img.replace(/"/g, '%22')}")`);
+      art.style.setProperty('--feat-img', `url("${url.replace(/"/g, '%22')}")`);
       art.classList.add('on');
       art.classList.toggle('wide', wide);
-      if (!wide) { poster.style.backgroundImage = `url("${img.replace(/"/g, '%22')}")`; poster.classList.remove('hidden'); hero.classList.add('has-poster'); }
+      art.classList.toggle('tall', !wide);
     };
-    probe.src = img;
+    (async () => {
+      const scene = await this.featureBackdrop(h).catch(() => '');
+      if (this.featSig !== sig) return;
+      if (scene && await size(scene)) return show(scene, true);
+      const dims = await size(img);
+      if (dims) show(img, dims.w >= dims.h * 1.3);
+    })();
+  },
+
+  /** A wide scene for a title on the start screen: the playlist's own backdrop (Xtream has one for most
+   *  films and series), else TMDB's. '' for live channels and anything that isn't from IPTV. */
+  async featureBackdrop(h) {
+    const s = h.source || {};
+    if (h.kind !== 'iptv' || s.live || s.streamType === 'live') return '';
+    this.artCache = this.artCache || new Map();
+    const key = HistoryCore.groupKey(h);
+    if (this.artCache.has(key)) return this.artCache.get(key);
+    let url = '';
+    const ours = this.iptv && hostOf(this.iptv.acc.server || '') === s.host;
+    if (ours) {
+      try {
+        const info = s.streamType === 'movies' ? await this.iptv.vodInfo(s.streamId) : s.seriesId ? (await this.iptv.seriesInfo(s.seriesId)).info : null;
+        const bd = info && (Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path);
+        if (bd && /^https?:/i.test(bd)) url = bd;
+      } catch { /* the provider may not have it; TMDB next */ }
+    }
+    if (!url) {
+      const seed = HistoryCore.suggestSeeds([h], 1)[0];
+      const hit = seed ? await Ratings.findTitle(seed.kind, seed.title).catch(() => null) : null;
+      url = hit?.backdrop || '';
+    }
+    if (url || ours) this.artCache.set(key, url); // without the playlist yet, ask again once it's there
+    return url;
+  },
+
+  /** Suggested for you, under Continue watching: titles like the IPTV films and series watched lately
+   *  (TMDB's recommendations for them; what's popular when there's nothing to go on yet).
+   *  First row: the ones in the playlist, which open its page. Second row: the ones on the platforms
+   *  in the app, each marked with where it is; they open the info page with "Where to watch". */
+  async renderSuggest() {
+    const box = $('#homeSuggest');
+    if (!box) return;
+    if (!Ratings.tmdbReady()) { this.suggestSig = null; box.replaceChildren(); return; }
+    const lang = settings.get().lang;
+    const tl = lang === 'ar' ? 'ar' : 'en';
+    const seeds = HistoryCore.suggestSeeds(Account.history, 3);
+    const sig = JSON.stringify([lang, this.iptv?.acc.id || '', this.iptvReady === this.iptv?.acc.id, seeds]);
+    if (sig === this.suggestSig) return;
+    this.suggestSig = sig;
+    const live = () => this.suggestSig === sig && box.isConnected;
+    const lists = [];
+    let because = '';
+    for (const seed of seeds) {
+      const hit = await Ratings.findTitle(seed.kind, seed.title).catch(() => null);
+      if (!live()) return;
+      if (!hit) continue;
+      const recs = await Ratings.recommendations(seed.kind, hit.tmdbId, tl);
+      if (!live()) return;
+      if (recs.length) { lists.push(recs); because = because || hit.title || seed.title; }
+    }
+    if (lists.reduce((n, l) => n + l.length, 0) < 8) {
+      for (const kind of ['series', 'movies']) lists.push((await Ratings.fetchTrending(kind, tl).catch(() => null)) || []);
+      if (!live()) return;
+    }
+    const watched = (Account.history || []).map((r) => HistoryCore.cleanName((r.source && r.source.seriesName) || (HistoryCore.parseEpisodeTitle(r.title) || {}).name || r.title));
+    const pool = Ratings.interleave(lists, [...seeds.map((x) => x.title), ...watched], 32);
+    const inList = [], rest = [];
+    for (const tm of pool) {
+      const match = this.iptv && inList.length < 16 ? await this.findInPlaylist(tm.kind, tm).catch(() => null) : null;
+      if (!live()) return;
+      if (match) inList.push({ tm, match }); else if (rest.length < 16) rest.push(tm);
+      await new Promise((r) => setTimeout(r)); // a big playlist: let the screen breathe between titles
+    }
+    const onPlatforms = (await Promise.all(rest.map(async (tm) => {
+      const type = tm.kind === 'series' ? 'tv' : 'movie';
+      const prov = await Ratings.tmdbJson(`${type}/${tm.tmdbId}/watch/providers`).catch(() => null);
+      const p = PLATFORMS.find((x) => x.id === WhereCore.platformsFrom(prov).ids[0]);
+      return p ? { tm, platform: p } : null;
+    }))).filter(Boolean).slice(0, 14);
+    if (!live()) return;
+    const go = (fn) => { if (this.screen !== 'iptv') this.go('iptv'); fn(); };
+    const card = (tm, i, img, tag, open) => el('button', { class: 'sg-card', type: 'button', title: tm.title, style: `--i:${i}`, onclick: open },
+      el('span', { class: 'sg-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' }, img ? null : tm.title, tag ? el('span', { class: 'sg-tag' }, tag) : null),
+      el('b', {}, tm.title),
+      el('small', {}, [t(tm.kind === 'series' ? 'where.series' : 'where.movie'), tm.year].filter(Boolean).join(' · ')));
+    const row = (title, why, cards) => el('section', { class: 'sg-row' },
+      el('div', { class: 'cw-head' }, el('h3', {}, title, why ? el('span', { class: 'sg-why' }, why) : null)),
+      el('div', { class: 'cw-row' }, cards));
+    const why = seeds.length && because ? t('sg.because', { t: because }) : t('sg.popular');
+    const out = [];
+    if (inList.length) out.push(row(t('sg.iptv'), why, inList.map(({ tm, match }, i) => card(tm, i, tm.poster || match.logo, '', () => go(() => this.openDetail(match))))));
+    if (onPlatforms.length) out.push(row(t('sg.platforms'), t('sg.platformsWhy'), onPlatforms.map(({ tm, platform }, i) => card(tm, i, tm.poster, platform.name, () => go(() => this.openTrendingInfo(tm))))));
+    box.replaceChildren(...out);
   },
 
   /** Start screen: a "Continue watching" row, like the streaming apps, one click to carry on.
    *  Each card has its own remove button; "Clear all" asks first. Both can be undone. */
   renderSideRecent() {
     this.renderHomeFeature();
+    this.renderSuggest();
     const box = $('#sideRecent');
     const lang = settings.get().lang;
     const all = HistoryCore.visible(Account.history);
@@ -721,7 +820,7 @@ const App = {
     if (!acc) { this.iptv = null; return; }
     localStorage.setItem('sahra.active', acc.id);
     this.iptv = new IPTV(acc);
-    this.iptv.login().then((r) => { this.accInfo = r; this.loadStartBackdrop(); }).catch((e) => (this.accInfo = { error: e.message }));
+    this.iptv.login().then((r) => { this.accInfo = r; this.iptvReady = acc.id; this.loadStartBackdrop(); if (this.screen === 'menu') { this.renderHomeFeature(); this.renderSuggest(); } }).catch((e) => (this.accInfo = { error: e.message }));
     if (this.screen === 'iptv') this.setTab(this.tab);
   },
 

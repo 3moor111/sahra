@@ -256,7 +256,7 @@ const Ratings = (() => {
           scoreMatch(normalizeTitle(title), normalizeTitle(info.title), year, info.year),
           scoreMatch(normalizeTitle(title), normalizeTitle(info.latin), year, info.year),
         );
-        if (s > bestScore) { bestScore = s; best = { ...info, tmdbId: r.id }; }
+        if (s > bestScore) { bestScore = s; best = { ...info, tmdbId: r.id, backdropPath: r.backdrop_path || null, posterPath: r.poster_path || null }; }
       }
       // Results exist but none scored high enough: another language won't fix a bad title match.
       return bestScore >= 70 ? best : null;
@@ -283,6 +283,51 @@ const Ratings = (() => {
     const rating = await ratingFor(kind, imdbId);
     if (rating == null) return null;
     return { imdb: rating, votes: null, source: 'tmdb', imdbId, name: hit.latin || hit.title };
+  }
+
+  /** A playlist title's TMDB entry for the start screen: { tmdbId, title, year, backdrop, poster } or null.
+   *  Asked once per title per session; only the cleaned title and year are sent. */
+  const titleSeen = new Map();
+  function findTitle(kind, name, year) {
+    const key = `${kind}|${name}|${year || ''}`;
+    if (!titleSeen.has(key)) {
+      const p = (async () => {
+        const { title: clean, year: y } = cleanTitle(name);
+        if (!clean || !tmdbReady()) return null;
+        const hit = await tmdbSearch(kind, clean, year || y);
+        return hit ? { ...hit, kind, backdrop: tmdbImage(hit.backdropPath, 'w1280'), poster: tmdbImage(hit.posterPath) } : null;
+      })();
+      p.catch(() => titleSeen.delete(key)); // a network error may work next time
+      titleSeen.set(key, p);
+    }
+    return titleSeen.get(key);
+  }
+
+  /** TMDB's "if you liked this" list for a title, as trending-style items. [] on any failure. */
+  async function recommendations(kind, tmdbId, lang) {
+    if (!tmdbId || !tmdbReady()) return [];
+    const type = kind === 'series' ? 'tv' : 'movie';
+    let json = null;
+    try { json = await tmdbJson(`${type}/${tmdbId}/recommendations`, `language=${lang === 'ar' ? 'ar' : 'en-US'}`); } catch { json = null; }
+    return ((json && json.results) || []).map((r) => normalizeTrending(kind, r)).filter((i) => i.title && i.poster);
+  }
+
+  /** Several suggestion lists → one, taking from each in turn (so one title can't fill the row), with no
+   *  title twice and none whose name is in skip (titles already watched). */
+  function interleave(lists, skip = [], max = 30) {
+    const seen = new Set(), names = new Set((skip || []).map((n) => normalizeTitle(n)).filter(Boolean));
+    const out = [], ls = (lists || []).map((l) => (Array.isArray(l) ? l : []));
+    for (let i = 0; out.length < max && ls.some((l) => i < l.length); i++) {
+      for (const l of ls) {
+        const it = l[i];
+        if (!it || out.length >= max) continue;
+        const id = `${it.kind}:${it.tmdbId || normalizeTitle(it.title)}`;
+        if (seen.has(id) || names.has(normalizeTitle(it.title)) || (it.originalTitle && names.has(normalizeTitle(it.originalTitle)))) continue;
+        seen.add(id);
+        out.push(it);
+      }
+    }
+    return out;
   }
 
   /* ---------- OMDb vote counts (optional key) ---------- */
@@ -340,7 +385,7 @@ const Ratings = (() => {
   const TMDB_IMG = 'https://image.tmdb.org/t/p/w500';
   let trendMemCache = null; // fallback when localStorage is unavailable
 
-  function tmdbImage(path) { return path ? `${TMDB_IMG}${path}` : ''; }
+  function tmdbImage(path, size) { return path ? (size ? `https://image.tmdb.org/t/p/${size}${path}` : `${TMDB_IMG}${path}`) : ''; }
 
   /** 'ar' | 'en' — the stored row choice, else the app language, else 'en'. */
   function trendingLang() {
@@ -699,7 +744,7 @@ const Ratings = (() => {
     letterboxdSlug, letterboxdCandidates, verifyLetterboxd,
     formatVotes, tmdbKey, omdbKey, tmdbReady, tmdbUrl, tmdbJson, proxyBase,
     fetchTrending, trendingUrl, trendingLang, setTrendingLang, tmdbImage,
-    normalizeTrending, matchPlaylistItem, genreNames,
+    normalizeTrending, matchPlaylistItem, genreNames, findTitle, recommendations, interleave,
     trendCacheKey, trendCacheGet, trendCacheSet, TREND_TTL_MS,
     cleanTitle, normalizeTitle, scoreMatch, pickBest,
     cacheKey, cacheGet, cacheSet,

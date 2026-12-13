@@ -77,3 +77,16 @@ test('the episode list stays short', () => {
   assert.strictEqual(eps[0][0], '20');
   assert.strictEqual(eps[eps.length - 1][0], String(HistoryCore.EPS_MAX + 19));
 });
+
+test('suggestSeeds: IPTV films and series, newest first, one each, no live channels', () => {
+  const rows = [
+    { key: 'a', kind: 'iptv', title: 'Anbar El Mout S01E05', source: { kind: 'iptv', host: 'h', streamType: 'episode', seriesId: '9', seriesName: 'عنبر الموت', season: 1, episode: 5 } },
+    { key: 'b', kind: 'iptv', title: 'MBC Drama', source: { kind: 'iptv', host: 'h', streamType: 'live', live: true } },
+    { key: 'c', kind: 'iptv', title: 'Some Film (2024)', source: { kind: 'iptv', host: 'h', streamType: 'movies', streamId: 3, title: 'Some Film (2024)' } },
+    { key: 'd', kind: 'web', title: 'youtube.com', source: { kind: 'web', url: 'https://www.youtube.com' } },
+    { key: 'e', kind: 'iptv', title: 'Anbar El Mout S01E04', source: { kind: 'iptv', host: 'h', streamType: 'episode', seriesId: '9', seriesName: 'عنبر الموت', season: 1, episode: 4 } },
+  ];
+  assert.deepEqual(H.suggestSeeds(rows), [{ kind: 'series', title: 'عنبر الموت' }, { kind: 'movies', title: 'Some Film (2024)' }]);
+  assert.equal(H.suggestSeeds(rows, 1).length, 1);
+  assert.deepEqual(H.suggestSeeds([]), []);
+});

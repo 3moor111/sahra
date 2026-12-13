@@ -254,3 +254,18 @@ test('Arabic title resolves to the direct Letterboxd page via its English title 
     assert.equal(await R.resolveLetterboxd('الفيل الأزرق', '2014'), 'https://letterboxd.com/film/the-blue-elephant-2014/');
   });
 });
+
+test('interleave takes from each list in turn, drops repeats and watched titles', () => {
+  const a = [{ kind: 'series', tmdbId: 1, title: 'One' }, { kind: 'series', tmdbId: 2, title: 'Two' }];
+  const b = [{ kind: 'series', tmdbId: 1, title: 'One' }, { kind: 'movies', tmdbId: 3, title: 'Three' }, { kind: 'movies', tmdbId: 4, title: 'Anbar El Mout' }];
+  const out = R.interleave([a, b], ['anbar el mout'], 10);
+  assert.deepEqual(out.map((x) => x.tmdbId), [1, 2, 3]);
+  assert.equal(R.interleave([a, b], [], 2).length, 2);
+  assert.deepEqual(R.interleave([], [], 5), []);
+});
+
+test('tmdbImage takes an optional size', () => {
+  assert.equal(R.tmdbImage('/x.jpg'), 'https://image.tmdb.org/t/p/w500/x.jpg');
+  assert.equal(R.tmdbImage('/x.jpg', 'w1280'), 'https://image.tmdb.org/t/p/w1280/x.jpg');
+  assert.equal(R.tmdbImage(null, 'w1280'), '');
+});
