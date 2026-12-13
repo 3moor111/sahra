@@ -433,9 +433,52 @@ const App = {
     for (const f of incoming) strip.append(el('button', { class: 'f', type: 'button', onclick: () => Account.acceptFriend(f.id).catch((e) => toast(e.message)) }, avatar({ name: f.display_name, color: f.color }, 'avatar-sm'), `${f.display_name} · ${t('friend.accept')}`));
   },
 
+  /** Where a history entry came from, in a word: the site, YouTube, IPTV, Music, Any link or Video file. */
+  sourceLabel(h) {
+    return h.source?.site ? h.source.site : h.source?.yt ? 'YouTube' : { iptv: 'IPTV', youtube: 'YouTube', music: t('card.musicT'), web: t('card.linkT') }[h.kind] || t('card.fileT');
+  },
+
+  /** Start screen hero: the last thing watched fills the top like a film poster, with Continue under its title.
+   *  A wide picture covers the top; a tall one (a poster) stands at the side over a soft copy of itself.
+   *  With nothing watched yet, the greeting takes its place over the playlist backdrop. */
+  renderHomeFeature() {
+    const lang = settings.get().lang;
+    const h = HistoryCore.visible(Account.history)[0];
+    const img = h ? h.source?.image || h.source?.art || '' : '';
+    const pct = h?.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
+    const sig = JSON.stringify([lang, h?.key, h?.title, img, Math.round(pct)]);
+    if (sig === this.featSig) return;
+    this.featSig = sig;
+    const hero = $('#homeHero'), feat = $('#homeFeature'), slot = $('#homeResume'), art = $('#homeArt'), poster = $('#homePoster');
+    hero.classList.toggle('empty', !h);
+    hero.classList.remove('has-poster');
+    art.classList.remove('on', 'wide');
+    poster.classList.add('hidden');
+    if (!h) { feat.replaceChildren(); slot.replaceChildren(); return; }
+    const name = HistoryCore.displayTitle(h, lang);
+    feat.replaceChildren(
+      el('h2', { class: 'home-title', title: name }, name),
+      el('p', { class: 'home-meta' }, el('span', {}, this.sourceLabel(h)),
+        pct ? el('i', { class: 'home-bar', 'aria-hidden': 'true' }, el('i', { style: `width:${pct}%` })) : null,
+        pct ? el('span', { class: 'home-pct' }, `${Math.round(pct)}%`) : null));
+    slot.replaceChildren(el('button', { class: 'btn btn-primary btn-lg home-resume', type: 'button', onclick: () => this.resume(h) }, icon('i-play'), t('home.resume')));
+    if (!img) return;
+    const probe = new Image();
+    probe.onload = () => {
+      if (this.featSig !== sig) return; // something newer took the hero meanwhile
+      const wide = probe.naturalWidth >= probe.naturalHeight * 1.3;
+      art.style.setProperty('--feat-img', `url("${img.replace(/"/g, '%22')}")`);
+      art.classList.add('on');
+      art.classList.toggle('wide', wide);
+      if (!wide) { poster.style.backgroundImage = `url("${img.replace(/"/g, '%22')}")`; poster.classList.remove('hidden'); hero.classList.add('has-poster'); }
+    };
+    probe.src = img;
+  },
+
   /** Start screen: a "Continue watching" row, like the streaming apps, one click to carry on.
    *  Each card has its own remove button; "Clear all" asks first. Both can be undone. */
   renderSideRecent() {
+    this.renderHomeFeature();
     const box = $('#sideRecent');
     const lang = settings.get().lang;
     const all = HistoryCore.visible(Account.history);
@@ -485,7 +528,7 @@ const App = {
           img ? null : el('span', { class: 'ph' }, shortLabel(name)),
           el('span', { class: 'cw-play', 'aria-hidden': 'true' }, icon('i-play')),
           pct ? el('i', { class: 'cw-bar' }, el('i', { style: `width:${pct}%` })) : null),
-        el('span', { class: 'cw-text' }, el('b', {}, name), el('small', {}, h.source?.site ? h.source.site : h.source?.yt ? 'YouTube' : { iptv: 'IPTV', youtube: 'YouTube', music: t('card.musicT'), web: t('card.linkT') }[h.kind] || t('card.fileT')))),
+        el('span', { class: 'cw-text' }, el('b', {}, name), el('small', {}, this.sourceLabel(h)))),
       el('button', { class: 'cw-remove', type: 'button', title: t('cw.remove'), 'aria-label': `${t('cw.remove')}: ${name}`, onclick: () => this.removeRecent(h, item) }, icon('i-x')));
       return item;
     })));

@@ -9,8 +9,7 @@ html.android ::-webkit-scrollbar { display: none; }
 /* ---------- Touch: no sticky hover effects, bigger targets ---------- */
 @media (hover: none) {
   html.touch #s-menu .card:hover:not(:focus-visible), html.touch .cw-card:hover .cw-img, html.touch .channel-card:hover .channel-img { transform: none; box-shadow: none; }
-  html.touch #s-menu .card:hover:not(:focus-visible)::before { opacity: .22; }
-  html.touch #s-menu .card:hover:not(:focus-visible) .card-art { transform: none; }
+  html.touch #s-menu .card:hover:not(:focus-visible) { border-color: color-mix(in srgb, var(--c1) 38%, transparent); }
   html.touch #s-menu .card:active { transform: scale(.97); }
   html.touch .cw-play { opacity: 0; }
 }
@@ -27,24 +26,35 @@ html.touch .vp[data-skip="fwd"]::after { right: 0; }
 
 /* ---------- Phones (narrow screens) ---------- */
 @media (max-width: 600px) {
-  /* Start screen */
-  #s-menu .start { gap: 18px; padding: calc(env(safe-area-inset-top) + 64px) 16px 24px; }
-  #s-menu .big-logo { width: 76px; height: 76px; }
-  #s-menu .wordmark { font-size: 36px; }
+  /* Start screen: picture and title, then the ways to watch as four tiles and three tiles */
+  #s-menu .start { padding: env(safe-area-inset-top) 16px 24px; }
+  .home-top { height: 60px; }
+  #s-menu .big-logo { width: 28px; height: 28px; }
+  #s-menu .wordmark { font-size: 19px; }
+  #s-menu .start-bg { height: 62vh; }
+  .home-hero { min-height: 250px; padding: 12px 0 22px; gap: 10px; }
+  .home-hero.has-poster { padding-inline-end: 0; }
+  .home-poster { display: none; }
   #s-menu .tagline { font-size: 15px; }
+  .home-title { font-size: 34px; }
+  .home-hero.empty #greeting, .home-hero.empty #menuName { font-size: 34px; }
+  .home-bar { width: 110px; }
+  .home-actions { flex-direction: column; align-items: stretch; gap: 10px; }
+  .home-resume { width: 100%; justify-content: center; }
   #s-menu .together-bar { width: 100%; padding: 8px 10px 8px 16px; }
   #s-menu .tick-text small { display: none; }
-  #s-menu .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; }
-  #s-menu .cards { display: grid; max-width: none; }
-  #s-menu .cards > .card:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  #s-menu .card { padding: 18px 10px 14px; border-radius: 22px; }
-  #s-menu .card-art { width: 60px; height: 60px; border-radius: 19px; margin-bottom: 10px; }
-  #s-menu .card-art svg { width: 34px; height: 34px; }
-  #s-menu .card b { font-size: 16px; }
-  #s-menu .card small { font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #s-menu .cards { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
+  #s-menu .card { grid-column: span 3; height: 92px; padding: 10px 6px; border-radius: 16px; align-items: center; justify-content: flex-end; text-align: center; }
+  #s-menu .card:nth-child(n+5) { grid-column: span 4; height: 76px; flex-direction: row; justify-content: center; gap: 8px; }
+  #s-menu .card-art { position: static; }
+  #s-menu .card-art svg { width: 30px; height: 30px; }
+  #s-menu .card:nth-child(n+5) .card-art svg { width: 24px; height: 24px; }
+  #s-menu .card b { font-size: 14px; margin-top: 6px; }
+  #s-menu .card:nth-child(n+5) b { margin-top: 0; }
+  #s-menu .card small { display: none; }
   .cw-card { width: 172px; }
   .menu-row h3 { font-size: 16px; }
-  .theme-btn { top: calc(env(safe-area-inset-top) + 12px); inset-inline-start: 14px; width: 42px; height: 42px; }
+  .theme-btn { width: 42px; height: 42px; }
   .corner { top: calc(env(safe-area-inset-top) + 10px); inset-inline-end: 12px; }
 
   /* Pages (settings, links, file, screen, together, playlists) */
@@ -88,12 +98,13 @@ html.touch .vp[data-skip="fwd"]::after { right: 0; }
 
 /* ---------- Phones in landscape and other short screens ---------- */
 @media (max-height: 500px) {
-  #s-menu .start { padding-top: 20px; gap: 14px; }
-  #s-menu .hero-logo { flex-direction: row; gap: 14px; }
-  #s-menu .big-logo { width: 56px; height: 56px; }
-  #s-menu .wordmark { font-size: 30px; }
-  #s-menu .cards { display: grid; max-width: none; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
-  #s-menu .cards > .card:last-child:nth-child(odd) { grid-column: auto; }
+  #s-menu .start { padding-top: 0; }
+  .home-top { height: 56px; }
+  .home-hero { min-height: 170px; padding: 6px 0 16px; }
+  .home-title { font-size: 30px; }
+  #s-menu .start-bg { height: 90vh; }
+  #s-menu .cards { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+  #s-menu .card, #s-menu .card:nth-child(n+5) { grid-column: auto; height: 84px; flex-direction: column; }
   #s-menu .card small { display: none; }
   .player-top { padding: 8px 14px; }
   .vp-bottom { padding: 40px 18px 8px; }
@@ -109,18 +120,21 @@ html.touch .vp-bottom { padding-bottom: calc(env(safe-area-inset-bottom) + 12px)
 html.tv { zoom: .75; }
 html.tv body { cursor: none; }
 html.tv .screen:not(#s-player) { padding-inline: 24px; }
-html.tv #s-menu .start { padding-top: 40px; }
+html.tv #s-menu .start { padding-top: 16px; }
 html.tv #s-menu .card[data-pick="screen"] { display: none; } /* a TV has no screen of its own to share */
-html.tv #s-menu .cards { display: grid; max-width: none; grid-template-columns: repeat(6, minmax(0, 200px)); }
+html.tv #s-menu .cards { flex-wrap: nowrap; }
+html.tv #s-menu .card { flex: 1 1 0; height: 150px; }
+html.tv #s-menu .card[data-pick="iptv"], html.tv #s-menu .card[data-pick="streaming"] { flex-grow: 1.35; }
+html.tv #s-menu .card:nth-child(n+5) { flex-basis: 0; }
 html.tv :focus { outline: none; }
 html.tv :focus-visible, html.tv .tv-focus:focus { outline: 4px solid var(--gold) !important; outline-offset: 4px; }
 html.tv button:focus-visible, html.tv a:focus-visible, html.tv label:focus-visible { box-shadow: 0 0 0 10px rgba(232, 185, 49, .18); border-radius: 14px; }
 /* Cards grow a little when chosen, like on TV apps */
-html.tv #s-menu .card:focus-visible { transform: translateY(-6px) scale(1.06); }
+html.tv #s-menu .card:focus-visible { transform: translateY(-6px) scale(1.04); }
 html.tv .cw-card:focus-visible .cw-img, html.tv .channel-card:focus-visible .channel-img, html.tv .poster:focus-visible .poster-img { transform: scale(1.08); outline: 4px solid var(--gold); outline-offset: 3px; }
 html.tv .cw-card:focus-visible, html.tv .channel-card:focus-visible, html.tv .poster:focus-visible { outline: none !important; box-shadow: none; }
 html.tv .vp-btn:focus-visible { background: rgba(255,255,255,.18); outline-offset: 2px; }
-html.tv .theme-btn { top: 24px; inset-inline-start: 40px; }
+html.tv .home-top { height: 80px; padding-inline-end: calc(var(--corner-w, 40px) + 36px); }
 html.tv .corner { top: 20px; inset-inline-end: 40px; }
 html.tv .vp-bottom { padding: 60px 48px 30px; }
 html.tv .player-top { padding: 22px 48px; }
@@ -150,8 +164,8 @@ sahra-webview { display: block; }
 @media (max-width: 600px) {
   html.touch .head { height: calc(60px + env(safe-area-inset-top)); }
   html.touch .corner { top: calc(env(safe-area-inset-top) + 12px); min-height: 36px; inset-inline-end: 12px; }
-  html.touch #s-menu .start { padding-top: calc(env(safe-area-inset-top) + 72px); }
-  html.touch .theme-btn { top: calc(env(safe-area-inset-top) + 9px); }
+  html.touch #s-menu .start { padding-top: env(safe-area-inset-top); }
+  html.touch .home-top { padding-inline-end: calc(var(--corner-w, 40px) + 8px); }
 
   /* Browse screens (IPTV, Music, YouTube): first line back + title + buttons, second line search */
   html.touch .tv-nav { height: auto; min-height: calc(60px + env(safe-area-inset-top)); flex-wrap: wrap; align-content: flex-start; column-gap: 8px; row-gap: 0; padding: env(safe-area-inset-top) 12px 10px; padding-inline-end: calc(var(--corner-w, 40px) + 20px); background: rgb(var(--bg-rgb) / 0.94); backdrop-filter: blur(16px); }

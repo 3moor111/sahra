@@ -1,6 +1,6 @@
 ---
 name: Sahra
-description: A dark, modern watch-together app where every source starts from one big-logo start screen and any of them becomes a shared evening.
+description: A dark, modern watch-together app where every source starts from one "Now showing" start screen and any of them becomes a shared evening.
 colors:
   ground: "#0b0b0e"
   raised-1: "#141418"
@@ -151,7 +151,7 @@ components:
 
 Sahra is an evening gathering in a dark living room: a near-black ground like a room with the lights down, warm white type like lamplight on paper, one ember red that belongs to the logo and the action, and a gold lamp that only glows when something is live, synced, rated or shared. The whole app is built to be read from a sofa on a TV over HDMI, so sizes are generous, contrast is warm rather than clinical, and nothing shouts.
 
-The start screen is the world's centre of gravity: a large half-woven crescent logo, the "Sahra سهرة" wordmark, a single Watch together tick, and a row of six full-colour option tiles. Each source owns its own gradient so the tiles read like app icons on a TV home screen; everywhere else the palette stays near-monochrome. Inside IPTV the app becomes a streaming browser (featured hero, horizontal rows, detail page with a side panel) without borrowing any streaming brand's identity.
+The start screen is the world's centre of gravity, laid out as "Now showing": a slim top bar (small crescent and wordmark at the start, the theme button beside the account corner), then the last thing watched filling the top like a film poster, with its title, progress, a Continue button and the Watch together pill side by side, then the seven ways to watch as large tiles in their own colours right under it (IPTV and Streaming a little wider), then Continue watching and friends. With nothing watched yet, the greeting is the headline over the blurred playlist film. Each source owns its colour so the tiles read like app icons on a TV home screen; everywhere else the palette stays near-monochrome. Inside IPTV the app becomes a streaming browser (featured hero, horizontal rows, detail page with a side panel) without borrowing any streaming brand's identity.
 
 Depth comes from tonal layers and frosted glass over imagery, not from heavy borders. Motion is quick and settling: 140ms for feedback, 240ms for state, 420ms for screens and panels, all on one out-expo curve. The interface is bilingual from the ground up: logical properties everywhere, and provider-supplied text takes its own direction.
 
@@ -193,7 +193,7 @@ A dark, warm palette: tonal near-blacks, a warm white, one ember red for action 
 
 **The One Ember Rule.** Ember red is the action and the brand. One red primary action per form or panel; Play over imagery is white, and secondary actions are glass or raised neutral.
 
-**The Tiles Own Their Colour Rule.** Saturated hues other than red and gold appear only on a source's option tile: at rest as the colour of its line glyph inside a neutral glass square, on hover or pick as the full two-stop gradient behind a white glyph (and on that source's own screen). Option cards use the same frosted glass as IPTV panels, and the start screen sits on a blurred, dimmed film backdrop from the playlist, like the IPTV banner. Rows, panels and navigation stay neutral so provider artwork supplies the colour.
+**The Tiles Own Their Colour Rule.** Saturated hues other than red and gold appear only on a source's option tile and that source's own screen. On the start screen each tile is tinted with its own colour (about 30% fading to 12% over the raised ground, a 38% border of the same colour) with the glyph in the full colour; hover lifts 3px and deepens the tint, with no glow. Rows, panels and navigation stay neutral so provider artwork supplies the colour.
 
 ## Typography
 
@@ -237,13 +237,13 @@ A hybrid: tonal layering for structure, frosted glass for anything that floats o
 - **Tile lift** (`box-shadow: 0 18px 40px -14px rgba(0,0,0,0.9)`): poster and channel tiles on hover, with a 1.04–1.05 scale.
 - **Card lift** (`box-shadow: 0 22px 48px -20px rgba(0,0,0,0.85)`): option cards on hover, with a 6px rise.
 - **Tile art** (`box-shadow: 0 12px 24px -10px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.25)`): the gradient icon squares; the inset top highlight is what makes them read as lit objects.
-- **Logo glow** (`filter: drop-shadow(0 18px 40px rgba(224,50,42,0.35))`): the big logo only.
+- **Logo glow**: retired. The logo is drawn flat everywhere, the opening animation included.
 - **Playing ring** (`box-shadow: 0 0 0 2px` ember red): the tile currently playing.
 
 ### Named Rules
 **The Glass Over Picture Rule.** Anything floating over video or artwork is smoked glass (72% fill, 22px blur) with a hairline border; panels on plain ground stay tonal.
 
-**The Ambient Glow Rule.** Hero screens (start, sign-in, file, link) carry a soft radial glow in the screen's own colour at 6–22% alpha behind the logo or stage art; it is light in a dark room, never a visible shape.
+**No Ambient Glow.** Screens carry no radial glow, drifting light or woven pattern behind the logo or art; the start screen's colour comes from the picture of what you watched and from the tiles.
 
 ## Shapes
 
@@ -272,7 +272,7 @@ Confident and rounded, never outlined.
 - **Watch together tick bar:** an 18px-radius bar with a 26px tick box (8px radius) and a two-line label. When ticked the box fills red, the check draws itself (stroke-dashoffset over 420ms), the bar tints red, and the room code and quick-join field slide in beside it.
 
 ### Cards / Containers
-- **Option card:** 168px, 24px radius, a faint white gradient fill and hairline border, an 84px gradient tile-art square (24px radius, 52px illustration), 17px name and muted subline. Each card carries `--c1`/`--c2`; hover rises 6px, tints the border with its own colour and blooms a radial glow; the art scales 1.08 and tilts -3deg. Cards stagger in from 120ms to 370ms; on pick the others shrink away and the chosen one scales to 1.04.
+- **Option tile:** a 140px-high tile, 18px radius, tinted with its own `--c1` (see the Tiles rule), a 40px line glyph at the top start, 19px name and a one-line muted subline at the bottom. IPTV and Streaming grow 1.35x. Under 1180px wide they fold into four then three; on phones a 12-column grid gives four tiles then three shorter ones; on TV six in one row (screen share is hidden). On pick the others shrink away and the chosen one scales to 1.02.
 - **Poster card:** 168px, 2:3 artwork at 14px radius on raised-2, gold rating badge top-start, a white play disc fades in on hover, 13.5px two-line name.
 - **Channel card:** 236px, 16:9 tile with a dark gradient and the channel logo contained at 62% × 58%, red LIVE badge top-start, one-line name.
 - **Panel / side panel:** smoked glass, 20–22px radius, 22px padding; the detail side panel lists episodes (112px thumbs) or the film poster.
