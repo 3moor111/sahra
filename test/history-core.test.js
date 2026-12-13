@@ -86,7 +86,54 @@ test('suggestSeeds: IPTV films and series, newest first, one each, no live chann
     { key: 'd', kind: 'web', title: 'youtube.com', source: { kind: 'web', url: 'https://www.youtube.com' } },
     { key: 'e', kind: 'iptv', title: 'Anbar El Mout S01E04', source: { kind: 'iptv', host: 'h', streamType: 'episode', seriesId: '9', seriesName: 'عنبر الموت', season: 1, episode: 4 } },
   ];
-  assert.deepEqual(H.suggestSeeds(rows), [{ kind: 'series', title: 'عنبر الموت' }, { kind: 'movies', title: 'Some Film (2024)' }]);
+  assert.deepEqual(H.suggestSeeds(rows).map(({ kind, title }) => ({ kind, title })), [{ kind: 'series', title: 'عنبر الموت' }, { kind: 'movies', title: 'Some Film (2024)' }]);
   assert.equal(H.suggestSeeds(rows, 1).length, 1);
   assert.deepEqual(H.suggestSeeds([]), []);
+});
+
+test('suggestSeeds: newer, watched through and several episodes count more; a film left early counts little', () => {
+  const film = (key, title, position, duration) => ({ key, kind: 'iptv', title, position, duration, source: { kind: 'iptv', host: 'h', streamType: 'movies', streamId: key, title } });
+  const rows = [
+    { key: 's', kind: 'iptv', title: 'Show S01E03', source: { kind: 'iptv', host: 'h', streamType: 'episode', seriesId: '1', seriesName: 'Show', eps: [['1', 2000, 2000], ['2', 2000, 2000], ['3', 100, 2000]] } },
+    film('a', 'Left Early', 120, 6000),
+    film('b', 'Watched Through', 5800, 6000),
+  ];
+  const [show, left, through] = H.suggestSeeds(rows);
+  assert.ok(show.weight > 1, 'three episodes count more than one title');
+  assert.ok(left.weight < 0.4, 'a film left after two minutes counts little');
+  assert.ok(through.weight > left.weight, 'watching it through counts more, even though it is older');
+});
+
+test('watchedTo: the end credits need not be watched', () => {
+  assert.equal(H.watchedTo(2600, 2700), true, '45 minutes, 100 seconds left');
+  assert.equal(H.watchedTo(2400, 2700), false, '5 minutes left of 45');
+  assert.equal(H.watchedTo(6800, 7200), true, '2 hours, under 7 minutes left');
+  assert.equal(H.watchedTo(6500, 7200), false, '2 hours, 12 minutes left');
+  assert.equal(H.watchedTo(0, 2700), false);
+  assert.equal(H.watchedTo(100, 0), false);
+});
+
+test('episodeMarks: each episode its own place, old one-per-episode rows count, and older history is filled in', () => {
+  const src = (id, eps) => ({ kind: 'iptv', host: 'h', streamType: 'episode', seriesId: '9', seriesName: 'Anbar', streamId: id, ...(eps ? { eps } : {}) });
+  const order = ['1', '2', '3', '4', '5', '6'].map((id) => ({ season: '1', ep: { id } }));
+  // Only the current episode is known (history from before each episode's place was saved): 1-4 count as watched.
+  const row = { key: 's', kind: 'iptv', title: 'Anbar S01E05', position: 1200, duration: 2700, source: src('5', [['5', 1200, 2700]]) };
+  let m = H.episodeMarks([row], row, order);
+  assert.deepEqual(['1', '2', '3', '4'].map((id) => m.get(id).watched), [true, true, true, true]);
+  assert.equal(m.get('1').guessed, true);
+  assert.ok(Math.abs(m.get('5').pct - 44.4) < 0.1);
+  assert.equal(m.has('6'), false);
+  // Places saved for earlier episodes: those are used, nothing is guessed.
+  const row2 = { ...row, source: src('5', [['1', 2650, 2700], ['3', 600, 2700], ['5', 1200, 2700]]) };
+  m = H.episodeMarks([row2], row2, order);
+  assert.equal(m.get('1').watched, true);
+  assert.equal(m.get('1').guessed, false);
+  assert.equal(m.get('3').watched, false);
+  assert.ok(Math.abs(m.get('3').pct - 22.2) < 0.1);
+  assert.equal(m.has('2'), false);
+  // An old row saved for episode 2 alone still shows.
+  const old = { key: 'o', kind: 'iptv', title: 'Anbar S01E02', position: 2690, duration: 2700, source: src('2') };
+  m = H.episodeMarks([row2, old], row2, order);
+  assert.equal(m.get('2').watched, true);
+  assert.deepEqual([...H.episodeMarks([], null, order)], []);
 });

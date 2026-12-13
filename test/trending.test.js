@@ -53,7 +53,7 @@ test('normalizeTrending maps TMDB fields to tile-ready items', () => {
     overview: 'A thief who steals corporate secrets.',
     poster: 'https://image.tmdb.org/t/p/w500/p.jpg',
     backdrop: 'https://image.tmdb.org/t/p/w500/b.jpg',
-    tmdbRating: 8.4, genreIds: [28, 878],
+    tmdbRating: 8.4, voteCount: 0, genreIds: [28, 878], lang: null,
   });
   const s = R.normalizeTrending('series', tmdbPage.results[1]);
   assert.equal(s.title, 'Breaking Bad');

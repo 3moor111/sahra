@@ -10,8 +10,11 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
-    '0.6.0': {
+    '1.0.0': {
       items: [
+        { a: 'home', ar: ['شاشة بداية جديدة', 'آخر حاجة كنت بتتفرج عليها بتظهر كبيرة بصورتها فوق، وزر تابع بيكمّلها على طول.'], en: ['A new start screen', 'What you watched last fills the top with its picture, and Continue picks it up in one tap.'] },
+        { a: 'tiles', ar: ['المصادر أوضح', 'كروت المصادر بقت أكبر ومسطّحة بألوان واضحة، وIPTV والمنصات في الأول.'], en: ['Clearer sources', 'The source cards are bigger and flat, in clear colours, with IPTV and the platforms first.'] },
+        { a: 'suggest', ar: ['مقترحات لك', 'تحت متابعة المشاهدة: أعمال من قائمة IPTV على ذوقك، وتقييمها على IMDb كويس.'], en: ['Suggested for you', 'Under Continue watching: titles from your IPTV list that fit your taste and rate well on IMDb.'] },
         { a: 'eps', ar: ['الحلقات', 'زر الحلقة التالية وقائمة الحلقات داخل المشغّل، وكل حلقة تعرض لحد فين وصلت فيها.'], en: ['Episodes', 'A Next episode button and an episode list in the player, and every episode shows how far you got.'] },
         { a: 'resume', ar: ['كمّل من مكانك', 'مكان واحد لكل مسلسل أو فيلم في متابعة المشاهدة، يفتح صفحة العمل ويكمّل من آخر حلقة فتحتها.'], en: ['Pick up where you left off', 'One place per title in Continue watching. It opens the title and resumes at the last episode you opened.'] },
         { a: 'clean', ar: ['أسماء نظيفة', 'اسم المسلسل ورقم الحلقة بس، من غير أسماء الملفات الطويلة.'], en: ['Clean names', 'Just the series and the episode number, without long file names.'] },

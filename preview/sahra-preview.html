@@ -944,6 +944,17 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .home-art { position: absolute; inset: 0; background: var(--feat-img, none) center 30% / cover no-repeat; opacity: 0; transition: opacity .8s ease; }
 .home-art.on { opacity: 1; }
 .home-art.on.tall { inset-inline-start: auto; width: min(46%, 640px); background-position: center 18%; -webkit-mask-image: linear-gradient(to var(--home-fade-in, right), transparent 0%, #000 55%); mask-image: linear-gradient(to var(--home-fade-in, right), transparent 0%, #000 55%); }
+.home-art.on.soft { inset: -60px; filter: blur(48px) saturate(1.3) brightness(.32); transform: scale(1.08); }
+/* A song, a video or a channel: its own picture stands framed at the end side, like a card */
+.home-cover { position: absolute; z-index: 1; inset-inline-end: max(56px, 6vw); bottom: 20%; height: min(40vh, 340px); aspect-ratio: var(--cover-ar, 1 / 1); max-width: 40vw; border-radius: 16px; background: var(--cover-img, none) center / cover no-repeat var(--bg-3); box-shadow: 0 18px 50px rgb(0 0 0 / .5); opacity: 0; transform: translateY(8px); transition: opacity .6s ease, transform .6s var(--ease); }
+.home-cover.on { opacity: 1; transform: none; }
+.home-hero.is-media { max-width: min(760px, 52vw); }
+.home-by { unicode-bidi: isolate; }
+.home-hero.is-media .home-meta .home-by { font-size: 17px; font-weight: 500; color: var(--text); opacity: .85; }
+.home-hero.is-media .home-title { font-size: clamp(26px, 2.8vw, 40px); line-height: 1.3; letter-spacing: -0.01em; }
+:root[data-theme="light"] #s-menu .start-bg:has(.home-cover.on) { display: block; }
+:root[data-theme="light"] .home-art.soft { display: none; }
+@media (max-width: 900px) { .home-cover { display: none; } .home-hero.is-media { max-width: none; } }
 #s-menu .start-bg:has(.home-art.on)::before { opacity: 0; } /* the playlist film steps back while a picture of your own shows */
 
 /* Hero: greeting, title, progress, then Continue and Watch together on one line */
@@ -1540,6 +1551,11 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .vp-ep { position: relative; }
 .vp-ep-bar { position: absolute; inset: auto 12px 4px 52px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
 .vp-ep-bar > i { display: block; height: 100%; background: var(--red); }
+/* An episode watched to the end: a small check (the end credits don't need to be watched for it) */
+.ep-check, .vp-ep-check { position: absolute; width: 20px; height: 20px; border-radius: 50%; background: #2fbf71; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.ep-check { top: 6px; inset-inline-end: 6px; }
+.vp-ep-check { top: calc(50% - 10px); inset-inline-end: 12px; }
+.ep-check::after, .vp-ep-check::after { content: ''; position: absolute; left: 7px; top: 4px; width: 5px; height: 9px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 
 /* Add a link from inside a folder */
 .sl-add-here { display: flex; align-items: center; gap: 8px; width: calc(100% - 16px); margin: 4px 8px 10px; padding: 9px 12px; border-radius: 12px; border: 1px dashed var(--line-2); background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; transition: color var(--fast, .15s), border-color var(--fast, .15s), background var(--fast, .15s); }
@@ -1574,6 +1590,25 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .wn-art { position: relative; display: block; height: 78px; margin-bottom: 4px; border-radius: 12px; overflow: hidden; background: rgb(var(--fg-rgb) / 0.05); --wa: var(--red); }
 .wn-art > span, .wn-art svg { position: absolute; }
 .wn-art .ic { width: 100%; height: 100%; }
+/* new start screen: the picture fills the top, the title and Continue fade in, the sources line up under it */
+.a-home .wa-hero { inset: 0 0 26px; background: linear-gradient(90deg, rgb(var(--fg-rgb) / .04), rgb(var(--fg-rgb) / .2)); animation: wa-show 3.4s var(--ease) infinite; }
+.a-home .wa-htitle { top: 14px; inset-inline-start: 14px; width: 38%; height: 9px; border-radius: 5px; background: rgb(var(--fg-rgb) / .55); animation: wa-tabin 3.4s var(--ease) infinite; }
+.a-home .wa-hbtn { top: 30px; inset-inline-start: 14px; width: 22%; height: 11px; border-radius: 6px; background: var(--wa); animation: wa-pop 3.4s var(--ease) infinite; }
+.a-home .wa-mini { bottom: 7px; width: 19%; height: 14px; border-radius: 4px; opacity: 0; animation: wa-tabin 3.4s var(--ease) infinite; }
+.a-home .m1 { inset-inline-start: 6%; background: #e04b3c; } .a-home .m2 { inset-inline-start: 29%; background: #e8b931; animation-delay: .1s; }
+.a-home .m3 { inset-inline-start: 52%; background: #3c8de0; animation-delay: .2s; } .a-home .m4 { inset-inline-start: 75%; background: #2fbf71; animation-delay: .3s; }
+/* flat sources: four flat tiles, each with its colour chip */
+.a-tiles .wa-tile2 { top: 18px; width: 19%; height: 42px; border-radius: 9px; opacity: 0; animation: wa-tabin 3.2s var(--ease) infinite; }
+.a-tiles .wa-tile2::after { content: ''; position: absolute; top: 7px; inset-inline-start: 7px; width: 14px; height: 14px; border-radius: 4px; background: var(--c); }
+.a-tiles .t1 { inset-inline-start: 6%; --c: #e04b3c; background: color-mix(in srgb, #e04b3c 22%, transparent); }
+.a-tiles .t2 { inset-inline-start: 29%; --c: #e8b931; background: color-mix(in srgb, #e8b931 22%, transparent); animation-delay: .12s; }
+.a-tiles .t3 { inset-inline-start: 52%; --c: #3c8de0; background: color-mix(in srgb, #3c8de0 22%, transparent); animation-delay: .24s; }
+.a-tiles .t4 { inset-inline-start: 75%; --c: #2fbf71; background: color-mix(in srgb, #2fbf71 22%, transparent); animation-delay: .36s; }
+/* suggestions: posters slide in, the best one carries its rating */
+.a-suggest .wa-poster { top: 10px; width: 17%; height: 58px; border-radius: 6px; background: rgb(var(--fg-rgb) / .16); opacity: 0; animation: wa-tabin 3.2s var(--ease) infinite; }
+.a-suggest .p1 { inset-inline-start: 8%; } .a-suggest .p2 { inset-inline-start: 30%; background: rgb(var(--fg-rgb) / .3); animation-delay: .12s; }
+.a-suggest .p3 { inset-inline-start: 52%; animation-delay: .24s; } .a-suggest .p4 { inset-inline-start: 74%; animation-delay: .36s; }
+.a-suggest .wa-star { top: 4px; inset-inline-start: 4px; padding: 0 4px; border-radius: 6px; font-size: 9px; line-height: 13px; color: #1a1406; background: var(--gold); animation: wa-pop 3.2s var(--ease) infinite; }
 /* episodes: three rows, each filling to its own place */
 .a-eps .wa-row { position: relative; display: block; inset-inline: 12px; height: 16px; }
 .a-eps .wa-row:nth-child(1) { top: 10px; } .a-eps .wa-row:nth-child(2) { top: 31px; } .a-eps .wa-row:nth-child(3) { top: 52px; }
@@ -1804,7 +1839,7 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 
       <!-- ============ START ============ -->
       <section class="screen" id="s-menu">
-        <div class="start-bg" id="startBg" aria-hidden="true"><i class="home-art" id="homeArt"></i></div>
+        <div class="start-bg" id="startBg" aria-hidden="true"><i class="home-art" id="homeArt"></i><i class="home-cover" id="homeCover"></i></div>
         <div class="start">
           <header class="home-top">
             <span class="home-brand">
@@ -2528,15 +2563,17 @@ function applyI18n() {
 // ---------- Strings added in 0.6 (Continue watching, episodes) ----------
 Object.assign(I18N.ar, {
   'common.close': 'إغلاق',
-  'cw.filter': 'نوع المحتوى', 'cw.f.all': 'الكل', 'cw.f.iptv': 'IPTV', 'cw.f.youtube': 'يوتيوب', 'cw.f.music': 'موسيقى', 'cw.f.platforms': 'المنصات', 'cw.f.links': 'روابط', 'cw.noneHere': 'لا شيء هنا للمتابعة.', 'home.resume': 'تابع', 'sg.iptv': 'مقترحات لك من IPTV', 'sg.because': 'لأنك شاهدت {t}', 'sg.popular': 'الأكثر مشاهدة الآن', 'sg.platforms': 'مقترحات على المنصات', 'sg.platformsWhy': 'ليست في قائمتك، ومتاحة على المنصات',
+  'cw.filter': 'نوع المحتوى', 'cw.f.all': 'الكل', 'cw.f.iptv': 'IPTV', 'cw.f.youtube': 'يوتيوب', 'cw.f.music': 'موسيقى', 'cw.f.platforms': 'المنصات', 'cw.f.links': 'روابط', 'cw.noneHere': 'لا شيء هنا للمتابعة.', 'home.resume': 'تابع', 'sg.iptv': 'مقترحات لك من IPTV', 'sg.because': 'لأنك شاهدت {t}', 'sg.popular': 'الأكثر مشاهدة الآن',
+    'sg.taste': 'على ذوقك',
   'detail.continueEp': 'تابع {ep} · {t}', 'detail.playEp': 'شغّل {ep}', 'detail.resumeAt': 'استكمل من {t}', 'detail.fromStart': 'من البداية', 'detail.playEp1': 'شغّل الحلقة الأولى', 'detail.play': 'تشغيل',
-  'ep.list': 'الحلقات', 'ep.next': 'الحلقة التالية', 'ep.nextIn': 'الحلقة التالية خلال {n}', 'ep.playNow': 'شغّل الآن', 'ep.season': 'الموسم {n}', 'ep.seasonLabel': 'الموسم', 'ep.seasons1': 'موسم واحد', 'ep.seasonsN': '{n} مواسم', 'ep.episode': 'الحلقة {n}', 'ep.now': 'تُعرض الآن', 'ep.count': '{n} حلقة',
+  'ep.list': 'الحلقات', 'ep.watched': 'اتشافت للآخر', 'ep.next': 'الحلقة التالية', 'ep.nextIn': 'الحلقة التالية خلال {n}', 'ep.playNow': 'شغّل الآن', 'ep.season': 'الموسم {n}', 'ep.seasonLabel': 'الموسم', 'ep.seasons1': 'موسم واحد', 'ep.seasonsN': '{n} مواسم', 'ep.episode': 'الحلقة {n}', 'ep.now': 'تُعرض الآن', 'ep.count': '{n} حلقة',
 });
 Object.assign(I18N.en, {
   'common.close': 'Close',
-  'cw.filter': 'Kind', 'cw.f.all': 'All', 'cw.f.iptv': 'IPTV', 'cw.f.youtube': 'YouTube', 'cw.f.music': 'Music', 'cw.f.platforms': 'Platforms', 'cw.f.links': 'Links', 'cw.noneHere': 'Nothing to continue here.', 'home.resume': 'Continue', 'sg.iptv': 'Suggested from IPTV', 'sg.because': 'Because you watched {t}', 'sg.popular': 'Popular right now', 'sg.platforms': 'Suggested on the platforms', 'sg.platformsWhy': 'Not in your playlist, on the platforms',
+  'cw.filter': 'Kind', 'cw.f.all': 'All', 'cw.f.iptv': 'IPTV', 'cw.f.youtube': 'YouTube', 'cw.f.music': 'Music', 'cw.f.platforms': 'Platforms', 'cw.f.links': 'Links', 'cw.noneHere': 'Nothing to continue here.', 'home.resume': 'Continue', 'sg.iptv': 'Suggested from IPTV', 'sg.because': 'Because you watched {t}', 'sg.popular': 'Popular right now',
+    'sg.taste': 'Picked for your taste',
   'detail.continueEp': 'Continue {ep} · {t}', 'detail.playEp': 'Play {ep}', 'detail.resumeAt': 'Resume from {t}', 'detail.fromStart': 'From the start', 'detail.playEp1': 'Play episode 1', 'detail.play': 'Play',
-  'ep.list': 'Episodes', 'ep.next': 'Next episode', 'ep.nextIn': 'Next episode in {n}', 'ep.playNow': 'Play now', 'ep.season': 'Season {n}', 'ep.seasonLabel': 'Season', 'ep.seasons1': '1 season', 'ep.seasonsN': '{n} seasons', 'ep.episode': 'Episode {n}', 'ep.now': 'Playing', 'ep.count': '{n} episodes',
+  'ep.list': 'Episodes', 'ep.watched': 'Watched', 'ep.next': 'Next episode', 'ep.nextIn': 'Next episode in {n}', 'ep.playNow': 'Play now', 'ep.season': 'Season {n}', 'ep.seasonLabel': 'Season', 'ep.seasons1': '1 season', 'ep.seasonsN': '{n} seasons', 'ep.episode': 'Episode {n}', 'ep.now': 'Playing', 'ep.count': '{n} episodes',
 });
 
 // Settings in sections and account controls
@@ -2716,7 +2753,15 @@ const HistoryCore = {
     return out;
   },
 
-  isFinished(row) { return !!(row && row.duration && row.position / row.duration > HistoryCore.FINISHED); },
+  /** Watched to the end? The last minutes are usually credits, so it counts once what is left is no more
+   *  than 6% of the length (at least 2 minutes, at most 7), or 95% is passed. */
+  watchedTo(position, duration) {
+    const pos = Number(position) || 0, dur = Number(duration) || 0;
+    if (dur <= 0 || pos <= 0) return false;
+    return pos / dur >= HistoryCore.FINISHED || dur - pos <= Math.min(420, Math.max(120, dur * 0.06));
+  },
+
+  isFinished(row) { return !!(row && HistoryCore.watchedTo(row.position, row.duration)); },
 
   /** Filter chip a row belongs to. */
   category(row) {
@@ -2736,7 +2781,9 @@ const HistoryCore = {
   },
 
   /** Titles to base suggestions on: IPTV films and series watched lately (finished ones count too),
-   *  newest first, one per title, live channels left out. → [{ kind: 'movies' | 'series', title }] */
+   *  newest first, one per title, live channels left out. → [{ kind: 'movies' | 'series', title, weight }]
+   *  weight says how much each counts: newer counts more, and so does watching it through or several
+   *  episodes; a film left after a few minutes counts little (it probably wasn't liked). */
   suggestSeeds(rows, max = 4) {
     const out = [];
     for (const r of HistoryCore.dedupe((rows || []).filter((h) => h && h.title))) {
@@ -2746,7 +2793,13 @@ const HistoryCore = {
       const name = series ? (src.seriesName || (HistoryCore.parseEpisodeTitle(r.title) || {}).name || src.title || r.title) : (src.title || r.title);
       const title = HistoryCore.cleanName(name);
       if (!title || out.some((o) => o.title.toLowerCase() === title.toLowerCase())) continue;
-      out.push({ kind: series ? 'series' : 'movies', title });
+      const pos = Number(r.position) || 0, dur = Number(r.duration) || 0;
+      const eps = Array.isArray(src.eps) ? src.eps.length : 0;
+      let weight = Math.pow(0.8, out.length);
+      if (series && eps > 1) weight *= 1 + Math.min(eps, 10) / 10;
+      else if (dur && pos / dur >= 0.5) weight *= 1.2;
+      else if (!series && dur && pos / dur < 0.1 && pos < 600) weight *= 0.35;
+      out.push({ kind: series ? 'series' : 'movies', title, weight: Math.round(weight * 1000) / 1000 });
       if (out.length >= max) break;
     }
     return out;
@@ -2768,6 +2821,40 @@ const HistoryCore = {
     const out = list.filter((e) => String(e[0]) !== k);
     out.push([k, pos, dur]);
     return out.slice(-HistoryCore.EPS_MAX);
+  },
+
+  /** Every episode place known for a series: its row's own list, its row's current episode, and rows saved
+   *  one per episode by older versions (still in history). → Map id → [position, duration] */
+  seriesPlaces(rows, row) {
+    const out = new Map(), src = (row && row.source) || {};
+    if (!row) return out;
+    const add = (id, pos, dur) => { const k = String(id); if (id == null || id === '' || out.has(k)) return; out.set(k, [Number(pos) || 0, Number(dur) || 0]); };
+    if (Array.isArray(src.eps)) for (const e of [...src.eps].reverse()) if (Array.isArray(e)) add(e[0], e[1], e[2]);
+    if (src.streamId != null) add(src.streamId, row.position, row.duration);
+    for (const r of rows || []) {
+      if (!r || r === row || !r.source || r.source.streamId == null || !HistoryCore.sameTitle(r, row)) continue;
+      add(r.source.streamId, r.position, r.duration);
+      if (Array.isArray(r.source.eps)) for (const e of r.source.eps) if (Array.isArray(e)) add(e[0], e[1], e[2]);
+    }
+    return out;
+  },
+
+  /** What each episode of a series shows: Map id → { pct: 0..100, watched, guessed }.
+   *  order: the episodes in watching order ([{ ep }] from episodeOrder). Episodes before the current one
+   *  that have no place saved count as watched when no earlier episode has a place at all: that history is
+   *  from before each episode's place was saved (someone on episode 5 watched 1 to 4). */
+  episodeMarks(rows, row, order) {
+    const places = HistoryCore.seriesPlaces(rows, row), out = new Map();
+    for (const [k, [pos, dur]] of places) {
+      const watched = HistoryCore.watchedTo(pos, dur);
+      out.set(k, { pct: watched ? 100 : dur > 0 ? Math.min(100, (pos / dur) * 100) : 0, watched, guessed: false });
+    }
+    const ids = (order || []).map((o) => String((o.ep || o).id));
+    const cur = ids.indexOf(String(((row && row.source) || {}).streamId));
+    if (cur > 0 && !ids.slice(0, cur).some((id) => places.has(id))) {
+      for (const id of ids.slice(0, cur)) out.set(id, { pct: 100, watched: true, guessed: true });
+    }
+    return out;
   },
 
   /** How far one episode of a series was watched, 0 to 100 (0: not started or not known). */
@@ -3209,7 +3296,7 @@ const Ratings = (() => {
           scoreMatch(normalizeTitle(title), normalizeTitle(info.title), year, info.year),
           scoreMatch(normalizeTitle(title), normalizeTitle(info.latin), year, info.year),
         );
-        if (s > bestScore) { bestScore = s; best = { ...info, tmdbId: r.id, backdropPath: r.backdrop_path || null, posterPath: r.poster_path || null }; }
+        if (s > bestScore) { bestScore = s; best = { ...info, tmdbId: r.id, backdropPath: r.backdrop_path || null, posterPath: r.poster_path || null, genreIds: Array.isArray(r.genre_ids) ? r.genre_ids : [], lang: r.original_language || null }; }
       }
       // Results exist but none scored high enough: another language won't fix a bad title match.
       return bestScore >= 70 ? best : null;
@@ -3263,6 +3350,86 @@ const Ratings = (() => {
     let json = null;
     try { json = await tmdbJson(`${type}/${tmdbId}/recommendations`, `language=${lang === 'ar' ? 'ar' : 'en-US'}`); } catch { json = null; }
     return ((json && json.results) || []).map((r) => normalizeTrending(kind, r)).filter((i) => i.title && i.poster);
+  }
+
+  /** Well-rated titles in the genres (and language) someone watches most: TMDB's discover list. [] on failure. */
+  async function discover(kind, { genres = [], lang = null, uiLang = 'en' } = {}) {
+    if (!tmdbReady() || (!genres.length && !lang)) return [];
+    const type = kind === 'series' ? 'tv' : 'movie';
+    const q = [`language=${uiLang === 'ar' ? 'ar' : 'en-US'}`, 'sort_by=popularity.desc', 'vote_average.gte=6.5', `vote_count.gte=${lang && lang !== 'en' ? 40 : 300}`];
+    if (genres.length) q.push(`with_genres=${genres.slice(0, 3).join('|')}`);
+    if (lang) q.push(`with_original_language=${encodeURIComponent(lang)}`);
+    let json = null;
+    try { json = await tmdbJson(`discover/${type}`, q.join('&')); } catch { json = null; }
+    return ((json && json.results) || []).map((r) => normalizeTrending(kind, r)).filter((i) => i.title && i.poster);
+  }
+
+  /** The IMDb rating the app shows for a TMDB title (asked once per title per session), or null. */
+  const imdbSeen = new Map();
+  function imdbFor(kind, tmdbId) {
+    const key = `${kind}|${tmdbId}`;
+    if (!imdbSeen.has(key)) {
+      const p = (async () => {
+        const id = await tmdbImdbId(kind, tmdbId);
+        return id ? ratingFor(kind, id) : null;
+      })();
+      p.catch(() => imdbSeen.delete(key));
+      imdbSeen.set(key, p);
+    }
+    return imdbSeen.get(key);
+  }
+
+  /** Suggestions in order, best first. Pure: no network.
+   *  lists: [{ weight, seed, items }]: what each watched title brought in (weight = how much it counts:
+   *    recent and watched through count more), plus extra lists (genre picks, popular) with lower weights.
+   *  taste: { genres: { id: weight }, langs: { code: weight } } from the watched titles.
+   *  imdb: Map 'kind:tmdbId' → IMDb rating. A title rated under floor is left out; one with no rating at all
+   *    stays in, ranked lower. TMDB's own score counts only when enough people voted.
+   *  Score = how strongly the watched titles point to it + genre and language match + its rating.
+   *  No one watched title fills the row: each brings in at most its share. → items with seed (why). */
+  function rankSuggestions(lists, { taste = {}, imdb = new Map(), skip = [], floor = 6.5, max = 30 } = {}) {
+    const names = new Set((skip || []).map((n) => normalizeTitle(n)).filter(Boolean));
+    const genres = taste.genres || {}, langs = taste.langs || {};
+    const gTop = Object.values(genres).sort((a, b) => b - a).slice(0, 3).reduce((a, b) => a + b, 0) || 1;
+    const lTop = Math.max(0, ...Object.values(langs)) || 1;
+    const cands = new Map();
+    for (const l of lists || []) {
+      const items = (l && Array.isArray(l.items)) ? l.items : [];
+      items.forEach((it, i) => {
+        if (!it || !it.title) return;
+        if (names.has(normalizeTitle(it.title)) || (it.originalTitle && names.has(normalizeTitle(it.originalTitle)))) return;
+        const id = `${it.kind}:${it.tmdbId || normalizeTitle(it.title)}`;
+        const c = cands.get(id) || { it, aff: 0, by: new Map() };
+        const pull = (Number(l.weight) || 0) * (1 - i / (items.length + 6));
+        c.aff += pull;
+        if (l.seed) c.by.set(l.seed, (c.by.get(l.seed) || 0) + pull);
+        cands.set(id, c);
+      });
+    }
+    const maxAff = Math.max(0, ...[...cands.values()].map((c) => c.aff)) || 1;
+    const scored = [];
+    for (const [id, c] of cands) {
+      const it = c.it;
+      const r = imdb.has(id) && Number.isFinite(imdb.get(id)) ? imdb.get(id) : (it.voteCount >= 100 && Number.isFinite(it.tmdbRating) ? it.tmdbRating : null);
+      if (r != null && r < floor) continue;
+      const g = Math.min(1, (it.genreIds || []).reduce((a, x) => a + (genres[x] || 0), 0) / gTop);
+      const lg = it.lang && langs[it.lang] ? langs[it.lang] / lTop : 0;
+      const q = r == null ? 0.3 : Math.max(0, Math.min(1, (r - 5.5) / 3.5));
+      const score = 0.4 * (c.aff / maxAff) + 0.2 * g + 0.1 * lg + 0.3 * q;
+      const seed = [...c.by.entries()].sort((a, b) => b[1] - a[1])[0];
+      scored.push({ ...it, rating: r, score, seed: seed ? seed[0] : null });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    const seeds = new Set(scored.map((x) => x.seed).filter(Boolean));
+    const cap = seeds.size > 1 ? Math.ceil(max / seeds.size) + 2 : Infinity;
+    const per = new Map(), out = [], later = [];
+    for (const x of scored) {
+      const n = x.seed ? per.get(x.seed) || 0 : 0;
+      if (x.seed && n >= cap) { later.push(x); continue; }
+      if (x.seed) per.set(x.seed, n + 1);
+      out.push(x);
+    }
+    return [...out, ...later].slice(0, max);
   }
 
   /** Several suggestion lists → one, taking from each in turn (so one title can't fill the row), with no
@@ -3381,7 +3548,9 @@ const Ratings = (() => {
       poster: tmdbImage(r.poster_path),
       backdrop: tmdbImage(r.backdrop_path),
       tmdbRating: Number.isFinite(v) && v > 0 ? v : null,
+      voteCount: Number(r.vote_count) || 0,
       genreIds: Array.isArray(r.genre_ids) ? r.genre_ids : [],
+      lang: r.original_language || null,
     };
   }
 
@@ -3698,6 +3867,7 @@ const Ratings = (() => {
     formatVotes, tmdbKey, omdbKey, tmdbReady, tmdbUrl, tmdbJson, proxyBase,
     fetchTrending, trendingUrl, trendingLang, setTrendingLang, tmdbImage,
     normalizeTrending, matchPlaylistItem, genreNames, findTitle, recommendations, interleave,
+    discover, imdbFor, rankSuggestions,
     trendCacheKey, trendCacheGet, trendCacheSet, TREND_TTL_MS,
     cleanTitle, normalizeTitle, scoreMatch, pickBest,
     cacheKey, cacheGet, cacheSet,
@@ -3770,8 +3940,11 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
-    '0.6.0': {
+    '1.0.0': {
       items: [
+        { a: 'home', ar: ['شاشة بداية جديدة', 'آخر حاجة كنت بتتفرج عليها بتظهر كبيرة بصورتها فوق، وزر تابع بيكمّلها على طول.'], en: ['A new start screen', 'What you watched last fills the top with its picture, and Continue picks it up in one tap.'] },
+        { a: 'tiles', ar: ['المصادر أوضح', 'كروت المصادر بقت أكبر ومسطّحة بألوان واضحة، وIPTV والمنصات في الأول.'], en: ['Clearer sources', 'The source cards are bigger and flat, in clear colours, with IPTV and the platforms first.'] },
+        { a: 'suggest', ar: ['مقترحات لك', 'تحت متابعة المشاهدة: أعمال من قائمة IPTV على ذوقك، وتقييمها على IMDb كويس.'], en: ['Suggested for you', 'Under Continue watching: titles from your IPTV list that fit your taste and rate well on IMDb.'] },
         { a: 'eps', ar: ['الحلقات', 'زر الحلقة التالية وقائمة الحلقات داخل المشغّل، وكل حلقة تعرض لحد فين وصلت فيها.'], en: ['Episodes', 'A Next episode button and an episode list in the player, and every episode shows how far you got.'] },
         { a: 'resume', ar: ['كمّل من مكانك', 'مكان واحد لكل مسلسل أو فيلم في متابعة المشاهدة، يفتح صفحة العمل ويكمّل من آخر حلقة فتحتها.'], en: ['Pick up where you left off', 'One place per title in Continue watching. It opens the title and resumes at the last episode you opened.'] },
         { a: 'clean', ar: ['أسماء نظيفة', 'اسم المسلسل ورقم الحلقة بس، من غير أسماء الملفات الطويلة.'], en: ['Clean names', 'Just the series and the episode number, without long file names.'] },
@@ -6004,6 +6177,7 @@ const EpisodesUI = {
     const sel = el('select', { class: 'input input-sm', 'aria-label': t('ep.seasonLabel') }, keys.map((k) => el('option', { value: k, selected: String(k) === String(cur.season) }, t('ep.season', { n: k }))));
     // How far each episode was watched (the series' saved row keeps every episode's place).
     const row = App.savedFor({ kind: 'series', id: nav.series.id, name: nav.series.name || '' });
+    const marks = row ? HistoryCore.episodeMarks(Account.history, row, nav.order) : new Map();
     const render = () => {
       const eps = nav.order.filter((o) => String(o.season) === sel.value);
       list.replaceChildren(...eps.map((o) => {
@@ -6013,7 +6187,11 @@ const EpisodesUI = {
           el('span', { class: 'vp-ep-n num' }, String(o.ep.episode_num)),
           el('span', { class: 'vp-ep-t' }, title || t('ep.episode', { n: o.ep.episode_num })),
           on ? el('span', { class: 'vp-ep-now' }, t('ep.now')) : null,
-          (() => { const p = row ? HistoryCore.epPct(row, o.ep.id) : 0; return p > 0.5 ? el('i', { class: 'vp-ep-bar' }, el('i', { style: `width:${p}%` })) : null; })());
+          (() => {
+            const m = marks.get(String(o.ep.id));
+            if (m && m.watched) return el('span', { class: 'vp-ep-check', title: t('ep.watched'), 'aria-label': t('ep.watched') });
+            return m && m.pct > 0.5 ? el('i', { class: 'vp-ep-bar' }, el('i', { style: `width:${m.pct}%` })) : null;
+          })());
       }));
       list.querySelector('.on')?.scrollIntoView({ block: 'center' });
     };
@@ -8519,7 +8697,14 @@ const Account = {
     // stays the last episode opened).
     if (typeof HistoryCore !== 'undefined' && HistoryCore.seriesKey(source)) {
       const prev = this.history.find((h) => h.key === key) || this.history.find((h) => HistoryCore.sameTitle(h, { key, source, title: source.title }));
-      let eps = HistoryCore.mergeEps(prev?.source?.eps, source.streamId, position, duration);
+      // Episodes saved one per row by older versions: keep their places in this list before those rows go.
+      const base = prev?.source?.eps ? [...prev.source.eps] : [];
+      for (const h of this.history) {
+        const id = h.source?.streamId;
+        if (h === prev || id == null || String(id) === String(source.streamId) || !HistoryCore.sameTitle(h, { key, source, title: source.title })) continue;
+        if (!base.some((e) => Array.isArray(e) && String(e[0]) === String(id))) base.unshift([String(id), Math.floor(h.position || 0), Number.isFinite(h.duration) ? Math.floor(h.duration) : 0]);
+      }
+      let eps = HistoryCore.mergeEps(base, source.streamId, position, duration);
       if (opts.finished) eps = HistoryCore.mergeEps(eps, opts.finished.id, opts.finished.dur, opts.finished.dur);
       source = { ...source, eps };
     }
@@ -10989,6 +11174,9 @@ const App = {
       settings: () => [s('wa-gear', icon('i-settings'))],
       account: () => [s('wa-person'), s('wa-key')],
       smooth: () => [s('wa-ball')],
+      home: () => [s('wa-hero'), s('wa-htitle'), s('wa-hbtn'), ...[1, 2, 3, 4].map((k) => s('wa-mini m' + k))],
+      tiles: () => [1, 2, 3, 4].map((k) => s('wa-tile2 t' + k)),
+      suggest: () => [1, 2, 3, 4].map((k) => s('wa-poster p' + k, k === 2 ? s('wa-star', '★') : null)),
       prayer: () => [s('wa-mosque', icon('i-mosque')), s('wa-search'), s('wa-cityrow r1'), s('wa-cityrow r2'), s('wa-cityrow r3')],
     };
     const art = el('span', { class: 'wn-art a-' + a, 'aria-hidden': 'true' }, ...((parts[a] || (() => []))()));
@@ -11326,14 +11514,20 @@ const App = {
     const sameTitle = this.featKey && h && this.featKey === HistoryCore.groupKey(h);
     this.featSig = sig;
     this.featKey = h ? HistoryCore.groupKey(h) : null;
-    const hero = $('#homeHero'), feat = $('#homeFeature'), slot = $('#homeResume'), art = $('#homeArt');
+    const hero = $('#homeHero'), feat = $('#homeFeature'), slot = $('#homeResume'), art = $('#homeArt'), cover = $('#homeCover');
     hero.classList.toggle('empty', !h);
-    if (!sameTitle) art.classList.remove('on', 'wide', 'tall');
+    if (!sameTitle) { art.classList.remove('on', 'wide', 'tall', 'soft'); cover?.classList.remove('on'); }
     if (!h) { feat.replaceChildren(); slot.replaceChildren(); return; }
+    // A film or a series gets its scene across the screen. A song, a video, a channel or a page has a picture
+    // made for a small card (album art, a thumbnail with words on it): it stands framed at the end side, and
+    // only a dark blur of it fills the back, so the screen keeps its look.
+    const s = h.source || {};
+    const media = !(h.kind === 'iptv' && !s.live && ['movies', 'episode', 'series'].includes(s.streamType));
+    hero.classList.toggle('is-media', media);
     const name = HistoryCore.displayTitle(h, lang);
     feat.replaceChildren(
       el('h2', { class: 'home-title', title: name }, name),
-      el('p', { class: 'home-meta' }, el('span', {}, this.sourceLabel(h)),
+      el('p', { class: 'home-meta' }, el('span', { class: 'home-by' }, (h.kind === 'music' || h.source?.kind === 'music') && h.source?.artist ? h.source.artist : this.sourceLabel(h)),
         pct ? el('i', { class: 'home-bar', 'aria-hidden': 'true' }, el('i', { style: `width:${pct}%` })) : null,
         pct ? el('span', { class: 'home-pct' }, `${Math.round(pct)}%`) : null));
     slot.replaceChildren(el('button', { class: 'btn btn-primary btn-lg home-resume', type: 'button', onclick: () => this.resume(h) }, icon('i-play'), t('home.resume')));
@@ -11349,10 +11543,26 @@ const App = {
     const show = (url, wide) => {
       if (this.featSig !== sig) return; // something newer took the hero meanwhile
       art.style.setProperty('--feat-img', `url("${url.replace(/"/g, '%22')}")`);
+      art.classList.remove('soft');
+      cover?.classList.remove('on');
       art.classList.add('on');
       art.classList.toggle('wide', wide);
       art.classList.toggle('tall', !wide);
     };
+    if (media) {
+      (async () => {
+        const dims = await size(img);
+        if (this.featSig !== sig || !dims) return;
+        const music = s.kind === 'music' || h.kind === 'music';
+        const ratio = music ? '1 / 1' : s.yt || h.kind === 'youtube' || dims.w >= dims.h * 1.3 ? '16 / 9' : dims.h > dims.w * 1.2 ? '2 / 3' : '1 / 1';
+        const url = `url("${img.replace(/"/g, '%22')}")`;
+        art.style.setProperty('--feat-img', url);
+        art.classList.remove('wide', 'tall');
+        art.classList.add('on', 'soft');
+        if (cover) { cover.style.setProperty('--cover-img', url); cover.style.setProperty('--cover-ar', ratio); cover.classList.add('on'); }
+      })();
+      return;
+    }
     (async () => {
       const scene = await this.featureBackdrop(h).catch(() => '');
       if (this.featSig !== sig) return;
@@ -11388,64 +11598,84 @@ const App = {
     return url;
   },
 
-  /** Suggested for you, under Continue watching: titles like the IPTV films and series watched lately
-   *  (TMDB's recommendations for them; what's popular when there's nothing to go on yet).
-   *  First row: the ones in the playlist, which open its page. Second row: the ones on the platforms
-   *  in the app, each marked with where it is; they open the info page with "Where to watch". */
+  /** Start screen: "Suggested from IPTV", titles in the playlist picked for this person.
+   *  Built from what they watched lately (newer, and watched through, counts more): TMDB's "if you liked this"
+   *  for each title, plus well-rated titles in the genres and language they watch most. Ranked by how well each
+   *  fits and by its IMDb rating (under 6.5 is left out), with nothing they already watched or are in the
+   *  middle of. With no history yet it shows the best-rated popular titles. */
   async renderSuggest() {
     const box = $('#homeSuggest');
     if (!box) return;
-    if (!Ratings.tmdbReady()) { this.suggestSig = null; box.replaceChildren(); return; }
+    if (!Ratings.tmdbReady() || !this.iptv) { this.suggestSig = null; box.replaceChildren(); return; }
     const lang = settings.get().lang;
     const tl = lang === 'ar' ? 'ar' : 'en';
-    const seeds = HistoryCore.suggestSeeds(Account.history, 3);
-    const sig = JSON.stringify([lang, this.iptv?.acc.id || '', this.iptvReady === this.iptv?.acc.id, seeds]);
+    const seeds = HistoryCore.suggestSeeds(Account.history, 5);
+    const sig = JSON.stringify([lang, this.iptv.acc.id, this.iptvReady === this.iptv.acc.id, seeds]);
     if (sig === this.suggestSig) return;
     this.suggestSig = sig;
     const live = () => this.suggestSig === sig && box.isConnected;
-    const lists = [];
-    let because = '';
-    for (const seed of seeds) {
-      const hit = await Ratings.findTitle(seed.kind, seed.title).catch(() => null);
-      if (!live()) return;
-      if (!hit) continue;
-      const recs = await Ratings.recommendations(seed.kind, hit.tmdbId, tl);
-      if (!live()) return;
-      if (recs.length) { lists.push(recs); because = because || hit.title || seed.title; }
-    }
-    if (lists.reduce((n, l) => n + l.length, 0) < 8) {
-      for (const kind of ['series', 'movies']) lists.push((await Ratings.fetchTrending(kind, tl).catch(() => null)) || []);
+    const hits = await Promise.all(seeds.map((x) => Ratings.findTitle(x.kind, x.title).catch(() => null)));
+    if (!live()) return;
+    const recs = await Promise.all(seeds.map((x, i) => (hits[i] ? Ratings.recommendations(x.kind, hits[i].tmdbId, tl) : [])));
+    if (!live()) return;
+    // What they like: genres and language of what they watched, each counted by how much that title counts.
+    const taste = { genres: {}, langs: {} }, byKind = { movies: {}, series: {} }, lists = [];
+    seeds.forEach((x, i) => {
+      const h = hits[i];
+      if (!h) return;
+      for (const g of h.genreIds || []) { taste.genres[g] = (taste.genres[g] || 0) + x.weight; byKind[x.kind][g] = (byKind[x.kind][g] || 0) + x.weight; }
+      if (h.lang) taste.langs[h.lang] = (taste.langs[h.lang] || 0) + x.weight;
+      if (recs[i].length) lists.push({ weight: x.weight, seed: h.title || x.title, items: recs[i] });
+    });
+    const top = (o, n) => Object.entries(o).sort((p, q) => q[1] - p[1]).slice(0, n).map(([k]) => k);
+    const mainLang = top(taste.langs, 1)[0] || null;
+    const strongest = Math.max(0, ...seeds.map((x) => x.weight));
+    const picks = await Promise.all(['series', 'movies'].filter((k) => Object.keys(byKind[k]).length).map((k) =>
+      Ratings.discover(k, { genres: top(byKind[k], 2), lang: mainLang, uiLang: tl }).catch(() => [])));
+    if (!live()) return;
+    for (const items of picks) if (items.length) lists.push({ weight: strongest * 0.5, items });
+    if (lists.reduce((n, l) => n + l.items.length, 0) < 20) {
+      for (const kind of ['series', 'movies']) lists.push({ weight: lists.length ? 0.15 : 1, items: (await Ratings.fetchTrending(kind, tl).catch(() => null)) || [] });
       if (!live()) return;
     }
     const watched = (Account.history || []).map((r) => HistoryCore.cleanName((r.source && r.source.seriesName) || (HistoryCore.parseEpisodeTitle(r.title) || {}).name || r.title));
-    const pool = Ratings.interleave(lists, [...seeds.map((x) => x.title), ...watched], 32);
-    const inList = [], rest = [];
-    for (const tm of pool) {
-      const match = this.iptv && inList.length < 16 ? await this.findInPlaylist(tm.kind, tm).catch(() => null) : null;
+    const opts = { taste, skip: [...seeds.map((x) => x.title), ...watched], max: 60 };
+    // A first order from TMDB's own scores, then the IMDb rating (the one the app shows) for the best of them.
+    const imdb = new Map(), first = Ratings.rankSuggestions(lists, opts).slice(0, 36);
+    for (let i = 0; i < first.length; i += 6) {
+      await Promise.all(first.slice(i, i + 6).map(async (tm) => {
+        const r = await Ratings.imdbFor(tm.kind, tm.tmdbId).catch(() => null);
+        if (Number.isFinite(r)) imdb.set(`${tm.kind}:${tm.tmdbId}`, r);
+      }));
       if (!live()) return;
-      if (match) inList.push({ tm, match }); else if (rest.length < 16) rest.push(tm);
+    }
+    const inList = [], shown = new Set();
+    for (const tm of Ratings.rankSuggestions(lists, { ...opts, imdb })) {
+      if (inList.length >= 16) break;
+      const match = await this.findInPlaylist(tm.kind, tm).catch(() => null);
+      if (!live()) return;
+      const key = match && `${tm.kind}:${match.id ?? match.name}`;
+      if (match && !shown.has(key)) { shown.add(key); inList.push({ tm, match }); }
       await new Promise((r) => setTimeout(r)); // a big playlist: let the screen breathe between titles
     }
-    const onPlatforms = (await Promise.all(rest.map(async (tm) => {
-      const type = tm.kind === 'series' ? 'tv' : 'movie';
-      const prov = await Ratings.tmdbJson(`${type}/${tm.tmdbId}/watch/providers`).catch(() => null);
-      const p = PLATFORMS.find((x) => x.id === WhereCore.platformsFrom(prov).ids[0]);
-      return p ? { tm, platform: p } : null;
-    }))).filter(Boolean).slice(0, 14);
-    if (!live()) return;
+    if (!inList.length) return box.replaceChildren();
+    // "Because you watched …": the one or two watched titles behind most of the row.
+    const count = new Map();
+    for (const { tm } of inList) if (tm.seed) count.set(tm.seed, (count.get(tm.seed) || 0) + 1);
+    const why = top(Object.fromEntries(count), 2);
+    const whyText = why.length ? t('sg.because', { t: why.join(lang === 'ar' ? ' و' : ' and ') }) : t(seeds.length ? 'sg.taste' : 'sg.popular');
     const go = (fn) => { if (this.screen !== 'iptv') this.go('iptv'); fn(); };
-    const card = (tm, i, img, tag, open) => el('button', { class: 'sg-card', type: 'button', title: tm.title, style: `--i:${i}`, onclick: open },
-      el('span', { class: 'sg-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' }, img ? null : tm.title, tag ? el('span', { class: 'sg-tag' }, tag) : null),
-      el('b', {}, tm.title),
-      el('small', {}, [t(tm.kind === 'series' ? 'where.series' : 'where.movie'), tm.year].filter(Boolean).join(' · ')));
-    const row = (title, why, cards) => el('section', { class: 'sg-row' },
-      el('div', { class: 'cw-head' }, el('h3', {}, title, why ? el('span', { class: 'sg-why' }, why) : null)),
-      el('div', { class: 'cw-row' }, cards));
-    const why = seeds.length && because ? t('sg.because', { t: because }) : t('sg.popular');
-    const out = [];
-    if (inList.length) out.push(row(t('sg.iptv'), why, inList.map(({ tm, match }, i) => card(tm, i, tm.poster || match.logo, '', () => go(() => this.openDetail(match))))));
-    if (onPlatforms.length) out.push(row(t('sg.platforms'), t('sg.platformsWhy'), onPlatforms.map(({ tm, platform }, i) => card(tm, i, tm.poster, platform.name, () => go(() => this.openTrendingInfo(tm))))));
-    box.replaceChildren(...out);
+    const card = ({ tm, match }, i) => {
+      const img = tm.poster || match.logo;
+      return el('button', { class: 'sg-card', type: 'button', title: tm.title, style: `--i:${i}`, onclick: () => go(() => this.openDetail(match)) },
+        el('span', { class: 'sg-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' }, img ? null : tm.title,
+          tm.rating ? el('span', { class: 'sg-tag', title: imdb.has(`${tm.kind}:${tm.tmdbId}`) ? 'IMDb' : 'TMDB' }, `★ ${tm.rating.toFixed(1)}`) : null),
+        el('b', {}, tm.title),
+        el('small', {}, [t(tm.kind === 'series' ? 'where.series' : 'where.movie'), tm.year].filter(Boolean).join(' · ')));
+    };
+    box.replaceChildren(el('section', { class: 'sg-row' },
+      el('div', { class: 'cw-head' }, el('h3', {}, t('sg.iptv'), el('span', { class: 'sg-why' }, whyText))),
+      el('div', { class: 'cw-row' }, inList.map(card))));
   },
 
   /** Start screen: a "Continue watching" row, like the streaming apps, one click to carry on.
@@ -12238,15 +12468,19 @@ const App = {
     const render = () => {
       const s = sel.value, q = filter.value.toLowerCase();
       list.innerHTML = '';
+      const marks = savedEp ? HistoryCore.episodeMarks(Account.history, savedEp.row, HistoryCore.episodeOrder(seasons)) : new Map();
       (seasons[s] || []).filter((ep) => !q || `${ep.episode_num} ${ep.title}`.toLowerCase().includes(q)).forEach((ep, i) => {
         const thumb = ep.info?.movie_image || info.cover || item.logo || '';
         const here = savedEp && String(savedEp.ep.id) === String(ep.id);
-        const pct = savedEp ? (here ? savedEp.pct : HistoryCore.epPct(savedEp.row, ep.id)) : 0;
+        const mark = marks.get(String(ep.id)) || { pct: 0, watched: false };
+        const watched = mark.watched || (here && HistoryCore.watchedTo(savedEp.row.position, savedEp.row.duration));
+        const pct = watched ? 100 : here ? savedEp.pct : mark.pct;
         // Provider titles that are only a file name ("Name.S01E02") or "Episode 2" say nothing: show the number.
         const title = ep.title && !/^episode \d+$/i.test(ep.title) && !HistoryCore.parseEpisodeTitle(ep.title) ? ep.title : t('ep.episode', { n: ep.episode_num });
         list.append(el('button', { class: 'episode' + (here ? ' is-here' : ''), type: 'button', style: `--i:${i}`, onclick: () => this.playIptv(this.epItem(item, s, ep)) },
           el('div', { class: 'ep-thumb', style: thumb ? `background-image:url("${thumb.replace(/"/g, '%22')}")` : '' }, el('span', { class: 'poster-play' }, el('span', {}, icon('i-play'))),
-            pct > 0.5 ? el('i', { class: 'ep-bar' + (pct >= HistoryCore.FINISHED * 100 ? ' done' : '') }, el('i', { style: `width:${pct}%` })) : null),
+            pct > 0.5 ? el('i', { class: 'ep-bar' + (watched ? ' done' : '') }, el('i', { style: `width:${pct}%` })) : null,
+            watched ? el('span', { class: 'ep-check', title: t('ep.watched'), 'aria-label': t('ep.watched') }) : null),
           el('div', {}, el('div', { class: 'ep-title' }, `${ep.episode_num}. ${title}`), el('div', { class: 'ep-meta num' }, [ep.info?.duration, ep.info?.releasedate || ep.info?.air_date].filter(Boolean).join(' · ')))));
       });
       if (!list.children.length) list.append(el('p', { class: 'empty-note' }, 'No episodes found.'));

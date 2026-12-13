@@ -194,6 +194,9 @@ const App = {
       settings: () => [s('wa-gear', icon('i-settings'))],
       account: () => [s('wa-person'), s('wa-key')],
       smooth: () => [s('wa-ball')],
+      home: () => [s('wa-hero'), s('wa-htitle'), s('wa-hbtn'), ...[1, 2, 3, 4].map((k) => s('wa-mini m' + k))],
+      tiles: () => [1, 2, 3, 4].map((k) => s('wa-tile2 t' + k)),
+      suggest: () => [1, 2, 3, 4].map((k) => s('wa-poster p' + k, k === 2 ? s('wa-star', '★') : null)),
       prayer: () => [s('wa-mosque', icon('i-mosque')), s('wa-search'), s('wa-cityrow r1'), s('wa-cityrow r2'), s('wa-cityrow r3')],
     };
     const art = el('span', { class: 'wn-art a-' + a, 'aria-hidden': 'true' }, ...((parts[a] || (() => []))()));
@@ -531,14 +534,20 @@ const App = {
     const sameTitle = this.featKey && h && this.featKey === HistoryCore.groupKey(h);
     this.featSig = sig;
     this.featKey = h ? HistoryCore.groupKey(h) : null;
-    const hero = $('#homeHero'), feat = $('#homeFeature'), slot = $('#homeResume'), art = $('#homeArt');
+    const hero = $('#homeHero'), feat = $('#homeFeature'), slot = $('#homeResume'), art = $('#homeArt'), cover = $('#homeCover');
     hero.classList.toggle('empty', !h);
-    if (!sameTitle) art.classList.remove('on', 'wide', 'tall');
+    if (!sameTitle) { art.classList.remove('on', 'wide', 'tall', 'soft'); cover?.classList.remove('on'); }
     if (!h) { feat.replaceChildren(); slot.replaceChildren(); return; }
+    // A film or a series gets its scene across the screen. A song, a video, a channel or a page has a picture
+    // made for a small card (album art, a thumbnail with words on it): it stands framed at the end side, and
+    // only a dark blur of it fills the back, so the screen keeps its look.
+    const s = h.source || {};
+    const media = !(h.kind === 'iptv' && !s.live && ['movies', 'episode', 'series'].includes(s.streamType));
+    hero.classList.toggle('is-media', media);
     const name = HistoryCore.displayTitle(h, lang);
     feat.replaceChildren(
       el('h2', { class: 'home-title', title: name }, name),
-      el('p', { class: 'home-meta' }, el('span', {}, this.sourceLabel(h)),
+      el('p', { class: 'home-meta' }, el('span', { class: 'home-by' }, (h.kind === 'music' || h.source?.kind === 'music') && h.source?.artist ? h.source.artist : this.sourceLabel(h)),
         pct ? el('i', { class: 'home-bar', 'aria-hidden': 'true' }, el('i', { style: `width:${pct}%` })) : null,
         pct ? el('span', { class: 'home-pct' }, `${Math.round(pct)}%`) : null));
     slot.replaceChildren(el('button', { class: 'btn btn-primary btn-lg home-resume', type: 'button', onclick: () => this.resume(h) }, icon('i-play'), t('home.resume')));
@@ -554,10 +563,26 @@ const App = {
     const show = (url, wide) => {
       if (this.featSig !== sig) return; // something newer took the hero meanwhile
       art.style.setProperty('--feat-img', `url("${url.replace(/"/g, '%22')}")`);
+      art.classList.remove('soft');
+      cover?.classList.remove('on');
       art.classList.add('on');
       art.classList.toggle('wide', wide);
       art.classList.toggle('tall', !wide);
     };
+    if (media) {
+      (async () => {
+        const dims = await size(img);
+        if (this.featSig !== sig || !dims) return;
+        const music = s.kind === 'music' || h.kind === 'music';
+        const ratio = music ? '1 / 1' : s.yt || h.kind === 'youtube' || dims.w >= dims.h * 1.3 ? '16 / 9' : dims.h > dims.w * 1.2 ? '2 / 3' : '1 / 1';
+        const url = `url("${img.replace(/"/g, '%22')}")`;
+        art.style.setProperty('--feat-img', url);
+        art.classList.remove('wide', 'tall');
+        art.classList.add('on', 'soft');
+        if (cover) { cover.style.setProperty('--cover-img', url); cover.style.setProperty('--cover-ar', ratio); cover.classList.add('on'); }
+      })();
+      return;
+    }
     (async () => {
       const scene = await this.featureBackdrop(h).catch(() => '');
       if (this.featSig !== sig) return;
@@ -593,64 +618,84 @@ const App = {
     return url;
   },
 
-  /** Suggested for you, under Continue watching: titles like the IPTV films and series watched lately
-   *  (TMDB's recommendations for them; what's popular when there's nothing to go on yet).
-   *  First row: the ones in the playlist, which open its page. Second row: the ones on the platforms
-   *  in the app, each marked with where it is; they open the info page with "Where to watch". */
+  /** Start screen: "Suggested from IPTV", titles in the playlist picked for this person.
+   *  Built from what they watched lately (newer, and watched through, counts more): TMDB's "if you liked this"
+   *  for each title, plus well-rated titles in the genres and language they watch most. Ranked by how well each
+   *  fits and by its IMDb rating (under 6.5 is left out), with nothing they already watched or are in the
+   *  middle of. With no history yet it shows the best-rated popular titles. */
   async renderSuggest() {
     const box = $('#homeSuggest');
     if (!box) return;
-    if (!Ratings.tmdbReady()) { this.suggestSig = null; box.replaceChildren(); return; }
+    if (!Ratings.tmdbReady() || !this.iptv) { this.suggestSig = null; box.replaceChildren(); return; }
     const lang = settings.get().lang;
     const tl = lang === 'ar' ? 'ar' : 'en';
-    const seeds = HistoryCore.suggestSeeds(Account.history, 3);
-    const sig = JSON.stringify([lang, this.iptv?.acc.id || '', this.iptvReady === this.iptv?.acc.id, seeds]);
+    const seeds = HistoryCore.suggestSeeds(Account.history, 5);
+    const sig = JSON.stringify([lang, this.iptv.acc.id, this.iptvReady === this.iptv.acc.id, seeds]);
     if (sig === this.suggestSig) return;
     this.suggestSig = sig;
     const live = () => this.suggestSig === sig && box.isConnected;
-    const lists = [];
-    let because = '';
-    for (const seed of seeds) {
-      const hit = await Ratings.findTitle(seed.kind, seed.title).catch(() => null);
-      if (!live()) return;
-      if (!hit) continue;
-      const recs = await Ratings.recommendations(seed.kind, hit.tmdbId, tl);
-      if (!live()) return;
-      if (recs.length) { lists.push(recs); because = because || hit.title || seed.title; }
-    }
-    if (lists.reduce((n, l) => n + l.length, 0) < 8) {
-      for (const kind of ['series', 'movies']) lists.push((await Ratings.fetchTrending(kind, tl).catch(() => null)) || []);
+    const hits = await Promise.all(seeds.map((x) => Ratings.findTitle(x.kind, x.title).catch(() => null)));
+    if (!live()) return;
+    const recs = await Promise.all(seeds.map((x, i) => (hits[i] ? Ratings.recommendations(x.kind, hits[i].tmdbId, tl) : [])));
+    if (!live()) return;
+    // What they like: genres and language of what they watched, each counted by how much that title counts.
+    const taste = { genres: {}, langs: {} }, byKind = { movies: {}, series: {} }, lists = [];
+    seeds.forEach((x, i) => {
+      const h = hits[i];
+      if (!h) return;
+      for (const g of h.genreIds || []) { taste.genres[g] = (taste.genres[g] || 0) + x.weight; byKind[x.kind][g] = (byKind[x.kind][g] || 0) + x.weight; }
+      if (h.lang) taste.langs[h.lang] = (taste.langs[h.lang] || 0) + x.weight;
+      if (recs[i].length) lists.push({ weight: x.weight, seed: h.title || x.title, items: recs[i] });
+    });
+    const top = (o, n) => Object.entries(o).sort((p, q) => q[1] - p[1]).slice(0, n).map(([k]) => k);
+    const mainLang = top(taste.langs, 1)[0] || null;
+    const strongest = Math.max(0, ...seeds.map((x) => x.weight));
+    const picks = await Promise.all(['series', 'movies'].filter((k) => Object.keys(byKind[k]).length).map((k) =>
+      Ratings.discover(k, { genres: top(byKind[k], 2), lang: mainLang, uiLang: tl }).catch(() => [])));
+    if (!live()) return;
+    for (const items of picks) if (items.length) lists.push({ weight: strongest * 0.5, items });
+    if (lists.reduce((n, l) => n + l.items.length, 0) < 20) {
+      for (const kind of ['series', 'movies']) lists.push({ weight: lists.length ? 0.15 : 1, items: (await Ratings.fetchTrending(kind, tl).catch(() => null)) || [] });
       if (!live()) return;
     }
     const watched = (Account.history || []).map((r) => HistoryCore.cleanName((r.source && r.source.seriesName) || (HistoryCore.parseEpisodeTitle(r.title) || {}).name || r.title));
-    const pool = Ratings.interleave(lists, [...seeds.map((x) => x.title), ...watched], 32);
-    const inList = [], rest = [];
-    for (const tm of pool) {
-      const match = this.iptv && inList.length < 16 ? await this.findInPlaylist(tm.kind, tm).catch(() => null) : null;
+    const opts = { taste, skip: [...seeds.map((x) => x.title), ...watched], max: 60 };
+    // A first order from TMDB's own scores, then the IMDb rating (the one the app shows) for the best of them.
+    const imdb = new Map(), first = Ratings.rankSuggestions(lists, opts).slice(0, 36);
+    for (let i = 0; i < first.length; i += 6) {
+      await Promise.all(first.slice(i, i + 6).map(async (tm) => {
+        const r = await Ratings.imdbFor(tm.kind, tm.tmdbId).catch(() => null);
+        if (Number.isFinite(r)) imdb.set(`${tm.kind}:${tm.tmdbId}`, r);
+      }));
       if (!live()) return;
-      if (match) inList.push({ tm, match }); else if (rest.length < 16) rest.push(tm);
+    }
+    const inList = [], shown = new Set();
+    for (const tm of Ratings.rankSuggestions(lists, { ...opts, imdb })) {
+      if (inList.length >= 16) break;
+      const match = await this.findInPlaylist(tm.kind, tm).catch(() => null);
+      if (!live()) return;
+      const key = match && `${tm.kind}:${match.id ?? match.name}`;
+      if (match && !shown.has(key)) { shown.add(key); inList.push({ tm, match }); }
       await new Promise((r) => setTimeout(r)); // a big playlist: let the screen breathe between titles
     }
-    const onPlatforms = (await Promise.all(rest.map(async (tm) => {
-      const type = tm.kind === 'series' ? 'tv' : 'movie';
-      const prov = await Ratings.tmdbJson(`${type}/${tm.tmdbId}/watch/providers`).catch(() => null);
-      const p = PLATFORMS.find((x) => x.id === WhereCore.platformsFrom(prov).ids[0]);
-      return p ? { tm, platform: p } : null;
-    }))).filter(Boolean).slice(0, 14);
-    if (!live()) return;
+    if (!inList.length) return box.replaceChildren();
+    // "Because you watched …": the one or two watched titles behind most of the row.
+    const count = new Map();
+    for (const { tm } of inList) if (tm.seed) count.set(tm.seed, (count.get(tm.seed) || 0) + 1);
+    const why = top(Object.fromEntries(count), 2);
+    const whyText = why.length ? t('sg.because', { t: why.join(lang === 'ar' ? ' و' : ' and ') }) : t(seeds.length ? 'sg.taste' : 'sg.popular');
     const go = (fn) => { if (this.screen !== 'iptv') this.go('iptv'); fn(); };
-    const card = (tm, i, img, tag, open) => el('button', { class: 'sg-card', type: 'button', title: tm.title, style: `--i:${i}`, onclick: open },
-      el('span', { class: 'sg-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' }, img ? null : tm.title, tag ? el('span', { class: 'sg-tag' }, tag) : null),
-      el('b', {}, tm.title),
-      el('small', {}, [t(tm.kind === 'series' ? 'where.series' : 'where.movie'), tm.year].filter(Boolean).join(' · ')));
-    const row = (title, why, cards) => el('section', { class: 'sg-row' },
-      el('div', { class: 'cw-head' }, el('h3', {}, title, why ? el('span', { class: 'sg-why' }, why) : null)),
-      el('div', { class: 'cw-row' }, cards));
-    const why = seeds.length && because ? t('sg.because', { t: because }) : t('sg.popular');
-    const out = [];
-    if (inList.length) out.push(row(t('sg.iptv'), why, inList.map(({ tm, match }, i) => card(tm, i, tm.poster || match.logo, '', () => go(() => this.openDetail(match))))));
-    if (onPlatforms.length) out.push(row(t('sg.platforms'), t('sg.platformsWhy'), onPlatforms.map(({ tm, platform }, i) => card(tm, i, tm.poster, platform.name, () => go(() => this.openTrendingInfo(tm))))));
-    box.replaceChildren(...out);
+    const card = ({ tm, match }, i) => {
+      const img = tm.poster || match.logo;
+      return el('button', { class: 'sg-card', type: 'button', title: tm.title, style: `--i:${i}`, onclick: () => go(() => this.openDetail(match)) },
+        el('span', { class: 'sg-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' }, img ? null : tm.title,
+          tm.rating ? el('span', { class: 'sg-tag', title: imdb.has(`${tm.kind}:${tm.tmdbId}`) ? 'IMDb' : 'TMDB' }, `★ ${tm.rating.toFixed(1)}`) : null),
+        el('b', {}, tm.title),
+        el('small', {}, [t(tm.kind === 'series' ? 'where.series' : 'where.movie'), tm.year].filter(Boolean).join(' · ')));
+    };
+    box.replaceChildren(el('section', { class: 'sg-row' },
+      el('div', { class: 'cw-head' }, el('h3', {}, t('sg.iptv'), el('span', { class: 'sg-why' }, whyText))),
+      el('div', { class: 'cw-row' }, inList.map(card))));
   },
 
   /** Start screen: a "Continue watching" row, like the streaming apps, one click to carry on.
@@ -1443,15 +1488,19 @@ const App = {
     const render = () => {
       const s = sel.value, q = filter.value.toLowerCase();
       list.innerHTML = '';
+      const marks = savedEp ? HistoryCore.episodeMarks(Account.history, savedEp.row, HistoryCore.episodeOrder(seasons)) : new Map();
       (seasons[s] || []).filter((ep) => !q || `${ep.episode_num} ${ep.title}`.toLowerCase().includes(q)).forEach((ep, i) => {
         const thumb = ep.info?.movie_image || info.cover || item.logo || '';
         const here = savedEp && String(savedEp.ep.id) === String(ep.id);
-        const pct = savedEp ? (here ? savedEp.pct : HistoryCore.epPct(savedEp.row, ep.id)) : 0;
+        const mark = marks.get(String(ep.id)) || { pct: 0, watched: false };
+        const watched = mark.watched || (here && HistoryCore.watchedTo(savedEp.row.position, savedEp.row.duration));
+        const pct = watched ? 100 : here ? savedEp.pct : mark.pct;
         // Provider titles that are only a file name ("Name.S01E02") or "Episode 2" say nothing: show the number.
         const title = ep.title && !/^episode \d+$/i.test(ep.title) && !HistoryCore.parseEpisodeTitle(ep.title) ? ep.title : t('ep.episode', { n: ep.episode_num });
         list.append(el('button', { class: 'episode' + (here ? ' is-here' : ''), type: 'button', style: `--i:${i}`, onclick: () => this.playIptv(this.epItem(item, s, ep)) },
           el('div', { class: 'ep-thumb', style: thumb ? `background-image:url("${thumb.replace(/"/g, '%22')}")` : '' }, el('span', { class: 'poster-play' }, el('span', {}, icon('i-play'))),
-            pct > 0.5 ? el('i', { class: 'ep-bar' + (pct >= HistoryCore.FINISHED * 100 ? ' done' : '') }, el('i', { style: `width:${pct}%` })) : null),
+            pct > 0.5 ? el('i', { class: 'ep-bar' + (watched ? ' done' : '') }, el('i', { style: `width:${pct}%` })) : null,
+            watched ? el('span', { class: 'ep-check', title: t('ep.watched'), 'aria-label': t('ep.watched') }) : null),
           el('div', {}, el('div', { class: 'ep-title' }, `${ep.episode_num}. ${title}`), el('div', { class: 'ep-meta num' }, [ep.info?.duration, ep.info?.releasedate || ep.info?.air_date].filter(Boolean).join(' · ')))));
       });
       if (!list.children.length) list.append(el('p', { class: 'empty-note' }, 'No episodes found.'));

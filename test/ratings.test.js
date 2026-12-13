@@ -269,3 +269,32 @@ test('tmdbImage takes an optional size', () => {
   assert.equal(R.tmdbImage('/x.jpg', 'w1280'), 'https://image.tmdb.org/t/p/w1280/x.jpg');
   assert.equal(R.tmdbImage(null, 'w1280'), '');
 });
+
+test('rankSuggestions: taste and rating decide the order, weak titles are left out', () => {
+  const it = (tmdbId, title, extra = {}) => ({ tmdbId, kind: 'series', title, genreIds: [18], lang: 'ar', voteCount: 500, tmdbRating: 7, ...extra });
+  const lists = [
+    { weight: 1, seed: 'Anbar', items: [it(1, 'Weak One', { tmdbRating: 5.2 }), it(2, 'Great One', { tmdbRating: 8.4 }), it(3, 'Fine One')] },
+    { weight: 0.4, seed: 'Other', items: [it(4, 'Comedy', { genreIds: [35], lang: 'en' })] },
+  ];
+  const taste = { genres: { 18: 1.4 }, langs: { ar: 1.4 } };
+  const out = R.rankSuggestions(lists, { taste });
+  assert.deepEqual(out.map((x) => x.title), ['Great One', 'Fine One', 'Comedy']);
+  assert.equal(out[0].seed, 'Anbar');
+  // The IMDb rating wins over TMDB's: rated 5.9 on IMDb, it goes.
+  const imdb = new Map([['series:2', 5.9]]);
+  assert.ok(!R.rankSuggestions(lists, { taste, imdb }).some((x) => x.title === 'Great One'));
+  // No rating at all (too few TMDB votes, no IMDb): kept, but after the rated ones.
+  const unrated = R.rankSuggestions([{ weight: 1, seed: 'A', items: [it(9, 'Unknown', { voteCount: 3, tmdbRating: 9 }), it(10, 'Rated', { tmdbRating: 8 })] }], { taste });
+  assert.deepEqual(unrated.map((x) => x.title), ['Rated', 'Unknown']);
+  assert.equal(unrated[1].rating, null);
+});
+
+test('rankSuggestions: skips watched titles and keeps one title from filling the row', () => {
+  const mk = (seed, n) => Array.from({ length: n }, (_, i) => ({ tmdbId: `${seed}${i}`, kind: 'movies', title: `${seed} ${i}`, voteCount: 500, tmdbRating: 8 }));
+  const lists = [{ weight: 1, seed: 'A', items: mk('A', 10) }, { weight: 0.3, seed: 'B', items: mk('B', 10) }];
+  const out = R.rankSuggestions(lists, { max: 6, skip: ['A 0'] });
+  assert.equal(out.length, 6);
+  assert.ok(!out.some((x) => x.title === 'A 0'));
+  assert.ok(out.filter((x) => x.seed === 'A').length <= 5);
+  assert.ok(out.some((x) => x.seed === 'B'));
+});

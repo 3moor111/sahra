@@ -78,7 +78,7 @@ test('a new build opens What\'s new by itself, one update at a time, each with i
   const n = W.NOTES[pkg.version].items.length;
   assert.equal(doc.getElementById('intro'), null, 'it opened while the opening animation was still up');
   assert.match(d.querySelector('#wnTitle').textContent, /^(What's new\?|إيه الجديد؟)$/);
-  assert.match(d.querySelector('.wn-badge').textContent, /0\.6\.0-test\.901/);
+  assert.match(d.querySelector('.wn-badge').textContent, /\d+\.\d+\.\d+-test\.901/);
   assert.equal(d.querySelectorAll('.wn-dot').length, n);
   assert.equal(dom.window.localStorage.getItem(W.SEEN_KEY), null, 'counted as seen before it was closed');
 

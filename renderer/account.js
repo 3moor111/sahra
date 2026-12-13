@@ -431,7 +431,14 @@ const Account = {
     // stays the last episode opened).
     if (typeof HistoryCore !== 'undefined' && HistoryCore.seriesKey(source)) {
       const prev = this.history.find((h) => h.key === key) || this.history.find((h) => HistoryCore.sameTitle(h, { key, source, title: source.title }));
-      let eps = HistoryCore.mergeEps(prev?.source?.eps, source.streamId, position, duration);
+      // Episodes saved one per row by older versions: keep their places in this list before those rows go.
+      const base = prev?.source?.eps ? [...prev.source.eps] : [];
+      for (const h of this.history) {
+        const id = h.source?.streamId;
+        if (h === prev || id == null || String(id) === String(source.streamId) || !HistoryCore.sameTitle(h, { key, source, title: source.title })) continue;
+        if (!base.some((e) => Array.isArray(e) && String(e[0]) === String(id))) base.unshift([String(id), Math.floor(h.position || 0), Number.isFinite(h.duration) ? Math.floor(h.duration) : 0]);
+      }
+      let eps = HistoryCore.mergeEps(base, source.streamId, position, duration);
       if (opts.finished) eps = HistoryCore.mergeEps(eps, opts.finished.id, opts.finished.dur, opts.finished.dur);
       source = { ...source, eps };
     }

@@ -86,7 +86,15 @@ const HistoryCore = {
     return out;
   },
 
-  isFinished(row) { return !!(row && row.duration && row.position / row.duration > HistoryCore.FINISHED); },
+  /** Watched to the end? The last minutes are usually credits, so it counts once what is left is no more
+   *  than 6% of the length (at least 2 minutes, at most 7), or 95% is passed. */
+  watchedTo(position, duration) {
+    const pos = Number(position) || 0, dur = Number(duration) || 0;
+    if (dur <= 0 || pos <= 0) return false;
+    return pos / dur >= HistoryCore.FINISHED || dur - pos <= Math.min(420, Math.max(120, dur * 0.06));
+  },
+
+  isFinished(row) { return !!(row && HistoryCore.watchedTo(row.position, row.duration)); },
 
   /** Filter chip a row belongs to. */
   category(row) {
@@ -106,7 +114,9 @@ const HistoryCore = {
   },
 
   /** Titles to base suggestions on: IPTV films and series watched lately (finished ones count too),
-   *  newest first, one per title, live channels left out. → [{ kind: 'movies' | 'series', title }] */
+   *  newest first, one per title, live channels left out. → [{ kind: 'movies' | 'series', title, weight }]
+   *  weight says how much each counts: newer counts more, and so does watching it through or several
+   *  episodes; a film left after a few minutes counts little (it probably wasn't liked). */
   suggestSeeds(rows, max = 4) {
     const out = [];
     for (const r of HistoryCore.dedupe((rows || []).filter((h) => h && h.title))) {
@@ -116,7 +126,13 @@ const HistoryCore = {
       const name = series ? (src.seriesName || (HistoryCore.parseEpisodeTitle(r.title) || {}).name || src.title || r.title) : (src.title || r.title);
       const title = HistoryCore.cleanName(name);
       if (!title || out.some((o) => o.title.toLowerCase() === title.toLowerCase())) continue;
-      out.push({ kind: series ? 'series' : 'movies', title });
+      const pos = Number(r.position) || 0, dur = Number(r.duration) || 0;
+      const eps = Array.isArray(src.eps) ? src.eps.length : 0;
+      let weight = Math.pow(0.8, out.length);
+      if (series && eps > 1) weight *= 1 + Math.min(eps, 10) / 10;
+      else if (dur && pos / dur >= 0.5) weight *= 1.2;
+      else if (!series && dur && pos / dur < 0.1 && pos < 600) weight *= 0.35;
+      out.push({ kind: series ? 'series' : 'movies', title, weight: Math.round(weight * 1000) / 1000 });
       if (out.length >= max) break;
     }
     return out;
@@ -138,6 +154,40 @@ const HistoryCore = {
     const out = list.filter((e) => String(e[0]) !== k);
     out.push([k, pos, dur]);
     return out.slice(-HistoryCore.EPS_MAX);
+  },
+
+  /** Every episode place known for a series: its row's own list, its row's current episode, and rows saved
+   *  one per episode by older versions (still in history). → Map id → [position, duration] */
+  seriesPlaces(rows, row) {
+    const out = new Map(), src = (row && row.source) || {};
+    if (!row) return out;
+    const add = (id, pos, dur) => { const k = String(id); if (id == null || id === '' || out.has(k)) return; out.set(k, [Number(pos) || 0, Number(dur) || 0]); };
+    if (Array.isArray(src.eps)) for (const e of [...src.eps].reverse()) if (Array.isArray(e)) add(e[0], e[1], e[2]);
+    if (src.streamId != null) add(src.streamId, row.position, row.duration);
+    for (const r of rows || []) {
+      if (!r || r === row || !r.source || r.source.streamId == null || !HistoryCore.sameTitle(r, row)) continue;
+      add(r.source.streamId, r.position, r.duration);
+      if (Array.isArray(r.source.eps)) for (const e of r.source.eps) if (Array.isArray(e)) add(e[0], e[1], e[2]);
+    }
+    return out;
+  },
+
+  /** What each episode of a series shows: Map id → { pct: 0..100, watched, guessed }.
+   *  order: the episodes in watching order ([{ ep }] from episodeOrder). Episodes before the current one
+   *  that have no place saved count as watched when no earlier episode has a place at all: that history is
+   *  from before each episode's place was saved (someone on episode 5 watched 1 to 4). */
+  episodeMarks(rows, row, order) {
+    const places = HistoryCore.seriesPlaces(rows, row), out = new Map();
+    for (const [k, [pos, dur]] of places) {
+      const watched = HistoryCore.watchedTo(pos, dur);
+      out.set(k, { pct: watched ? 100 : dur > 0 ? Math.min(100, (pos / dur) * 100) : 0, watched, guessed: false });
+    }
+    const ids = (order || []).map((o) => String((o.ep || o).id));
+    const cur = ids.indexOf(String(((row && row.source) || {}).streamId));
+    if (cur > 0 && !ids.slice(0, cur).some((id) => places.has(id))) {
+      for (const id of ids.slice(0, cur)) out.set(id, { pct: 100, watched: true, guessed: true });
+    }
+    return out;
   },
 
   /** How far one episode of a series was watched, 0 to 100 (0: not started or not known). */

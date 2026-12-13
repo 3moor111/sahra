@@ -253,15 +253,17 @@ function applyI18n() {
 // ---------- Strings added in 0.6 (Continue watching, episodes) ----------
 Object.assign(I18N.ar, {
   'common.close': 'إغلاق',
-  'cw.filter': 'نوع المحتوى', 'cw.f.all': 'الكل', 'cw.f.iptv': 'IPTV', 'cw.f.youtube': 'يوتيوب', 'cw.f.music': 'موسيقى', 'cw.f.platforms': 'المنصات', 'cw.f.links': 'روابط', 'cw.noneHere': 'لا شيء هنا للمتابعة.', 'home.resume': 'تابع', 'sg.iptv': 'مقترحات لك من IPTV', 'sg.because': 'لأنك شاهدت {t}', 'sg.popular': 'الأكثر مشاهدة الآن', 'sg.platforms': 'مقترحات على المنصات', 'sg.platformsWhy': 'ليست في قائمتك، ومتاحة على المنصات',
+  'cw.filter': 'نوع المحتوى', 'cw.f.all': 'الكل', 'cw.f.iptv': 'IPTV', 'cw.f.youtube': 'يوتيوب', 'cw.f.music': 'موسيقى', 'cw.f.platforms': 'المنصات', 'cw.f.links': 'روابط', 'cw.noneHere': 'لا شيء هنا للمتابعة.', 'home.resume': 'تابع', 'sg.iptv': 'مقترحات لك من IPTV', 'sg.because': 'لأنك شاهدت {t}', 'sg.popular': 'الأكثر مشاهدة الآن',
+    'sg.taste': 'على ذوقك',
   'detail.continueEp': 'تابع {ep} · {t}', 'detail.playEp': 'شغّل {ep}', 'detail.resumeAt': 'استكمل من {t}', 'detail.fromStart': 'من البداية', 'detail.playEp1': 'شغّل الحلقة الأولى', 'detail.play': 'تشغيل',
-  'ep.list': 'الحلقات', 'ep.next': 'الحلقة التالية', 'ep.nextIn': 'الحلقة التالية خلال {n}', 'ep.playNow': 'شغّل الآن', 'ep.season': 'الموسم {n}', 'ep.seasonLabel': 'الموسم', 'ep.seasons1': 'موسم واحد', 'ep.seasonsN': '{n} مواسم', 'ep.episode': 'الحلقة {n}', 'ep.now': 'تُعرض الآن', 'ep.count': '{n} حلقة',
+  'ep.list': 'الحلقات', 'ep.watched': 'اتشافت للآخر', 'ep.next': 'الحلقة التالية', 'ep.nextIn': 'الحلقة التالية خلال {n}', 'ep.playNow': 'شغّل الآن', 'ep.season': 'الموسم {n}', 'ep.seasonLabel': 'الموسم', 'ep.seasons1': 'موسم واحد', 'ep.seasonsN': '{n} مواسم', 'ep.episode': 'الحلقة {n}', 'ep.now': 'تُعرض الآن', 'ep.count': '{n} حلقة',
 });
 Object.assign(I18N.en, {
   'common.close': 'Close',
-  'cw.filter': 'Kind', 'cw.f.all': 'All', 'cw.f.iptv': 'IPTV', 'cw.f.youtube': 'YouTube', 'cw.f.music': 'Music', 'cw.f.platforms': 'Platforms', 'cw.f.links': 'Links', 'cw.noneHere': 'Nothing to continue here.', 'home.resume': 'Continue', 'sg.iptv': 'Suggested from IPTV', 'sg.because': 'Because you watched {t}', 'sg.popular': 'Popular right now', 'sg.platforms': 'Suggested on the platforms', 'sg.platformsWhy': 'Not in your playlist, on the platforms',
+  'cw.filter': 'Kind', 'cw.f.all': 'All', 'cw.f.iptv': 'IPTV', 'cw.f.youtube': 'YouTube', 'cw.f.music': 'Music', 'cw.f.platforms': 'Platforms', 'cw.f.links': 'Links', 'cw.noneHere': 'Nothing to continue here.', 'home.resume': 'Continue', 'sg.iptv': 'Suggested from IPTV', 'sg.because': 'Because you watched {t}', 'sg.popular': 'Popular right now',
+    'sg.taste': 'Picked for your taste',
   'detail.continueEp': 'Continue {ep} · {t}', 'detail.playEp': 'Play {ep}', 'detail.resumeAt': 'Resume from {t}', 'detail.fromStart': 'From the start', 'detail.playEp1': 'Play episode 1', 'detail.play': 'Play',
-  'ep.list': 'Episodes', 'ep.next': 'Next episode', 'ep.nextIn': 'Next episode in {n}', 'ep.playNow': 'Play now', 'ep.season': 'Season {n}', 'ep.seasonLabel': 'Season', 'ep.seasons1': '1 season', 'ep.seasonsN': '{n} seasons', 'ep.episode': 'Episode {n}', 'ep.now': 'Playing', 'ep.count': '{n} episodes',
+  'ep.list': 'Episodes', 'ep.watched': 'Watched', 'ep.next': 'Next episode', 'ep.nextIn': 'Next episode in {n}', 'ep.playNow': 'Play now', 'ep.season': 'Season {n}', 'ep.seasonLabel': 'Season', 'ep.seasons1': '1 season', 'ep.seasonsN': '{n} seasons', 'ep.episode': 'Episode {n}', 'ep.now': 'Playing', 'ep.count': '{n} episodes',
 });
 
 // Settings in sections and account controls

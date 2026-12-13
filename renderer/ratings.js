@@ -256,7 +256,7 @@ const Ratings = (() => {
           scoreMatch(normalizeTitle(title), normalizeTitle(info.title), year, info.year),
           scoreMatch(normalizeTitle(title), normalizeTitle(info.latin), year, info.year),
         );
-        if (s > bestScore) { bestScore = s; best = { ...info, tmdbId: r.id, backdropPath: r.backdrop_path || null, posterPath: r.poster_path || null }; }
+        if (s > bestScore) { bestScore = s; best = { ...info, tmdbId: r.id, backdropPath: r.backdrop_path || null, posterPath: r.poster_path || null, genreIds: Array.isArray(r.genre_ids) ? r.genre_ids : [], lang: r.original_language || null }; }
       }
       // Results exist but none scored high enough: another language won't fix a bad title match.
       return bestScore >= 70 ? best : null;
@@ -310,6 +310,86 @@ const Ratings = (() => {
     let json = null;
     try { json = await tmdbJson(`${type}/${tmdbId}/recommendations`, `language=${lang === 'ar' ? 'ar' : 'en-US'}`); } catch { json = null; }
     return ((json && json.results) || []).map((r) => normalizeTrending(kind, r)).filter((i) => i.title && i.poster);
+  }
+
+  /** Well-rated titles in the genres (and language) someone watches most: TMDB's discover list. [] on failure. */
+  async function discover(kind, { genres = [], lang = null, uiLang = 'en' } = {}) {
+    if (!tmdbReady() || (!genres.length && !lang)) return [];
+    const type = kind === 'series' ? 'tv' : 'movie';
+    const q = [`language=${uiLang === 'ar' ? 'ar' : 'en-US'}`, 'sort_by=popularity.desc', 'vote_average.gte=6.5', `vote_count.gte=${lang && lang !== 'en' ? 40 : 300}`];
+    if (genres.length) q.push(`with_genres=${genres.slice(0, 3).join('|')}`);
+    if (lang) q.push(`with_original_language=${encodeURIComponent(lang)}`);
+    let json = null;
+    try { json = await tmdbJson(`discover/${type}`, q.join('&')); } catch { json = null; }
+    return ((json && json.results) || []).map((r) => normalizeTrending(kind, r)).filter((i) => i.title && i.poster);
+  }
+
+  /** The IMDb rating the app shows for a TMDB title (asked once per title per session), or null. */
+  const imdbSeen = new Map();
+  function imdbFor(kind, tmdbId) {
+    const key = `${kind}|${tmdbId}`;
+    if (!imdbSeen.has(key)) {
+      const p = (async () => {
+        const id = await tmdbImdbId(kind, tmdbId);
+        return id ? ratingFor(kind, id) : null;
+      })();
+      p.catch(() => imdbSeen.delete(key));
+      imdbSeen.set(key, p);
+    }
+    return imdbSeen.get(key);
+  }
+
+  /** Suggestions in order, best first. Pure: no network.
+   *  lists: [{ weight, seed, items }]: what each watched title brought in (weight = how much it counts:
+   *    recent and watched through count more), plus extra lists (genre picks, popular) with lower weights.
+   *  taste: { genres: { id: weight }, langs: { code: weight } } from the watched titles.
+   *  imdb: Map 'kind:tmdbId' → IMDb rating. A title rated under floor is left out; one with no rating at all
+   *    stays in, ranked lower. TMDB's own score counts only when enough people voted.
+   *  Score = how strongly the watched titles point to it + genre and language match + its rating.
+   *  No one watched title fills the row: each brings in at most its share. → items with seed (why). */
+  function rankSuggestions(lists, { taste = {}, imdb = new Map(), skip = [], floor = 6.5, max = 30 } = {}) {
+    const names = new Set((skip || []).map((n) => normalizeTitle(n)).filter(Boolean));
+    const genres = taste.genres || {}, langs = taste.langs || {};
+    const gTop = Object.values(genres).sort((a, b) => b - a).slice(0, 3).reduce((a, b) => a + b, 0) || 1;
+    const lTop = Math.max(0, ...Object.values(langs)) || 1;
+    const cands = new Map();
+    for (const l of lists || []) {
+      const items = (l && Array.isArray(l.items)) ? l.items : [];
+      items.forEach((it, i) => {
+        if (!it || !it.title) return;
+        if (names.has(normalizeTitle(it.title)) || (it.originalTitle && names.has(normalizeTitle(it.originalTitle)))) return;
+        const id = `${it.kind}:${it.tmdbId || normalizeTitle(it.title)}`;
+        const c = cands.get(id) || { it, aff: 0, by: new Map() };
+        const pull = (Number(l.weight) || 0) * (1 - i / (items.length + 6));
+        c.aff += pull;
+        if (l.seed) c.by.set(l.seed, (c.by.get(l.seed) || 0) + pull);
+        cands.set(id, c);
+      });
+    }
+    const maxAff = Math.max(0, ...[...cands.values()].map((c) => c.aff)) || 1;
+    const scored = [];
+    for (const [id, c] of cands) {
+      const it = c.it;
+      const r = imdb.has(id) && Number.isFinite(imdb.get(id)) ? imdb.get(id) : (it.voteCount >= 100 && Number.isFinite(it.tmdbRating) ? it.tmdbRating : null);
+      if (r != null && r < floor) continue;
+      const g = Math.min(1, (it.genreIds || []).reduce((a, x) => a + (genres[x] || 0), 0) / gTop);
+      const lg = it.lang && langs[it.lang] ? langs[it.lang] / lTop : 0;
+      const q = r == null ? 0.3 : Math.max(0, Math.min(1, (r - 5.5) / 3.5));
+      const score = 0.4 * (c.aff / maxAff) + 0.2 * g + 0.1 * lg + 0.3 * q;
+      const seed = [...c.by.entries()].sort((a, b) => b[1] - a[1])[0];
+      scored.push({ ...it, rating: r, score, seed: seed ? seed[0] : null });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    const seeds = new Set(scored.map((x) => x.seed).filter(Boolean));
+    const cap = seeds.size > 1 ? Math.ceil(max / seeds.size) + 2 : Infinity;
+    const per = new Map(), out = [], later = [];
+    for (const x of scored) {
+      const n = x.seed ? per.get(x.seed) || 0 : 0;
+      if (x.seed && n >= cap) { later.push(x); continue; }
+      if (x.seed) per.set(x.seed, n + 1);
+      out.push(x);
+    }
+    return [...out, ...later].slice(0, max);
   }
 
   /** Several suggestion lists → one, taking from each in turn (so one title can't fill the row), with no
@@ -428,7 +508,9 @@ const Ratings = (() => {
       poster: tmdbImage(r.poster_path),
       backdrop: tmdbImage(r.backdrop_path),
       tmdbRating: Number.isFinite(v) && v > 0 ? v : null,
+      voteCount: Number(r.vote_count) || 0,
       genreIds: Array.isArray(r.genre_ids) ? r.genre_ids : [],
+      lang: r.original_language || null,
     };
   }
 
@@ -745,6 +827,7 @@ const Ratings = (() => {
     formatVotes, tmdbKey, omdbKey, tmdbReady, tmdbUrl, tmdbJson, proxyBase,
     fetchTrending, trendingUrl, trendingLang, setTrendingLang, tmdbImage,
     normalizeTrending, matchPlaylistItem, genreNames, findTitle, recommendations, interleave,
+    discover, imdbFor, rankSuggestions,
     trendCacheKey, trendCacheGet, trendCacheSet, TREND_TTL_MS,
     cleanTitle, normalizeTitle, scoreMatch, pickBest,
     cacheKey, cacheGet, cacheSet,

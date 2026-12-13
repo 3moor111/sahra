@@ -939,6 +939,17 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .home-art { position: absolute; inset: 0; background: var(--feat-img, none) center 30% / cover no-repeat; opacity: 0; transition: opacity .8s ease; }
 .home-art.on { opacity: 1; }
 .home-art.on.tall { inset-inline-start: auto; width: min(46%, 640px); background-position: center 18%; -webkit-mask-image: linear-gradient(to var(--home-fade-in, right), transparent 0%, #000 55%); mask-image: linear-gradient(to var(--home-fade-in, right), transparent 0%, #000 55%); }
+.home-art.on.soft { inset: -60px; filter: blur(48px) saturate(1.3) brightness(.32); transform: scale(1.08); }
+/* A song, a video or a channel: its own picture stands framed at the end side, like a card */
+.home-cover { position: absolute; z-index: 1; inset-inline-end: max(56px, 6vw); bottom: 20%; height: min(40vh, 340px); aspect-ratio: var(--cover-ar, 1 / 1); max-width: 40vw; border-radius: 16px; background: var(--cover-img, none) center / cover no-repeat var(--bg-3); box-shadow: 0 18px 50px rgb(0 0 0 / .5); opacity: 0; transform: translateY(8px); transition: opacity .6s ease, transform .6s var(--ease); }
+.home-cover.on { opacity: 1; transform: none; }
+.home-hero.is-media { max-width: min(760px, 52vw); }
+.home-by { unicode-bidi: isolate; }
+.home-hero.is-media .home-meta .home-by { font-size: 17px; font-weight: 500; color: var(--text); opacity: .85; }
+.home-hero.is-media .home-title { font-size: clamp(26px, 2.8vw, 40px); line-height: 1.3; letter-spacing: -0.01em; }
+:root[data-theme="light"] #s-menu .start-bg:has(.home-cover.on) { display: block; }
+:root[data-theme="light"] .home-art.soft { display: none; }
+@media (max-width: 900px) { .home-cover { display: none; } .home-hero.is-media { max-width: none; } }
 #s-menu .start-bg:has(.home-art.on)::before { opacity: 0; } /* the playlist film steps back while a picture of your own shows */
 
 /* Hero: greeting, title, progress, then Continue and Watch together on one line */
@@ -1535,6 +1546,11 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .vp-ep { position: relative; }
 .vp-ep-bar { position: absolute; inset: auto 12px 4px 52px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
 .vp-ep-bar > i { display: block; height: 100%; background: var(--red); }
+/* An episode watched to the end: a small check (the end credits don't need to be watched for it) */
+.ep-check, .vp-ep-check { position: absolute; width: 20px; height: 20px; border-radius: 50%; background: #2fbf71; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.ep-check { top: 6px; inset-inline-end: 6px; }
+.vp-ep-check { top: calc(50% - 10px); inset-inline-end: 12px; }
+.ep-check::after, .vp-ep-check::after { content: ''; position: absolute; left: 7px; top: 4px; width: 5px; height: 9px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 
 /* Add a link from inside a folder */
 .sl-add-here { display: flex; align-items: center; gap: 8px; width: calc(100% - 16px); margin: 4px 8px 10px; padding: 9px 12px; border-radius: 12px; border: 1px dashed var(--line-2); background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; transition: color var(--fast, .15s), border-color var(--fast, .15s), background var(--fast, .15s); }
@@ -1569,6 +1585,25 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .wn-art { position: relative; display: block; height: 78px; margin-bottom: 4px; border-radius: 12px; overflow: hidden; background: rgb(var(--fg-rgb) / 0.05); --wa: var(--red); }
 .wn-art > span, .wn-art svg { position: absolute; }
 .wn-art .ic { width: 100%; height: 100%; }
+/* new start screen: the picture fills the top, the title and Continue fade in, the sources line up under it */
+.a-home .wa-hero { inset: 0 0 26px; background: linear-gradient(90deg, rgb(var(--fg-rgb) / .04), rgb(var(--fg-rgb) / .2)); animation: wa-show 3.4s var(--ease) infinite; }
+.a-home .wa-htitle { top: 14px; inset-inline-start: 14px; width: 38%; height: 9px; border-radius: 5px; background: rgb(var(--fg-rgb) / .55); animation: wa-tabin 3.4s var(--ease) infinite; }
+.a-home .wa-hbtn { top: 30px; inset-inline-start: 14px; width: 22%; height: 11px; border-radius: 6px; background: var(--wa); animation: wa-pop 3.4s var(--ease) infinite; }
+.a-home .wa-mini { bottom: 7px; width: 19%; height: 14px; border-radius: 4px; opacity: 0; animation: wa-tabin 3.4s var(--ease) infinite; }
+.a-home .m1 { inset-inline-start: 6%; background: #e04b3c; } .a-home .m2 { inset-inline-start: 29%; background: #e8b931; animation-delay: .1s; }
+.a-home .m3 { inset-inline-start: 52%; background: #3c8de0; animation-delay: .2s; } .a-home .m4 { inset-inline-start: 75%; background: #2fbf71; animation-delay: .3s; }
+/* flat sources: four flat tiles, each with its colour chip */
+.a-tiles .wa-tile2 { top: 18px; width: 19%; height: 42px; border-radius: 9px; opacity: 0; animation: wa-tabin 3.2s var(--ease) infinite; }
+.a-tiles .wa-tile2::after { content: ''; position: absolute; top: 7px; inset-inline-start: 7px; width: 14px; height: 14px; border-radius: 4px; background: var(--c); }
+.a-tiles .t1 { inset-inline-start: 6%; --c: #e04b3c; background: color-mix(in srgb, #e04b3c 22%, transparent); }
+.a-tiles .t2 { inset-inline-start: 29%; --c: #e8b931; background: color-mix(in srgb, #e8b931 22%, transparent); animation-delay: .12s; }
+.a-tiles .t3 { inset-inline-start: 52%; --c: #3c8de0; background: color-mix(in srgb, #3c8de0 22%, transparent); animation-delay: .24s; }
+.a-tiles .t4 { inset-inline-start: 75%; --c: #2fbf71; background: color-mix(in srgb, #2fbf71 22%, transparent); animation-delay: .36s; }
+/* suggestions: posters slide in, the best one carries its rating */
+.a-suggest .wa-poster { top: 10px; width: 17%; height: 58px; border-radius: 6px; background: rgb(var(--fg-rgb) / .16); opacity: 0; animation: wa-tabin 3.2s var(--ease) infinite; }
+.a-suggest .p1 { inset-inline-start: 8%; } .a-suggest .p2 { inset-inline-start: 30%; background: rgb(var(--fg-rgb) / .3); animation-delay: .12s; }
+.a-suggest .p3 { inset-inline-start: 52%; animation-delay: .24s; } .a-suggest .p4 { inset-inline-start: 74%; animation-delay: .36s; }
+.a-suggest .wa-star { top: 4px; inset-inline-start: 4px; padding: 0 4px; border-radius: 6px; font-size: 9px; line-height: 13px; color: #1a1406; background: var(--gold); animation: wa-pop 3.2s var(--ease) infinite; }
 /* episodes: three rows, each filling to its own place */
 .a-eps .wa-row { position: relative; display: block; inset-inline: 12px; height: 16px; }
 .a-eps .wa-row:nth-child(1) { top: 10px; } .a-eps .wa-row:nth-child(2) { top: 31px; } .a-eps .wa-row:nth-child(3) { top: 52px; }
