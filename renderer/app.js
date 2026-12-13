@@ -82,24 +82,101 @@ const App = {
   maybeWhatsNew(version) {
     this.appVersion = version || this.appVersion;
     $('#updWhatsNew')?.classList.toggle('hidden', !WhatsNew.notesFor(this.appVersion, 'en'));
-    if (WhatsNew.check(this.appVersion)) setTimeout(() => this.showWhatsNew(), 1200); // after the start screen settles
+    if (this.wnChecked) return;
+    this.wnChecked = true;
+    if (!WhatsNew.check(this.appVersion)) return;
+    // Opened only once the opening animation is over and the first screen is up, with the window in view.
+    // (Opened during the opening animation, it sat under the animation, and the tap that skips the animation
+    // landed on it and closed it before it was ever seen.)
+    const visible = () => document.hidden ? new Promise((r) => document.addEventListener('visibilitychange', function on() { if (!document.hidden) { document.removeEventListener('visibilitychange', on); r(); } })) : null;
+    Promise.resolve(this.started).then(visible).then(() => setTimeout(() => this.showWhatsNew({ due: true }), 400));
   },
-  showWhatsNew() {
+  showWhatsNew({ due = false } = {}) {
     const notes = WhatsNew.notesFor(this.appVersion, settings.get().lang);
     if (!notes || $('#whatsNew')) return;
-    const close = () => { back.classList.add('closing'); setTimeout(() => back.remove(), 200); document.removeEventListener('keydown', esc, true); };
-    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-    const back = el('div', { id: 'whatsNew', class: 'wn-back', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'wnTitle', onclick: (e) => { if (e.target === back) close(); } },
-      el('div', { class: 'wn-card glass' },
+    // Seen once it is closed (Got it or Esc). A tap beside the cards doesn't close them, so a stray tap can't hide them.
+    const close = () => {
+      if (back.classList.contains('closing')) return;
+      if (due) WhatsNew.markSeen(this.appVersion);
+      back.classList.add('closing'); setTimeout(() => back.remove(), 200); document.removeEventListener('keydown', esc, true);
+    };
+    // Opens on "What's new?" with one update at a time: Next and Previous, the arrow keys, a swipe, or a dot.
+    // "All at once" (kept for next time) shows every card together, as before.
+    const VIEW_KEY = 'sahra.wnView';
+    let view = localStorage.getItem(VIEW_KEY) === 'all' ? 'all' : 'one';
+    let at = 0;
+    const rtl = () => document.documentElement.dir === 'rtl';
+    const body = el('div', { class: 'wn-body' });
+    const foot = el('div', { class: 'wn-foot' });
+    const viewBtn = (v, label, ic) => el('button', { class: 'wn-view-btn', type: 'button', 'data-view': v, 'aria-pressed': String(view === v), onclick: () => setView(v) }, icon(ic), el('span', {}, label));
+    const views = el('div', { class: 'wn-views', role: 'group' }, viewBtn('one', t('wn.oneByOne'), 'i-copy'), viewBtn('all', t('wn.all'), 'i-list'));
+    const slide = (dir) => {
+      const n = notes[at];
+      const s = el('div', { class: 'wn-slide' + (dir ? ' from-' + dir : ''), role: 'group', 'aria-roledescription': 'slide', 'aria-label': t('wn.count', { i: at + 1, n: notes.length }) },
+        el('div', { class: 'wn-slide-art' }, this.wnArt(n.a)), el('b', {}, n.title), el('p', {}, n.text));
+      return s;
+    };
+    const go = (to, dir) => {
+      if (to < 0 || to >= notes.length || to === at) return;
+      at = to;
+      draw(dir || 'next');
+    };
+    const next = () => (at < notes.length - 1 ? go(at + 1, 'next') : close());
+    const prev = () => go(at - 1, 'prev');
+    const draw = (dir) => {
+      if (view === 'all') {
+        body.replaceChildren(el('div', { class: 'wn-grid' }, notes.map((n, i) => el('div', { class: 'wn-item', style: `--i:${i}` },
+          this.wnArt(n.a), el('b', {}, n.title), el('p', {}, n.text)))));
+        foot.replaceChildren(el('div', { class: 'form-actions' }, el('button', { class: 'btn btn-primary', type: 'button', onclick: close }, t('wn.ok'))));
+        return;
+      }
+      const last = at === notes.length - 1;
+      const dots = el('div', { class: 'wn-dots' }, notes.map((_, i) => el('button', {
+        class: 'wn-dot' + (i === at ? ' on' : ''), type: 'button', 'aria-label': t('wn.goTo', { i: i + 1 }), 'aria-current': i === at ? 'true' : null, onclick: () => go(i, i < at ? 'prev' : 'next') })));
+      body.replaceChildren(el('div', { class: 'wn-stage' },
+        el('button', { class: 'wn-nav wn-prev', type: 'button', 'aria-label': t('wn.prev'), disabled: at === 0 ? '' : null, onclick: prev }, icon('i-arrow-back')),
+        slide(dir),
+        el('button', { class: 'wn-nav wn-next', type: 'button', 'aria-label': t('wn.next'), disabled: last ? '' : null, onclick: next }, icon('i-arrow-forward'))), dots);
+      foot.replaceChildren(el('span', { class: 'wn-count muted' }, t('wn.count', { i: at + 1, n: notes.length })),
+        el('div', { class: 'form-actions' },
+          last ? null : el('button', { class: 'btn', type: 'button', onclick: close }, t('wn.skip')),
+          el('button', { class: 'btn btn-primary', type: 'button', onclick: next }, last ? t('wn.ok') : t('wn.next'))));
+    };
+    const setView = (v) => {
+      view = v;
+      try { localStorage.setItem(VIEW_KEY, v); } catch {}
+      for (const b of views.children) b.setAttribute('aria-pressed', String(b.dataset.view === v));
+      back.querySelector('.wn-card').classList.toggle('wn-all', v === 'all');
+      draw();
+    };
+    const keys = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+      if (view !== 'one' || e.target.closest?.('input, textarea')) return;
+      const fwd = rtl() ? 'ArrowLeft' : 'ArrowRight', bwd = rtl() ? 'ArrowRight' : 'ArrowLeft';
+      if (e.key === fwd) { e.preventDefault(); e.stopPropagation(); next(); }
+      else if (e.key === bwd) { e.preventDefault(); e.stopPropagation(); prev(); }
+    };
+    const esc = keys;
+    const back = el('div', { id: 'whatsNew', class: 'wn-back', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'wnTitle' },
+      el('div', { class: 'wn-card glass' + (view === 'all' ? ' wn-all' : '') },
         el('div', { class: 'wn-head' },
-          el('span', { class: 'wn-badge' }, t('wn.version', { v: this.appVersion })),
+          el('div', { class: 'wn-head-top' }, el('span', { class: 'wn-badge' }, t('wn.version', { v: this.appVersion })), views),
           el('h2', { id: 'wnTitle' }, t('wn.title'))),
-        el('div', { class: 'wn-grid' }, notes.map((n, i) => el('div', { class: 'wn-item', style: `--i:${i}` },
-          this.wnArt(n.a), el('b', {}, n.title), el('p', {}, n.text)))),
-        el('div', { class: 'form-actions' }, el('button', { class: 'btn btn-primary', type: 'button', onclick: close }, t('wn.ok')))));
+        body, foot));
+    // A swipe on the card moves to the next or previous update.
+    let x0 = null;
+    body.addEventListener('pointerdown', (e) => { if (view === 'one' && !e.target.closest('button')) x0 = e.clientX; });
+    body.addEventListener('pointerup', (e) => {
+      if (x0 === null) return;
+      const dx = e.clientX - x0; x0 = null;
+      if (Math.abs(dx) < 40) return;
+      ((dx < 0) !== rtl() ? next : prev)();
+    });
+    body.addEventListener('pointercancel', () => { x0 = null; });
+    draw();
     document.body.append(back);
     document.addEventListener('keydown', esc, true);
-    back.querySelector('.btn-primary').focus();
+    back.querySelector('.wn-foot .btn-primary').focus();
   },
 
   /** A small looping animation that shows one change (drawn with CSS, see .wn-art in styles.css). */
@@ -168,6 +245,8 @@ const App = {
   },
 
   async init() {
+    // Settles once the opening animation has handed over to the first screen (What's new waits for it).
+    this.started = new Promise((r) => { this.markStarted = r; });
     Room.warm(); // the room server may be asleep: start waking it now
     const introDone = this.playIntro();
     applyI18n();
@@ -217,6 +296,7 @@ const App = {
       if (last && Date.now() - Date.parse(last.updated_at) < 3 * 60000) { toast(t('app.recovered'), 6000); setTimeout(() => this.resume(last), 2600); }
     }
     this.endIntro();
+    setTimeout(() => this.markStarted(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 350 : 850); // endIntro's hand-off
     setInterval(() => this.saveProgress(), 15000);
   },
 

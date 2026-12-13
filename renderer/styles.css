@@ -1474,6 +1474,37 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 @keyframes wnFade { from { opacity: 0; } }
 @keyframes wnRise { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
 @media (prefers-reduced-motion: reduce) { .wn-back, .wn-card { animation: none; } }
+/* One update at a time (the default), or every card at once ("All at once"). */
+.wn-card:not(.wn-all) { width: min(560px, 100%); }
+.wn-head-top { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.wn-views { display: inline-flex; padding: 3px; border-radius: 999px; background: rgb(var(--fg-rgb) / 0.06); border: 1px solid var(--line); }
+.wn-view-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; transition: background var(--fast, .15s), color var(--fast, .15s); }
+.wn-view-btn .ic { width: 15px; height: 15px; }
+.wn-view-btn[aria-pressed="true"] { background: rgb(var(--fg-rgb) / 0.12); color: var(--text); }
+.wn-head h2 { font-size: 30px; }
+.wn-stage { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; gap: 8px; touch-action: pan-y; user-select: none; }
+.wn-nav { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: rgb(var(--fg-rgb) / 0.05); color: var(--text); display: grid; place-items: center; cursor: pointer; transition: background var(--fast, .15s), opacity var(--fast, .15s); }
+.wn-nav:hover:not(:disabled) { background: rgb(var(--fg-rgb) / 0.12); }
+.wn-nav:disabled { opacity: .25; cursor: default; }
+.wn-nav .ic { width: 18px; height: 18px; }
+[dir="rtl"] .wn-nav .ic { transform: scaleX(-1); }
+.wn-slide { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; min-height: 290px; padding: 6px 4px; animation: wnSlideNext .38s var(--ease) both; }
+.wn-slide.from-prev { animation-name: wnSlidePrev; }
+.wn-slide-art { width: 100%; max-width: 300px; border-radius: 18px; overflow: hidden; }
+.wn-slide-art .wn-art { height: 78px; width: 100%; margin: 0; zoom: 2; border-radius: 9px; }
+.wn-slide b { font-size: 21px; margin-top: 6px; }
+.wn-slide p { margin: 0; max-width: 400px; font-size: 15px; line-height: 1.6; color: var(--muted); }
+@keyframes wnSlideNext { from { opacity: 0; transform: translateX(28px); } }
+@keyframes wnSlidePrev { from { opacity: 0; transform: translateX(-28px); } }
+[dir="rtl"] .wn-slide { animation-name: wnSlidePrev; }
+[dir="rtl"] .wn-slide.from-prev { animation-name: wnSlideNext; }
+.wn-dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.wn-dot { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; background: rgb(var(--fg-rgb) / 0.22); cursor: pointer; transition: width .25s var(--ease), background .25s; }
+.wn-dot.on { width: 22px; background: var(--red); }
+.wn-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wn-foot .form-actions { margin: 0; margin-inline-start: auto; }
+@media (max-width: 520px) { .wn-stage { grid-template-columns: 1fr; } .wn-nav { display: none; } .wn-slide { min-height: 260px; } .wn-head h2 { font-size: 26px; } }
+@media (prefers-reduced-motion: reduce) { .wn-slide { animation: none; } }
 
 /* Tabs in the page view: a row under the bar while more than one tab is open */
 .stage webview.web-tab { position: absolute; inset: 0; }
