@@ -1,0 +1,107 @@
+# Builds the real Android app (signed with Sahra's release key, so it updates over the installed app)
+# and adds Sahra-<version>-android.apk to that version's GitHub release.
+# Runs inside "Release" for every new version, or by hand for a release that is already out
+# (Actions > Android release > Run workflow, with the tag, e.g. v1.0.0).
+#
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   SAHRA_KEYSTORE_PROPERTIES  the whole text of ~/.sahra/keystore.properties
+#   SAHRA_KEYSTORE_BASE64      the keystore file that storeFile points to, as base64
+# Without them the build stops instead of publishing an APK signed with another key.
+name: Android release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to add the Android app to (e.g. v1.0.0)'
+        required: true
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+      - name: Check the version matches the release
+        id: v
+        run: |
+          ver="$(node -p "require('./package.json').version")"
+          if [ -n "$tag" ] && [ "$tag" != "v$ver" ]; then
+            echo "::error::$tag holds version $ver, not ${tag#v}"; exit 1
+          fi
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          echo "tag=v$ver" >> "$GITHUB_OUTPUT"
+        env:
+          tag: ${{ inputs.tag }}
+      - name: Release signing key
+        run: |
+          if [ -z "$KEY_PROPS" ] || [ -z "$KEY_B64" ]; then
+            echo "::error::Add the SAHRA_KEYSTORE_PROPERTIES and SAHRA_KEYSTORE_BASE64 repository secrets first."; exit 1
+          fi
+          printf '%s' "$KEY_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/sahra-release.keystore"
+          # The file from the PC, then storeFile pointed at the decoded copy here (the last value wins).
+          { printf '%s\n' "$KEY_PROPS" | tr -d '\r'; printf '\nstoreFile=%s\n' "$RUNNER_TEMP/sahra-release.keystore"; } > "$RUNNER_TEMP/keystore.properties"
+          for k in storePassword keyAlias keyPassword; do
+            grep -q "^[[:space:]]*$k[[:space:]]*[=:]" "$RUNNER_TEMP/keystore.properties" || { echo "::error::keystore.properties has no $k line"; exit 1; }
+          done
+          echo "SAHRA_KEYSTORE_PROPERTIES=$RUNNER_TEMP/keystore.properties" >> "$GITHUB_ENV"
+        env:
+          KEY_PROPS: ${{ secrets.SAHRA_KEYSTORE_PROPERTIES }}
+          KEY_B64: ${{ secrets.SAHRA_KEYSTORE_BASE64 }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      # YouTube sign-in clients (kept out of the code): written from the SAHRA_OAUTH_JS repository secret.
+      - name: Google sign-in config
+        run: printf '%s\n' "$SAHRA_OAUTH_JS" > renderer/oauth.js
+        env:
+          SAHRA_OAUTH_JS: ${{ secrets.SAHRA_OAUTH_JS }}
+      - name: Prepare the screens
+        run: |
+          node mobile/build-web.js
+          npx cap sync android
+      - name: Build the signed app
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+      - name: Check it is signed
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          [ -f "$apk" ] || { echo "::error::No signed APK was made (the key was not used)."; ls android/app/build/outputs/apk/release; exit 1; }
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          new="$("$bt/apksigner" verify --print-certs "$apk" | grep -i 'SHA-256 digest' | head -1)"
+          echo "New app: $new"
+          # Must be the same key as the last Android release, or phones can't update over it.
+          prev="$(gh api "repos/$GH_REPO/releases?per_page=30" --jq '[.[] | select(.tag_name != "${{ steps.v.outputs.tag }}") | select(any(.assets[]; .name | endswith("-android.apk")))][0].tag_name')"
+          if [ -n "$prev" ] && [ "$prev" != "null" ]; then
+            gh release download "$prev" -p '*-android.apk' -D "$RUNNER_TEMP/prev"
+            old="$("$bt/apksigner" verify --print-certs "$RUNNER_TEMP"/prev/*.apk | grep -i 'SHA-256 digest' | head -1)"
+            echo "$prev app: $old"
+            [ "${new##*: }" = "${old##*: }" ] || { echo "::error::Signed with a different key than $prev, so installed apps could not update. Check SAHRA_KEYSTORE_BASE64."; exit 1; }
+          fi
+          cp "$apk" "Sahra-${{ steps.v.outputs.ver }}-android.apk"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+      - name: Add it to the release
+        run: gh release upload "${{ steps.v.outputs.tag }}" "Sahra-${{ steps.v.outputs.ver }}-android.apk"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}

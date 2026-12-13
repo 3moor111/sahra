@@ -120,7 +120,7 @@ npm start
 | `npm run release:win` | Build and publish a GitHub release (needs `GH_TOKEN`). Installed apps pick it up automatically. |
 | `npm run dist:mac` | Build the macOS app (on a Mac). |
 | Push a tag `vX.Y.Z` | GitHub builds Windows **and** Mac and publishes both to the release (`.github/workflows/release.yml`). |
-| `node mobile/build-web.js` then `npx cap sync android` | Prepare the Android app from `renderer/` (Capacitor). Build in `android/` with `gradlew assembleRelease`; the signing key is read from `~/.sahra/keystore.properties` (never committed). |
+| `node mobile/build-web.js` then `npx cap sync android` | Prepare the Android app from `renderer/` (Capacitor). Build in `android/` with `gradlew assembleRelease`; the signing key is read from `~/.sahra/keystore.properties` (never committed). Releases build it on GitHub instead (`.github/workflows/android-release.yml`), from the `SAHRA_KEYSTORE_PROPERTIES` and `SAHRA_KEYSTORE_BASE64` repository secrets. |
 
 **Protected video (Widevine):** Sahra runs on [castlabs' Electron](https://github.com/castlabs/electron-releases), which brings Widevine so Netflix, Shahid, OSN+, Disney+ and the other streaming platforms can play their shows. Release builds must also be VMP-signed by castlabs; `build/vmp-sign.js` does this automatically while packaging once the build machine has a free castlabs EVS account (set `SAHRA_REQUIRE_VMP=1` to make a build fail if signing is missing):
 

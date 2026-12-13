@@ -1,4 +1,4 @@
-# Builds Sahra for Windows and macOS on GitHub's machines and publishes both to the GitHub release
+# Builds Sahra for Windows, macOS and Android on GitHub's machines and publishes all three to the GitHub release
 # for the version in package.json. Runs when a version tag (v0.2.1, …) is pushed, or by hand.
 name: Release
 
@@ -94,3 +94,9 @@ jobs:
           PYTHON: python
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false' # not signed with an Apple Developer ID yet
+
+  # Android: the signed app, added to the same release (see android-release.yml for the two key secrets).
+  android:
+    needs: release
+    uses: ./.github/workflows/android-release.yml
+    secrets: inherit
