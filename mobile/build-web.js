@@ -46,6 +46,17 @@ fs.appendFileSync(path.join(out, 'webview-inject.js'), `
 ${sweep}
 })();
 `);
+// WATCH IT's Continue watching opens the show's page, as on the desktop (webview-preload.js).
+const WA = '// ---- watchit details start ----', WB = '// ---- watchit details end ----';
+if (!pre.includes(WA) || !pre.includes(WB)) throw new Error('webview-preload.js changed: cannot find the WATCH IT part');
+const watchit = pre.slice(pre.indexOf('\n', pre.indexOf(WA)) + 1, pre.indexOf(WB));
+fs.appendFileSync(path.join(out, 'webview-inject.js'), `
+// WATCH IT: Continue watching opens the show's page (copied from webview-preload.js by mobile/build-web.js).
+(() => {
+${watchit}
+  sahraWatchitDetails();
+})();
+`);
 fs.writeFileSync(path.join(out, 'version.js'), `window.SAHRA_VERSION = ${JSON.stringify(process.env.SAHRA_VERSION || require(path.join(root, 'package.json')).version)};\n`);
 
 // The page: libraries from ./node_modules, and the Android pieces load before the app's own scripts.

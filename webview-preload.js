@@ -151,6 +151,63 @@ if (!LEAVE_ALONE.test(location.hostname) && /^https?:$/.test(location.protocol))
 
 // ---- ad sweep end ----
 
+// ---------- WATCH IT: Continue watching opens the show's page ----------
+// WATCH IT's own app opens a show's page from its Continue watching row; its website goes straight to the
+// player (#/details/shows/170/play). A move to a player route from anywhere but that same show's pages goes
+// to the show's page (#/details/shows/170) instead, so the person picks the episode there. Play on the
+// show's page still plays, and a player address opened directly (Sahra's own Continue watching) still plays.
+// The site's router runs in the page itself, so this runs there too (mobile/build-web.js copies it to Android).
+// ---- watchit details start ----
+function sahraWatchitDetails() {
+  if (window.__sahraWatchit || window.top !== window || !/(^|\.)watchit\.com$/i.test(location.hostname)) return;
+  window.__sahraWatchit = true;
+  const SHOW = /^#\/details\/([^/?#]+)\/([^/?#]+)/i;
+  const PLAY = /^#\/details\/([^/?#]+)\/([^/?#]+)\/play(?=$|[/?#])/i;
+  const hashOf = (url) => { try { return new URL(String(url), location.href).hash; } catch { return ''; } };
+  // Where to go instead of `to` when leaving `from`, or '' to let it be.
+  const instead = (from, to) => {
+    const m = PLAY.exec(to || '');
+    if (!m) return '';
+    const f = SHOW.exec(from || '');
+    if (f && f[1].toLowerCase() === m[1].toLowerCase() && f[2] === m[2]) return '';
+    return `#/details/${m[1]}/${m[2]}`;
+  };
+  const go = (hash, replace) => {
+    const url = location.href.split('#')[0] + hash;
+    if (replace) location.replace(url); else location.assign(url);
+  };
+  // A link to the player: open the show's page instead, before the player starts.
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const a = e.target?.closest?.('a[href]');
+    const to = a && instead(location.hash, hashOf(a.href));
+    if (!to) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    go(to, false);
+  }, true);
+  // The site moving there itself (a card with its own click handler): as soon as it does, swap that step
+  // in the history for the show's page, so Back still returns to the list.
+  for (const name of ['pushState', 'replaceState']) {
+    const orig = history[name];
+    if (typeof orig !== 'function') continue;
+    history[name] = function (state, title, url) {
+      const to = url == null ? '' : instead(location.hash, hashOf(url));
+      const r = orig.apply(this, arguments);
+      if (to) setTimeout(() => { if (PLAY.test(location.hash)) go(to, true); }, 0);
+      return r;
+    };
+  }
+  addEventListener('hashchange', (e) => {
+    const to = instead(hashOf(e.oldURL), hashOf(e.newURL));
+    if (to && PLAY.test(location.hash)) go(to, true);
+  });
+}
+// ---- watchit details end ----
+if (/(^|\.)watchit\.com$/i.test(location.hostname)) {
+  try { webFrame.executeJavaScript(`(${sahraWatchitDetails})()`).catch(() => {}); } catch {}
+}
+
 // The preload runs in every frame (embed players live in iframes from other sites). Each frame reports
 // its own video with its size; the app follows the frame with the biggest one.
 const TOP = (() => { try { return window === window.top; } catch { return false; } })();
