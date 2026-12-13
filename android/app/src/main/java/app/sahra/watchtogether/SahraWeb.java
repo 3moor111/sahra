@@ -68,12 +68,44 @@ public class SahraWeb extends Plugin {
     private static final Pattern AUTH = Pattern.compile("(^|\\.)(accounts\\.google\\.com|accounts\\.youtube\\.com|appleid\\.apple\\.com|facebook\\.com|login\\.live\\.com)$");
 
     private String script;
+    // The desktop app's ad and adult-site rules (popup-policy.js), written by mobile/build-web.js.
+    private Pattern adHosts;
+    private String[] adultWords = new String[0];
 
     @Override
     public void load() {
         try (java.io.InputStream in = getContext().getAssets().open("public/webview-inject.js")) {
             script = new String(in.readAllBytes(), "UTF-8");
         } catch (Exception e) { script = ""; }
+        try (java.io.InputStream in = getContext().getAssets().open("public/sahra-adrules.json")) {
+            org.json.JSONObject r = new org.json.JSONObject(new String(in.readAllBytes(), "UTF-8"));
+            adHosts = Pattern.compile(r.getString("ad"), Pattern.CASE_INSENSITIVE);
+            JSONArray a = r.getJSONArray("adult");
+            adultWords = new String[a.length()];
+            for (int i = 0; i < a.length(); i++) adultWords[i] = a.getString(i);
+        } catch (Exception e) { adHosts = null; }
+    }
+
+    private boolean isAd(String host) { return host != null && (ADS.matcher(host).find() || (adHosts != null && adHosts.matcher(host).find())); }
+    private boolean isAdult(String host) {
+        if (host == null) return false;
+        String h = host.toLowerCase();
+        for (String w : adultWords) if (h.contains(w)) return true;
+        return false;
+    }
+
+    /** The names (never the values) of the cookies a site has in Sahra's website views: for the signed-in marks. */
+    @PluginMethod
+    public void cookieNames(PluginCall call) {
+        String url = call.getString("url", "");
+        JSONArray names = new JSONArray();
+        try {
+            String all = CookieManager.getInstance().getCookie(url);
+            if (all != null) for (String c : all.split(";")) { int i = c.indexOf('='); String n = (i < 0 ? c : c.substring(0, i)).trim(); String v = i < 0 ? "" : c.substring(i + 1).trim(); if (!n.isEmpty() && !v.isEmpty()) names.put(n); }
+        } catch (Exception e) { /* no cookies yet */ }
+        JSObject r = new JSObject();
+        r.put("names", names);
+        call.resolve(r);
     }
 
     private FrameLayout layer() {
@@ -214,7 +246,8 @@ public class SahraWeb extends Plugin {
                 }
                 @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                     String h = r.getUrl().getHost();
-                    if (h != null && ADS.matcher(h).find()) return new WebResourceResponse("text/plain", "utf-8", 204, "No Content", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
+                    boolean blocked = h != null && (r.isForMainFrame() ? ADS.matcher(h).find() : isAd(h) || (isAdult(h) && !isAdult(Uri.parse(w.url == null ? "" : w.url).getHost())));
+                    if (blocked) return new WebResourceResponse("text/plain", "utf-8", 204, "No Content", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
                     String path = r.getUrl().getPath() == null ? "" : r.getUrl().getPath().toLowerCase();
                     if (h != null && !r.isForMainFrame() && !NO_SNIFF.matcher(h).find()) {
                         boolean hls = HLS.matcher(path).find(), seg = SEG.matcher(path).find(), file = FILE.matcher(path).find();
@@ -254,14 +287,19 @@ public class SahraWeb extends Plugin {
                     if (secure && onlyMedia) r.grant(new String[] { PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID });
                     else r.deny();
                 }
-                // Pop-ups: a sign-in window or a page of the same site opens in the same view; ads are dropped.
+                // Pop-ups: a sign-in window opens in the same view, a tapped link opens as a tab, ads and adult pages are dropped.
                 @Override public boolean onCreateWindow(WebView v, boolean dialog, boolean user, Message msg) {
                     WebView probe = new WebView(getContext());
                     probe.setWebViewClient(new WebViewClient() {
                         @Override public boolean shouldOverrideUrlLoading(WebView p, WebResourceRequest r) {
                             Uri to = r.getUrl();
                             Uri from = Uri.parse(w.url == null ? "" : w.url);
-                            if (site(to.getHost()).equals(site(from.getHost())) || (to.getHost() != null && AUTH.matcher(to.getHost()).find())) w.loadUrl(to.toString());
+                            String th = to.getHost();
+                            boolean bad = th == null || isAd(th) || (isAdult(th) && !isAdult(from.getHost()));
+                            if (bad) { /* an ad or adult page: dropped */ }
+                            else if (AUTH.matcher(th).find()) w.loadUrl(to.toString()); // sign-in windows stay in the same view
+                            else if (user) { JSObject x = new JSObject(); x.put("url", to.toString()); emit(id, "open-tab", x); } // a tapped link: a tab, as in a browser
+                            else if (site(th).equals(site(from.getHost()))) w.loadUrl(to.toString());
                             p.destroy();
                             return true;
                         }

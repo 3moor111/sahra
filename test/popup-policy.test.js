@@ -56,3 +56,10 @@ test('in-page ad boxes: the networks behind them, their labels, and services tha
   for (const h of ['www.google.com', 'challenges.cloudflare.com', 'widget.jivosite.com', 'js.stripe.com']) assert.ok(P.KEEP_HOSTS.test(h), h);
   assert.ok(!P.KEEP_HOSTS.test('ads.kadam.net'));
 });
+
+test('the Android build can copy the in-page ad sweep (markers in webview-preload.js)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'webview-preload.js'), 'utf8');
+  const a = src.indexOf('// ---- ad sweep start'), b = src.indexOf('// ---- ad sweep end ----');
+  assert.ok(a > 0 && b > a, 'markers present and in order');
+  assert.ok(src.slice(a, b).includes("ipcRenderer.invoke('adblock:rules')"));
+});

@@ -27,6 +27,25 @@ for (const f of fs.readdirSync(path.join(fontDir, 'files')).filter((f) => /-norm
 // Android-only pieces: the bridge (instead of Electron's preload), its styles, and the script that
 // runs inside website views.
 for (const f of ['android.js', 'android.css', 'webview-inject.js']) fs.copyFileSync(path.join(__dirname, f), path.join(out, f));
+// The same ad rules and in-page ad sweep as the desktop app (popup-policy.js, webview-preload.js):
+// the rules go to the native view as a file, and the sweep is added to the script that runs in every page.
+const PopupPolicy = require(path.join(root, 'popup-policy.js'));
+const rules = { ad: PopupPolicy.AD_HOSTS.source, adult: PopupPolicy.ADULT_WORDS, label: PopupPolicy.AD_LABEL.source, keep: PopupPolicy.KEEP_HOSTS.source };
+fs.writeFileSync(path.join(out, 'sahra-adrules.json'), JSON.stringify(rules));
+const pre = fs.readFileSync(path.join(root, 'webview-preload.js'), 'utf8');
+const A = '// ---- ad sweep start', B = '// ---- ad sweep end ----';
+if (!pre.includes(A) || !pre.includes(B)) throw new Error('webview-preload.js changed: cannot find the ad sweep');
+const sweep = pre.slice(pre.indexOf('\n', pre.indexOf(A)) + 1, pre.indexOf(B));
+fs.appendFileSync(path.join(out, 'webview-inject.js'), `
+// In-page ad boxes (copied from webview-preload.js by mobile/build-web.js). Runs in every frame.
+(() => {
+  if (window.__sahraSweep) return;
+  window.__sahraSweep = true;
+  const ipcRenderer = { invoke: async () => (${JSON.stringify(rules)}) };
+  const webFrame = { executeJavaScript: (code) => (0, eval)(code) };
+${sweep}
+})();
+`);
 fs.writeFileSync(path.join(out, 'version.js'), `window.SAHRA_VERSION = ${JSON.stringify(process.env.SAHRA_VERSION || require(path.join(root, 'package.json')).version)};\n`);
 
 // The page: libraries from ./node_modules, and the Android pieces load before the app's own scripts.

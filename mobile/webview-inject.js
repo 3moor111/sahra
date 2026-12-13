@@ -140,3 +140,44 @@
     } catch (e) { /* autoplay blocked or player busy */ }
   };
 })();
+
+// Streaming platforms: tell Sahra this platform is signed in, for the mark on its tile (as webview-preload.js
+// does on the desktop). An email typed to sign in is kept on this device; a sign-in by phone, code or Google
+// is kept as "signed in" only. Platforms that keep the sign-in in the page's storage are checked for a token,
+// only whether one is there.
+(() => {
+  if (window.__sahraSignIn || window.top !== window || !window.SahraHost) return;
+  if (!/(^|\.)(netflix\.com|mbc\.net|shahid\.net|osnplus\.com|disneyplus\.com|primevideo\.com|amazon\.com|watchit\.com|yango\.com|apple\.com)$/i.test(location.hostname)) return;
+  window.__sahraSignIn = true;
+  const post = (channel, v) => { try { window.SahraHost.post(channel, v === undefined ? '' : JSON.stringify(v)); } catch {} };
+  const FIELD = 'input[type="email"], input[autocomplete~="username"], input[autocomplete~="email"], input[name="userLoginId"], input[name*="email" i], input[id*="email" i], input[name*="login" i][type="text"], input[type="tel"][autocomplete~="username"]';
+  const SECRET = 'input[type="password"], input[autocomplete~="one-time-code"], input[name*="otp" i], input[inputmode="numeric"][maxlength="1"], input[inputmode="numeric"][maxlength="4"], input[inputmode="numeric"][maxlength="6"]';
+  const field = () => [...document.querySelectorAll(FIELD)].find((n) => n.offsetParent !== null && n.type !== 'password' && n.type !== 'hidden');
+  const remember = () => {
+    const f = field();
+    if (f && f.value.trim()) return post('stream:email', f.value.trim());
+    const sec = [...document.querySelectorAll(SECRET)].find((n) => n.offsetParent !== null && n.value);
+    if (sec) post('stream:signedin');
+  };
+  document.addEventListener('submit', remember, true);
+  document.addEventListener('click', (e) => { if (e.target.closest?.('button, [role="button"], input[type="submit"]')) remember(); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.(FIELD)) remember(); }, true);
+  if (/(^|\.)(watchit\.com|mbc\.net|shahid\.net|osnplus\.com|disneyplus\.com)$/i.test(location.hostname)) {
+    const JWT = /eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,}/;
+    const NAMED = /\\?"(access_?token|accessToken|auth_?token|authToken|id_?token|idToken|refresh_?token|refreshToken|jwt|token|userToken|sessionToken)\\?"\s*:\s*\\?"[\w.~+/=-]{20,}/i;
+    const TOKEN_KEY = /(access|auth|id|refresh|user|session)?[_-]?token|jwt|logged.?in|auth/i;
+    const looksSigned = (k, v) => {
+      if (!v || v.length < 20 || v === 'null' || v === 'undefined') return false;
+      if (JWT.test(v) || NAMED.test(v)) return true;
+      return TOKEN_KEY.test(k || '') && /^"?[\w.~+/=-]{24,}"?$/.test(v.trim());
+    };
+    let told = false;
+    const scan = (store) => { try { for (let i = 0; i < store.length; i++) { const k = store.key(i); if (looksSigned(k, store.getItem(k))) return true; } } catch {} return false; };
+    const cookieSigned = () => { try { return document.cookie.split(/;\s*/).some((c) => { const i = c.indexOf('='); return looksSigned(c.slice(0, i), decodeURIComponent(c.slice(i + 1))); }); } catch { return false; } };
+    const check = () => { if (!told && (scan(localStorage) || scan(sessionStorage) || cookieSigned())) { told = true; post('stream:signedin'); } };
+    setTimeout(check, 1500);
+    const every = setInterval(() => { check(); if (told) clearInterval(every); }, 8000);
+    setTimeout(() => clearInterval(every), 10 * 60e3);
+    addEventListener('storage', check);
+  }
+})();

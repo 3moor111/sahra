@@ -22,6 +22,7 @@ for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, gesture
 // fixed in a corner or over the video with a picture or frame from an ad network, or an invisible layer
 // over the whole page that opens an ad on the first click. They are removed as soon as they appear.
 // Not on sign-in pages or paid streaming platforms, which are left exactly as their sites made them.
+// ---- ad sweep start (mobile/build-web.js copies this part into the Android page script) ----
 const LEAVE_ALONE = /(^|\.)(accounts\.google\.[a-z.]+|accounts\.youtube\.com|myaccount\.google\.com|appleid\.apple\.com|login\.live\.com|login\.microsoftonline\.com|netflix\.com|mbc\.net|shahid\.net|osnplus\.com|disneyplus\.com|primevideo\.com|amazon\.com|watchit\.com|yango\.com|apple\.com|youtube\.com|music\.youtube\.com|google\.com)$/i;
 if (!LEAVE_ALONE.test(location.hostname) && /^https?:$/.test(location.protocol)) {
   // Some ad boxes hide inside a closed "shadow" part of the page that outside code can't look into.
@@ -147,6 +148,8 @@ if (!LEAVE_ALONE.test(location.hostname) && /^https?:$/.test(location.protocol))
     document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start, { once: true }) : start();
   }).catch(() => {});
 }
+
+// ---- ad sweep end ----
 
 // The preload runs in every frame (embed players live in iframes from other sites). Each frame reports
 // its own video with its size; the app follows the frame with the biggest one.

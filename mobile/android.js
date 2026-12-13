@@ -337,6 +337,61 @@
     };
   }
 
+  // ---------- Streaming sign-ins: the mark on each platform's tile (as main.js does on the desktop) ----------
+  const STREAM_SITES = { 'netflix.com': 'netflix', 'mbc.net': 'shahid', 'shahid.net': 'shahid', 'osnplus.com': 'osn', 'disneyplus.com': 'disney',
+    'primevideo.com': 'prime', 'amazon.com': 'prime', 'watchit.com': 'watchit', 'yango.com': 'yango', 'apple.com': 'apple' };
+  const streamIdOf = (u) => { try { return STREAM_SITES[new URL(u).hostname.toLowerCase().split('.').slice(-2).join('.')] || null; } catch { return null; } };
+  const LOGIN_COOKIES = {
+    netflix: { urls: ['https://www.netflix.com/'], names: ['NetflixId', 'SecureNetflixId'] },
+    prime: { urls: ['https://www.primevideo.com/', 'https://www.amazon.com/', 'https://www.amazon.eg/', 'https://www.amazon.ae/', 'https://www.amazon.sa/', 'https://www.amazon.co.uk/'], names: /^(sess-)?at-(main|acb\w*)(-av)?$|^x-(main|acb\w*)(-av)?$/ },
+    apple: { urls: ['https://www.apple.com/', 'https://tv.apple.com/'], names: ['myacinfo', 'media-user-token'] },
+    yango: { urls: ['https://yango.com/', 'https://play.yango.com/'], names: ['Session_id'] },
+  };
+  const SIGNED_IN = '*', STREAM_KEY = 'sahra.streamLogins';
+  const LOGIN_ID = /^(?:[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}|\+?[0-9][0-9 ()-]{6,19})$/;
+  const streamFns = [];
+  const loadLogins = () => { try { return JSON.parse(localStorage.getItem(STREAM_KEY) || '{}') || {}; } catch { return {}; } };
+  const saveLogins = (map) => { try { localStorage.setItem(STREAM_KEY, JSON.stringify(map)); } catch {} for (const fn of streamFns) { try { fn(map); } catch {} } };
+  function noteStreamSignIn(url, channel, value) {
+    const id = streamIdOf(url);
+    if (!id) return;
+    const map = loadLogins();
+    if (channel === 'stream:email') {
+      const email = String(value || '').trim();
+      if (!LOGIN_ID.test(email) || map[id] === email) return;
+      map[id] = email;
+    } else {
+      if (map[id]) return;
+      map[id] = SIGNED_IN;
+    }
+    saveLogins(map);
+  }
+  async function streamLoginsNow() {
+    const map = loadLogins();
+    const W = P().SahraWeb;
+    if (W && W.cookieNames) {
+      await Promise.all(Object.entries(LOGIN_COOKIES).map(async ([id, c]) => {
+        try {
+          const named = (n) => (c.names instanceof RegExp ? c.names.test(n) : c.names.includes(n));
+          const lists = await Promise.all(c.urls.map((url) => W.cookieNames({ url }).then((r) => r.names || []).catch(() => [])));
+          const has = lists.flat().some(named);
+          if (has && !map[id]) map[id] = SIGNED_IN;
+          if (!has && map[id] === SIGNED_IN) delete map[id]; // signed out on the site itself
+        } catch {}
+      }));
+      try { localStorage.setItem(STREAM_KEY, JSON.stringify(map)); } catch {}
+    }
+    return map;
+  }
+  window.sahra.streamLogins = {
+    get: () => streamLoginsNow(),
+    forget: async (id) => { const map = loadLogins(); delete map[id]; saveLogins(map); return map; },
+    on: (fn) => { streamFns.push(fn); },
+  };
+  // A link a site opens as a new tab or window (after a tap): Sahra shows it as a tab, as on the desktop.
+  const openTabFns = [];
+  window.sahra.onOpenTab = (fn) => { openTabFns.push(fn); };
+
   // ---------- <webview>: a native Android web view laid over the page where the element sits ----------
   const views = new Map();
   let seq = 0;
@@ -359,6 +414,19 @@
     }
     loadURL(url, opts) { this._url = url; return P().SahraWeb.loadURL({ id: this._id, url, referer: opts && opts.httpReferrer }); }
     getURL() { return this._url; }
+    // Back and forward inside an extra tab (player.js): the pages it went through in this view. The main
+    // website view keeps its own trail in player.js.
+    _noteNav(url, inPage) {
+      if (this._moving) { this._moving = false; return; }
+      if (!this._hist) { this._hist = []; this._at = -1; }
+      if (this._hist[this._at] === url) return;
+      this._hist = this._hist.slice(0, this._at + 1).concat(url).slice(-50);
+      this._at = this._hist.length - 1;
+    }
+    tabCanGoBack() { return !!this._hist && this._at > 0; }
+    tabCanGoForward() { return !!this._hist && this._at < this._hist.length - 1; }
+    tabGoBack() { if (!this.tabCanGoBack()) return; this._at--; this._moving = true; this.executeJavaScript('history.back()').catch(() => { this._moving = false; }); }
+    tabGoForward() { if (!this.tabCanGoForward()) return; this._at++; this._moving = true; this.executeJavaScript('history.forward()').catch(() => { this._moving = false; }); }
     getWebContentsId() { return this._id; }
     async executeJavaScript(code) { const r = await P().SahraWeb.executeJavaScript({ id: this._id, code: String(code) }); try { return JSON.parse(r.json); } catch { return r.json; } }
     send(channel, ...args) { P().SahraWeb.send({ id: this._id, channel, args }); }
@@ -403,7 +471,10 @@
         for (const fn of mediaFound) { try { fn({ url: d.url, kind: d.kind, page: d.page, referer: d.referer, wcId: d.id, size: d.size || undefined }); } catch {} }
         return;
       }
+      if (d.type === 'open-tab') { for (const fn of openTabFns) { try { fn({ url: d.url, from: d.id }); } catch {} } return; }
+      if (d.type === 'ipc-message' && (d.channel === 'stream:email' || d.channel === 'stream:signedin')) { noteStreamSignIn(v._url, d.channel, (d.args || [])[0]); return; }
       if (d.url) v._url = d.url;
+      if (d.url && (d.type === 'did-navigate' || d.type === 'did-navigate-in-page')) v._noteNav(d.url);
       const ev = new Event(d.type);
       Object.assign(ev, { channel: d.channel, args: d.args || [], url: d.url, isMainFrame: d.isMainFrame !== false });
       v.dispatchEvent(ev);

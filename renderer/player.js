@@ -396,7 +396,7 @@ class WebAdapter {
   }
 
   canGoBack() {
-    if (this.active) { try { return this.active.ready && this.active.view.canGoBack(); } catch { return false; } }
+    if (this.active) { try { const v = this.active.view; return this.active.ready && (v.canGoBack ? v.canGoBack() : v.tabCanGoBack()); } catch { return false; } }
     if (!this.ready) return false;
     try { if (typeof this.view.canGoBack === 'function') return this.view.canGoBack(); } catch {}
     return this.trail.length > 1;
@@ -405,7 +405,7 @@ class WebAdapter {
   /** Back one page inside the website, without leaving it. */
   goBack() {
     if (!this.canGoBack()) return false;
-    if (this.active) { this.active.view.goBack(); return true; }
+    if (this.active) { const v = this.active.view; v.goBack ? v.goBack() : v.tabGoBack(); return true; }
     if (typeof this.view.goBack === 'function') this.view.goBack();
     else {
       this.goingBack = true;
@@ -418,7 +418,7 @@ class WebAdapter {
   }
 
   canGoForward() {
-    if (this.active) { try { return this.active.ready && this.active.view.canGoForward(); } catch { return false; } }
+    if (this.active) { try { const v = this.active.view; return this.active.ready && (v.canGoForward ? v.canGoForward() : v.tabCanGoForward()); } catch { return false; } }
     if (!this.ready) return false;
     try { if (typeof this.view.canGoForward === 'function') return this.view.canGoForward(); } catch {}
     return this.ahead.length > 0;
@@ -427,7 +427,7 @@ class WebAdapter {
   /** Forward again to a page left with "previous page". */
   goForward() {
     if (!this.canGoForward()) return false;
-    if (this.active) { this.active.view.goForward(); return true; }
+    if (this.active) { const v = this.active.view; v.goForward ? v.goForward() : v.tabGoForward(); return true; }
     if (typeof this.view.goForward === 'function') this.view.goForward();
     else {
       this.goingForward = true;
