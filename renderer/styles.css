@@ -1997,3 +1997,18 @@ html.touch .row-arrow { display: none; }
 .home-song:hover { background: rgb(var(--fg-rgb) / .12); transform: translateY(-2px); }
 .home-song-art { flex: none; width: 38px; height: 38px; border-radius: 8px; background: var(--bg-3) center / cover; }
 .home-song-t { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Start screen slides: the words fade out and back in as the slide changes; dots and arrows under them. */
+.home-hero .home-feature, .home-hero .home-resume-slot { transition: opacity .22s ease, transform .22s ease; }
+.home-hero.slide-out .home-feature, .home-hero.slide-out .home-resume-slot { opacity: 0; transform: translateY(6px); }
+.home-slides { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.home-slides:empty { display: none; }
+.home-dot { width: 8px; height: 8px; padding: 0; border-radius: 8px; border: 0; background: rgb(var(--fg-rgb) / .35); cursor: pointer; transition: width .3s var(--ease), background .3s; }
+.home-dot.on { width: 26px; background: var(--text); }
+.home-dot:hover { background: rgb(var(--fg-rgb) / .7); }
+.home-slide-arrow { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--text); background: rgb(var(--fg-rgb) / .1); border: 1px solid var(--line); cursor: pointer; transition: background var(--fast); }
+.home-slide-arrow:hover { background: rgb(var(--fg-rgb) / .2); }
+.home-slide-arrow .ic { width: 16px; height: 16px; }
+.home-slide-arrow.prev { margin-inline-end: 4px; }
+.home-slide-arrow.next { margin-inline-start: 4px; }
+html.touch .home-slide-arrow { display: none; }
