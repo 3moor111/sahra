@@ -1771,3 +1771,110 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .a-prayer .wa-cityrow.r2 { top: 48px; }
 .a-prayer .wa-cityrow.r3 { top: 62px; inset-inline-end: 40px; }
 @keyframes wa-type { 0% { width: 0; } 45%, 100% { width: 42%; } }
+
+/* ---------- Music player: shuffle, repeat, like, playlists, volume, sleep (music-ui.js) ---------- */
+.np-controls .np-mode { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); position: relative; transition: color var(--fast), background var(--fast); }
+.np-mode:hover { background: rgb(var(--fg-rgb) / 0.08); color: var(--text); }
+.np-mode.on { color: var(--gold); }
+.np-mode.on::after { content: ""; position: absolute; bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.np-mode:disabled { opacity: 0.35; pointer-events: none; }
+.np-mode .ic { width: 20px; height: 20px; }
+.np-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px; max-width: 520px; }
+.np-act { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #dcd6cd; transition: color var(--fast), background var(--fast), transform var(--fast) var(--ease); }
+.np-act:hover { background: rgb(var(--fg-rgb) / 0.1); color: var(--text); }
+.np-act:active { transform: scale(0.9); }
+.np-act .ic { width: 21px; height: 21px; }
+.np-like.on { color: #ff4d6d; }
+.np-like.on .ic { animation: like-pop 420ms var(--ease); }
+@keyframes like-pop { 0% { transform: scale(0.6); } 55% { transform: scale(1.25); } 100% { transform: none; } }
+.np-dislike.on, .np-sleep.on { color: var(--gold); }
+.np-volbox { display: inline-flex; align-items: center; gap: 2px; }
+.np-vol { -webkit-appearance: none; appearance: none; width: 96px; height: 4px; border-radius: 4px; outline: none; cursor: pointer; background: linear-gradient(90deg, var(--text) var(--v, 100%), rgb(var(--fg-rgb) / 0.2) var(--v, 100%)); }
+[dir="rtl"] .np-vol { background: linear-gradient(-90deg, var(--text) var(--v, 100%), rgb(var(--fg-rgb) / 0.2) var(--v, 100%)); }
+.np-vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--text); }
+.np-music.np-dragging, .np-music.np-leaving { border-radius: 22px; }
+.np-music.np-leaving { transition: transform 220ms var(--ease); }
+.np-queue-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 8px; }
+
+/* Song rows: a ⋯ menu at the end, a handle to drag where the order can change */
+.song-li { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.song-li > .song-row { flex: 1; min-width: 0; }
+.song-more { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); opacity: 0; transition: opacity var(--fast), background var(--fast); }
+.song-li:hover .song-more, .song-more:focus-visible { opacity: 1; }
+.song-more:hover { background: rgb(var(--fg-rgb) / 0.1); color: var(--text); }
+.song-text small .song-liked { width: 12px; height: 12px; color: #ff4d6d; vertical-align: -1px; margin-inline-end: 4px; }
+.drag-handle { flex: none; width: 28px; height: 44px; display: grid; place-items: center; color: var(--muted-2); cursor: grab; touch-action: none; }
+.drag-handle .ic { width: 18px; height: 18px; }
+.song-li.dragging { opacity: 0.85; background: rgb(var(--fg-rgb) / 0.1); border-radius: 12px; box-shadow: var(--shadow); position: relative; z-index: 2; }
+.song-li.dragging .song-row { animation: none; }
+
+/* Library tools */
+.ml-tools { display: flex; gap: 10px; align-items: center; padding: 4px 48px 10px; }
+.ml-filter { flex: 1; max-width: 360px; height: 38px; }
+.ml-sort { height: 34px; padding: 0 10px; border-radius: 10px; margin-inline-start: auto; }
+.music-lib-head .ml-sort { margin-inline-start: auto; }
+.music-about { margin: 10px 0 0; color: #dcd6cd; font-size: 13.5px; line-height: 1.6; max-width: 640px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; white-space: pre-line; unicode-bidi: plaintext; }
+.music-about.open { -webkit-line-clamp: unset; }
+.music-detail-actions .btn.on { background: rgb(var(--fg-rgb) / 0.9); color: #111; }
+.ml-stat-cards { display: flex; flex-wrap: wrap; gap: 12px; padding: 4px 48px 8px; }
+.ml-stat { flex: 1 1 160px; max-width: 260px; border-radius: 18px; padding: 14px 18px; display: flex; flex-direction: column; gap: 4px; }
+.ml-stat small { color: var(--muted); font-size: 12.5px; }
+.ml-stat b { font-size: 26px; font-weight: 700; }
+.ml-bars { list-style: none; margin: 0; padding: 0 48px; display: flex; flex-direction: column; gap: 6px; }
+.ml-bar { position: relative; width: 100%; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 12px; overflow: hidden; text-align: start; background: rgb(var(--fg-rgb) / 0.04); }
+.ml-bar > * { position: relative; z-index: 1; }
+.ml-bar-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+.ml-bar small { color: var(--muted); }
+.ml-bar .ml-bar-fill { position: absolute; z-index: 0; inset-block: 0; inset-inline-start: 0; width: var(--w); background: linear-gradient(90deg, rgb(232 185 49 / 0.28), rgb(232 185 49 / 0.08)); border-radius: 12px; animation: bar-grow 700ms var(--ease) backwards; }
+@keyframes bar-grow { from { width: 0; } }
+@media (max-width: 900px) { .ml-tools, .ml-stat-cards, .ml-bars { padding-inline: 16px; } }
+
+/* Action sheet (song menu, add to playlist, sleep timer): a card on computers, a sheet from the bottom on phones */
+.msheet-back { position: fixed; inset: 0; z-index: 90; background: rgb(0 0 0 / 0); display: grid; place-items: center; transition: background 200ms; }
+.msheet-back.in { background: rgb(0 0 0 / 0.5); }
+.msheet-back.out { background: rgb(0 0 0 / 0); }
+.msheet { width: min(380px, calc(100vw - 32px)); max-height: min(80vh, 640px); overflow: auto; border-radius: 22px; padding: 8px; box-shadow: var(--shadow); transform: translateY(16px) scale(0.97); opacity: 0; transition: transform 220ms var(--ease), opacity 180ms; background: rgb(var(--bg-rgb) / 0.94); }
+.msheet-back.in .msheet { transform: none; opacity: 1; }
+.msheet-back.out .msheet { transform: translateY(16px) scale(0.97); opacity: 0; }
+.msheet-grip { display: none; }
+.msheet-head { display: flex; align-items: center; gap: 12px; padding: 10px 10px 12px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.msheet-art { flex: none; width: 48px; height: 48px; border-radius: 10px; background: var(--bg-3) center / cover; }
+.msheet-titles { display: flex; flex-direction: column; min-width: 0; }
+.msheet-titles b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; text-align: start; }
+.msheet-titles small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; text-align: start; }
+.msheet-items { display: flex; flex-direction: column; }
+.msheet-item { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 12px; border-radius: 12px; text-align: start; font-size: 14.5px; }
+.msheet-item:hover, .msheet-item:focus-visible { background: rgb(var(--fg-rgb) / 0.08); }
+.msheet-item span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+.msheet-item.danger { color: var(--danger); }
+.msheet-item .msheet-check { color: var(--gold); }
+.msheet-hr { border: 0; border-top: 1px solid var(--line); margin: 4px 8px; }
+.msheet-form { display: flex; flex-direction: column; gap: 12px; padding: 12px 10px 8px; }
+.msheet-btns { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 600px) {
+  .msheet-back { place-items: end stretch; }
+  .msheet { width: auto; max-height: 78vh; border-radius: 22px 22px 0 0; padding: 6px 8px calc(env(safe-area-inset-bottom) + 10px); transform: translateY(100%); opacity: 1; }
+  .msheet-back.out .msheet { transform: translateY(100%); opacity: 1; }
+  .msheet-grip { display: block; width: 40px; height: 4px; border-radius: 4px; background: rgb(var(--fg-rgb) / 0.25); margin: 4px auto 6px; }
+}
+
+/* Mini player: the song keeps playing at the bottom of every other screen */
+.mini-player { position: fixed; z-index: 40; bottom: 14px; inset-inline: 14px; margin-inline: auto; max-width: 620px; height: 60px; border-radius: 18px; padding: 8px 8px 8px 8px; display: flex; align-items: center; gap: 6px; cursor: pointer; box-shadow: var(--shadow); overflow: hidden; background: rgb(var(--bg-rgb) / 0.88); animation: mini-in 380ms var(--ease); }
+@keyframes mini-in { from { transform: translateY(120%); opacity: 0; } }
+.mini-player.hidden { display: none; }
+.mm-art { flex: none; width: 44px; height: 44px; border-radius: 10px; background: var(--bg-3) center / cover; }
+.mm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-inline: 6px; }
+.mm-title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; text-align: start; }
+.mm-artist { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; text-align: start; }
+.mm-btn { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--text); }
+.mm-btn:hover { background: rgb(var(--fg-rgb) / 0.1); }
+.mm-btn .ic { width: 20px; height: 20px; }
+.mm-play .ic { fill: currentColor; }
+.mm-like.on { color: #ff4d6d; }
+.mm-close { color: var(--muted); }
+.mm-bar { position: absolute; inset-inline: 0; bottom: 0; height: 2px; background: var(--gold); transform-origin: left; transform: scaleX(0); transition: transform 500ms linear; }
+[dir="rtl"] .mm-bar { transform-origin: right; }
+.app.has-mini #nowPlaying { display: none !important; }
+.app.has-mini .screen { padding-bottom: 84px; }
+@media (max-width: 600px) { .mini-player .mm-prev { display: none; } }
+@media (prefers-reduced-motion: reduce) { .mini-player, .np-like.on .ic, .ml-bar .ml-bar-fill { animation: none; } }

@@ -265,6 +265,7 @@
     music: {
       show: (d) => P().SahraNative.musicShow(d),
       hide: () => P().SahraNative.musicHide().catch(() => {}),
+      openNotifySettings: () => P().SahraNative.openNotifySettings().catch(() => {}),
       onAction: (fn) => musicActions.push(fn),
     },
     // Platforms whose web player refuses phones (Netflix's licence server rejects Android's protection when the

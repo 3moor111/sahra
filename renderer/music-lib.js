@@ -1,0 +1,288 @@
+/* Sahra's own music library: liked and disliked songs, playlists, saved albums and followed
+ * artists. Liking a song or making a playlist on YouTube itself would need a wider Google sign-in,
+ * so these live in Sahra: on this device, and on the Sahra account when signed in (table
+ * music_library, supabase/migration-2026-12-music-library.sql), so they show on every device.
+ * When that table is not there yet, everything still works on the device.
+ *
+ * Store shape (localStorage 'sahra.musicLib.v1'):
+ *   { liked: [song + at], disliked: [videoId], playlists: [{ id, name, songs: [song], createdAt }],
+ *     albums: [{ browseId, title, subtitle, art, at }], artists: [{ browseId, title, art, at }] }
+ * A song is { videoId, title, artist, album, duration, art, artistId?, albumId? }.
+ *
+ * Also here, kept on this device only: listening stats (MusicStats) and recent searches.
+ * The pure parts (store, merge, sync, stats) run in node tests with a fake storage. */
+const MusicLib = (() => {
+  const KEY = 'sahra.musicLib.v1';
+  const MAX_SONGS = 5000;
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  const str = (v, n = 300) => (typeof v === 'string' ? v.slice(0, n) : '');
+
+  /** Only the fields a song needs, so a list never carries YouTube's whole answer. */
+  function songOf(s) {
+    if (!s || typeof s.videoId !== 'string' || !s.videoId) return null;
+    const o = { videoId: s.videoId.slice(0, 40), title: str(s.title), artist: str(s.artist), album: str(s.album), duration: str(s.duration, 12), art: str(s.art, 600) };
+    if (s.artistId) o.artistId = str(s.artistId, 60);
+    if (s.albumId) o.albumId = str(s.albumId, 60);
+    return o;
+  }
+  function itemOf(it) {
+    if (!it || typeof it.browseId !== 'string' || !it.browseId) return null;
+    return { browseId: it.browseId.slice(0, 80), title: str(it.title), subtitle: str(it.subtitle), art: str(it.art, 600), at: Number(it.at) || Date.now() };
+  }
+
+  function normalize(raw) {
+    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const seen = new Set();
+    const liked = [];
+    for (const s of Array.isArray(src.liked) ? src.liked : []) {
+      const o = songOf(s);
+      if (!o || seen.has(o.videoId)) continue;
+      seen.add(o.videoId);
+      liked.push({ ...o, at: Number(s.at) || Date.now() });
+    }
+    const disliked = [...new Set((Array.isArray(src.disliked) ? src.disliked : []).filter((v) => typeof v === 'string' && v && !seen.has(v)))].slice(0, MAX_SONGS);
+    const playlists = [];
+    const pids = new Set();
+    for (const p of Array.isArray(src.playlists) ? src.playlists : []) {
+      if (!p || typeof p.name !== 'string' || !p.name.trim()) continue;
+      const id = str(p.id, 40) || uid();
+      if (pids.has(id)) continue;
+      pids.add(id);
+      const songs = (Array.isArray(p.songs) ? p.songs : []).map(songOf).filter(Boolean).slice(0, MAX_SONGS);
+      playlists.push({ id, name: p.name.trim().slice(0, 80), songs, createdAt: Number(p.createdAt) || Date.now() });
+    }
+    const uniq = (list) => { const ids = new Set(); return (Array.isArray(list) ? list : []).map(itemOf).filter((x) => x && !ids.has(x.browseId) && ids.add(x.browseId)); };
+    return { liked: liked.slice(0, MAX_SONGS), disliked, playlists, albums: uniq(src.albums), artists: uniq(src.artists) };
+  }
+
+  /** Union of two libraries (the first time a device meets the account). `a` wins where both have it. */
+  function merge(a, b) {
+    const A = normalize(a), B = normalize(b);
+    const liked = [...A.liked];
+    const have = new Set(liked.map((s) => s.videoId));
+    for (const s of B.liked) if (!have.has(s.videoId)) { have.add(s.videoId); liked.push(s); }
+    liked.sort((x, y) => y.at - x.at);
+    const playlists = A.playlists.map((p) => ({ ...p, songs: [...p.songs] }));
+    for (const p of B.playlists) {
+      const same = playlists.find((q) => q.id === p.id || q.name.toLowerCase() === p.name.toLowerCase());
+      if (!same) { playlists.push(p); continue; }
+      const ids = new Set(same.songs.map((s) => s.videoId));
+      for (const s of p.songs) if (!ids.has(s.videoId)) { ids.add(s.videoId); same.songs.push(s); }
+    }
+    return normalize({ liked, disliked: [...A.disliked, ...B.disliked], playlists, albums: [...A.albums, ...B.albums], artists: [...A.artists, ...B.artists] });
+  }
+
+  const same = (a, b) => JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
+
+  function createStore(storage, onChange) {
+    const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    let cache = null;
+    function load() {
+      if (cache) return cache;
+      try { cache = normalize(JSON.parse(store.getItem(KEY) || 'null')); } catch { cache = normalize(null); }
+      return cache;
+    }
+    function save(state, { quiet } = {}) {
+      cache = normalize(state);
+      try { store.setItem(KEY, JSON.stringify(cache)); } catch {}
+      if (!quiet && onChange) { try { onChange(cache); } catch {} }
+      return cache;
+    }
+    const edit = (fn) => { const s = JSON.parse(JSON.stringify(load())); const out = fn(s); save(s); return out; };
+    const pl = (s, id) => s.playlists.find((p) => p.id === id);
+    return {
+      KEY, load, save,
+      clear() { cache = null; try { store.removeItem(KEY); } catch {} },
+      isLiked: (id) => load().liked.some((s) => s.videoId === id),
+      isDisliked: (id) => load().disliked.includes(id),
+      /** Like or unlike. Returns true when the song is liked now. */
+      setLiked(song, on) {
+        const o = songOf(song);
+        if (!o) return false;
+        return edit((s) => {
+          s.liked = s.liked.filter((x) => x.videoId !== o.videoId);
+          if (on) { s.liked.unshift({ ...o, at: Date.now() }); s.disliked = s.disliked.filter((v) => v !== o.videoId); }
+          return !!on;
+        });
+      },
+      setDisliked(song, on) {
+        const id = song?.videoId;
+        if (!id) return false;
+        return edit((s) => {
+          s.disliked = s.disliked.filter((v) => v !== id);
+          if (on) { s.disliked.unshift(id); s.liked = s.liked.filter((x) => x.videoId !== id); }
+          return !!on;
+        });
+      },
+      playlist: (id) => pl(load(), id) || null,
+      createPlaylist(name, songs = []) {
+        const n = String(name || '').trim().slice(0, 80);
+        if (!n) return null;
+        return edit((s) => {
+          const ids = new Set();
+          const p = { id: uid(), name: n, songs: songs.map(songOf).filter((x) => x && !ids.has(x.videoId) && ids.add(x.videoId)), createdAt: Date.now() };
+          s.playlists.unshift(p);
+          return p;
+        });
+      },
+      renamePlaylist(id, name) {
+        const n = String(name || '').trim().slice(0, 80);
+        if (!n) return null;
+        return edit((s) => { const p = pl(s, id); if (p) p.name = n; return p || null; });
+      },
+      deletePlaylist(id) { return edit((s) => { const p = pl(s, id); s.playlists = s.playlists.filter((x) => x.id !== id); return p || null; }); },
+      /** Add songs (a song already there is skipped). Returns how many were added. */
+      addToPlaylist(id, songs) {
+        return edit((s) => {
+          const p = pl(s, id);
+          if (!p) return 0;
+          const ids = new Set(p.songs.map((x) => x.videoId));
+          let n = 0;
+          for (const song of songs) { const o = songOf(song); if (o && !ids.has(o.videoId)) { ids.add(o.videoId); p.songs.push(o); n++; } }
+          return n;
+        });
+      },
+      removeFromPlaylist(id, index) {
+        return edit((s) => { const p = pl(s, id); return p ? p.songs.splice(index, 1)[0] || null : null; });
+      },
+      moveInPlaylist(id, from, to) {
+        return edit((s) => {
+          const p = pl(s, id);
+          if (!p || from === to || from < 0 || from >= p.songs.length) return false;
+          const [x] = p.songs.splice(from, 1);
+          p.songs.splice(Math.max(0, Math.min(p.songs.length, to)), 0, x);
+          return true;
+        });
+      },
+      isSaved: (kind, browseId) => load()[kind].some((x) => x.browseId === browseId),
+      /** kind: 'albums' or 'artists'. Returns true when it is saved now. */
+      setSaved(kind, item, on) {
+        const o = itemOf({ ...item, at: Date.now() });
+        if (!o || !['albums', 'artists'].includes(kind)) return false;
+        return edit((s) => { s[kind] = s[kind].filter((x) => x.browseId !== o.browseId); if (on) s[kind].unshift(o); return !!on; });
+      },
+    };
+  }
+
+  /** Same rules as saved links: the first sign-in on a device merges once, then the account copy wins. */
+  function createSync({ store, remote, userId, storage, delayMs = 1200 }) {
+    const flags = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    const flagKey = (id) => `sahra.musicLib.synced.${id}`;
+    let timer = null, pushing = Promise.resolve();
+    const synced = (id) => { try { return flags.getItem(flagKey(id)) === '1'; } catch { return false; } };
+    const mark = (id) => { try { flags.setItem(flagKey(id), '1'); } catch {} };
+    function push() {
+      const id = userId();
+      if (!id || !synced(id)) return pushing;
+      const state = store.load();
+      pushing = pushing.then(() => remote.push(state)).catch(() => {});
+      return pushing;
+    }
+    return {
+      synced: () => { const id = userId(); return !!id && synced(id); },
+      schedule() { if (!userId()) return; clearTimeout(timer); timer = setTimeout(push, delayMs); },
+      flush() { clearTimeout(timer); return push(); },
+      async pull() {
+        const id = userId();
+        if (!id) return false;
+        let theirs;
+        try { theirs = await remote.pull(); } catch { theirs = undefined; }
+        if (theirs === undefined || userId() !== id) return false;
+        const mine = store.load();
+        if (!synced(id)) {
+          const merged = merge(theirs || null, mine);
+          try { await remote.push(merged); } catch { return false; }
+          mark(id);
+          store.save(merged, { quiet: true });
+          return !same(merged, mine);
+        }
+        if (theirs === null) { await push(); return false; }
+        if (same(theirs, mine)) return false;
+        store.save(normalize(theirs), { quiet: true });
+        return true;
+      },
+      signedOut(id) { clearTimeout(timer); if (id && synced(id)) store.clear(); },
+    };
+  }
+
+  /* ---------- Listening stats (this device) ----------
+   * { months: { 'YYYY-MM': { sec, plays, songs: { videoId: { n, sec, title, artist, art } }, artists: { name: { n, sec } } } } } */
+  const STATS_KEY = 'sahra.musicStats.v1';
+  function monthOf(ms) { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+  function createStats(storage) {
+    const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    const load = () => { try { const s = JSON.parse(store.getItem(STATS_KEY) || 'null'); return s && typeof s.months === 'object' ? s : { months: {} }; } catch { return { months: {} }; } };
+    const save = (s) => {
+      const keys = Object.keys(s.months).sort();
+      while (keys.length > 13) delete s.months[keys.shift()]; // a year and a month is enough
+      try { store.setItem(STATS_KEY, JSON.stringify(s)); } catch {}
+    };
+    const month = (s, now) => (s.months[monthOf(now)] ||= { sec: 0, plays: 0, songs: {}, artists: {} });
+    return {
+      load,
+      /** A song started playing. */
+      play(song, now = Date.now()) {
+        if (!song?.videoId) return;
+        const s = load(), m = month(s, now);
+        m.plays++;
+        const e = (m.songs[song.videoId] ||= { n: 0, sec: 0, title: str(song.title), artist: str(song.artist), art: str(song.art, 600) });
+        e.n++;
+        if (song.artist) (m.artists[str(song.artist)] ||= { n: 0, sec: 0 }).n++;
+        const ids = Object.keys(m.songs);
+        if (ids.length > 400) { ids.sort((a, b) => m.songs[a].sec - m.songs[b].sec); for (const k of ids.slice(0, ids.length - 400)) delete m.songs[k]; }
+        save(s);
+      },
+      /** Seconds listened to a song (added in small steps while it plays). */
+      listen(song, sec, now = Date.now()) {
+        if (!song?.videoId || !(sec > 0)) return;
+        const s = load(), m = month(s, now);
+        m.sec += sec;
+        const e = (m.songs[song.videoId] ||= { n: 0, sec: 0, title: str(song.title), artist: str(song.artist), art: str(song.art, 600) });
+        e.sec += sec;
+        if (song.artist) (m.artists[str(song.artist)] ||= { n: 0, sec: 0 }).sec += sec;
+        save(s);
+      },
+      /** Totals for the months given ('YYYY-MM'), or every month kept. */
+      summary(months) {
+        const s = load();
+        const keys = months || Object.keys(s.months);
+        const out = { sec: 0, plays: 0, songs: {}, artists: {} };
+        for (const k of keys) {
+          const m = s.months[k];
+          if (!m) continue;
+          out.sec += m.sec; out.plays += m.plays;
+          for (const [id, e] of Object.entries(m.songs)) { const o = (out.songs[id] ||= { ...e, n: 0, sec: 0, videoId: id }); o.n += e.n; o.sec += e.sec; }
+          for (const [name, e] of Object.entries(m.artists)) { const o = (out.artists[name] ||= { name, n: 0, sec: 0 }); o.n += e.n; o.sec += e.sec; }
+        }
+        const rank = (a, b) => (b.sec - a.sec) || (b.n - a.n);
+        return { sec: out.sec, plays: out.plays, songs: Object.values(out.songs).sort(rank), artists: Object.values(out.artists).sort(rank) };
+      },
+      monthOf,
+    };
+  }
+
+  /* ---------- Recent searches (this device) ---------- */
+  const RECENT_KEY = 'sahra.musicRecent.v1';
+  function createRecent(storage) {
+    const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    const load = () => { try { const l = JSON.parse(store.getItem(RECENT_KEY) || '[]'); return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []; } catch { return []; } };
+    const save = (l) => { try { store.setItem(RECENT_KEY, JSON.stringify(l)); } catch {} };
+    return {
+      load,
+      add(q) { q = String(q || '').trim(); if (q.length < 2) return; save([q, ...load().filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 12)); },
+      remove(q) { save(load().filter((x) => x !== q)); },
+      clear() { save([]); },
+    };
+  }
+
+  /** Fisher-Yates, on a copy. */
+  function shuffled(list, rnd = Math.random) {
+    const s = list.slice();
+    for (let i = s.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [s[i], s[j]] = [s[j], s[i]]; }
+    return s;
+  }
+
+  const api = { KEY, uid, songOf, normalize, merge, createStore, createSync, createStats, createRecent, shuffled, monthOf };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  return api;
+})();

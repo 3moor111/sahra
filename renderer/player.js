@@ -691,6 +691,7 @@ class WebviewEngine {
         this.attached = true;
         if (this.wantPlay) { this.wantPlay = false; this.send({ action: 'state', paused: false }); }
         if (this.duckF < 1) this.setDuck(this.duckF, 0);
+        if (this.vol !== undefined) this.setVolume(this.vol);
       }
       this.emit(e.channel === 'wt-state' ? 'state' : 'video', d);
     });
@@ -701,6 +702,8 @@ class WebviewEngine {
   emit(ev, d) { (this.listeners[ev] || []).forEach((fn) => fn(d)); }
   send(cmd) { if (this.ready) this.view.send('wt-cmd', cmd); }
   setDuck(f, sec) { this.duckF = f; if (this.ready) this.view.send('wt-do', { op: 'duck', val: { f, sec } }); }
+  /** The music player's own volume (0..1); voice ducking still works on top of it. */
+  setVolume(v) { this.vol = v; if (this.ready) this.view.send('wt-do', { op: 'volume', val: v }); }
   destroy() { clearTimeout(this.watchdog); this.view.remove(); }
 }
 
@@ -807,7 +810,7 @@ class AudioEngine {
     this.eq[this.eq.length - 1].connect(this.normGain);
     // Voice ducking, last in line so the EQ and loudness are untouched.
     this.duckGain = this.ctx.createGain();
-    this.duckGain.gain.value = this.duckF ?? 1;
+    this.duckGain.gain.value = (this.duckF ?? 1) * (this.vol ?? 1);
     for (const a of [this.elA, this.elB]) a.volume = 1;
     this.normGain.connect(this.duckGain);
     this.duckGain.connect(this.ctx.destination);
@@ -817,12 +820,27 @@ class AudioEngine {
   /** Voice ducking: glide the whole output to f (1 = as it was). */
   setDuck(f, sec = 0) {
     this.duckF = f;
+    const out = f * (this.vol ?? 1);
     if (this.duckGain) {
       const g = this.duckGain.gain, t = this.ctx.currentTime;
       g.cancelScheduledValues(t);
       g.setValueAtTime(g.value, t);
-      g.linearRampToValueAtTime(f, t + Math.max(0.01, sec));
-    } else if (!this.ctx) for (const a of [this.elA, this.elB]) a.volume = f; // no Web Audio: the elements have no volume of their own here
+      g.linearRampToValueAtTime(out, t + Math.max(0.01, sec));
+    } else if (!this.ctx) for (const a of [this.elA, this.elB]) a.volume = out; // no Web Audio: the elements have no volume of their own here
+  }
+
+  /** The music player's own volume (0..1), under voice ducking. */
+  setVolume(v) { this.vol = Math.max(0, Math.min(1, Number(v))); this.setDuck(this.duckF ?? 1, 0.05); }
+
+  /** The queue changed (a song added, moved, removed, repeat turned on): drop a prefetched song that
+   * is no longer the next one, and fetch the right one. */
+  refreshNext() {
+    if (this.xfading) return;
+    const want = this.nextSong?.();
+    if (this.nextStream && this.nextStream.song.videoId === want?.videoId) return;
+    this.nextStream = null;
+    if (this.idle.getAttribute('src')) { this.idle.removeAttribute('src'); this.idle.load(); }
+    this.prefetchNext();
   }
 
   /** Loudness normalisation: bring the song to -14 LUFS. loudnessDb is dB above
@@ -1069,6 +1087,19 @@ class MusicAdapter {
     this.audioRow = el('div', { class: 'np-audio' + (this.audioOnly ? '' : ' hidden') },
       el('label', { class: 'np-audio-label' }, 'EQ', this.eqSel),
       el('label', { class: 'np-audio-label' }, 'Crossfade', this.xfadeSel));
+    const song = () => this.song();
+    const act = (cls, ic, label, fn) => el('button', { class: 'np-act ' + cls, type: 'button', 'aria-label': label, title: label, onclick: fn }, icon(ic));
+    this.shufBtn = el('button', { class: 'np-mode', type: 'button', 'aria-label': t('music.shuffle'), title: t('music.shuffle'), onclick: () => { Music.setShuffle(!Music.shuffle); this.syncModes(); } }, icon('i-shuffle'));
+    this.repBtn = el('button', { class: 'np-mode', type: 'button', 'aria-label': t('ml.repeatAll'), title: t('ml.repeatAll'), onclick: () => { Music.cycleRepeat(); this.syncModes(); } }, icon('i-repeat'));
+    this.likeBtn = act('np-like', 'i-heart', t('ml.like'), () => MusicUI.toggleLike(song()));
+    this.dislikeBtn = act('np-dislike', 'i-dislike', t('ml.dislike'), () => MusicUI.toggleDislike(song()));
+    this.addBtn = act('', 'i-playlist-add', t('ml.addTo'), () => MusicUI.addToPlaylist([song()]));
+    this.sleepBtn = act('np-sleep', 'i-moon', t('ml.sleep'), () => MusicUI.sleepMenu());
+    this.moreBtn = act('', 'i-more', t('ml.more'), () => MusicUI.songMenu(song()));
+    this.volBtn = act('np-volbtn', 'i-volume', t('ml.mute'), () => { Music.toggleMute(); this.syncModes(); });
+    this.volRange = el('input', { class: 'np-vol', type: 'range', min: 0, max: 100, value: Math.round(Music.effVolume() * 100), 'aria-label': t('ml.volume'),
+      oninput: (e) => { Music.setVolume(e.target.value / 100); this.syncModes(); } });
+    this.volBox = el('div', { class: 'np-volbox' }, this.volBtn, this.volRange);
     this.root.append(this.bg,
       el('div', { class: 'np-main' },
         el('div', { class: 'np-left' },
@@ -1076,18 +1107,22 @@ class MusicAdapter {
           el('div', { class: 'np-meta' }, this.songEl, this.artistEl),
           el('div', { class: 'np-time' }, this.tCur, this.seek, this.tDur),
           el('div', { class: 'np-controls' },
+            this.shufBtn,
             el('button', { class: 'np-skip', type: 'button', 'aria-label': 'Previous', onclick: () => Music.prev() }, icon('i-prev')),
             this.playBtn,
             el('button', { class: 'np-skip', type: 'button', 'aria-label': 'Next', onclick: () => Music.next() }, icon('i-next')),
-            videoBtn,
-            this.audioBtn),
+            this.repBtn),
+          el('div', { class: 'np-actions' },
+            this.likeBtn, this.dislikeBtn, this.addBtn, this.sleepBtn, this.volBox, this.moreBtn, videoBtn, this.audioBtn),
           this.audioRow),
         el('div', { class: 'np-right glass' }, this.tabs, this.panel)));
     stage.append(this.root);
     this.animateIn(source);
+    this.bindSwipe();
 
     this.engine = this.createEngine();
     this.wireEngine(this.engine);
+    this.syncModes();
     this.seek.addEventListener('input', () => { this.scrubbing = true; this.tCur.textContent = fmtTime(this.seek.value / 1000 * this.last.duration); });
     this.seek.addEventListener('change', () => { this.scrubbing = false; this.seekTo(this.seek.value / 1000 * this.last.duration); });
     this.loadLyrics();
@@ -1099,7 +1134,7 @@ class MusicAdapter {
     if (this.audioOnly) {
       return new AudioEngine(this.root.querySelector('.np-media'), this.src.videoId, {
         eq: this.eqPreset, xfade: this.xfade,
-        nextSong: () => Music.queue[Music.index + 1] || null,
+        nextSong: () => Music.upcoming(),
       });
     }
     return new WebviewEngine(this.root.querySelector('.np-media'), this.src.videoId);
@@ -1107,10 +1142,11 @@ class MusicAdapter {
 
   wireEngine(engine) {
     if (this.duckF < 1) engine.setDuck?.(this.duckF, 0); // a new engine (audio-only switch, fallback) starts ducked too
+    if (Music.effVolume() < 1) engine.setVolume?.(Music.effVolume());
     engine.on('state', (d) => this.update(d));
     engine.on('video', (d) => {
       this.update(d);
-      if (d.event === 'ended') return Music.next();
+      if (d.event === 'ended') return Music.ended();
       if (d.event === 'unavailable') { toast(t('music.unavailable')); return Music.next(); }
       if (d.event === 'audio-failed') return this.fallbackToEmbed();
       if (d.event === 'prefetched') return this.advanceTo(d.song);
@@ -1162,10 +1198,14 @@ class MusicAdapter {
    * the queue advances it — a guest waits for the host's song change, exactly
    * as with Music.next(). */
   advanceTo(song) {
-    if (!song || song.videoId !== Music.queue[Music.index + 1]?.videoId) return;
     if (Room.inRoom && !Room.isOwner && Room.source?.kind === 'music') return; // guest: the host leads
-    Music.index++; // before advance(), so its prefetch looks past the new song
-    if (!this.engine.advance?.()) { Music.index--; return Music.next(); } // prefetch went stale: fetch on demand
+    // Repeat one, the sleep timer at the song's end, or a queue changed since the prefetch: decide as at any song's end.
+    if (!song || Music.repeat === 'one' || Music.sleep?.end || song.videoId !== Music.upcoming()?.videoId) return Music.ended();
+    const was = Music.index;
+    Music.index = Music.upcomingIndex(); // before advance(), so its prefetch looks past the new song
+    if (!this.engine.advance?.()) { Music.index = was; return Music.next(); } // prefetch went stale: fetch on demand
+    MusicUI.stats.play(song);
+    Music.recordHistory(song);
     this.src = { kind: 'music', videoId: song.videoId, title: song.title, artist: song.artist, album: song.album, art: song.art, duration: song.duration };
     Player.source = this.src;
     const oldArt = this.artNow;
@@ -1180,6 +1220,7 @@ class MusicAdapter {
     this.seek.value = 0;
     this.tCur.textContent = '0:00';
     this.tDur.textContent = song.duration || '';
+    this.syncModes();
     this.lines = [];
     this.wordEls = [];
     this.lineEls = undefined;
@@ -1204,6 +1245,96 @@ class MusicAdapter {
     }
     this.highlight();
     MusicNotify.sync(this);
+    MusicMini.sync();
+    // Listening time for the stats: counted while the song plays, saved every 20 seconds.
+    const now = Date.now();
+    if (!this.last.paused && this.lastTick) this.listened = (this.listened || 0) + Math.min(2, (now - this.lastTick) / 1000);
+    this.lastTick = now;
+    if (this.listened >= 20) this.flushListened();
+    if (Music.sleep?.at && now >= Music.sleep.at) Music.sleepNow();
+  }
+
+  flushListened() {
+    if (this.listened > 0) MusicUI.stats.listen(this.src, this.listened);
+    this.listened = 0;
+  }
+
+  /** The song on screen, as a song (for liking, playlists, the menu). */
+  song() {
+    const s = this.src || {};
+    const q = Music.current?.videoId === s.videoId ? Music.current : null;
+    return { ...(q || {}), videoId: s.videoId, title: s.title, artist: s.artist, album: s.album, duration: s.duration, art: s.art };
+  }
+
+  setVolume(v) { this.engine.setVolume?.(v); }
+
+  /** Shuffle, repeat, like, sleep and volume buttons show their state. */
+  syncModes() {
+    if (!this.shufBtn) return;
+    const guest = Music.guest();
+    this.shufBtn.classList.toggle('on', Music.shuffle);
+    this.shufBtn.disabled = guest;
+    this.repBtn.classList.toggle('on', Music.repeat !== 'off');
+    this.repBtn.disabled = guest;
+    this.repBtn.replaceChildren(icon(Music.repeat === 'one' ? 'i-repeat-one' : 'i-repeat'));
+    const rl = t(Music.repeat === 'all' ? 'ml.repeatAll' : Music.repeat === 'one' ? 'ml.repeatOne' : 'ml.repeatOff');
+    this.repBtn.title = rl; this.repBtn.setAttribute('aria-label', rl);
+    const s = this.song();
+    const liked = MusicUI.isLiked(s), disliked = MusicUI.isDisliked(s);
+    this.likeBtn.classList.toggle('on', liked);
+    this.likeBtn.replaceChildren(icon(liked ? 'i-heart-fill' : 'i-heart'));
+    this.likeBtn.setAttribute('aria-pressed', String(liked));
+    this.dislikeBtn.classList.toggle('on', disliked);
+    this.dislikeBtn.replaceChildren(icon(disliked ? 'i-dislike-fill' : 'i-dislike'));
+    this.sleepBtn.classList.toggle('on', !!Music.sleep);
+    const v = Music.effVolume();
+    this.volBtn.replaceChildren(icon(v === 0 ? 'i-volume-off' : 'i-volume'));
+    if (document.activeElement !== this.volRange) this.volRange.value = Math.round(v * 100);
+    this.volRange.style.setProperty('--v', Math.round(v * 100) + '%');
+  }
+
+  /** Drag the song screen down to make it small (the music keeps playing in the mini player), like
+   * other music apps. Touch only; the lyrics, the queue and the sliders keep their own dragging. */
+  bindSwipe() {
+    let start = null, dragging = false;
+    const root = this.root;
+    root.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch' || e.target.closest('.np-right, input, select, .np-web, .show-video .np-media')) return;
+      start = { x: e.clientX, y: e.clientY, t: Date.now() };
+      dragging = false;
+    });
+    root.addEventListener('pointermove', (e) => {
+      if (!start) return;
+      const dx = e.clientX - start.x, dy = e.clientY - start.y;
+      if (!dragging) {
+        if (dy > 14 && dy > Math.abs(dx) * 1.4) { dragging = true; root.classList.add('np-dragging'); }
+        else if (Math.abs(dx) > 14 || dy < -14) { start = null; return; }
+      }
+      if (dragging) root.style.transform = `translateY(${Math.max(0, dy)}px) scale(${1 - Math.min(0.08, dy / 4000)})`;
+    });
+    const end = (e) => {
+      if (!start) return;
+      const dy = (e.clientY ?? start.y) - start.y, fast = dy / Math.max(1, Date.now() - start.t) > 0.6;
+      start = null;
+      if (!dragging) return;
+      dragging = false;
+      root.classList.remove('np-dragging');
+      // A swipe should never also press the button it started on.
+      const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      root.addEventListener('click', stop, { capture: true, once: true });
+      setTimeout(() => root.removeEventListener('click', stop, { capture: true }), 400);
+      if (dy > 120 || (fast && dy > 40)) {
+        root.classList.add('np-leaving');
+        root.style.transform = 'translateY(100%)';
+        setTimeout(() => { if (App.screen === 'player' && Player.adapter === this) App.back(); root.classList.remove('np-leaving'); root.style.transform = ''; }, 220);
+      } else {
+        root.classList.add('np-leaving');
+        root.style.transform = '';
+        setTimeout(() => root.classList.remove('np-leaving'), 240);
+      }
+    };
+    root.addEventListener('pointerup', end);
+    root.addEventListener('pointercancel', end);
   }
 
   // Our own buttons: the page script mutes its echo for 700ms, so report to the room here.
@@ -1334,8 +1465,15 @@ class MusicAdapter {
     if (this.tab !== 'queue') return;
     const leading = !Room.inRoom || Room.isOwner || Room.source?.kind !== 'music';
     if (!leading) return this.panel.replaceChildren(el('p', { class: 'np-note' }, `${Room.nameOf(Room.source?.ownerId)} is choosing the music. You'll hear each song as it starts.`));
-    const items = Music.queue.map((s, i) => Music.songRow(s, i, () => Music.jump(i), i === Music.index));
-    this.panel.replaceChildren(items.length ? el('ol', { class: 'song-list compact' }, items) : el('p', { class: 'np-note' }, 'Nothing queued.'));
+    const items = Music.queue.map((s, i) => Music.songRow(s, i, () => Music.jump(i), i === Music.index, null, { queueIndex: i, drag: i !== Music.index }));
+    if (!items.length) return this.panel.replaceChildren(el('p', { class: 'np-note' }, 'Nothing queued.'));
+    const list = el('ol', { class: 'song-list compact np-queue' }, items);
+    makeSortable(list, (from, to) => Music.move(from, to));
+    this.panel.replaceChildren(
+      el('div', { class: 'np-queue-tools' },
+        el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => MusicUI.newPlaylist(Music.queue) }, icon('i-playlist-add'), t('ml.saveQueue')),
+        Music.queue.length > 1 ? el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => Music.clearUpNext() }, icon('i-x'), t('ml.clearQueue')) : null),
+      list);
     const row = this.panel.querySelector('.song-row.active');
     if (row) { const pr = this.panel.getBoundingClientRect(), r = row.getBoundingClientRect(); if (r.top < pr.top || r.bottom > pr.bottom) this.panel.scrollTop += r.top - pr.top - 8; }
   }
@@ -1380,7 +1518,9 @@ class MusicAdapter {
   destroy() {
     MusicAdapter.last = { art: this.artNow, at: Date.now() };
     clearTimeout(this.changeTimer);
+    this.flushListened();
     this.engine.destroy(); this.root.remove(); MusicNotify.left(this);
+    setTimeout(() => MusicMini.sync(true), 0); // the next song builds a new screen at once; nothing playing hides the bar
   }
 }
 
@@ -1426,7 +1566,20 @@ const MusicNotify = {
     if (prev && prev.key === key && prev.playing === playing && Math.abs(expected - pos) < 3) return;
     this.sent = { key, playing, at: now, pos };
     api.show({ title: src.title || '', artist: [src.artist, src.album].filter(Boolean).join(' · '), art: src.art || '', playing, positionMs: Math.round(pos * 1000), durationMs: Math.round(dur * 1000) })
+      .then((r) => this.checkNotify(r))
       .catch(() => { this.sent = null; }); // Android refused (started from the background): try again on the next update
+  },
+  /** Notifications turned off for Sahra hide the song from the notification shade. Android asks on the first
+   * song; if they stay off after that, say so once per launch with a way to turn them on. */
+  firstShow: 0,
+  warned: false,
+  checkNotify(r) {
+    if (!r || r.notify !== false || this.warned) return;
+    const now = Date.now();
+    if (!this.firstShow) { this.firstShow = now; return; } // Android's own question is on screen now
+    if (now - this.firstShow < 15000) return;
+    this.warned = true;
+    toast(t('ml.notifyOff'), 8000, { label: t('ml.notifyOn'), onclick: () => this.api()?.openNotifySettings?.() });
   },
   /** The music player closed. The next song builds a new one at once, so wait a moment before hiding. */
   left(adapter) {
