@@ -27,8 +27,8 @@ async function boot(browser, { mobile, size }) {
   await page.addInitScript(({ css, mobile }) => {
     window.SAHRA_PREVIEW = true;
     if (mobile) {
-      document.documentElement.classList.add('android', 'touch');
-      addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = css; document.head.append(s); });
+      // The page has no <html> yet when this runs, so the classes and the Android styles go in once it does.
+      addEventListener('DOMContentLoaded', () => { document.documentElement.classList.add('android', 'touch'); const s = document.createElement('style'); s.textContent = css; document.head.append(s); });
     }
   }, { css: androidCss, mobile });
   await page.goto(page0);
@@ -185,8 +185,15 @@ for (const size of [{ width: 1100, height: 700 }, { width: 1534, height: 862 }])
   const r = await page.evaluate(async () => {
     window.sahra.ytm = (e, b, hl, gl) => window.__ytm(e, b, hl, gl);
     YTM.cache?.clear?.();
+    // What the Egypt charts page is made of now: each shelf's title, its kind and its first item's kind and keys.
+    const raw = await window.sahra.ytm('browse', { browseId: 'FEmusic_charts', params: 'sgYPRkVtdXNpY19leHBsb3Jl', formData: { selectedValues: ['EG'] } }, 'ar', 'EG').catch((e) => ({ err: String(e) }));
+    const shelves = [];
+    const walk = (o) => { if (!o || typeof o !== 'object') return; for (const [k, v] of Object.entries(o)) { if (/ShelfRenderer$/.test(k) && v && typeof v === 'object') { const c = v.contents || []; const f = c[0] || {}; const fk = Object.keys(f)[0]; const fr = f[fk] || {};
+      shelves.push({ kind: k, title: (v.header && JSON.stringify(v.header).match(/"text":"([^"]{1,60})"/)?.[1]) || '', n: c.length, first: fk, keys: Object.keys(fr).join(','), nav: JSON.stringify(fr.navigationEndpoint || fr.overlay || '').slice(0, 220), sub: JSON.stringify(fr.subtitle || fr.flexColumns?.[1] || '').slice(0, 200) }); } walk(v); } };
+    walk(raw);
+    window.__shelves = shelves;
     const ch = await YTM.charts('EG').catch((e) => ({ err: String(e) }));
-    const res = { artists: (ch.artists || []).slice(0, 6).map((a) => a.title), top: (ch.top || []).length, topNoVid: (ch.top || []).filter((x) => !x.videoId).length, err: ch.err,
+    const res = { shelves: window.__shelves, artists: (ch.artists || []).slice(0, 6).map((a) => a.title), top: (ch.top || []).length, topNoVid: (ch.top || []).filter((x) => !x.videoId).length, err: ch.err,
       topArtists: (ch.top || []).slice(0, 12).map((x) => x.artist) };
     App.picks = null; App.picksBusy = false; App.picksAt = 0;
     const tr = Ratings.tmdbReady();

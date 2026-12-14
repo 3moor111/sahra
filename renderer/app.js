@@ -606,8 +606,15 @@ const App = {
     const tl = lang === 'ar' ? 'ar' : 'en';
     const go = (fn) => { if (this.screen !== 'iptv') this.go('iptv'); fn(); };
     const tmdbPick = async (kind) => {
-      if (!Ratings.tmdbReady()) return null;
-      const items = ((await Ratings.fetchTrending(kind, tl).catch(() => null)) || []).filter((x) => x.backdrop);
+      // The room server sleeps when nobody has used it for a while, and its first answer can take longer than
+      // the app waits (13 seconds when tried). That first try lost the film and the series for half an hour,
+      // so the banner showed two cards, not four. Now it tries again a few times while the server wakes up.
+      let items = [];
+      for (let k = 0; k < 4 && !items.length; k++) {
+        if (k) await new Promise((r) => setTimeout(r, 4000));
+        if (!Ratings.tmdbReady()) return null;
+        items = ((await Ratings.fetchTrending(kind, tl).catch(() => null)) || []).filter((x) => x.backdrop);
+      }
       if (!items.length) return null;
       // A title that is in the playlist comes first, so the button plays it straight away.
       let tm = items[0];
@@ -704,7 +711,8 @@ const App = {
         ytmPicks().catch(() => []).then(add),
       ]);
       this.picks = fresh;
-      this.picksAt = Date.now();
+      // A film or a series that didn't come is asked for again on the next visit after five minutes, not thirty.
+      this.picksAt = Date.now() - (Ratings.tmdbReady() && !fresh.some((x) => x.id === 'movies' || x.id === 'series') ? 25 * 60 * 1000 : 0);
     } finally { this.picksBusy = false; }
     show();
   },
