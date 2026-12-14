@@ -1084,6 +1084,7 @@ class MusicAdapter {
           this.audioRow),
         el('div', { class: 'np-right glass' }, this.tabs, this.panel)));
     stage.append(this.root);
+    this.animateIn(source);
 
     this.engine = this.createEngine();
     this.wireEngine(this.engine);
@@ -1121,7 +1122,8 @@ class MusicAdapter {
   setAudioOnly(on) {
     this.audioOnly = !!on;
     settings.set({ audioOnly: this.audioOnly });
-    // Rebuild the adapter for the same song with the other engine (restarts the song).
+    // Rebuild the adapter for the same song with the other engine (restarts the song), with no movement.
+    Music.change = 'same';
     Music.start();
   }
 
@@ -1166,7 +1168,10 @@ class MusicAdapter {
     if (!this.engine.advance?.()) { Music.index--; return Music.next(); } // prefetch went stale: fetch on demand
     this.src = { kind: 'music', videoId: song.videoId, title: song.title, artist: song.artist, album: song.album, art: song.art, duration: song.duration };
     Player.source = this.src;
+    const oldArt = this.artNow;
     const art = (song.art || '').replace(/"/g, '%22');
+    this.artNow = art;
+    this.playChange(oldArt, 1);
     this.bg.style.backgroundImage = art ? `url("${art}")` : '';
     this.cover.style.backgroundImage = art ? `url("${art}")` : '';
     this.songEl.textContent = song.title;
@@ -1337,7 +1342,46 @@ class MusicAdapter {
 
   setDuck(f, sec) { this.duckF = f; this.engine.setDuck?.(f, sec); }
 
-  destroy() { this.engine.destroy(); this.root.remove(); MusicNotify.left(this); }
+  /** How the screen comes in: a song picked from the music screen opens (the cover rises and grows, the
+   * rest follows); the next or previous song in the queue slides the old cover out and the new one in from
+   * that side while the blurred background fades from one picture to the other. Changing the audio mode
+   * rebuilds the screen for the same song, so it comes in with no movement at all. */
+  animateIn(source) {
+    const art = (source.art || '').replace(/"/g, '%22');
+    this.artNow = art;
+    const change = Music.takeChange();
+    const prev = MusicAdapter.last;
+    MusicAdapter.last = null;
+    if (change === 'same') return;
+    if (change !== 'open' && prev && Date.now() - prev.at < 2500) return this.playChange(prev.art, change || 1);
+    this.root.classList.add('np-open');
+    setTimeout(() => this.root.classList.remove('np-open'), 1400);
+  }
+
+  playChange(oldArt, dir) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const side = (dir < 0 ? -1 : 1) * (document.dir === 'rtl' ? -1 : 1);
+    this.root.style.setProperty('--np-side', String(side));
+    this.root.querySelectorAll('.np-ghost').forEach((g) => g.remove());
+    if (oldArt) {
+      const gBg = el('div', { class: 'np-bg np-ghost np-ghost-bg', style: `background-image:url("${oldArt}")` });
+      this.bg.after(gBg);
+      const gCover = el('div', { class: 'np-cover np-ghost np-ghost-cover', style: `background-image:url("${oldArt}")` });
+      this.cover.before(gCover);
+      setTimeout(() => { gBg.remove(); gCover.remove(); }, 900);
+    }
+    this.root.classList.remove('np-change');
+    void this.root.offsetWidth; // start the animation again for a quick second change
+    this.root.classList.add('np-change');
+    clearTimeout(this.changeTimer);
+    this.changeTimer = setTimeout(() => this.root.classList.remove('np-change'), 900);
+  }
+
+  destroy() {
+    MusicAdapter.last = { art: this.artNow, at: Date.now() };
+    clearTimeout(this.changeTimer);
+    this.engine.destroy(); this.root.remove(); MusicNotify.left(this);
+  }
 }
 
 /* Music in the background on Android (window.sahra.music, MusicService.java): Sahra keeps running while a

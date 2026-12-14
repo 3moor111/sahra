@@ -363,6 +363,11 @@ const Music = {
 
   get current() { return this.queue[this.index] || null; },
 
+  /** Which way the now-playing screen moves when the song changes: 1 next, -1 back, 'open' for a song picked
+   * from a list, 'same' for the same song again (switching audio mode). Read once by the screen, then cleared. */
+  change: null,
+  takeChange() { const c = this.change; this.change = null; return c; },
+
   bind() {
     let timer;
     $('#musicSearch').addEventListener('input', (e) => {
@@ -719,8 +724,9 @@ const Music = {
   },
 
   /** Play songs[i]; with one song, the rest of the queue comes from its radio. */
-  async play(songs, i, { keep } = {}) {
+  async play(songs, i, { keep, change = 'open' } = {}) {
     if (!App.canStart()) return;
+    this.change = change; // a song picked from a list opens the player
     this.queue = songs.slice();
     this.index = Math.max(0, i);
     this.start();
@@ -742,16 +748,17 @@ const Music = {
 
   next() {
     if (Room.inRoom && !Room.isOwner && Room.source?.kind === 'music') return; // the person who picked the music leads the queue
+    this.change = 1;
     if (this.index + 1 < this.queue.length) { this.index++; this.start(); }
-    else if (this.current) this.play([this.current], 0).then(() => { if (this.queue.length > 1) { this.index = 1; this.start(); } });
+    else if (this.current) this.play([this.current], 0, { change: 'same' }).then(() => { if (this.queue.length > 1) { this.index = 1; this.start(); } });
   },
 
   prev() {
     if (Player.adapter?.state().time > 4) return Player.adapter.seekTo(0);
-    if (this.index > 0) { this.index--; this.start(); }
+    if (this.index > 0) { this.change = -1; this.index--; this.start(); }
   },
 
-  jump(i) { if (App.canStart()) { this.index = i; this.start(); } },
+  jump(i) { if (App.canStart()) { this.change = i < this.index ? -1 : 1; this.index = i; this.start(); } },
 
   /** The same Google sign-in as the YouTube screen: one sign-in brings your liked songs, playlists and artists. */
   async signIn() {

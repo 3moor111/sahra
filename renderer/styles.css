@@ -716,6 +716,37 @@ main#screens { position: absolute; inset: 0; }
 .lyric-offset-label { min-width: 46px; text-align: center; cursor: pointer; font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) { .np-main { grid-template-columns: 1fr; overflow: auto; } .np-right { min-height: 360px; } .song-list { padding: 0 16px; } }
 @media (prefers-reduced-motion: reduce) { .np-bg { animation: none; } }
+/* Opening a song: the background fades in, the cover rises and grows into place, then the title, the
+   time bar, the buttons and the lyrics panel follow one after another. */
+.np-music.np-open .np-bg { animation: np-bg-in 900ms var(--ease) both, np-drift 24s ease-in-out infinite alternate; }
+.np-music.np-open .np-cover { animation: np-cover-open 760ms cubic-bezier(.2, .9, .25, 1.12) both; }
+.np-music.np-open .np-meta { animation: np-rise 560ms var(--ease) 160ms both; }
+.np-music.np-open .np-time { animation: np-rise 560ms var(--ease) 230ms both; }
+.np-music.np-open .np-controls { animation: np-rise 560ms var(--ease) 300ms both; }
+.np-music.np-open .np-right { animation: np-panel-in 640ms var(--ease) 260ms both; }
+@keyframes np-bg-in { from { opacity: 0; } }
+@keyframes np-cover-open { from { opacity: 0; transform: translateY(48px) scale(.7); } }
+@keyframes np-rise { from { opacity: 0; transform: translateY(16px); } }
+@keyframes np-panel-in { from { opacity: 0; transform: translateX(calc(var(--np-in, 1) * 32px)); } }
+[dir="rtl"] .np-music { --np-in: -1; }
+/* Changing songs: the old cover slides away to one side as the new one comes in from the other
+   (next: from the end, back: from the start), the background fades between the two pictures, and the
+   title and artist slide in after the cover. */
+.np-ghost { pointer-events: none; }
+.np-ghost-bg { transform: scale(1.2); animation: np-fade-out 800ms var(--ease) both; }
+.np-ghost-cover { animation: np-cover-out 560ms cubic-bezier(.5, 0, .75, .3) both; }
+.np-music.np-change .np-cover:not(.np-ghost) { animation: np-cover-in 640ms cubic-bezier(.2, .9, .25, 1.08) 90ms both; }
+.np-music.np-change .np-meta { animation: np-meta-in 520ms var(--ease) 200ms both; }
+@keyframes np-fade-out { to { opacity: 0; } }
+@keyframes np-cover-out { to { opacity: 0; transform: translateX(calc(var(--np-side, 1) * -70%)) rotate(calc(var(--np-side, 1) * -6deg)) scale(.82); } }
+@keyframes np-cover-in { from { opacity: 0; transform: translateX(calc(var(--np-side, 1) * 70%)) rotate(calc(var(--np-side, 1) * 6deg)) scale(.82); } }
+@keyframes np-meta-in { from { opacity: 0; transform: translateX(calc(var(--np-side, 1) * 24px)); } }
+.np-music.show-video .np-ghost-cover { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .np-music.np-open *, .np-music.np-change * { animation: none !important; }
+  .np-ghost { display: none; }
+}
+
 
 /* ytm-rs launcher */
 .ytmrs-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
@@ -1573,6 +1604,15 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .music-chips { padding-inline: 48px; scroll-padding-inline: 48px; }
 .music-lib-view > .music-grid { padding: 0 48px 48px; }
 @media (max-width: 640px) { .music-tabs, .music-chips, .music-note, .music-lib-head, .music-detail-head, .music-lib-view > .music-grid { padding-inline: 16px; } }
+/* Phones: music tiles two to a row (and smaller in the sideways rows), never one huge tile across the screen */
+@media (max-width: 640px) {
+  .music-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .music-card { width: 140px; }
+  .music-grid .music-card, .la-grid .music-card { width: auto; }
+  .music-title { font-size: 13.5px; }
+  .music-sub { font-size: 12px; }
+  .liked-art .ic { width: 34px; height: 34px; }
+}
 
 /* The episodes list in the player starts below the top bar, so the bar's settings button never covers its close button */
 #s-player.vfull .vp-eps, #s-player.clean .vp-eps, #s-player.web-mode .vp-eps { top: 76px; }

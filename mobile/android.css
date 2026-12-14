@@ -42,17 +42,15 @@ html.touch .vp[data-skip="fwd"]::after { right: 0; }
   #s-menu .together-bar { width: 100%; padding: 8px 10px 8px 16px; }
   #s-menu .tick-text small { display: none; }
   #s-menu .cards { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
-  #s-menu .card { grid-column: span 3; height: 92px; padding: 10px 6px; border-radius: 16px; align-items: center; justify-content: flex-end; text-align: center; }
-  #s-menu .card:nth-child(n+5) { grid-column: span 4; height: 76px; flex-direction: row; justify-content: center; gap: 8px; }
-  #s-menu .card-art { position: static; width: 36px; height: 36px; border-radius: 10px; }
-  #s-menu .card-art svg { width: 22px; height: 22px; }
-  #s-menu .card:nth-child(n+5) .card-art { width: 30px; height: 30px; border-radius: 9px; }
-  #s-menu .card:nth-child(n+5) .card-art svg { width: 18px; height: 18px; }
+  /* All seven tiles alike: the colour chip on top, the name under it, never cut off (four, then three) */
+  #s-menu .card { grid-column: span 3; height: 86px; padding: 10px 4px 9px; border-radius: 16px; align-items: center; justify-content: center; gap: 7px; text-align: center; }
+  #s-menu .card:nth-child(n+5) { grid-column: span 4; height: 86px; }
+  #s-menu .card-art { position: static; flex: none; width: 36px; height: 36px; border-radius: 10px; }
+  #s-menu .card-art svg { width: 21px; height: 21px; }
   .home-art.on.tall { width: 100%; -webkit-mask-image: none; mask-image: none; }
   .sg-card { width: 116px; }
   .sg-row .skel { width: 116px; }
-  #s-menu .card b { font-size: 14px; margin-top: 6px; }
-  #s-menu .card:nth-child(n+5) b { margin-top: 0; }
+  #s-menu .card b { max-width: 100%; margin: 0; font-size: 12.5px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
   #s-menu .card small { display: none; }
   .cw-card { width: 172px; }
   .menu-row h3 { font-size: 16px; }
