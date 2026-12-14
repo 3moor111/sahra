@@ -253,14 +253,14 @@ function applyI18n() {
 // ---------- Strings added in 0.6 (Continue watching, episodes) ----------
 Object.assign(I18N.ar, {
   'common.close': 'إغلاق',
-  'cw.filter': 'نوع المحتوى', 'cw.f.all': 'الكل', 'cw.f.iptv': 'IPTV', 'cw.f.youtube': 'يوتيوب', 'cw.f.music': 'موسيقى', 'cw.f.platforms': 'المنصات', 'cw.f.links': 'روابط', 'cw.noneHere': 'لا شيء هنا للمتابعة.', 'home.resume': 'تابع', 'sg.iptv': 'مقترحات لك من IPTV', 'sg.because': 'لأنك شاهدت {t}', 'sg.popular': 'الأكثر مشاهدة الآن',
+  'cw.filter': 'نوع المحتوى', 'cw.f.all': 'الكل', 'cw.f.iptv': 'IPTV', 'cw.f.youtube': 'يوتيوب', 'cw.f.music': 'موسيقى', 'cw.f.platforms': 'المنصات', 'cw.f.links': 'روابط', 'cw.noneHere': 'لا شيء هنا للمتابعة.', 'home.resume': 'تابع', 'home.listen': 'استمع', 'home.topEg': 'من الأكثر سماعًا في مصر الآن', 'sg.iptv': 'مقترحات لك من IPTV', 'sg.because': 'لأنك شاهدت {t}', 'sg.popular': 'الأكثر مشاهدة الآن',
     'sg.taste': 'على ذوقك',
   'detail.continueEp': 'تابع {ep} · {t}', 'detail.playEp': 'شغّل {ep}', 'detail.resumeAt': 'استكمل من {t}', 'detail.fromStart': 'من البداية', 'detail.playEp1': 'شغّل الحلقة الأولى', 'detail.play': 'تشغيل',
   'ep.list': 'الحلقات', 'ep.watched': 'اتشافت للآخر', 'ep.next': 'الحلقة التالية', 'ep.nextIn': 'الحلقة التالية خلال {n}', 'ep.playNow': 'شغّل الآن', 'ep.season': 'الموسم {n}', 'ep.seasonLabel': 'الموسم', 'ep.seasons1': 'موسم واحد', 'ep.seasonsN': '{n} مواسم', 'ep.episode': 'الحلقة {n}', 'ep.now': 'تُعرض الآن', 'ep.count': '{n} حلقة',
 });
 Object.assign(I18N.en, {
   'common.close': 'Close',
-  'cw.filter': 'Kind', 'cw.f.all': 'All', 'cw.f.iptv': 'IPTV', 'cw.f.youtube': 'YouTube', 'cw.f.music': 'Music', 'cw.f.platforms': 'Platforms', 'cw.f.links': 'Links', 'cw.noneHere': 'Nothing to continue here.', 'home.resume': 'Continue', 'sg.iptv': 'Suggested from IPTV', 'sg.because': 'Because you watched {t}', 'sg.popular': 'Popular right now',
+  'cw.filter': 'Kind', 'cw.f.all': 'All', 'cw.f.iptv': 'IPTV', 'cw.f.youtube': 'YouTube', 'cw.f.music': 'Music', 'cw.f.platforms': 'Platforms', 'cw.f.links': 'Links', 'cw.noneHere': 'Nothing to continue here.', 'home.resume': 'Continue', 'home.listen': 'Listen', 'home.topEg': 'Among the most played in Egypt now', 'sg.iptv': 'Suggested from IPTV', 'sg.because': 'Because you watched {t}', 'sg.popular': 'Popular right now',
     'sg.taste': 'Picked for your taste',
   'detail.continueEp': 'Continue {ep} · {t}', 'detail.playEp': 'Play {ep}', 'detail.resumeAt': 'Resume from {t}', 'detail.fromStart': 'From the start', 'detail.playEp1': 'Play episode 1', 'detail.play': 'Play',
   'ep.list': 'Episodes', 'ep.watched': 'Watched', 'ep.next': 'Next episode', 'ep.nextIn': 'Next episode in {n}', 'ep.playNow': 'Play now', 'ep.season': 'Season {n}', 'ep.seasonLabel': 'Season', 'ep.seasons1': '1 season', 'ep.seasonsN': '{n} seasons', 'ep.episode': 'Episode {n}', 'ep.now': 'Playing', 'ep.count': '{n} episodes',
@@ -334,8 +334,8 @@ Object.assign(I18N.en, {
 });
 
 // Music home
-Object.assign(I18N.ar, { 'music.listenAgain': 'استمع مرة أخرى' });
-Object.assign(I18N.en, { 'music.listenAgain': 'Listen again' });
+Object.assign(I18N.ar, { 'music.listenAgain': 'استمع مرة أخرى', 'music.quickPicks': 'اختيارات سريعة', 'music.mixedForYou': 'ميكسات ليك', 'music.artistMix': 'ميكس {a}', 'music.artistMixSub': '{a} وفنانين شبهه', 'music.topEgypt': 'الأكثر سماعًا في مصر', 'music.topArtistsEgypt': 'أشهر الفنانين في مصر' });
+Object.assign(I18N.en, { 'music.listenAgain': 'Listen again', 'music.quickPicks': 'Quick picks', 'music.mixedForYou': 'Mixed for you', 'music.artistMix': '{a} Mix', 'music.artistMixSub': '{a} and artists like them', 'music.topEgypt': 'Top songs in Egypt', 'music.topArtistsEgypt': 'Top artists in Egypt' });
 
 // Add a link from inside a saved-links folder
 Object.assign(I18N.ar, { 'sl.addHere': 'أضف رابط هنا', 'sl.addHerePh': 'الصق الرابط واضغط Enter', 'sl.add': 'إضافة' });

@@ -552,8 +552,8 @@ const App = {
     this.featKey = h ? HistoryCore.groupKey(h) : null;
     const hero = $('#homeHero'), feat = $('#homeFeature'), slot = $('#homeResume'), art = $('#homeArt'), cover = $('#homeCover');
     hero.classList.toggle('empty', !h);
-    if (!sameTitle) { art.classList.remove('on', 'wide', 'tall', 'soft'); cover?.classList.remove('on'); }
-    if (!h) { feat.replaceChildren(); slot.replaceChildren(); return; }
+    if (!sameTitle) { art.classList.remove('on', 'wide', 'tall', 'soft', 'side'); cover?.classList.remove('on'); }
+    if (!h) { feat.replaceChildren(); slot.replaceChildren(); hero.classList.remove('is-media'); return this.homeArtist(sig); }
     // A film or a series gets its scene across the screen. A song, a video, a channel or a page has a picture
     // made for a small card (album art, a thumbnail with words on it): it stands framed at the end side, and
     // only a dark blur of it fills the back, so the screen keeps its look.
@@ -586,16 +586,16 @@ const App = {
       art.classList.toggle('tall', !wide);
     };
     if (media) {
+      // A song, a video, a channel or a page: its picture stands big and sharp over the end half of the top
+      // and fades into the screen under the title (the same feel as a film's scene, not a small framed card).
       (async () => {
-        const dims = await size(img);
+        const big = Home.bigArt(img);
+        const dims = (big !== img && await size(big)) ? big : (await size(img)) ? img : null;
         if (this.featSig !== sig || !dims) return;
-        const music = s.kind === 'music' || h.kind === 'music';
-        const ratio = music ? '1 / 1' : s.yt || h.kind === 'youtube' || dims.w >= dims.h * 1.3 ? '16 / 9' : dims.h > dims.w * 1.2 ? '2 / 3' : '1 / 1';
-        const url = `url("${img.replace(/"/g, '%22')}")`;
-        art.style.setProperty('--feat-img', url);
-        art.classList.remove('wide', 'tall');
-        art.classList.add('on', 'soft');
-        if (cover) { cover.style.setProperty('--cover-img', url); cover.style.setProperty('--cover-ar', ratio); cover.classList.add('on'); }
+        art.style.setProperty('--feat-img', `url("${dims.replace(/"/g, '%22')}")`);
+        art.classList.remove('wide', 'tall', 'soft');
+        art.classList.add('on', 'side');
+        cover?.classList.remove('on');
       })();
       return;
     }
@@ -610,6 +610,42 @@ const App = {
 
   /** A wide scene for a title on the start screen: the playlist's own backdrop (Xtream has one for most
    *  films and series), else TMDB's. '' for live channels and anything that isn't from IPTV. */
+  /** Nothing watched or played yet: the top shows one of the most played singers in Egypt now on YouTube
+   *  Music (its charts), with the singer's picture and a few of their songs to start from. */
+  async homeArtist(sig) {
+    const hero = $('#homeHero'), feat = $('#homeFeature'), slot = $('#homeResume'), art = $('#homeArt');
+    if (typeof YTM === 'undefined') return;
+    try {
+      let charts = await YTM.charts('EG').catch(() => null);
+      if (!charts?.artists?.length) charts = await YTM.charts().catch(() => null);
+      const top = charts?.artists?.[0];
+      if (!top || this.featSig !== sig) return;
+      const d = await YTM.detail(top.browseId);
+      const songs = (d.songs || []).filter((x) => x.videoId).slice(0, 4);
+      if (!songs.length || this.featSig !== sig) return;
+      const play = (i) => Music.play(d.songs.filter((x) => x.videoId), i, { keep: true });
+      hero.classList.remove('empty');
+      hero.classList.add('is-media');
+      feat.replaceChildren(
+        el('h2', { class: 'home-title', title: d.title }, d.title || top.title),
+        el('p', { class: 'home-meta' }, el('span', { class: 'home-by' }, t('home.topEg'))),
+        el('div', { class: 'home-songs' }, songs.map((x, i) => el('button', { class: 'home-song', type: 'button', onclick: () => play(i), onpointerdown: () => AudioStreams?.warm?.(x.videoId) },
+          el('span', { class: 'home-song-art', style: x.art ? `background-image:url("${x.art.replace(/"/g, '%22')}")` : '' }), el('span', { class: 'home-song-t' }, x.title)))));
+      slot.replaceChildren(el('button', { class: 'btn btn-primary btn-lg home-resume', type: 'button', onclick: () => play(0) }, icon('i-play'), t('home.listen')));
+      const pic = Home.bigArt(d.art || top.art || '');
+      if (!pic) return;
+      const p = new Image();
+      p.onload = () => {
+        if (this.featSig !== sig) return;
+        art.style.setProperty('--feat-img', `url("${pic.replace(/"/g, '%22')}")`);
+        const wide = p.naturalWidth >= p.naturalHeight * 1.3;
+        art.classList.remove('soft', 'tall', 'side', 'wide');
+        art.classList.add('on', wide ? 'wide' : 'side');
+      };
+      p.src = pic;
+    } catch { /* no connection to YouTube Music: the greeting stays on its own */ }
+  },
+
   async featureBackdrop(h) {
     const s = h.source || {};
     if (h.kind !== 'iptv' || s.live || s.streamType === 'live') return '';
@@ -2436,6 +2472,18 @@ const App = {
 };
 
 App.init();
+
+/* The largest copy of a song's or a video's picture that its site offers, for the top of the start screen. */
+const Home = {
+  bigArt(url) {
+    if (!url) return url;
+    // YouTube Music / Google pictures: =w120-h120-... asks for a size; ask for a big one.
+    if (/googleusercontent\.com|ggpht\.com/.test(url)) return url.replace(/=w\d+-h\d+[^/?#]*$/, '=w1200-h1200-l90-rj').replace(/=s\d+[^/?#]*$/, '=s1200');
+    // YouTube thumbnails: the HD one (it exists for nearly every video; the caller falls back if not).
+    if (/i\.ytimg\.com\/vi\//.test(url)) return url.replace(/\/(default|mqdefault|hqdefault|sddefault)\.jpg.*$/, '/maxresdefault.jpg');
+    return url;
+  },
+};
 
 /* Arrows on the home screen's rows (Continue watching, Suggested): a round button at each end scrolls the
  * row by about a screen, so the last items are in reach with a mouse. Each shows only when there is more

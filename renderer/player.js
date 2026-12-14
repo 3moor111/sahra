@@ -1757,25 +1757,34 @@ class MusicAdapter {
   playChange(oldArt, dir) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const side = (dir < 0 ? -1 : 1) * (document.dir === 'rtl' ? -1 : 1);
-    this.root.style.setProperty('--np-side', String(side));
     this.root.querySelectorAll('.np-ghost').forEach((g) => g.remove());
+    // Played with the Web Animations API and fixed numbers (not CSS keyframes with variables), so the
+    // slide runs off the main thread: while the new song loads, the cover can no longer sit to one side
+    // and then jump to the middle a second later.
+    const ease = 'cubic-bezier(0.16, 1, 0.3, 1)';
+    const off = (k, rot, sc) => `translateX(${k}%) rotate(${rot}deg) scale(${sc})`;
     if (oldArt) {
       const gBg = el('div', { class: 'np-bg np-ghost np-ghost-bg', style: `background-image:url("${oldArt}")` });
       this.bg.after(gBg);
       const gCover = el('div', { class: 'np-cover np-ghost np-ghost-cover', style: `background-image:url("${oldArt}")` });
       this.cover.before(gCover);
+      gBg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 800, easing: ease, fill: 'forwards' });
+      gCover.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: off(-side * 70, -side * 6, 0.82) }],
+        { duration: 560, easing: 'cubic-bezier(.5, 0, .75, .3)', fill: 'forwards' });
       setTimeout(() => { gBg.remove(); gCover.remove(); }, 900);
     }
-    this.root.classList.remove('np-change');
-    void this.root.offsetWidth; // start the animation again for a quick second change
-    this.root.classList.add('np-change');
-    clearTimeout(this.changeTimer);
-    this.changeTimer = setTimeout(() => this.root.classList.remove('np-change'), 900);
+    this.changeAnims?.forEach((an) => an.cancel()); // a quick second change starts again from the side
+    const meta = this.root.querySelector('.np-meta');
+    this.changeAnims = [
+      this.cover.animate([{ opacity: 0, transform: off(side * 70, side * 6, 0.82) }, { opacity: 1, transform: 'none' }],
+        { duration: 640, delay: 90, easing: 'cubic-bezier(.2, .9, .25, 1.08)', fill: 'backwards' }),
+      meta?.animate([{ opacity: 0, transform: `translateX(${side * 24}px)` }, { opacity: 1, transform: 'none' }],
+        { duration: 520, delay: 200, easing: ease, fill: 'backwards' }),
+    ].filter(Boolean);
   }
 
   destroy() {
     MusicAdapter.last = { art: this.artNow, at: Date.now() };
-    clearTimeout(this.changeTimer);
     this.flushListened();
     if (this.fullEsc) { document.removeEventListener('keydown', this.fullEsc, true); this.fullEsc = null; }
     this.engine.destroy(); this.root.remove(); MusicNotify.left(this);

@@ -733,14 +733,7 @@ main#screens { position: absolute; inset: 0; }
    (next: from the end, back: from the start), the background fades between the two pictures, and the
    title and artist slide in after the cover. */
 .np-ghost { pointer-events: none; }
-.np-ghost-bg { transform: scale(1.2); animation: np-fade-out 800ms var(--ease) both; }
-.np-ghost-cover { animation: np-cover-out 560ms cubic-bezier(.5, 0, .75, .3) both; }
-.np-music.np-change .np-cover:not(.np-ghost) { animation: np-cover-in 640ms cubic-bezier(.2, .9, .25, 1.08) 90ms both; }
-.np-music.np-change .np-meta { animation: np-meta-in 520ms var(--ease) 200ms both; }
-@keyframes np-fade-out { to { opacity: 0; } }
-@keyframes np-cover-out { to { opacity: 0; transform: translateX(calc(var(--np-side, 1) * -70%)) rotate(calc(var(--np-side, 1) * -6deg)) scale(.82); } }
-@keyframes np-cover-in { from { opacity: 0; transform: translateX(calc(var(--np-side, 1) * 70%)) rotate(calc(var(--np-side, 1) * 6deg)) scale(.82); } }
-@keyframes np-meta-in { from { opacity: 0; transform: translateX(calc(var(--np-side, 1) * 24px)); } }
+.np-ghost-bg { transform: scale(1.2); }
 .np-music.show-video .np-ghost-cover { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .np-music.np-open *, .np-music.np-change * { animation: none !important; }
@@ -1968,11 +1961,6 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 /* The song screen has no settings button (its own Sound menu holds the audio choices). */
 #s-player.music-mode #playerSettings { display: none !important; }
 
-/* Phones and narrow windows: the last thing played fills the top as a banner (the framed card at the side
-   has no room there, and in the light theme nothing else showed behind the title). */
-@media (max-width: 900px) {
-  #s-menu .home-cover { display: block; inset: 0; height: auto; aspect-ratio: auto; max-width: none; border-radius: 0; box-shadow: none; transform: none; background-position: center 30%; -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent 100%); mask-image: linear-gradient(to bottom, #000 40%, transparent 100%); }
-}
 
 /* Queue tab: a count beside its name, an add-to-queue button on search results, and a hint when it's empty. */
 .np-qcount { font-style: normal; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-inline-start: 6px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; font-weight: 600; line-height: 1; vertical-align: 1px; }
@@ -1996,3 +1984,16 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .row-arrow:hover { background: rgb(18 18 22 / .95); transform: scale(1.06) !important; }
 .row-scroll.at-end .cw-row { -webkit-mask-image: none; mask-image: none; }
 html.touch .row-arrow { display: none; }
+
+/* Start screen, a song, a video or a page: its picture stands big and sharp over the end half of the top
+   and fades into the screen under the title (like a film's scene), instead of a small framed card. */
+.home-art.on.side { inset-inline-start: auto; width: min(62%, 1000px); background-position: center 28%; -webkit-mask-image: linear-gradient(to var(--home-fade-in, right), transparent 0%, rgb(0 0 0 / .55) 28%, #000 58%); mask-image: linear-gradient(to var(--home-fade-in, right), transparent 0%, rgb(0 0 0 / .55) 28%, #000 58%); }
+:root[data-theme="light"] #s-menu .start-bg:has(.home-art.on.side) { display: block; }
+@media (max-width: 900px) { .home-art.on.side { width: 100%; -webkit-mask-image: none; mask-image: none; } }
+
+/* Nothing played yet: a few songs of the singer at the top, to start from. */
+.home-songs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.home-song { display: inline-flex; align-items: center; gap: 10px; max-width: 240px; padding: 5px 14px 5px 5px; padding-inline: 5px 14px; border-radius: 12px; background: rgb(var(--bg-rgb) / .55); border: 1px solid var(--line); color: var(--text); backdrop-filter: blur(10px); transition: background var(--fast), transform var(--fast) var(--ease); }
+.home-song:hover { background: rgb(var(--fg-rgb) / .12); transform: translateY(-2px); }
+.home-song-art { flex: none; width: 38px; height: 38px; border-radius: 8px; background: var(--bg-3) center / cover; }
+.home-song-t { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
