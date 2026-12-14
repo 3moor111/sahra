@@ -10,6 +10,12 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.0.3': {
+      items: [
+        { a: 'music', ar: ['حيطة الأغاني', 'لما آخر حاجة تكون أغنية، وراها حيطة من أغانيك بتتحرك بهدوء، والأغنية قدامها في برواز.'], en: ['A wall of songs', 'When your last play is a song, a wall of your songs drifts slowly behind it, with the song framed in front.'] },
+        { a: 'home', ar: ['نقط بتتملى', 'النقطة الحالية في البانر بتتملى لحد ما الكارت يتغير، وبتظهر من الأول.'], en: ['Dots that fill', 'The banner\'s current dot fills up until the next card, and the dots show from the start.'] },
+      ],
+    },
     '1.0.2': {
       items: [
         { a: 'home', ar: ['بانر بيتبدل', 'فوق الشاشة: آخر حاجة اتفرجت عليها، وبعدها فيلم ومسلسل ومغني وفيديو ترند بيتبدلوا، بصورهم كبيرة.'], en: ['A banner that changes', 'At the top: what you watched last, then a trending film, series, singer and video taking turns, with big pictures.'] },
