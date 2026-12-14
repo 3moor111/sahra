@@ -314,7 +314,10 @@ public class SahraWeb extends Plugin {
             layer().addView(w, new FrameLayout.LayoutParams(1, 1));
             // The next song's player, made while Sahra is in the background: Android tells a view nothing about
             // its window when that window is hidden, so tell this one it shows (see Site.onWindowVisibilityChanged).
+            // It also gets a real size at once: YouTube's player won't start in a 1 x 1 view, and the page only
+            // sets the view's true place on its next layout pass. Sahra is hidden, so nobody sees it.
             if (w.isMusicPlayer() && w.getRootView().getWindowVisibility() != View.VISIBLE) {
+                w.setLayoutParams(new FrameLayout.LayoutParams(480, 480));
                 w.setVisibility(View.VISIBLE);
                 w.onWindowVisibilityChanged(View.VISIBLE);
             }

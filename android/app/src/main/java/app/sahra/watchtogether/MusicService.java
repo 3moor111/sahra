@@ -131,20 +131,57 @@ public class MusicService extends Service {
         if (!art.isEmpty() && !art.equals(artShown)) loadArt(art);
     }
 
+    /**
+     * The song's picture for the lock screen and the notification, sharp and square: the largest one there is
+     * (a YouTube video's 1280 x 720 picture when it has one, else the smaller ones), cut to the square in its
+     * middle without the black bars YouTube adds above and below, at most 720 pixels a side.
+     */
     private void loadArt(String url) {
         artShown = url;
         artBitmap = null;
         new Thread(() -> {
             Bitmap b = null;
-            try {
-                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-                c.setConnectTimeout(8000);
-                c.setReadTimeout(8000);
-                try (InputStream in = c.getInputStream()) { b = BitmapFactory.decodeStream(in); }
-            } catch (Exception ignored) {}
+            for (String u : artCandidates(url)) {
+                b = fetch(u);
+                // YouTube answers a missing big picture with a small grey one: take the next size down.
+                if (b != null && (b.getWidth() >= 300 || !u.contains("i.ytimg.com"))) { b = square(b, u.contains("i.ytimg.com")); break; }
+                b = null;
+            }
             Bitmap done = b;
             main.post(() -> { if (url.equals(artShown) && done != null) { artBitmap = done; refresh(); } });
         }).start();
+    }
+
+    static java.util.List<String> artCandidates(String url) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        java.util.regex.Matcher yt = java.util.regex.Pattern.compile("^https://i\\.ytimg\\.com/vi(?:_webp)?/([A-Za-z0-9_-]{6,})/").matcher(url);
+        if (yt.find()) {
+            for (String n : new String[] { "maxresdefault.jpg", "sddefault.jpg", "hqdefault.jpg" }) out.add("https://i.ytimg.com/vi/" + yt.group(1) + "/" + n);
+        } else if (url.matches("^https://(lh\\d|yt\\d)\\.(googleusercontent|ggpht)\\.com/.*=w\\d+-h\\d+.*")) {
+            out.add(url.replaceFirst("=w\\d+-h\\d+", "=w720-h720"));
+        }
+        out.add(url);
+        return out;
+    }
+
+    private static Bitmap fetch(String u) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            if (c.getResponseCode() >= 400) return null;
+            try (InputStream in = c.getInputStream()) { return BitmapFactory.decodeStream(in); }
+        } catch (Exception e) { return null; }
+    }
+
+    /** The square in the middle; for a YouTube video picture, the square in the 16:9 picture inside the bars. */
+    static Bitmap square(Bitmap b, boolean video) {
+        int w = b.getWidth(), h = b.getHeight();
+        int contentH = video ? Math.min(h, Math.round(w * 9f / 16f)) : h;
+        int side = Math.min(w, contentH);
+        int x = (w - side) / 2, y = (h - side) / 2;
+        Bitmap sq = (side == w && side == h) ? b : Bitmap.createBitmap(b, x, y, side, side);
+        return side > 720 ? Bitmap.createScaledBitmap(sq, 720, 720, true) : sq;
     }
 
     private PendingIntent button(String action, int code) {
