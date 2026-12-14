@@ -1,0 +1,25 @@
+# Temporary check of the screens in a real Chrome (pictures as an artifact). Removed before merging.
+name: UI check
+on:
+  push:
+    branches: ['claude/sahra-105']
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node preview/build.js
+      - run: npm i --no-save --ignore-scripts playwright-core@1.49.1
+      - run: node .github/ui-check/check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-out
+          path: ui-out
