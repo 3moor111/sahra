@@ -10,8 +10,8 @@ const page0 = 'file://' + path.resolve('preview/sahra-preview.html');
 const androidCss = fs.readFileSync('mobile/android.css', 'utf8');
 const log = [];
 const show = async (page, name) => {
-  const b = await page.screenshot({ type: 'jpeg', quality: 60, scale: 'css' });
-  console.log('IMG ' + name + ' ' + b.toString('base64'));
+  const b = (await page.screenshot({ type: 'jpeg', quality: 50, scale: 'css' })).toString('base64');
+  for (let i = 0; i < b.length; i += 2000) console.log(`IMG ${name} ${String(i / 2000).padStart(4, '0')} ${b.slice(i, i + 2000)}`);
 };
 const note = (...a) => { const s = a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' '); log.push(s); console.log(s); };
 
