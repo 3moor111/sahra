@@ -9,6 +9,10 @@ fs.mkdirSync(out, { recursive: true });
 const page0 = 'file://' + path.resolve('preview/sahra-preview.html');
 const androidCss = fs.readFileSync('mobile/android.css', 'utf8');
 const log = [];
+const show = async (page, name) => {
+  const b = await page.screenshot({ type: 'jpeg', quality: 60, scale: 'css' });
+  console.log('IMG ' + name + ' ' + b.toString('base64'));
+};
 const note = (...a) => { const s = a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' '); log.push(s); console.log(s); };
 
 const svg = (w, h, c1, c2, label) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
@@ -16,7 +20,7 @@ const svg = (w, h, c1, c2, label) => 'data:image/svg+xml;charset=utf-8,' + encod
 
 async function boot(browser, { mobile }) {
   const ctx = await browser.newContext(mobile
-    ? { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true }
+    ? { viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, hasTouch: true }
     : { viewport: { width: 1534, height: 862 }, deviceScaleFactor: 1.25 });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => note('PAGEERROR', mobile ? 'm' : 'd', String(e).slice(0, 300)));
@@ -74,7 +78,7 @@ async function musicFrames(page, tag, songs, mobile) {
         stage: r('#stage'), music: r('.np-music'), main: r('.np-main'), left: r('.np-left'), right: r('.np-right'), media: r('.np-media'), cover: r('.np-cover:not(.np-ghost)'), pos: getComputedStyle(document.querySelector('.np-music') || document.body).position };
     });
     note(tag, 'open', t + 'ms', m);
-    await page.screenshot({ path: `${out}/${tag}-music-open-${t}ms.png` });
+    await page.screenshot({ path: `${out}/${tag}-music-open-${t}ms.png` }); if (t === 120 || t === 2000) await show(page, `${tag}-music-${t}`);
   }
 }
 
@@ -93,7 +97,7 @@ for (const mobile of [false, true]) {
   await setSlides(page, S);
   for (let k = 0; k < 4; k++) {
     note(tag, 'slide', k, await heroState(page));
-    await page.screenshot({ path: `${out}/${tag}-slide-${k}.png` });
+    await page.screenshot({ path: `${out}/${tag}-slide-${k}.png` }); await show(page, `${tag}-slide-${k}`);
     await page.evaluate(() => { App.showSlide((App.slideAt || 0) + 1); });
     await page.waitForTimeout(1200);
   }

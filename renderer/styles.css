@@ -140,7 +140,7 @@ main#screens { position: absolute; inset: 0; }
 .room-pill .dot { background: var(--gold); box-shadow: 0 0 0 0 rgba(232, 185, 49, 0.6); animation: pulse 2s infinite; }
 @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(232, 185, 49, 0); } 100% { box-shadow: 0 0 0 0 rgba(232, 185, 49, 0); } }
 .np-pill { padding-inline-end: 4px; }
-.np-open { display: inline-flex; align-items: center; gap: 8px; height: 100%; color: inherit; font: inherit; }
+#nowPlaying .np-open { display: inline-flex; align-items: center; gap: 8px; height: 100%; color: inherit; font: inherit; }
 .np-close { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); transition: background var(--fast), color var(--fast); }
 .np-close:hover { background: rgb(var(--fg-rgb) / 0.12); color: var(--fg); }
 .np-close .ic { width: 15px; height: 15px; }
@@ -730,12 +730,12 @@ main#screens { position: absolute; inset: 0; }
 @media (prefers-reduced-motion: reduce) { .np-bg { animation: none; } }
 /* Opening a song: the background fades in, the cover rises and grows into place, then the title, the
    time bar, the buttons and the lyrics panel follow one after another. */
-.np-music.np-open .np-bg { animation: np-bg-in 900ms var(--ease) both, np-drift 24s ease-in-out infinite alternate; }
-.np-music.np-open .np-cover { animation: np-cover-open 760ms cubic-bezier(.2, .9, .25, 1.12) both; }
-.np-music.np-open .np-meta { animation: np-rise 560ms var(--ease) 160ms both; }
-.np-music.np-open .np-time { animation: np-rise 560ms var(--ease) 230ms both; }
-.np-music.np-open .np-controls { animation: np-rise 560ms var(--ease) 300ms both; }
-.np-music.np-open .np-right { animation: np-panel-in 640ms var(--ease) 260ms both; }
+.np-music.np-opening .np-bg { animation: np-bg-in 900ms var(--ease) both, np-drift 24s ease-in-out infinite alternate; }
+.np-music.np-opening .np-cover { animation: np-cover-open 760ms cubic-bezier(.2, .9, .25, 1.12) both; }
+.np-music.np-opening .np-meta { animation: np-rise 560ms var(--ease) 160ms both; }
+.np-music.np-opening .np-time { animation: np-rise 560ms var(--ease) 230ms both; }
+.np-music.np-opening .np-controls { animation: np-rise 560ms var(--ease) 300ms both; }
+.np-music.np-opening .np-right { animation: np-panel-in 640ms var(--ease) 260ms both; }
 @keyframes np-bg-in { from { opacity: 0; } }
 @keyframes np-cover-open { from { opacity: 0; transform: translateY(48px) scale(.7); } }
 @keyframes np-rise { from { opacity: 0; transform: translateY(16px); } }
@@ -748,7 +748,7 @@ main#screens { position: absolute; inset: 0; }
 .np-ghost-bg { transform: scale(1.2); }
 .np-music.show-video .np-ghost-cover { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .np-music.np-open *, .np-music.np-change * { animation: none !important; }
+  .np-music.np-opening *, .np-music.np-change * { animation: none !important; }
   .np-ghost { display: none; }
 }
 

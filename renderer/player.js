@@ -1773,8 +1773,11 @@ class MusicAdapter {
     MusicAdapter.last = null;
     if (change === 'same') return;
     if (change !== 'open' && prev && Date.now() - prev.at < 2500) return this.playChange(prev.art, change || 1);
-    this.root.classList.add('np-open');
-    setTimeout(() => this.root.classList.remove('np-open'), 1400);
+    // 'np-opening', not 'np-open': that name belongs to the Now playing button, whose style (inline-flex) also
+    // reached the song screen while it opened, so the whole screen shrank to the left for a second and a half
+    // and then jumped to its place.
+    this.root.classList.add('np-opening');
+    setTimeout(() => this.root.classList.remove('np-opening'), 1400);
   }
 
   playChange(oldArt, dir) {
