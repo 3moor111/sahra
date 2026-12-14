@@ -344,6 +344,10 @@ const App = {
     if (this.screen === 'music' && typeof Music !== 'undefined' && Music.back()) return;
     // A video played from a page with "Play video only": Back returns to that page.
     if (this.screen === 'player' && this.isFoundPlayback()) return this.stop();
+    // Leaving a film, an episode, a channel or a page with Back (Escape, the phone's Back) stops it, the same as the
+    // player's own Back button: it used to keep playing out of sight, with its sound. Music keeps playing in the
+    // mini player, and in a watch party the picture stays on for the others.
+    if (this.screen === 'player' && Player.kind && Player.kind !== 'music' && !Room.inRoom) return this.stop();
     // The film/series details panel lives inside the IPTV screen: close it only when that screen is showing.
     if (this.screen === 'iptv' && !$('#detail').classList.contains('hidden')) return this.closeDetail();
     this.go(this.stack.pop() || 'menu', { replace: true, instant });
@@ -553,7 +557,7 @@ const App = {
       this.featKey = h ? HistoryCore.groupKey(h) : null;
       this.lastSlide = h ? this.slideLast(h, img, pct, lang) : null;
       const onLast = (this.slideAt || 0) === 0 && this.slideList()[0]?.id === 'last';
-      if (!this.slideList().length) this.showSlide(-1);
+      if (!this.slideList().length) this.showSlide(null);
       else if (onLast || !this.slidesShown) this.showSlide(0, { keepArt: sameTitle });
       else this.drawDots();
     }
@@ -690,14 +694,15 @@ const App = {
     show();
   },
 
-  /** Show slide i (wraps around); -1 clears the hero back to the greeting. */
+  /** Show slide i (wraps around, so Back on the first slide shows the last); null clears the hero back to
+   *  the greeting. (It used to be -1, so Back on the first slide emptied the top: just the greeting, no slide.) */
   showSlide(i, { keepArt } = {}) {
     const hero = $('#homeHero'), feat = $('#homeFeature'), slot = $('#homeResume'), art = $('#homeArt');
     if (!hero) return;
     const list = this.slideList();
     const wall = $('#homeWall'), cover = $('#homeCover');
     const offWall = () => { wall?.classList.remove('on'); cover?.classList.remove('on'); };
-    if (i < 0 || !list.length) {
+    if (i == null || !list.length) {
       this.slidesShown = false;
       hero.classList.add('empty'); hero.classList.remove('is-media');
       feat.replaceChildren(); slot.replaceChildren(); art.classList.remove('on', 'wide', 'tall', 'soft', 'side'); offWall();

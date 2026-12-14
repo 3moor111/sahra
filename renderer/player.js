@@ -1392,7 +1392,11 @@ class MusicAdapter {
 
   update(d) {
     this.last = { ...this.last, ...d, duration: Number.isFinite(d.duration) && d.duration > 0 ? d.duration : this.last.duration };
-    this.playBtn.replaceChildren(icon(this.last.paused ? 'i-play' : 'i-pause'));
+    // The button's picture changes only when the state does. It used to be drawn again on every tick of the
+    // song (four times a second), so a press that began on the old picture ended on a new one and the
+    // click never happened: Pause worked one time and not the next.
+    const pIc = this.last.paused ? 'i-play' : 'i-pause';
+    if (this.playIc !== pIc) { this.playIc = pIc; this.playBtn.replaceChildren(icon(pIc)); }
     this.root.classList.toggle('paused', this.last.paused);
     if (!this.scrubbing && this.last.duration) {
       this.seek.value = Math.round((this.last.time / this.last.duration) * 1000);

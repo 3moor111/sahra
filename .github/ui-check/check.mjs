@@ -35,15 +35,15 @@ async function boot(browser, { mobile }) {
 }
 
 const picks = (S) => ({
-  film: { id: 'film', media: false, title: 'Avengers: Doomsday', by: 'Film · Trending today', button: { label: 'Watch', run() {} }, url: S.film, mode: 'wide' },
-  song: { id: 'last', media: true, title: 'عيد الحب', by: 'Sultan Khalifa', button: { label: 'Continue', run() {} }, url: S.song, mode: 'wall' },
-  song2: { id: 'singer', media: true, title: 'Amr Diab', by: 'Singer', button: { label: 'Listen', run() {} }, url: S.square, mode: 'wall' },
-  tall: { id: 'series', media: false, title: 'A Series With A Long Title', by: 'Series · Trending today', button: { label: 'Watch', run() {} }, url: S.tall, mode: 'tall' },
+  film: { id: 'film', media: false, title: 'Avengers: Doomsday', by: 'Film · Trending today', label: 'Watch', url: S.film, mode: 'wide' },
+  song: { id: 'last', media: true, title: 'عيد الحب', by: 'Sultan Khalifa', label: 'Continue', url: S.song, mode: 'wall' },
+  song2: { id: 'singer', media: true, title: 'Amr Diab', by: 'Singer', label: 'Listen', url: S.square, mode: 'wall' },
+  tall: { id: 'series', media: false, title: 'A Series With A Long Title', by: 'Series · Trending today', label: 'Watch', url: S.tall, mode: 'tall' },
 });
 
 async function setSlides(page, S) {
   await page.evaluate(({ P, tiles }) => {
-    const mk = (p) => ({ ...p, button: { label: p.button.label, run() {} }, pic: async () => ({ url: p.url, mode: p.mode, tiles, ar: p.mode === 'wall' ? (p.id === 'last' ? '16 / 10' : '1 / 1') : undefined }) });
+    const mk = (p) => ({ ...p, button: { label: p.label, run() {} }, pic: async () => ({ url: p.url, mode: p.mode, tiles, ar: p.mode === 'wall' ? (p.id === 'last' ? '16 / 10' : '1 / 1') : undefined }) });
     App.go?.('menu');
     App.lastSlide = mk(P.song);
     App.picks = [mk(P.film), mk(P.tall), mk(P.song2)];

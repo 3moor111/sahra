@@ -53,6 +53,7 @@ input { caret-color: var(--gold); }
 [dir="rtl"] .micro { letter-spacing: 0; text-transform: none; font-size: 12px; }
 .num { font-variant-numeric: tabular-nums; }
 .grow { flex: 1; min-width: 0; }
+button .ic, button svg { pointer-events: none; } /* a press always lands on the button, even while its picture changes */
 .ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 [dir="rtl"] .back .ic, [dir="rtl"] .row-nav .ic, [dir="rtl"] .chev { transform: scaleX(-1); }
 .glass { background: var(--glass); backdrop-filter: blur(22px) saturate(1.3); border: 1px solid var(--line); }
@@ -674,8 +675,7 @@ main#screens { position: absolute; inset: 0; }
 .np-main { position: relative; z-index: 1; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 480px); gap: 48px; padding: 84px 48px 40px; align-items: center; }
 .np-left { display: flex; flex-direction: column; align-items: center; gap: 18px; min-width: 0; }
 .np-media { position: relative; width: min(46vh, 420px); aspect-ratio: 1; }
-.np-cover { position: absolute; inset: 0; border-radius: 18px; background: var(--bg-3) center / cover; box-shadow: 0 30px 60px -20px rgba(0,0,0,0.8); transition: transform var(--slow) var(--ease), opacity var(--mid); }
-.np-music.paused .np-cover { transform: scale(0.95); }
+.np-cover { position: absolute; inset: 0; border-radius: 18px; background: var(--bg-3) center / cover; box-shadow: 0 30px 60px -20px rgba(0,0,0,0.8); transition: transform var(--slow) var(--ease), opacity var(--mid); } /* one size, playing or paused */
 /* The YouTube Music player stays out of sight unless "Video" is on */
 .np-web { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 18px; opacity: 0; pointer-events: none; background: #000; }
 .np-music.show-video .np-web { opacity: 1; pointer-events: auto; }
@@ -1004,7 +1004,7 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .home-art.on.tall { inset-inline-start: auto; width: min(46%, 640px); background-position: center 18%; -webkit-mask-image: linear-gradient(to var(--home-fade-in, right), transparent 0%, #000 55%); mask-image: linear-gradient(to var(--home-fade-in, right), transparent 0%, #000 55%); }
 .home-art.on.soft { inset: -60px; filter: blur(48px) saturate(1.3) brightness(.32); transform: scale(1.08); }
 /* A song, a video or a channel: its own picture stands framed at the end side, like a card */
-.home-cover { position: absolute; z-index: 1; inset-inline-end: max(56px, 6vw); bottom: 20%; height: min(40vh, 340px); aspect-ratio: var(--cover-ar, 1 / 1); max-width: 40vw; border-radius: 16px; background: var(--cover-img, none) center / cover no-repeat var(--bg-3); box-shadow: 0 18px 50px rgb(0 0 0 / .5); opacity: 0; transform: translateY(8px); transition: opacity .6s ease, transform .6s var(--ease); }
+.home-cover { position: absolute; z-index: 1; inset-inline-end: max(56px, 6vw); bottom: 20%; height: min(40vh, 340px); aspect-ratio: 1 / 1; max-width: 40vw; border-radius: 16px; background: var(--cover-img, none) center / cover no-repeat var(--bg-3); box-shadow: 0 18px 50px rgb(0 0 0 / .5); opacity: 0; transform: translateY(8px); transition: opacity .6s ease, transform .6s var(--ease); }
 .home-cover.on { opacity: 1; transform: none; }
 .home-hero.is-media { max-width: min(760px, 52vw); }
 .home-by { unicode-bidi: isolate; }
@@ -2047,15 +2047,19 @@ html.touch .home-slide-arrow { display: none; }
 @media (max-width: 600px) {
   #s-menu { --hb-top: calc(env(safe-area-inset-top) + 60px); --hb-h: 56.25vw; }
   #s-menu .start-bg { height: calc(var(--hb-top) + var(--hb-h)); }
-  #s-menu .start-bg::after { background: linear-gradient(to bottom, rgb(var(--bg-rgb) / .9) 0, transparent var(--hb-top), transparent 84%, var(--bg) 100%); }
+  #s-menu .start-bg::after { background: linear-gradient(to bottom, rgb(var(--bg-rgb) / .62) 0, transparent var(--hb-top), transparent 84%, var(--bg) 100%); }
   .home-top { height: 60px; }
-  .home-art:not(.soft), .home-art.on.wide, .home-art.on.side, .home-art.on.tall { inset: var(--hb-top) 0 auto; width: 100%; height: var(--hb-h); background-size: cover; background-position: center; -webkit-mask-image: none; mask-image: none; }
-  .home-art.on.tall { overflow: hidden; background: none; }
-  .home-art.on.tall::before, .home-art.on.tall::after { content: ""; position: absolute; inset: 0; background: var(--feat-img, none) center / cover no-repeat; }
-  .home-art.on.tall::before { inset: -30px; filter: blur(26px) brightness(.55) saturate(1.2); }
-  .home-art.on.tall::after { inset: 10px 0; background-size: contain; filter: drop-shadow(0 10px 24px rgb(0 0 0 / .5)); }
+  /* Every picture reaches the top edge, as the wall behind a song does: a blurred copy of it fills the strip
+     behind the top bar, and the picture itself shows whole (16 by 9) just under the bar, its top edge melting
+     into that copy. A poster stands whole in the middle over the same blurred copy. */
+  .home-art:not(.soft), .home-art.on.wide, .home-art.on.side, .home-art.on.tall { inset: 0 0 auto; width: 100%; height: calc(var(--hb-top) + var(--hb-h)); overflow: hidden; background: none; -webkit-mask-image: none; mask-image: none; }
+  .home-art:not(.soft)::before, .home-art:not(.soft)::after { content: ""; position: absolute; background: var(--feat-img, none) center / cover no-repeat; }
+  .home-art:not(.soft)::before { inset: -30px; filter: blur(26px) brightness(.62) saturate(1.2); }
+  .home-art:not(.soft)::after { inset: var(--hb-top) 0 0; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16%); mask-image: linear-gradient(to bottom, transparent 0, #000 16%); }
+  .home-art.on.tall::after { inset: calc(var(--hb-top) + 10px) 0 10px; background-size: contain; -webkit-mask-image: none; mask-image: none; filter: drop-shadow(0 10px 24px rgb(0 0 0 / .5)); }
   :root[data-theme="light"] #s-menu .start-bg:has(.home-art.on.tall) { display: block; }
-  .start-bg .home-cover { display: block; inset-inline-end: auto; left: 50%; translate: -50% 0; top: calc(var(--hb-top) + var(--hb-h) * .1); bottom: auto; height: calc(var(--hb-h) * .74); max-width: 80vw; }
+  /* A song's cover: one square size for every song, inside the picture's area, so it never reaches the words. */
+  #s-menu .start-bg .home-cover { display: block; inset-inline-end: auto; left: 50%; translate: -50% 0; top: calc(var(--hb-top) + var(--hb-h) * .08); bottom: auto; height: calc(var(--hb-h) * .76); width: auto; aspect-ratio: 1 / 1; max-width: 80vw; }
   .home-hero:not(.empty) { justify-content: flex-start; padding-top: calc(var(--hb-h) - 10px); padding-bottom: 16px; }
   .home-hero.is-media .home-title, .home-title { font-size: 26px; line-height: 1.25; }
   .home-slides { width: 100%; }
