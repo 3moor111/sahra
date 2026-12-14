@@ -1152,7 +1152,13 @@ body.revealing .app { animation: appReveal .55s ease both; }
   #s-menu .card[data-pick="iptv"], #s-menu .card[data-pick="streaming"] { flex-grow: 1; }
   #s-menu .card:nth-child(n+5) { flex-basis: calc(33.333% - 12px); }
 }
-@media (max-height: 760px) { .home-hero { min-height: 260px; } #s-menu .card { height: 112px; } #s-menu .card-art svg { width: 32px; height: 32px; } }
+/* The colour chip sits in the tile's own flow above the name, so the name and the line under it can never run
+   over the chip, whatever the tile's height or the system's text size. (It used to float at a fixed spot at the
+   top, and on shorter tiles the name slid under it.) */
+#s-menu .card { justify-content: flex-start; }
+#s-menu .card-art { position: static; flex: none; margin-bottom: auto; }
+@media (max-width: 1180px) { #s-menu .card { padding: 16px; } }
+@media (max-height: 760px) { .home-hero { min-height: 260px; } #s-menu .card { height: 120px; padding: 14px 16px; } #s-menu .card-art { width: 40px; height: 40px; } #s-menu .card-art svg { width: 24px; height: 24px; } }
 
 /* ---------- Picture size: framed or video only (the window itself is always fullscreen) ---------- */
 .vp-btn svg, .vp-bigplay svg, .vp-live i { pointer-events: none; }

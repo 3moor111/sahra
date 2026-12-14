@@ -17,6 +17,15 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node preview/build.js
       - run: npm i --no-save --ignore-scripts playwright-core@1.49.1
+      - name: Room server TMDB route (timed, cold and warm)
+        continue-on-error: true
+        run: |
+          for i in 1 2; do
+            for p in "discover/movie?language=ar&sort_by=popularity.desc&with_original_language=ar" "discover/tv?language=ar&sort_by=popularity.desc&with_original_language=ar" "trending/movie/day?language=en-US"; do
+              curl -s -m 90 -o /tmp/r.json -w "TMDB $i %{http_code} %{time_total}s $p\n" "https://sahra-rooms.onrender.com/tmdb/3/$p" || echo "TMDB $i failed $p"
+              node -e 'try{const j=require("/tmp/r.json");const r=j.results||[];console.log("  results",r.length,"with backdrop",r.filter(x=>x.backdrop_path).length, JSON.stringify(j).slice(0,80))}catch(e){console.log("  body",require("fs").readFileSync("/tmp/r.json","utf8").slice(0,120))}'
+            done
+          done
       - run: node .github/ui-check/check.mjs
       - uses: actions/upload-artifact@v4
         if: always()

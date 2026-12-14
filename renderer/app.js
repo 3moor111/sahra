@@ -625,27 +625,42 @@ const App = {
       if (!charts?.artists?.length && !charts?.top?.length) charts = await YTM.charts().catch(() => null);
       if (charts?.top?.length) Home.chartArts = charts.top.map((x) => Home.midArt(x.art)).filter(Boolean);
       const out = [];
-      const top = charts?.artists?.[0];
-      if (top) {
-        const d = await YTM.detail(top.browseId).catch(() => null);
-        const all = (d?.songs || []).filter((x) => x.videoId);
-        if (all.length) {
-          const play = (i) => Music.play(all, i, { keep: true });
-          out.push({
-            id: 'singer', media: true, title: d.title || top.title, by: t('home.pickSinger'),
-            extra: () => el('div', { class: 'home-songs' }, all.slice(0, 4).map((x, i) => el('button', { class: 'home-song', type: 'button', onclick: () => play(i), onpointerdown: () => AudioStreams?.warm?.(x.videoId) },
-              el('span', { class: 'home-song-art', style: x.art ? `background-image:url("${x.art.replace(/"/g, '%22')}")` : '' }), el('span', { class: 'home-song-t' }, x.title)))),
-            button: { label: t('home.listen'), run: () => play(0) },
-            pic: async () => {
-              const url = Home.bigArt(d.art || top.art || '');
-              const sz = await Home.size(url);
-              if (!sz) return null;
-              // The singer framed in front of a moving wall of his songs and the most played songs in Egypt.
-              const tiles = Home.uniq([...all.map((x) => Home.midArt(x.art)), ...(Home.chartArts || [])]);
-              if (tiles.length >= 3 && sz.w < sz.h * 1.3) return { url, mode: 'wall', tiles, ar: `${sz.w} / ${sz.h}` };
-              return { url, mode: sz.w >= sz.h * 1.3 ? 'wide' : 'side' };
-            },
-          });
+      // The trending singer changes: the slide takes the next of the top singers each time it comes round, and
+      // each opening of the app starts one further on. (It used to be the first singer only, every time.)
+      const artists = (charts?.artists || []).slice(0, 6);
+      if (artists.length) {
+        let turn = 0;
+        try { turn = (parseInt(localStorage.getItem('sahra.singerTurn'), 10) || 0) % artists.length; localStorage.setItem('sahra.singerTurn', String(turn + 1)); } catch {}
+        const order = artists.map((_, i) => artists[(turn + i) % artists.length]);
+        const singers = (await Promise.all(order.map(async (top) => {
+          const d = await YTM.detail(top.browseId).catch(() => null);
+          const all = (d?.songs || []).filter((x) => x.videoId);
+          return all.length ? { top, d, all } : null;
+        }))).filter(Boolean);
+        if (singers.length) {
+          const slide = { id: 'singer', media: true, by: t('home.pickSinger'), turn: 0 };
+          const set = (k) => {
+            const { top, d, all } = singers[k % singers.length];
+            const play = (i) => Music.play(all, i, { keep: true });
+            Object.assign(slide, {
+              title: d.title || top.title,
+              extra: () => el('div', { class: 'home-songs' }, all.slice(0, 4).map((x, i) => el('button', { class: 'home-song', type: 'button', onclick: () => play(i), onpointerdown: () => AudioStreams?.warm?.(x.videoId) },
+                el('span', { class: 'home-song-art', style: x.art ? `background-image:url("${x.art.replace(/"/g, '%22')}")` : '' }), el('span', { class: 'home-song-t' }, x.title)))),
+              button: { label: t('home.listen'), run: () => play(0) },
+              pic: async () => {
+                const url = Home.bigArt(d.art || top.art || '');
+                const sz = await Home.size(url);
+                if (!sz) return null;
+                // The singer framed in front of a moving wall of his songs and the most played songs in Egypt.
+                const tiles = Home.uniq([...all.map((x) => Home.midArt(x.art)), ...(Home.chartArts || [])]);
+                if (tiles.length >= 3 && sz.w < sz.h * 1.3) return { url, mode: 'wall', tiles, ar: `${sz.w} / ${sz.h}` };
+                return { url, mode: sz.w >= sz.h * 1.3 ? 'wide' : 'side' };
+              },
+            });
+          };
+          set(0);
+          if (singers.length > 1) slide.rotate = () => set(++slide.turn);
+          out.push(slide);
         }
       }
       const singer = (out[0]?.title || '').toLowerCase();
@@ -711,6 +726,9 @@ const App = {
     }
     const n = ((i % list.length) + list.length) % list.length;
     const sl = list[n];
+    // A slide with turns (the trending singer) shows its next one each time it comes round again.
+    if (sl.rotate && sl.seen && this.slideAt !== n) sl.rotate();
+    if (sl.rotate) sl.seen = true;
     this.slideAt = n;
     this.slidesShown = true;
     const tok = this.slideTok = (this.slideTok || 0) + 1;

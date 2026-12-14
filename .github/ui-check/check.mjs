@@ -18,12 +18,12 @@ const note = (...a) => { const s = a.map((x) => typeof x === 'string' ? x : JSON
 const svg = (w, h, c1, c2, label) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#g)"/><rect x="4" y="4" width="${w - 8}" height="${h - 8}" fill="none" stroke="#fff" stroke-width="8"/><text x="50%" y="50%" font-size="${Math.round(h / 8)}" text-anchor="middle" fill="#fff" font-family="sans-serif">${label}</text></svg>`);
 
-async function boot(browser, { mobile }) {
+async function boot(browser, { mobile, size }) {
   const ctx = await browser.newContext(mobile
-    ? { viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, hasTouch: true }
+    ? { viewport: size || { width: 412, height: 915 }, deviceScaleFactor: 1, hasTouch: true }
     : { viewport: { width: 1534, height: 862 }, deviceScaleFactor: 1.25 });
   const page = await ctx.newPage();
-  page.on('pageerror', (e) => note('PAGEERROR', mobile ? 'm' : 'd', String(e).slice(0, 300)));
+  page.on('pageerror', (e) => note('PAGEERROR', mobile ? 'm' : 'd', String(e.stack || e).slice(0, 500)));
   await page.addInitScript(({ css, mobile }) => {
     window.SAHRA_PREVIEW = true;
     if (mobile) {
@@ -132,6 +132,72 @@ for (const mobile of [false, true]) {
     }
     note(tag, 'pause presses that worked', ok, 'of 12');
   }
+  await ctx.close();
+}
+
+// Tablets: the seven home tiles, each one's box and whether its chip and its name overlap.
+for (const size of [{ width: 1280, height: 800 }, { width: 1024, height: 600 }, { width: 800, height: 1280 }, { width: 915, height: 412 }]) {
+  const tag = `tablet-${size.width}x${size.height}`;
+  const { ctx, page } = await boot(browser, { mobile: true, size });
+  await page.evaluate(() => App.go?.('menu'));
+  await page.waitForTimeout(800);
+  const tiles = await page.evaluate(() => [...document.querySelectorAll('#s-menu .card')].map((c) => {
+    const r = (n) => { const b = n.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; };
+    const a = c.querySelector('.card-art').getBoundingClientRect(), b = c.querySelector('b').getBoundingClientRect();
+    const over = !(a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left);
+    return { pick: c.dataset.pick, box: r(c), art: r(c.querySelector('.card-art')), name: r(c.querySelector('b')), over, cut: c.querySelector('b').scrollWidth > c.querySelector('b').clientWidth + 1 };
+  }));
+  note(tag, 'tiles', tiles);
+  await page.evaluate(() => document.querySelector('#s-menu .cards')?.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(300);
+  await show(page, tag);
+  await ctx.close();
+}
+// Desktop small window: same check
+for (const size of [{ width: 1100, height: 700 }, { width: 1534, height: 862 }]) {
+  const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => { window.SAHRA_PREVIEW = true; });
+  await page.goto(page0); await page.waitForTimeout(3500);
+  await page.evaluate(() => { document.getElementById('intro')?.click(); App.go?.('menu'); }); await page.waitForTimeout(1200);
+  note(`desktop-${size.width}x${size.height}`, 'tiles', await page.evaluate(() => [...document.querySelectorAll('#s-menu .card')].map((c) => {
+    const a = c.querySelector('.card-art').getBoundingClientRect(), b = c.querySelector('b').getBoundingClientRect(), s = c.querySelector('small').getBoundingClientRect(), k = c.getBoundingClientRect();
+    return [c.dataset.pick, Math.round(k.width), Math.round(k.height), a.bottom <= b.top ? 'ok' : 'OVER', s.bottom <= k.bottom - 4 ? 'ok' : 'CUT'];
+  })));
+  await page.evaluate(() => document.querySelector('#s-menu .cards')?.scrollIntoView({ block: 'center' }));
+  await show(page, `desktop-tiles-${size.width}`);
+  await ctx.close();
+}
+// The real banner picks: YouTube Music for real (Egypt), and the room server's TMDB route timed.
+{
+  const ctx = await browser.newContext({ viewport: { width: 1534, height: 862 } });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => note('PAGEERROR', 'r', String(e.stack || e).slice(0, 300)));
+  await page.exposeFunction('__ytm', async (endpoint, body, hl, gl) => {
+    const res = await fetch(`https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, { method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://music.youtube.com', Referer: 'https://music.youtube.com/', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' },
+      body: JSON.stringify({ context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20251110.01.00', hl: hl || 'en', gl: gl || 'US' } }, ...body }) });
+    if (!res.ok) throw new Error('YTM ' + res.status);
+    return res.json();
+  });
+  await page.addInitScript(() => { window.SAHRA_PREVIEW = true; });
+  await page.goto(page0); await page.waitForTimeout(3500);
+  const r = await page.evaluate(async () => {
+    window.sahra.ytm = (e, b, hl, gl) => window.__ytm(e, b, hl, gl);
+    YTM.cache?.clear?.();
+    const ch = await YTM.charts('EG').catch((e) => ({ err: String(e) }));
+    const res = { artists: (ch.artists || []).slice(0, 6).map((a) => a.title), top: (ch.top || []).length, topNoVid: (ch.top || []).filter((x) => !x.videoId).length, err: ch.err,
+      topArtists: (ch.top || []).slice(0, 12).map((x) => x.artist) };
+    App.picks = null; App.picksBusy = false; App.picksAt = 0;
+    const tr = Ratings.tmdbReady();
+    await App.loadPicks('ar');
+    res.tmdbReady = tr;
+    res.picks = (App.picks || []).map((p) => `${p.id}: ${p.title}`);
+    const s = (App.picks || []).find((p) => p.id === 'singer');
+    if (s?.rotate) { const seen = [s.title]; for (let k = 0; k < 5; k++) { s.rotate(); seen.push(s.title); } res.singerTurns = seen; }
+    return res;
+  });
+  note('real picks', r);
   await ctx.close();
 }
 await browser.close();
