@@ -63,3 +63,19 @@ test('the Android build can copy the in-page ad sweep (markers in webview-preloa
   assert.ok(a > 0 && b > a, 'markers present and in order');
   assert.ok(src.slice(a, b).includes("ipcRenderer.invoke('adblock:rules')"));
 });
+
+test('isCaptcha: robot-check frames and scripts are recognised, ordinary pages are not', () => {
+  const { isCaptcha } = require('../popup-policy.js');
+  for (const u of ['https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/if/ov2/av0', 'https://www.google.com/recaptcha/api2/anchor?k=x',
+    'https://www.gstatic.com/recaptcha/releases/abc/recaptcha__en.js', 'https://www.recaptcha.net/recaptcha/api.js', 'https://newassets.hcaptcha.com/captcha/v1/abc/static/hcaptcha.html',
+    'https://somesite.tv/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1', 'https://client-api.arkoselabs.com/fc/gt2/'])
+    assert.equal(isCaptcha(u), true, u);
+  for (const u of ['https://www.google.com/search?q=sahra', 'https://www.youtube.com/', 'https://somesite.tv/movie/1', 'not a url'])
+    assert.equal(isCaptcha(u), false, u);
+});
+
+test('webview-preload leaves robot-check frames and the browser\'s attachShadow alone', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'webview-preload.js'), 'utf8');
+  assert.ok(!/attachShadow\s*=|'attachShadow'/.test(src), 'attachShadow must not be patched');
+  assert.match(src, /if \(!SAHRA_CAPTCHA_FRAME\) \{/);
+});

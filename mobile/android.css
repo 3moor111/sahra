@@ -43,7 +43,7 @@ html.touch .vp[data-skip="fwd"]::after { right: 0; }
   /* All seven tiles alike: the colour chip on top, the name under it, never cut off (four, then three) */
   #s-menu .card { grid-column: span 3; height: 86px; padding: 10px 4px 9px; border-radius: 16px; align-items: center; justify-content: center; gap: 7px; text-align: center; }
   #s-menu .card:nth-child(n+5) { grid-column: span 4; height: 86px; }
-  #s-menu .card-art { position: static; flex: none; width: 36px; height: 36px; border-radius: 10px; }
+  #s-menu .card-art { position: static; flex: none; margin: 0; width: 36px; height: 36px; border-radius: 10px; }
   #s-menu .card-art svg { width: 21px; height: 21px; }
   .sg-card { width: 116px; }
   .sg-row .skel { width: 116px; }
@@ -92,6 +92,23 @@ html.touch .vp[data-skip="fwd"]::after { right: 0; }
   .app.in-room #nowPlaying .np-title { display: none; }
 }
 
+/* ---------- Tablets: seven tiles of one size, the chip above the name ---------- */
+/* Like the phone's tiles, a little bigger: every tile the same width and height, the name under the chip so
+   the two never overlap. Seven in a row when the tablet is wide, four then three (centred) when it isn't. */
+@media (min-width: 601px) and (min-height: 501px) {
+  html.touch:not(.tv) #s-menu .cards { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
+  html.touch:not(.tv) #s-menu .card, html.touch:not(.tv) #s-menu .card:nth-child(n+5) { grid-column: auto; flex: none; height: 112px; padding: 12px 6px; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+  html.touch:not(.tv) #s-menu .card-art { position: static; margin: 0; width: 46px; height: 46px; border-radius: 13px; }
+  html.touch:not(.tv) #s-menu .card-art svg { width: 26px; height: 26px; }
+  html.touch:not(.tv) #s-menu .card b { max-width: 100%; margin: 0; font-size: 15px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; }
+  html.touch:not(.tv) #s-menu .card small { display: none; }
+}
+@media (min-width: 601px) and (max-width: 899px) and (min-height: 501px) {
+  html.touch:not(.tv) #s-menu .cards { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  html.touch:not(.tv) #s-menu .card, html.touch:not(.tv) #s-menu .card:nth-child(n+5) { grid-column: span 2; }
+  html.touch:not(.tv) #s-menu .card:nth-child(5) { grid-column: 2 / span 2; }
+}
+
 /* ---------- Phones in landscape and other short screens ---------- */
 @media (max-height: 500px) {
   #s-menu .start { padding-top: 0; }
@@ -101,6 +118,10 @@ html.touch .vp[data-skip="fwd"]::after { right: 0; }
   #s-menu .start-bg { height: 90vh; }
   #s-menu .cards { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
   #s-menu .card, #s-menu .card:nth-child(n+5) { grid-column: auto; height: 84px; flex-direction: column; }
+  #s-menu .card { padding: 8px 4px; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+  #s-menu .card-art { margin: 0; width: 36px; height: 36px; border-radius: 10px; }
+  #s-menu .card-art svg { width: 21px; height: 21px; }
+  #s-menu .card b { max-width: 100%; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
   #s-menu .card small { display: none; }
   .player-top { padding: 8px 14px; }
   .vp-bottom { padding: 40px 18px 8px; }

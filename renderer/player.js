@@ -1392,7 +1392,11 @@ class MusicAdapter {
 
   update(d) {
     this.last = { ...this.last, ...d, duration: Number.isFinite(d.duration) && d.duration > 0 ? d.duration : this.last.duration };
-    this.playBtn.replaceChildren(icon(this.last.paused ? 'i-play' : 'i-pause'));
+    // The button's picture changes only when the state does. It used to be drawn again on every tick of the
+    // song (four times a second), so a press that began on the old picture ended on a new one and the
+    // click never happened: Pause worked one time and not the next.
+    const pIc = this.last.paused ? 'i-play' : 'i-pause';
+    if (this.playIc !== pIc) { this.playIc = pIc; this.playBtn.replaceChildren(icon(pIc)); }
     this.root.classList.toggle('paused', this.last.paused);
     if (!this.scrubbing && this.last.duration) {
       this.seek.value = Math.round((this.last.time / this.last.duration) * 1000);
@@ -1769,8 +1773,11 @@ class MusicAdapter {
     MusicAdapter.last = null;
     if (change === 'same') return;
     if (change !== 'open' && prev && Date.now() - prev.at < 2500) return this.playChange(prev.art, change || 1);
-    this.root.classList.add('np-open');
-    setTimeout(() => this.root.classList.remove('np-open'), 1400);
+    // 'np-opening', not 'np-open': that name belongs to the Now playing button, whose style (inline-flex) also
+    // reached the song screen while it opened, so the whole screen shrank to the left for a second and a half
+    // and then jumped to its place.
+    this.root.classList.add('np-opening');
+    setTimeout(() => this.root.classList.remove('np-opening'), 1400);
   }
 
   playChange(oldArt, dir) {

@@ -20,6 +20,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewFeature;
 
 import com.getcapacitor.JSObject;
@@ -223,6 +224,11 @@ public class SahraWeb extends Plugin {
             }
             s.setUserAgentString(ua);
             CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
+            // An Android web view tells every site the app's name in an extra header (X-Requested-With). Chrome
+            // sends none, and "I'm not a robot" checks such as Cloudflare's read it as a sign of a bot. Send none.
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+                try { WebSettingsCompat.setRequestedWithHeaderOriginAllowList(s, Collections.emptySet()); } catch (Throwable ignored) {}
+            }
             w.setBackgroundColor(0xFF000000);
             w.addJavascriptInterface(new Host(id), "SahraHost");
             boolean early = !script.isEmpty() && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);

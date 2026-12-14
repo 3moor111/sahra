@@ -344,6 +344,10 @@ const App = {
     if (this.screen === 'music' && typeof Music !== 'undefined' && Music.back()) return;
     // A video played from a page with "Play video only": Back returns to that page.
     if (this.screen === 'player' && this.isFoundPlayback()) return this.stop();
+    // Leaving a film, an episode, a channel or a page with Back (Escape, the phone's Back) stops it, the same as the
+    // player's own Back button: it used to keep playing out of sight, with its sound. Music keeps playing in the
+    // mini player, and in a watch party the picture stays on for the others.
+    if (this.screen === 'player' && Player.kind && Player.kind !== 'music' && !Room.inRoom) return this.stop();
     // The film/series details panel lives inside the IPTV screen: close it only when that screen is showing.
     if (this.screen === 'iptv' && !$('#detail').classList.contains('hidden')) return this.closeDetail();
     this.go(this.stack.pop() || 'menu', { replace: true, instant });
@@ -553,7 +557,7 @@ const App = {
       this.featKey = h ? HistoryCore.groupKey(h) : null;
       this.lastSlide = h ? this.slideLast(h, img, pct, lang) : null;
       const onLast = (this.slideAt || 0) === 0 && this.slideList()[0]?.id === 'last';
-      if (!this.slideList().length) this.showSlide(-1);
+      if (!this.slideList().length) this.showSlide(null);
       else if (onLast || !this.slidesShown) this.showSlide(0, { keepArt: sameTitle });
       else this.drawDots();
     }
@@ -602,8 +606,15 @@ const App = {
     const tl = lang === 'ar' ? 'ar' : 'en';
     const go = (fn) => { if (this.screen !== 'iptv') this.go('iptv'); fn(); };
     const tmdbPick = async (kind) => {
-      if (!Ratings.tmdbReady()) return null;
-      const items = ((await Ratings.fetchTrending(kind, tl).catch(() => null)) || []).filter((x) => x.backdrop);
+      // The room server sleeps when nobody has used it for a while, and its first answer can take longer than
+      // the app waits (13 seconds when tried). That first try lost the film and the series for half an hour,
+      // so the banner showed two cards, not four. Now it tries again a few times while the server wakes up.
+      let items = [];
+      for (let k = 0; k < 4 && !items.length; k++) {
+        if (k) await new Promise((r) => setTimeout(r, 4000));
+        if (!Ratings.tmdbReady()) return null;
+        items = ((await Ratings.fetchTrending(kind, tl).catch(() => null)) || []).filter((x) => x.backdrop);
+      }
       if (!items.length) return null;
       // A title that is in the playlist comes first, so the button plays it straight away.
       let tm = items[0];
@@ -621,27 +632,42 @@ const App = {
       if (!charts?.artists?.length && !charts?.top?.length) charts = await YTM.charts().catch(() => null);
       if (charts?.top?.length) Home.chartArts = charts.top.map((x) => Home.midArt(x.art)).filter(Boolean);
       const out = [];
-      const top = charts?.artists?.[0];
-      if (top) {
-        const d = await YTM.detail(top.browseId).catch(() => null);
-        const all = (d?.songs || []).filter((x) => x.videoId);
-        if (all.length) {
-          const play = (i) => Music.play(all, i, { keep: true });
-          out.push({
-            id: 'singer', media: true, title: d.title || top.title, by: t('home.pickSinger'),
-            extra: () => el('div', { class: 'home-songs' }, all.slice(0, 4).map((x, i) => el('button', { class: 'home-song', type: 'button', onclick: () => play(i), onpointerdown: () => AudioStreams?.warm?.(x.videoId) },
-              el('span', { class: 'home-song-art', style: x.art ? `background-image:url("${x.art.replace(/"/g, '%22')}")` : '' }), el('span', { class: 'home-song-t' }, x.title)))),
-            button: { label: t('home.listen'), run: () => play(0) },
-            pic: async () => {
-              const url = Home.bigArt(d.art || top.art || '');
-              const sz = await Home.size(url);
-              if (!sz) return null;
-              // The singer framed in front of a moving wall of his songs and the most played songs in Egypt.
-              const tiles = Home.uniq([...all.map((x) => Home.midArt(x.art)), ...(Home.chartArts || [])]);
-              if (tiles.length >= 3 && sz.w < sz.h * 1.3) return { url, mode: 'wall', tiles, ar: `${sz.w} / ${sz.h}` };
-              return { url, mode: sz.w >= sz.h * 1.3 ? 'wide' : 'side' };
-            },
-          });
+      // The trending singer changes: the slide takes the next of the top singers each time it comes round, and
+      // each opening of the app starts one further on. (It used to be the first singer only, every time.)
+      const artists = (charts?.artists || []).slice(0, 6);
+      if (artists.length) {
+        let turn = 0;
+        try { turn = (parseInt(localStorage.getItem('sahra.singerTurn'), 10) || 0) % artists.length; localStorage.setItem('sahra.singerTurn', String(turn + 1)); } catch {}
+        const order = artists.map((_, i) => artists[(turn + i) % artists.length]);
+        const singers = (await Promise.all(order.map(async (top) => {
+          const d = await YTM.detail(top.browseId).catch(() => null);
+          const all = (d?.songs || []).filter((x) => x.videoId);
+          return all.length ? { top, d, all } : null;
+        }))).filter(Boolean);
+        if (singers.length) {
+          const slide = { id: 'singer', media: true, by: t('home.pickSinger'), turn: 0 };
+          const set = (k) => {
+            const { top, d, all } = singers[k % singers.length];
+            const play = (i) => Music.play(all, i, { keep: true });
+            Object.assign(slide, {
+              title: d.title || top.title,
+              extra: () => el('div', { class: 'home-songs' }, all.slice(0, 4).map((x, i) => el('button', { class: 'home-song', type: 'button', onclick: () => play(i), onpointerdown: () => AudioStreams?.warm?.(x.videoId) },
+                el('span', { class: 'home-song-art', style: x.art ? `background-image:url("${x.art.replace(/"/g, '%22')}")` : '' }), el('span', { class: 'home-song-t' }, x.title)))),
+              button: { label: t('home.listen'), run: () => play(0) },
+              pic: async () => {
+                const url = Home.bigArt(d.art || top.art || '');
+                const sz = await Home.size(url);
+                if (!sz) return null;
+                // The singer framed in front of a moving wall of his songs and the most played songs in Egypt.
+                const tiles = Home.uniq([...all.map((x) => Home.midArt(x.art)), ...(Home.chartArts || [])]);
+                if (tiles.length >= 3 && sz.w < sz.h * 1.3) return { url, mode: 'wall', tiles, ar: `${sz.w} / ${sz.h}` };
+                return { url, mode: sz.w >= sz.h * 1.3 ? 'wide' : 'side' };
+              },
+            });
+          };
+          set(0);
+          if (singers.length > 1) slide.rotate = () => set(++slide.turn);
+          out.push(slide);
         }
       }
       const singer = (out[0]?.title || '').toLowerCase();
@@ -685,19 +711,21 @@ const App = {
         ytmPicks().catch(() => []).then(add),
       ]);
       this.picks = fresh;
-      this.picksAt = Date.now();
+      // A film or a series that didn't come is asked for again on the next visit after five minutes, not thirty.
+      this.picksAt = Date.now() - (Ratings.tmdbReady() && !fresh.some((x) => x.id === 'movies' || x.id === 'series') ? 25 * 60 * 1000 : 0);
     } finally { this.picksBusy = false; }
     show();
   },
 
-  /** Show slide i (wraps around); -1 clears the hero back to the greeting. */
+  /** Show slide i (wraps around, so Back on the first slide shows the last); null clears the hero back to
+   *  the greeting. (It used to be -1, so Back on the first slide emptied the top: just the greeting, no slide.) */
   showSlide(i, { keepArt } = {}) {
     const hero = $('#homeHero'), feat = $('#homeFeature'), slot = $('#homeResume'), art = $('#homeArt');
     if (!hero) return;
     const list = this.slideList();
     const wall = $('#homeWall'), cover = $('#homeCover');
     const offWall = () => { wall?.classList.remove('on'); cover?.classList.remove('on'); };
-    if (i < 0 || !list.length) {
+    if (i == null || !list.length) {
       this.slidesShown = false;
       hero.classList.add('empty'); hero.classList.remove('is-media');
       feat.replaceChildren(); slot.replaceChildren(); art.classList.remove('on', 'wide', 'tall', 'soft', 'side'); offWall();
@@ -706,6 +734,9 @@ const App = {
     }
     const n = ((i % list.length) + list.length) % list.length;
     const sl = list[n];
+    // A slide with turns (the trending singer) shows its next one each time it comes round again.
+    if (sl.rotate && sl.seen && this.slideAt !== n) sl.rotate();
+    if (sl.rotate) sl.seen = true;
     this.slideAt = n;
     this.slidesShown = true;
     const tok = this.slideTok = (this.slideTok || 0) + 1;

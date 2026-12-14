@@ -824,6 +824,9 @@ async function setupAdblock(ses) {
     const isStream = (h) => !!STREAM_SITES[siteOf(h)];
     const onSignIn = (d) => {
       const page = d.webContentsId ? pageHost(d.webContentsId) : '';
+      // "I'm not a robot" checks too: their scripts and frames load untouched, or the check fails.
+      let frameUrl = ''; try { frameUrl = d.frame?.url || ''; } catch {}
+      if (PopupPolicy.isCaptcha(d.url) || PopupPolicy.isCaptcha(frameUrl)) return true;
       return SIGN_IN.test(hostOf(d.url)) || SIGN_IN.test(page) || SIGN_IN.test(hostOf(d.referrer || '')) || isStream(page) || isStream(hostOf(d.referrer || ''));
     };
     const { onBeforeRequest, onHeadersReceived, onInjectCosmeticFilters } = blocker;
@@ -838,7 +841,7 @@ async function setupAdblock(ses) {
     };
     blocker.onBeforeRequest = (d, cb) => (onSignIn(d) ? cb({}) : hardBlock(d) ? cb({ cancel: true }) : onBeforeRequest(d, cb));
     blocker.onHeadersReceived = (d, cb) => (onSignIn(d) ? cb({}) : onHeadersReceived(d, cb));
-    blocker.onInjectCosmeticFilters = (e, url, msg) => (SIGN_IN.test(hostOf(url)) || isStream(hostOf(url)) ? undefined : onInjectCosmeticFilters(e, url, msg));
+    blocker.onInjectCosmeticFilters = (e, url, msg) => (SIGN_IN.test(hostOf(url)) || isStream(hostOf(url)) || PopupPolicy.isCaptcha(url) ? undefined : onInjectCosmeticFilters(e, url, msg));
     blocker.enableBlockingInSession(ses);
   } catch (e) { console.warn('Ad blocking unavailable:', e.message); }
 }

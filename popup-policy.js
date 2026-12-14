@@ -23,6 +23,16 @@ const AD_LABEL = /^\s*(advertisement|advertising|advert|ads?|ad choices|adchoice
 // comments, video players), so a floating box from them is never taken for an ad.
 const KEEP_HOSTS = /(^|\.)(google\.com|gstatic\.com|recaptcha\.net|hcaptcha\.com|cloudflare\.com|challenges\.cloudflare\.com|intercom\.io|intercomcdn\.com|crisp\.chat|tawk\.to|zendesk\.com|zdassets\.com|livechatinc\.com|jivosite\.com|jivo\.ru|smartsupp\.com|tidio\.co|tidiochat\.com|chatra\.io|olark\.com|freshchat\.com|freshworks\.com|userlike\.com|apple\.com|drift\.com|hubspot\.com|hs-scripts\.com|stripe\.com|stripe\.network|paypal\.com|paymob\.com|fawry\.com|disqus\.com|facebook\.com|facebook\.net|twitter\.com|x\.com|youtube\.com|youtube-nocookie\.com|ytimg\.com|vimeo\.com|jwplayer\.com|jwpcdn\.com|dailymotion\.com|twitch\.tv|spotify\.com|soundcloud\.com|whatsapp\.com|telegram\.org|t\.me|instagram\.com|tiktok\.com|cookielaw\.org|onetrust\.com|cookiebot\.com|consensu\.org|usercentrics\.eu|didomi\.io|quantcast\.com)$/i;
 
+// The "I'm not a robot" checks (Cloudflare, Google reCAPTCHA, hCaptcha, Arkose, DataDome, GeeTest): their own
+// frames and requests are left exactly as the services made them. Changing anything inside them (a patched
+// browser function, injected styles, a blocked script) makes the check fail every time.
+const CAPTCHA_HOSTS = /(^|\.)(challenges\.cloudflare\.com|turnstile\.cloudflare\.com|hcaptcha\.com|recaptcha\.net|arkoselabs\.com|funcaptcha\.com|captcha-delivery\.com|geetest\.com|geevisit\.com|captcha\.px-cdn\.net|perimeterx\.net|px-cloud\.net)$/i;
+function isCaptcha(url) {
+  let u; try { u = new URL(url); } catch { return false; }
+  const h = u.hostname.toLowerCase();
+  return CAPTCHA_HOSTS.test(h) || (/(^|\.)(google\.com|gstatic\.com)$/.test(h) && /^\/recaptcha\//.test(u.pathname)) || /^\/cdn-cgi\/challenge-platform\//.test(u.pathname);
+}
+
 const GESTURE_MS = 1500;
 
 /** Registrable-looking part of a host name: "www.netflix.com" -> "netflix.com", "x.co.uk" -> "x.co.uk". */
@@ -63,4 +73,4 @@ function decide({ url, from, disposition = '', features = '', gesture = null, no
   return 'deny'; // a tab or window to another site after a click anywhere: the usual pop-under trick
 }
 
-module.exports = { decide, siteOf, isAdult, ADULT_WORDS, AD_HOSTS, AD_LABEL, KEEP_HOSTS, AUTH_HOSTS, GESTURE_MS };
+module.exports = { decide, isCaptcha, CAPTCHA_HOSTS, siteOf, isAdult, ADULT_WORDS, AD_HOSTS, AD_LABEL, KEEP_HOSTS, AUTH_HOSTS, GESTURE_MS };
