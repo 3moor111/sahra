@@ -185,10 +185,10 @@ const YouTube = {
         b.replaceChildren(p?.avatar ? el('img', { class: 'yt-avatar', src: p.avatar, alt: '', referrerpolicy: 'no-referrer' }) : el('span', { class: 'yt-avatar yt-initial' }, (p?.name || 'Y').slice(0, 1)), el('span', {}, p?.name || t('yt.account')));
         b.title = t('yt.account');
       } else {
-        b.replaceChildren(el('span', {}, t('yt.signin')));
+        b.replaceChildren(icon('i-person'), el('span', {}, t('yt.signin')));
         b.title = '';
       }
-      b.classList.toggle('hidden', !this.ready && !this.status.signedIn);
+      b.classList.remove('hidden'); // always there: if sign-in is not set up in this build, a tap says so
     }
   },
   /** After a sign-in, a switch or a sign-out: both screens show the new account's things. */

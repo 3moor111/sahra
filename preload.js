@@ -15,6 +15,9 @@ contextBridge.exposeInMainWorld('sahra', {
   // Opt-in audio-only music: Innertube /player as visionOS (see main.js). Returns
   // { url, itag, mimeType, bitrate, duration, loudnessDb, opus, hlsUrl, client }.
   audio: (videoId, want) => ipcRenderer.invoke('ytm:audio', { videoId, want }),
+  // The keyboard's media keys, while a song is loaded (see main.js).
+  musicKeys: (on) => ipcRenderer.invoke('music:keys', !!on),
+  onMusicKey: (fn) => ipcRenderer.on('music:key', (_e, action) => fn(action)),
   loadAccounts: () => ipcRenderer.invoke('accounts:load'),
   saveAccounts: (list) => ipcRenderer.invoke('accounts:save', list),
   screenSources: () => ipcRenderer.invoke('screen:sources'),

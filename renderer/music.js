@@ -7,6 +7,17 @@
  * an Arabic artist query could come back with no usable rows at all. */
 const SONGS_FILTER = 'EgWKAQIIAWoQEAMQBBAJEAoQBRAREBAQFQ==';
 
+/* Search filters as YouTube Music's own chips send them (the same values ytmusicapi uses). Songs keep the
+ * filter above; the others ask for one kind of result each. */
+const SEARCH_FILTERS = {
+  songs: SONGS_FILTER,
+  videos: 'EgWKAQIQAWoMEA4QChADEAQQCRAF',
+  albums: 'EgWKAQIYAWoMEA4QChADEAQQCRAF',
+  artists: 'EgWKAQIgAWoMEA4QChADEAQQCRAF',
+  playlists: 'EgeKAQQoAEABagwQDhAKEAMQBBAJEAU=',
+  podcasts: 'EgWKAQJQAWoMEA4QChADEAQQCRAF',
+};
+
 const YTM = {
   cache: new Map(),
 
@@ -50,7 +61,20 @@ const YTM = {
     const parts = this.text(sub).split(' • ').map((s) => s.trim()).filter(Boolean);
     const duration = this.text(r.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text?.runs) || parts.find((p) => /^\d+:\d\d(:\d\d)?$/.test(p)) || '';
     const rest = parts.filter((p) => p !== duration && !/^(Song|Video|أغنية|فيديو)$/i.test(p) && !/plays|views|مشاهدة|تشغيل/i.test(p));
-    return { videoId, title: cols[0]?.[0]?.text || '', artist: rest[0] || '', album: rest[1] || '', duration, art: this.art(r.thumbnail || r) };
+    return { videoId, title: cols[0]?.[0]?.text || '', artist: rest[0] || '', album: rest[1] || '', duration, art: this.art(r.thumbnail || r), ...this.links(sub) };
+  },
+
+  /** The artist and album pages a song's byline links to, when YouTube gives them. */
+  links(runs) {
+    const out = {};
+    for (const r of runs || []) {
+      const b = r.navigationEndpoint?.browseEndpoint;
+      if (!b?.browseId) continue;
+      const type = b.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType || '';
+      if (!out.artistId && (/ARTIST/.test(type) || /^UC/.test(b.browseId))) out.artistId = b.browseId;
+      else if (!out.albumId && (/ALBUM/.test(type) || /^MPRE/.test(b.browseId))) out.albumId = b.browseId;
+    }
+    return out;
   },
 
   /** The page type of a card's browse endpoint, e.g. MUSIC_PAGE_TYPE_ALBUM / ARTIST. */
@@ -156,10 +180,13 @@ const YTM = {
       const shelf = this.collect(data, 'musicShelfRenderer')[0];
       songs = (shelf?.contents || []).map((c) => (c.musicResponsiveListItemRenderer ? this.fromListItem(c.musicResponsiveListItemRenderer) : null)).filter(Boolean);
     } else {
-      songs = this.collect(data, 'musicResponsiveListItemRenderer').map((r) => this.fromListItem(r)).filter(Boolean).map((s) => ({ ...s, art: s.art || art }));
+      songs = await this.mainTracks(data, art);
     }
-    const kind = /^UC/.test(browseId) ? 'artist' : /^MPRE/.test(browseId) ? 'album' : headerKind === 'artist' ? 'artist' : /^(Album|Single)\b/i.test(subtitle) ? 'album' : 'collection';
-    return { title, subtitle, art, songs, shelves: headerKind === 'artist' ? this.shelvesFrom(data) : [], kind, round: headerKind === 'artist' };
+    let kind = /^UC/.test(browseId) ? 'artist' : /^MPRE/.test(browseId) ? 'album' : headerKind === 'artist' ? 'artist' : /^(Album|Single)\b/i.test(subtitle) ? 'album' : 'collection';
+    if (/^MPSP/.test(browseId) || (!songs.length && this.first(data, 'musicMultiRowListItemRenderer'))) { kind = 'podcast'; songs = this.episodes(data, title, art); }
+    // About the artist / the album: YouTube's own description, when it has one.
+    const about = this.text(header.description?.runs) || this.text(this.first(header, 'musicDescriptionShelfRenderer')?.description?.runs) || this.text(this.first(data, 'musicDescriptionShelfRenderer')?.description?.runs) || '';
+    return { title, subtitle, art, songs, shelves: headerKind === 'artist' ? this.shelvesFrom(data) : [], kind, round: headerKind === 'artist', about: about.slice(0, 2000) };
   },
 
   /** Parse a search answer the way ytm-rs's search_page_rows does: rows live in
@@ -269,26 +296,170 @@ const YTM = {
     return { songs, cards };
   },
 
+  /** What YouTube Music suggests while you type (the words only, at most 7). */
+  async suggest(q) {
+    const data = await this.call('music/get_search_suggestions', { input: q }, 'US', 'en');
+    const out = [], seen = new Set();
+    for (const r of this.collect(data, 'searchSuggestionRenderer')) {
+      const text = (r.navigationEndpoint?.searchEndpoint?.query || this.text(r.suggestion?.runs) || '').trim();
+      if (text && !seen.has(text.toLowerCase())) { seen.add(text.toLowerCase()); out.push(text); }
+    }
+    return out.slice(0, 7);
+  },
+
+  /** A list row that opens a page (album, artist, playlist, podcast) rather than playing a song. */
+  fromListCard(r) {
+    const cols = (r.flexColumns || []).map((c) => c.musicResponsiveListItemFlexColumnRenderer?.text?.runs || []);
+    const nav = r.navigationEndpoint?.browseEndpoint;
+    if (!nav?.browseId) return null;
+    const pageType = nav.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType || '';
+    const play = this.first(r.overlay || {}, 'watchPlaylistEndpoint') || {};
+    return {
+      kind: 'card',
+      title: cols[0]?.[0]?.text || this.text(cols[0]),
+      subtitle: this.text(cols.slice(1).flat()),
+      art: this.art(r.thumbnail || r),
+      browseId: nav.browseId,
+      playlistId: play.playlistId || null,
+      pageType,
+      round: /ARTIST/.test(pageType) || (r.thumbnail?.musicThumbnailRenderer?.thumbnailCrop || '') === 'MUSIC_THUMBNAIL_CROP_CIRCLE',
+    };
+  },
+
+  /** One kind of result only (Songs, Videos, Albums, Artists, Playlists, Podcasts), like YouTube Music's chips. */
+  async searchKind(q, kind) {
+    const data = await this.call('search', { query: q, params: SEARCH_FILTERS[kind] }, 'US', 'en');
+    const rows = this.collect(data, 'musicResponsiveListItemRenderer');
+    if (kind === 'songs' || kind === 'videos') {
+      const seen = new Set();
+      const songs = rows.map((r) => this.fromListItem(r)).filter((x) => x && !seen.has(x.videoId) && seen.add(x.videoId));
+      return { songs, cards: [] };
+    }
+    const seen = new Set();
+    const cards = rows.map((r) => this.fromListCard(r)).filter((c) => c && c.title && !seen.has(c.browseId) && seen.add(c.browseId));
+    return { songs: [], cards };
+  },
+
+  /** Moods & genres: YouTube Music's coloured buttons, in its own groups. */
+  async moods() {
+    const data = await this.call('browse', { browseId: 'FEmusic_moods_and_genres' });
+    const button = (b) => {
+      const e = b?.clickCommand?.browseEndpoint;
+      if (!e?.browseId) return null;
+      const c = Number(b.solid?.leftStripeColor);
+      return { title: this.text(b.buttonText?.runs), browseId: e.browseId, params: e.params || '', color: Number.isFinite(c) && c ? '#' + ((c >>> 0) & 0xffffff).toString(16).padStart(6, '0') : '' };
+    };
+    let groups = this.collect(data, 'gridRenderer').map((g) => ({
+      title: this.text(g.header?.gridHeaderRenderer?.title?.runs),
+      items: (g.items || []).map((i) => button(i.musicNavigationButtonRenderer)).filter((x) => x && x.title),
+    })).filter((g) => g.items.length);
+    if (!groups.length) {
+      const items = this.collect(data, 'musicNavigationButtonRenderer').map(button).filter((x) => x && x.title);
+      if (items.length) groups = [{ title: '', items }];
+    }
+    return groups;
+  },
+
+  /** One mood or genre: its playlists, as shelves. */
+  async category(browseId, params) {
+    const data = await this.call('browse', { browseId, params });
+    const shelves = this.shelvesFrom(data);
+    for (const g of this.collect(data, 'gridRenderer')) {
+      const items = (g.items || []).map((i) => (i.musicTwoRowItemRenderer ? { kind: 'card', ...this.fromTwoRow(i.musicTwoRowItemRenderer) } : null)).filter((x) => x && (x.playlistId || x.browseId || x.videoId));
+      if (items.length) shelves.push({ title: this.text(g.header?.gridHeaderRenderer?.title?.runs), items });
+    }
+    return shelves;
+  },
+
+  /** Song credits (performed by, written by, produced by): YouTube Music's "View song credits" page. */
+  async credits(videoId) {
+    const data = await this.call('browse', { browseId: 'MPTC' + videoId });
+    const out = [];
+    for (const r of this.collect(data, 'dismissableDialogContentSectionRenderer')) {
+      const role = this.text(r.title?.runs).trim();
+      const names = this.text(r.subtitle?.runs).trim();
+      if (role && names) out.push({ role, names });
+    }
+    return out;
+  },
+
+  /** A podcast's episodes. They play like songs: each episode is a video on YouTube. */
+  episodes(data, show, art) {
+    return this.collect(data, 'musicMultiRowListItemRenderer').map((r) => {
+      const videoId = r.onTap?.watchEndpoint?.videoId || this.first(r.playNavigationEndpoint || r.onTap || r, 'videoId') || this.first(r, 'videoId');
+      if (!videoId) return null;
+      const sub = this.text(r.subtitle?.runs);
+      const duration = (sub.match(/\b\d+:\d\d(:\d\d)?\b/) || [])[0] || (sub.match(/(\d+\s*hr\s*)?\d+\s*min|\d+\s*hr/i) || [])[0] || '';
+      return { videoId, title: this.text(r.title?.runs), artist: show || '', album: '', duration, art: this.art(r.thumbnail || r) || art, podcast: true };
+    }).filter(Boolean);
+  },
+
   /** "Up next": a song's radio, or a playlist / album / mix as a queue. */
   async queue({ videoId, playlistId }) {
     const body = { isAudioOnly: true };
     if (videoId) body.videoId = videoId;
     body.playlistId = playlistId || (videoId ? 'RDAMVM' + videoId : undefined);
     const data = await this.call('next', body);
-    return this.collect(data, 'playlistPanelVideoRenderer').map((v) => ({
+    return this.panelSongs(data);
+  },
+
+  /** The songs of a "next" answer's queue panel, and nothing else: a song row
+   * wrapped with its music-video twin counts once (the song, not the video),
+   * and the "autoplay" suggestions YouTube Music adds after a playlist are left
+   * out, so a playlist's queue holds only that playlist. */
+  panelSongs(data) {
+    const panels = this.collect(data, 'playlistPanelRenderer');
+    const items = panels.length ? panels.flatMap((p) => p.contents || []) : [];
+    const rows = items.length
+      ? items.map((c) => c.playlistPanelVideoRenderer || c.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer).filter(Boolean)
+      : this.collect(data, 'playlistPanelVideoRenderer');
+    const seen = new Set();
+    return rows.map((v) => ({
       videoId: v.videoId,
       title: this.text(v.title?.runs),
       artist: this.text(v.shortBylineText?.runs) || this.text(v.longBylineText?.runs).split(' • ')[0],
       duration: this.text(v.lengthText?.runs),
       art: this.art(v.thumbnail || v),
-    })).filter((v) => v.videoId);
+      ...this.links(v.longBylineText?.runs),
+    })).filter((v) => v.videoId && !seen.has(v.videoId) && seen.add(v.videoId));
+  },
+
+  /** A playlist's or album's own song list: only its main list (never the
+   * "suggestions" or "you might also like" rows on the same page), with the
+   * rest of a long playlist fetched page by page (up to 1000 songs). */
+  async mainTracks(data, art = '') {
+    const shelf = this.first(data, 'musicPlaylistShelfRenderer') || this.first(data, 'musicShelfRenderer');
+    const seen = new Set();
+    const out = [];
+    const add = (list) => {
+      for (const c of list || []) {
+        const r = c.musicResponsiveListItemRenderer;
+        const s = r && this.fromListItem(r);
+        if (s && !seen.has(s.videoId)) { seen.add(s.videoId); out.push({ ...s, art: s.art || art }); }
+      }
+    };
+    const tokenOf = (list, sh) => (list || []).map((c) => c.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token).find(Boolean)
+      || sh?.continuations?.[0]?.nextContinuationData?.continuation || null;
+    if (!shelf) { add(this.collect(data, 'musicResponsiveListItemRenderer').map((r) => ({ musicResponsiveListItemRenderer: r }))); return out; }
+    add(shelf.contents);
+    let token = tokenOf(shelf.contents, shelf);
+    for (let page = 0; token && page < 10; page++) {
+      let more;
+      try { more = await this.call('browse', { continuation: token }); } catch { break; }
+      const items = this.first(more, 'appendContinuationItemsAction')?.continuationItems || this.first(more, 'musicPlaylistShelfContinuation')?.contents || [];
+      const before = out.length;
+      add(items);
+      token = tokenOf(items, this.first(more, 'musicPlaylistShelfContinuation'));
+      if (out.length === before) break;
+    }
+    return out;
   },
 
   /** Album or playlist page → its songs. */
   async tracks(browseId) {
     const data = await this.call('browse', { browseId });
     const art = this.art(this.first(data, 'musicResponsiveHeaderRenderer') || this.first(data, 'musicDetailHeaderRenderer') || data);
-    return this.collect(data, 'musicResponsiveListItemRenderer').map((r) => this.fromListItem(r)).filter(Boolean).map((s) => ({ ...s, art: s.art || art }));
+    return this.mainTracks(data, art);
   },
 
   /** LRC → [{ t: seconds, line, words: [{ t, end?, text }] }].
@@ -360,20 +531,105 @@ const Music = {
   returnView: 'home', // the tab a detail view returns to
   beforeSearch: 'home',
   HISTORY_KEY: 'sahra.musicHistory',
+  // Shuffle, repeat ('off' | 'all' | 'one') and the volume are remembered; the sleep timer is not.
+  shuffle: (() => { try { return settings.get().musicShuffle === true; } catch { return false; } })(),
+  repeat: (() => { try { return ['all', 'one'].includes(settings.get().musicRepeat) ? settings.get().musicRepeat : 'off'; } catch { return 'off'; } })(),
+  volume: (() => { try { const v = Number(settings.get().musicVolume); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; } catch { return 1; } })(),
+  muted: false,
+  sleep: null, // { at } or { end: true }
+  unshuffled: null, // the queue's order before shuffle was turned on
 
   get current() { return this.queue[this.index] || null; },
+  /** Audio-only quality: 'high' | 'normal' | 'low'. */
+  quality() { try { const q = settings.get().musicQuality; return ['high', 'normal', 'low'].includes(q) ? q : 'high'; } catch { return 'high'; } },
+
+  /** Which way the now-playing screen moves when the song changes: 1 next, -1 back, 'open' for a song picked
+   * from a list, 'same' for the same song again (switching audio mode). Read once by the screen, then cleared. */
+  change: null,
+  takeChange() { const c = this.change; this.change = null; return c; },
+
+  searchKind: 'all', // the chip picked on the results page
+
+  /* ---------- Back, page by page ---------- */
+  nav: [], // the music pages to go back to, oldest first
+  here: null, // { key, show } of the page on screen
+  goingBack: false,
+  skipPush: false,
+  /** Each music page calls this as it opens: the page that was showing is kept, so Back returns to it. */
+  visit(key, show) {
+    const prev = this.here;
+    const searching = prev && /^search:/.test(prev.key) && /^search:/.test(key); // typing more replaces the results, it is not a new page
+    if (!this.goingBack && !this.skipPush && !searching && prev && prev.key !== key) {
+      this.nav.push(prev);
+      if (this.nav.length > 30) this.nav.shift();
+    }
+    // Each new page slides in from the side it comes from (back: from the start, forward: from the end).
+    const body = $('#musicBody');
+    if (body && (!prev || prev.key !== key) && !searching) {
+      body.classList.remove('mv-in');
+      body.dataset.dir = this.goingBack ? 'back' : 'fwd';
+      void body.offsetWidth; // restart the animation
+      body.classList.add('mv-in');
+    }
+    this.goingBack = false;
+    this.skipPush = false;
+    this.here = { key, show };
+  },
+  /** One page back inside Music; false when there is nowhere left to go back to (the caller leaves Music). */
+  back() {
+    this.hideSuggest?.();
+    const prev = this.nav.pop();
+    if (!prev) return false;
+    this.goingBack = true;
+    if (!/^search:/.test(prev.key) && $('#musicSearch').value) $('#musicSearch').value = '';
+    prev.show();
+    return true;
+  },
+  goBack(fallback = 'home') { if (!this.back()) { this.goingBack = true; this.renderView(fallback); } },
 
   bind() {
     let timer;
-    $('#musicSearch').addEventListener('input', (e) => {
+    const input = $('#musicSearch');
+    $('#musicBack')?.addEventListener('click', () => { if (!this.back()) App.go('menu', { replace: true }); });
+    input.addEventListener('input', (e) => {
       clearTimeout(timer);
       const q = e.target.value.trim();
-      timer = setTimeout(() => (q.length >= 2 ? this.search(q) : this.renderView(this.view === 'search' ? (this.beforeSearch || 'home') : this.view)), 350);
+      this.suggest(q);
+      timer = setTimeout(() => { if (q.length >= 2) return this.search(q); if (this.view === 'search') this.skipPush = true; this.renderView(this.view === 'search' ? (this.beforeSearch || 'home') : this.view); }, 350);
     });
+    input.addEventListener('focus', () => this.suggest(input.value.trim()));
+    input.addEventListener('keydown', (e) => {
+      const box = this.suggestBox();
+      const opts = [...box.querySelectorAll('.ms-opt')];
+      const at = opts.indexOf(box.querySelector('.ms-opt.on'));
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!opts.length || box.hidden) return;
+        e.preventDefault();
+        const n = (at + (e.key === 'ArrowDown' ? 1 : -1) + opts.length + 1) % (opts.length + 1); // opts.length = none picked
+        opts.forEach((o, i) => o.classList.toggle('on', i === n));
+        return;
+      }
+      if (e.key === 'Escape' && !box.hidden) { e.stopPropagation(); this.hideSuggest(); return; }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const pick = at >= 0 ? opts[at].dataset.q : input.value.trim();
+        this.pickSearch(pick);
+      }
+    });
+    input.addEventListener('blur', () => setTimeout(() => this.hideSuggest(), 150));
+    // Voice (phones): say a song, an artist, or "next", "pause" and the like.
+    if (window.sahra?.music?.listen) {
+      input.closest('label')?.append(el('button', { class: 'ms-mic', type: 'button', title: t('ml.voice'), 'aria-label': t('ml.voice'), onclick: (e) => { e.preventDefault(); this.voice(); } }, icon('i-mic')));
+    }
     $('#musicAccount').addEventListener('click', () => YouTube.accountClick('music'));
   },
 
-  enter() { if (!this.rendered) this.renderView('home'); },
+  enter() {
+    MusicUI.bindAccount();
+    MusicUI.pull();
+    YouTube.loadStatus().catch(() => {}); // the Sign in / account button shows at once, on phones too
+    if (!this.rendered) this.renderView('home');
+  },
 
   /** Local listening history: no YouTube history helper exists in youtube.js, and
    * the signed-in Innertube history page (FEmusic_history) needs a signed-in
@@ -404,6 +660,8 @@ const Music = {
    * their own body instead (no tabs). */
   renderView(view) {
     if (view === 'detail') return;
+    this.visit('view:' + view, () => this.renderView(view));
+    this.detailRefresh = null;
     this.view = view;
     this.rendered = true;
     const body = $('#musicBody');
@@ -435,6 +693,8 @@ const Music = {
     // then your playlists and artists when your account is connected, then the rest of YouTube Music's shelves.
     const again = this.history().slice(0, 16);
     if (again.length >= 4) rows.append(this.listenAgain(again));
+    const mix = this.mixCard();
+    if (mix) rows.append(this.shelf(t('ml.madeForYou'), [mix]));
     const mine = el('div', { class: 'music-mine' });
     let rest = shelves;
     const qi = shelves.findIndex((s) => { const songs = s.items.filter((x) => x.kind === 'song'); return songs.length >= 8 && songs.length === s.items.length; });
@@ -467,12 +727,13 @@ const Music = {
   async renderExplore(box) {
     box.innerHTML = '';
     box.append(this.skeleton());
-    const [rel, ch] = await Promise.allSettled([YTM.newReleases(), YTM.charts()]);
+    const [rel, ch, md] = await Promise.allSettled([YTM.newReleases(), YTM.charts(), YTM.moods()]);
     if (!box.isConnected) return;
     box.innerHTML = '';
     const rows = el('div', { class: 'rows', style: 'margin-top:0' });
     box.append(rows);
     let shown = false;
+    if (md.status === 'fulfilled' && md.value.length) { shown = true; rows.append(this.moodGrid(md.value)); }
     if (rel.status === 'fulfilled' && rel.value.length) { shown = true; rows.append(this.shelf(t('music.newReleases'), rel.value)); }
     else rows.append(el('p', { class: 'music-note' }, t('music.exploreEmpty')));
     if (ch.status === 'fulfilled') {
@@ -489,33 +750,37 @@ const Music = {
     if (!shown && rel.status === 'rejected' && ch.status === 'rejected') { box.innerHTML = ''; box.append(el('div', { class: 'empty' }, t('music.loadError'))); }
   },
 
-  /** Library: liked songs, your playlists and artists from the signed-in YouTube
-   * helpers, plus local listening history (always available). Saved albums have
-   * no helper in youtube.js and need a signed-in music session, so the view says
-   * so instead of showing an empty shelf. Not signed in: a clear note and the
-   * existing sign-in button, with history still shown below it. */
+  /** Library: Sahra's own library (liked songs, playlists, albums, artists; on every device through
+   * the Sahra account) together with what your Google sign-in brings from YouTube, plus listening
+   * history and stats on this device. Nothing here needs the Google sign-in to work. */
   async renderLibrary(box) {
     box.innerHTML = '';
     box.append(this.skeleton(4));
-    const st = await YouTube.loadStatus();
+    const st = await YouTube.loadStatus().catch(() => ({ signedIn: false }));
     this.renderSignIn();
+    let liked = [], lists = [], artists = [];
+    if (st.signedIn) [liked, lists, artists] = await Promise.all([YouTube.likedSongs().catch(() => []), YouTube.musicPlaylists().catch(() => []), YouTube.artists().catch(() => [])]);
     if (!box.isConnected) return;
     box.innerHTML = '';
+    const lib = MusicUI.lib.load();
+    const likedAll = [...lib.liked];
+    const seen = new Set(likedAll.map((x) => x.videoId));
+    for (const x of liked) if (!seen.has(x.videoId) && !MusicUI.isDisliked(x)) { seen.add(x.videoId); likedAll.push(x); }
+    const followed = [...lib.artists.map((a) => ({ ...a, kind: 'card', round: true, pageType: 'MUSIC_PAGE_TYPE_ARTIST' }))];
+    const fids = new Set(followed.map((a) => a.browseId));
+    for (const a of artists) if (!fids.has(a.browseId)) followed.push(a);
     const rows = el('div', { class: 'rows', style: 'margin-top:0' });
     box.append(rows);
-    if (!st.signedIn) {
-      rows.append(el('p', { class: 'music-note' }, t('music.signInNote')),
-        el('div', { class: 'music-note' }, el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.signIn() }, t('music.signin'))));
-      this.libHistory(rows);
-      return;
-    }
-    const [liked, lists, artists] = await Promise.all([YouTube.likedSongs().catch(() => []), YouTube.musicPlaylists().catch(() => []), YouTube.artists().catch(() => [])]);
-    if (!box.isConnected) return;
-    const parts = { playlists: lists.length, songs: liked.length, artists: artists.length, history: 1 };
+    if (!st.signedIn) rows.append(el('p', { class: 'music-note' }, t('music.signInNote'), ' ', el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => this.signIn() }, t('music.signin'))));
+    const parts = ['playlists', 'songs', 'albums', 'artists', 'history', 'stats'];
     let part = localStorage.getItem('sahra.musicLib') || 'playlists';
-    if (!parts[part]) part = Object.keys(parts).find((k) => parts[k]) || 'history';
+    if (!parts.includes(part)) part = 'playlists';
     const chips = el('div', { class: 'cw-filters music-chips', role: 'group' });
     const view = el('div', { class: 'music-lib-view' });
+    const sortKey = () => localStorage.getItem('sahra.musicSort') || 'recent';
+    const sortSel = (onChange, opts = ['recent', 'az']) => el('select', { class: 'input select-quiet ml-sort', 'aria-label': 'Sort', onchange: (e) => { localStorage.setItem('sahra.musicSort', e.target.value); onChange(); } },
+      opts.map((k) => el('option', { value: k, selected: k === sortKey() || undefined }, t(k === 'az' ? 'ml.sortAZ' : k === 'artist' ? 'ml.sortArtist' : 'ml.sortRecent'))));
+    const byName = (a, b) => (a.title || a.name || '').localeCompare(b.title || b.name || '');
     const show = (k) => {
       part = k;
       localStorage.setItem('sahra.musicLib', k);
@@ -523,23 +788,114 @@ const Music = {
       view.replaceChildren();
       view.classList.remove('lib-in'); void view.offsetWidth; view.classList.add('lib-in'); // a soft change between parts
       if (k === 'playlists') {
-        // Liked songs come first, as their own tile, like in music apps.
-        const tiles = liked.length ? [{ likedPseudo: true, title: t('music.likedSongs'), subtitle: t('music.songsN', { n: liked.length }) }, ...lists] : lists;
-        view.append(el('div', { class: 'music-grid' }, tiles.map((it, i) => it.likedPseudo
-          ? el('button', { class: 'music-card', type: 'button', style: `--i:${i}`, onclick: () => show('songs') },
-              el('div', { class: 'music-art liked-art' }, icon('i-star')), el('span', { class: 'music-title' }, it.title), el('span', { class: 'music-sub' }, it.subtitle))
-          : this.card(it, i, lists))));
+        const draw = () => {
+          const mine = lib.playlists.map((p) => ({ sahra: p, title: p.name, subtitle: t('music.songsN', { n: p.songs.length }), art: p.songs[0]?.art || '', createdAt: p.createdAt }));
+          const all = sortKey() === 'az' ? [...mine].sort(byName) : mine;
+          const theirs = sortKey() === 'az' ? [...lists].sort(byName) : lists;
+          const tiles = [{ likedPseudo: true, title: t('music.likedSongs'), subtitle: t('music.songsN', { n: likedAll.length }) }, ...all, ...theirs];
+          grid.replaceChildren(...tiles.map((it, i) => (it.likedPseudo
+            ? el('button', { class: 'music-card', type: 'button', style: `--i:${i}`, onclick: () => show('songs') },
+                el('div', { class: 'music-art liked-art' }, icon('i-heart-fill')), el('span', { class: 'music-title' }, it.title), el('span', { class: 'music-sub' }, it.subtitle))
+            : it.sahra
+              ? el('button', { class: 'music-card', type: 'button', style: `--i:${i}`, onclick: () => this.openSahraPlaylist(it.sahra.id) },
+                  el('div', { class: 'music-art' + (it.art ? '' : ' liked-art'), style: it.art ? `background-image:url("${it.art.replace(/"/g, '%22')}")` : '' }, it.art ? null : icon('i-list')),
+                  el('span', { class: 'music-title' }, it.title), el('span', { class: 'music-sub' }, it.subtitle))
+              : this.card(it, i, theirs))));
+        };
+        const grid = el('div', { class: 'music-grid' });
+        view.append(el('div', { class: 'music-lib-head' },
+          el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: async () => { const p = await MusicUI.newPlaylist(); if (p) this.openSahraPlaylist(p.id); } }, icon('i-plus'), t('ml.newPl')),
+          sortSel(draw)), grid);
+        draw();
       } else if (k === 'songs') {
+        if (!likedAll.length) { view.append(el('p', { class: 'music-note' }, t('ml.noLiked'))); return; }
+        const list = el('ol', { class: 'song-list' });
+        const filter = el('input', { class: 'input ml-filter', type: 'search', placeholder: t('ml.filter'), 'aria-label': t('ml.filter') });
+        const draw = () => {
+          const q = filter.value.trim().toLowerCase();
+          let songs = likedAll.filter((x) => !q || (x.title + ' ' + x.artist + ' ' + (x.album || '')).toLowerCase().includes(q));
+          if (sortKey() === 'az') songs = [...songs].sort(byName);
+          if (sortKey() === 'artist') songs = [...songs].sort((a, b) => (a.artist || '').localeCompare(b.artist || ''));
+          list.replaceChildren(...songs.map((x, i) => this.songRow(x, i, () => this.play(songs, i, { keep: true }))));
+        };
+        filter.addEventListener('input', draw);
         view.append(el('div', { class: 'music-lib-head' }, el('h2', {}, t('music.likedSongs')),
-          el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => this.play(liked, 0, { keep: true }) }, t('music.playAll'))),
-          el('ol', { class: 'song-list' }, liked.map((s, i) => this.songRow(s, i, () => this.play(liked, i, { keep: true })))));
+          el('div', { class: 'music-detail-actions' },
+            el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => this.play(likedAll, 0, { keep: true }) }, icon('i-play'), t('music.playAll')),
+            el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => this.playShuffled(likedAll) }, icon('i-shuffle'), t('music.shuffle')))),
+          el('div', { class: 'ml-tools' }, filter, sortSel(draw, ['recent', 'az', 'artist'])), list);
+        draw();
+      } else if (k === 'albums') {
+        if (!lib.albums.length) { view.append(el('p', { class: 'music-note' }, t('ml.noAlbums'))); return; }
+        const items = lib.albums.map((a) => ({ ...a, kind: 'card', pageType: 'MUSIC_PAGE_TYPE_ALBUM' }));
+        view.append(el('div', { class: 'music-grid' }, (sortKey() === 'az' ? items.sort(byName) : items).map((it, i) => this.card(it, i, items))));
       } else if (k === 'artists') {
-        view.append(el('div', { class: 'music-grid' }, artists.map((it, i) => this.card(it, i, artists))));
-      } else this.libHistory(view);
+        if (!followed.length) { view.append(el('p', { class: 'music-note' }, t('ml.noArtists'))); return; }
+        view.append(el('div', { class: 'music-grid' }, followed.map((it, i) => this.card(it, i, followed))));
+      } else if (k === 'stats') MusicUI.renderStats(view);
+      else this.libHistory(view);
     };
-    for (const k of Object.keys(parts)) if (parts[k]) chips.append(el('button', { class: 'chip', type: 'button', 'data-k': k, onclick: () => show(k) }, t('music.lib.' + k)));
+    for (const k of parts) chips.append(el('button', { class: 'chip', type: 'button', 'data-k': k, onclick: () => show(k) }, k === 'albums' ? t('ml.albums') : k === 'stats' ? t('ml.stats') : t('music.lib.' + k)));
     rows.append(chips, view);
     show(part);
+  },
+
+  /** Play a list in a random order (the shuffle button on a playlist, album or liked songs). */
+  playShuffled(songs) {
+    if (!songs.length) return;
+    // The Shuffle button turns shuffle on, so the list keeps playing in a random order and never drifts into other songs.
+    if (!this.shuffle) { this.shuffle = true; settings.set({ musicShuffle: true }); Player.adapter?.syncModes?.(); }
+    this.play(songs, Math.floor(Math.random() * songs.length), { keep: true }); // play() puts every other song of the list after it, shuffled
+  },
+
+  /** A playlist made in Sahra: play, shuffle, rename, delete, find a song, drag to reorder. */
+  openSahraPlaylist(id) {
+    this.visit('sahra:' + id, () => this.openSahraPlaylist(id));
+    this.returnView = this.view === 'detail' ? this.returnView : (this.view === 'search' ? (this.beforeSearch || 'home') : this.view);
+    this.view = 'detail';
+    const body = $('#musicBody');
+    const draw = () => {
+      const p = MusicUI.lib.playlist(id);
+      if (!p) { this.detailRefresh = null; return this.goBack(this.returnView || 'library'); }
+      const keep = $('.ml-filter', body)?.value || '';
+      body.innerHTML = '';
+      const songs = p.songs;
+      const art = songs[0]?.art || '';
+      body.append(el('div', { class: 'browse-head' },
+        el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => { this.detailRefresh = null; this.goBack(this.returnView || 'library'); } }, icon('i-back'))));
+      body.append(el('div', { class: 'music-detail-head' },
+        el('div', { class: 'music-detail-art' + (art ? '' : ' liked-art'), style: art ? `background-image:url("${art.replace(/"/g, '%22')}")` : '' }, art ? null : icon('i-list')),
+        el('div', { class: 'music-detail-meta' },
+          el('small', { class: 'muted' }, t('music.playlist')),
+          el('h2', {}, p.name),
+          el('p', { class: 'muted' }, t('music.songsN', { n: songs.length })),
+          el('div', { class: 'music-detail-actions' },
+            songs.length ? el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.play(songs, 0, { keep: true }) }, icon('i-play'), t('music.playAll')) : null,
+            songs.length ? el('button', { class: 'btn btn-glass', type: 'button', onclick: () => this.playShuffled(songs) }, icon('i-shuffle'), t('music.shuffle')) : null,
+            el('button', { class: 'btn btn-glass', type: 'button', 'aria-label': t('ml.more'), onclick: () => Sheet.open({ title: p.name, items: [
+              { icon: 'i-edit', label: t('ml.rename'), onclick: async () => { const n = await Sheet.prompt(t('ml.rename'), p.name); if (n) { MusicUI.lib.renamePlaylist(id, n); MusicUI.changed(); } } },
+              ...(songs.length && Player.kind === 'music' ? [{ icon: 'i-list', label: t('ml.addQueue'), onclick: () => this.addToQueue(songs) }] : []),
+              { icon: 'i-trash', label: t('ml.delete'), danger: true, onclick: () => {
+                const gone = MusicUI.lib.deletePlaylist(id);
+                MusicUI.changed();
+                if (gone) toast(t('ml.deleted', { p: gone.name }), 5000, { label: t('ml.undo'), onclick: () => { MusicUI.lib.save({ ...MusicUI.lib.load(), playlists: [gone, ...MusicUI.lib.load().playlists] }); MusicUI.changed(); } });
+              } },
+            ] }) }, icon('i-more'))))));
+      if (!songs.length) { body.append(el('div', { class: 'empty' }, t('ml.empty'))); return; }
+      const filter = el('input', { class: 'input ml-filter', type: 'search', placeholder: t('ml.filter'), 'aria-label': t('ml.filter'), value: keep });
+      const list = el('ol', { class: 'song-list' });
+      const drawList = () => {
+        const q = filter.value.trim().toLowerCase();
+        const rows = songs.map((x, i) => [x, i]).filter(([x]) => !q || (x.title + ' ' + x.artist).toLowerCase().includes(q));
+        list.replaceChildren(...rows.map(([x, i], n) => this.songRow(x, n, () => this.play(songs, i, { keep: true }), Player.source?.videoId === x.videoId, null, { playlistId: id, index: i, drag: !q })));
+      };
+      filter.addEventListener('input', drawList);
+      makeSortable(list, (from, to) => { MusicUI.lib.moveInPlaylist(id, from, to); MusicUI.sync().schedule(); draw(); });
+      body.append(el('div', { class: 'ml-tools' }, filter), list);
+      drawList();
+    };
+    this.detailRefresh = draw;
+    draw();
   },
 
   libHistory(box) {
@@ -583,8 +939,9 @@ const Music = {
 
   card(it, i, list) {
     const songs = list.filter((x) => x.kind === 'song');
-    const open = () => (it.kind === 'song' ? this.play(songs, songs.indexOf(it)) : this.openDetailOrCollection(it));
-    return el('button', { class: 'music-card', type: 'button', style: `--i:${i}`, title: it.title, onclick: open },
+    const open = () => (it.kind === 'song' ? this.play(songs, songs.indexOf(it)) : it.kind === 'mix' ? this.playMyMix(it.seeds) : this.openDetailOrCollection(it));
+    return el('button', { class: 'music-card', type: 'button', style: `--i:${i}`, title: it.title, onclick: open,
+      onpointerdown: it.kind === 'song' ? () => AudioStreams.warm(it.videoId) : null },
       el('div', { class: 'music-art' + (it.round ? ' round' : ''), style: it.art ? `background-image:url("${it.art.replace(/"/g, '%22')}")` : '' },
         el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
       el('span', { class: 'music-title' }, it.title),
@@ -596,6 +953,7 @@ const Music = {
   detailKind(it) {
     if (/ARTIST/.test(it.pageType || '')) return 'artist';
     if (/ALBUM/.test(it.pageType || '')) return 'album';
+    if (/PODCAST/.test(it.pageType || '') || /^MPSP/.test(it.browseId || '')) return 'podcast';
     if (/PLAYLIST/.test(it.pageType || '')) return 'playlist';
     if (it.round || /^UC/.test(it.browseId || '')) return 'artist';
     if (/^MPRE/.test(it.browseId || '')) return 'album';
@@ -608,32 +966,40 @@ const Music = {
 
   openDetailOrCollection(it) {
     const kind = this.detailKind(it);
-    if (kind === 'album' || kind === 'artist') return this.openDetail(it);
+    if (kind === 'album' || kind === 'artist' || kind === 'podcast') return this.openDetail(it);
     return this.openPlaylist(it);
   },
 
   /** The songs of a playlist or a mix (private ones through the YouTube sign-in). */
   async collectionSongs(it) {
     if (it.mine) return (await YouTube.playlistVideos(it.playlistId)).map((v) => YouTube.songFrom(v));
+    // A real playlist (not a radio or mix) is read from its own page, so it holds exactly its songs, all of them.
+    const pid = it.playlistId || (/^VL/.test(it.browseId || '') ? it.browseId.slice(2) : '');
+    if (pid && !/^RD/.test(pid) && !it.videoId) {
+      const songs = await YTM.tracks('VL' + pid).catch(() => []);
+      if (songs.length) return songs;
+    }
     return it.playlistId || it.videoId ? YTM.queue({ videoId: it.videoId, playlistId: it.playlistId }) : YTM.tracks(it.browseId);
   },
 
   /** A playlist's own page, like an album's: its picture, name, how many songs, Play all, Shuffle,
    * and every song in order. Nothing plays until a song or Play is pressed. */
   async openPlaylist(it) {
+    this.visit('pl:' + (it.playlistId || it.browseId || it.title), () => this.openPlaylist(it));
+    this.detailRefresh = null;
     this.returnView = this.view === 'detail' ? this.returnView : (this.view === 'search' ? (this.beforeSearch || 'home') : this.view);
     this.view = 'detail';
     const body = $('#musicBody');
     body.innerHTML = '';
     body.append(this.skeleton(4));
     let songs = [];
-    try { songs = await this.collectionSongs(it); } catch (e) { toast(t('music.playlistError')); return this.renderView(this.returnView || 'home'); }
+    try { songs = await this.collectionSongs(it); } catch (e) { toast(t('music.playlistError')); return this.goBack(this.returnView || 'home'); }
     if (this.view !== 'detail') return;
     body.innerHTML = '';
     const art = it.art || songs[0]?.art || '';
     body.append(el('div', { class: 'browse-head' },
-      el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.renderView(this.returnView || 'home') }, icon('i-back'))));
-    const shuffle = () => { const s = songs.slice(); for (let i = s.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s[i], s[j]] = [s[j], s[i]]; } this.play(s, 0, { keep: true }); };
+      el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.goBack(this.returnView || 'home') }, icon('i-back'))));
+    const shuffle = () => this.playShuffled(songs);
     body.append(el('div', { class: 'music-detail-head' },
       el('div', { class: 'music-detail-art', style: art ? `background-image:url("${art.replace(/"/g, '%22')}")` : '' }),
       el('div', { class: 'music-detail-meta' },
@@ -642,7 +1008,8 @@ const Music = {
         el('p', { class: 'muted' }, [it.subtitle, songs.length ? t('music.songsN', { n: songs.length }) : ''].filter(Boolean).join(' · ')),
         songs.length ? el('div', { class: 'music-detail-actions' },
           el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.play(songs, 0, { keep: true }) }, icon('i-play'), t('music.playAll')),
-          el('button', { class: 'btn btn-glass', type: 'button', onclick: shuffle }, icon('i-sync'), t('music.shuffle'))) : null)));
+          el('button', { class: 'btn btn-glass', type: 'button', onclick: shuffle }, icon('i-shuffle'), t('music.shuffle')),
+          el('button', { class: 'btn btn-glass', type: 'button', title: t('ml.addTo'), 'aria-label': t('ml.addTo'), onclick: () => MusicUI.addToPlaylist(songs, it.title) }, icon('i-playlist-add'))) : null)));
     if (songs.length) body.append(el('ol', { class: 'song-list' }, songs.map((s, i) => this.songRow(s, i, () => this.play(songs, i, { keep: true })))));
     else body.append(el('div', { class: 'empty' }, t('yt.nothing')));
   },
@@ -651,29 +1018,47 @@ const Music = {
    * for artists the release / similar shelves below. Back returns to the tab the
    * card was opened from. A failed load toasts and goes back — never a crash. */
   async openDetail(it) {
+    this.detailRefresh = null;
     const browseId = it.browseId;
     if (!browseId) return this.openCollection(it);
+    this.visit('detail:' + browseId, () => this.openDetail(it));
     this.returnView = this.view === 'detail' ? this.returnView : (this.view === 'search' ? (this.beforeSearch || 'home') : this.view);
     this.view = 'detail';
     const body = $('#musicBody');
     body.innerHTML = '';
     body.append(this.skeleton(4));
     let d;
-    try { d = await YTM.detail(browseId); } catch (e) { toast(t('music.loadError')); return this.renderView(this.returnView || 'home'); }
+    try { d = await YTM.detail(browseId); } catch (e) { toast(t('music.loadError')); return this.goBack(this.returnView || 'home'); }
     if (this.view !== 'detail') return;
     body.innerHTML = '';
     body.append(el('div', { class: 'browse-head' },
-      el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.renderView(this.returnView || 'home') }, icon('i-back'))));
+      el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.goBack(this.returnView || 'home') }, icon('i-back'))));
     body.append(el('div', { class: 'music-detail-head' },
       el('div', { class: 'music-detail-art' + (d.round ? ' round' : ''), style: d.art ? `background-image:url("${d.art.replace(/"/g, '%22')}")` : '' }),
       el('div', { class: 'music-detail-meta' },
         d.kind === 'artist' ? el('small', { class: 'muted' }, t('music.artist')) : null,
         el('h2', {}, d.title || it.title),
         d.subtitle ? el('p', { class: 'muted' }, d.subtitle) : null,
-        d.songs.length ? el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.play(d.songs, 0, { keep: true }) }, t('music.playAll')) : null)));
-    if (d.songs.length) body.append(el('ol', { class: 'song-list' }, d.songs.map((s, i) => this.songRow(s, i, () => this.play(d.songs, i)))));
+        el('div', { class: 'music-detail-actions' },
+          d.songs.length ? el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.play(d.songs, 0, { keep: true }) }, icon('i-play'), t('music.playAll')) : null,
+          d.songs.length ? el('button', { class: 'btn btn-glass', type: 'button', onclick: () => this.playShuffled(d.songs) }, icon('i-shuffle'), t('music.shuffle')) : null,
+          this.saveButton(d.kind === 'artist' ? 'artists' : d.kind === 'album' ? 'albums' : null, { browseId, title: d.title || it.title, subtitle: d.subtitle, art: d.art }),
+          d.songs.length && d.kind !== 'artist' ? el('button', { class: 'btn btn-glass', type: 'button', title: t('ml.addTo'), 'aria-label': t('ml.addTo'), onclick: () => MusicUI.addToPlaylist(d.songs, d.title) }, icon('i-playlist-add')) : null),
+        d.about ? el('p', { class: 'music-about', dir: 'auto', title: t('ml.more'), onclick: (e) => e.currentTarget.classList.toggle('open') }, d.about) : null)));
+    if (d.songs.length) body.append(el('ol', { class: 'song-list' }, d.songs.map((s, i) => this.songRow(s, i, () => this.play(d.songs, i, { keep: d.kind !== 'artist' })))));
     else body.append(el('div', { class: 'empty' }, t('yt.nothing')));
     for (const s of d.shelves) body.append(this.shelf(s.title, s.items));
+  },
+
+  /** Save an album / follow an artist (kept in Sahra's library). */
+  saveButton(kind, item) {
+    if (!kind || !item.browseId) return null;
+    const label = (on) => t(kind === 'artists' ? (on ? 'ml.following' : 'ml.follow') : (on ? 'ml.savedAlbum' : 'ml.saveAlbum'));
+    const b = el('button', { class: 'btn btn-glass', type: 'button' });
+    const draw = () => { const on = MusicUI.lib.isSaved(kind, item.browseId); b.classList.toggle('on', on); b.replaceChildren(icon(on ? 'i-check' : 'i-plus'), label(on)); };
+    b.addEventListener('click', () => { MusicUI.lib.setSaved(kind, item, !MusicUI.lib.isSaved(kind, item.browseId)); draw(); });
+    draw();
+    return b;
   },
 
   async openCollection(it) {
@@ -688,47 +1073,200 @@ const Music = {
     this.play(songs, 0, { keep: true });
   },
 
-  async search(q) {
+  /* ---------- Search box: suggestions while typing, recent searches when empty ---------- */
+  suggestBox() {
+    let box = $('#musicSuggest');
+    if (!box) {
+      box = el('div', { id: 'musicSuggest', class: 'ms-suggest', role: 'listbox', hidden: true });
+      const label = $('#musicSearch').closest('label');
+      label.classList.add('ms-anchor');
+      label.append(box);
+      box.addEventListener('pointerdown', (e) => e.preventDefault()); // keep the box open while picking
+    }
+    return box;
+  },
+  hideSuggest() { const b = $('#musicSuggest'); if (b) b.hidden = true; },
+  suggestSeq: 0,
+  async suggest(q) {
+    const box = this.suggestBox();
+    const seq = ++this.suggestSeq;
+    const draw = (list, recent) => {
+      box.replaceChildren();
+      if (!list.length) { box.hidden = true; return; }
+      if (recent) box.append(el('div', { class: 'ms-head' }, el('span', {}, t('ml.recentSearch')), el('button', { type: 'button', class: 'ms-clear', onclick: () => { MusicUI.recent.clear(); this.hideSuggest(); } }, t('ml.clear'))));
+      for (const text of list) {
+        box.append(el('div', { class: 'ms-opt', role: 'option', 'data-q': text, onclick: () => this.pickSearch(text) },
+          icon(recent ? 'i-history' : 'i-search'), el('span', { dir: 'auto' }, text),
+          recent ? el('button', { type: 'button', class: 'ms-x', 'aria-label': t('ml.remove'), onclick: (e) => { e.stopPropagation(); MusicUI.recent.remove(text); this.suggest(''); } }, icon('i-x')) : null));
+      }
+      box.hidden = document.activeElement !== $('#musicSearch');
+    };
+    if (!q) return draw(MusicUI.recent.load().slice(0, 8), true);
+    let list = [];
+    try { list = await YTM.suggest(q); } catch {}
+    if (seq !== this.suggestSeq) return;
+    draw(list.filter((x) => x.toLowerCase() !== q.toLowerCase()), false);
+  },
+  pickSearch(q) {
+    q = (q || '').trim();
+    this.hideSuggest();
+    if (q.length < 2) return;
+    $('#musicSearch').value = q;
+    MusicUI.recent.add(q);
+    this.search(q);
+  },
+
+  async search(q, kind = this.searchKind) {
+    this.visit('search:' + kind, () => { $('#musicSearch').value = q; this.search(q, kind); });
     if (this.view !== 'search') this.beforeSearch = this.view === 'detail' ? this.returnView : this.view;
     this.view = 'search';
+    this.searchKind = kind;
+    const body = $('#musicBody');
+    body.innerHTML = '';
+    const kinds = ['all', 'songs', 'videos', 'albums', 'artists', 'playlists', 'podcasts'];
+    body.append(el('div', { class: 'cw-filters music-chips ms-kinds', role: 'group' }, kinds.map((k) =>
+      el('button', { class: 'chip' + (k === kind ? ' active' : ''), type: 'button', 'aria-pressed': String(k === kind), onclick: () => this.search(q, k) }, t('ml.k.' + k)))));
+    const area = el('div', {});
+    body.append(area);
+    area.append(this.skeleton(6));
+    let result = null, failed = false;
+    try { result = kind === 'all' ? await YTM.search(q) : await YTM.searchKind(q, kind); } catch (e) { failed = true; console.error('Music search failed:', e); }
+    if ($('#musicSearch').value.trim() !== q || this.searchKind !== kind || this.view !== 'search') return;
+    area.innerHTML = '';
+    /* A thrown error is NOT "no results": the old code showed the same message
+     * for both, so a network/API failure looked like YouTube having no Wegz. */
+    if (failed) return area.append(el('div', { class: 'empty' }, t('music.searchError')));
+    const songs = (result?.songs || []).filter((x) => !MusicUI.isDisliked(x)), cards = result?.cards || [];
+    if (!songs.length && !cards.length) return area.append(el('div', { class: 'empty' }, t('music.noResults', { q })));
+    /* Artist/album cards first (the top hit for a name query), then the songs:
+     * "ويجز" shows the Wegz artist card + his top songs, not an empty page. */
+    if (cards.length) area.append(kind === 'all' ? this.shelf(t('music.searchTop'), cards) : el('div', { class: 'music-grid' }, cards.map((it, i) => this.card(it, i, cards))));
+    if (songs.length) area.append(el('ol', { class: 'song-list' }, songs.map((s, i) => this.songRow(s, i, () => this.play(songs, i), false, null, { addQueue: true }))));
+  },
+
+  /* ---------- Voice ---------- */
+  async voice() {
+    let said = '';
+    try { said = await window.sahra.music.listen(settings.get().lang === 'ar' ? 'ar-EG' : '', t('ml.voicePrompt')); } catch { return toast(t('ml.voiceNone')); }
+    said = (said || '').trim();
+    if (!said) return;
+    const cmd = MusicLib.voiceCommand(said);
+    const a = Player.adapter instanceof MusicAdapter ? Player.adapter : null;
+    if (cmd.action === 'next' && a) return Music.next();
+    if (cmd.action === 'prev' && a) return Music.prev();
+    if (cmd.action === 'pause' && a) { if (!a.last.paused) a.toggle(); return; }
+    if (cmd.action === 'resume' && a) { if (a.last.paused) a.toggle(); return; }
+    if (cmd.action === 'like' && a) return MusicUI.toggleLike(a.song());
+    if (cmd.action === 'shuffle' && a) { Music.setShuffle(true); return a.syncModes(); }
+    const q = cmd.query || said;
+    $('#musicSearch').value = q;
+    MusicUI.recent.add(q);
+    toast(t('ml.voicePlaying', { q }), 2500);
+    let r;
+    try { r = await YTM.search(q); } catch { return toast(t('music.searchError')); }
+    const songs = (r?.songs || []).filter((x) => !MusicUI.isDisliked(x));
+    if (!songs.length) { this.search(q); return toast(t('music.noResults', { q })); }
+    this.play(songs, 0);
+  },
+
+  /* ---------- Moods & genres ---------- */
+  moodGrid(groups) {
+    const wrap = el('section', { class: 'row moods' }, el('div', { class: 'row-head' }, el('h3', {}, t('ml.moods'))));
+    const first = groups.slice(0, 2);
+    for (const g of first) {
+      if (g.title && first.length > 1) wrap.append(el('h4', { class: 'mood-group' }, g.title));
+      wrap.append(el('div', { class: 'mood-grid' }, g.items.map((m, i) => el('button', { class: 'mood-btn', type: 'button', style: `--i:${i};--mood:${m.color || 'var(--gold)'}`, onclick: () => this.openCategory(m) }, m.title))));
+    }
+    return wrap;
+  },
+  async openCategory(m) {
+    this.visit('cat:' + m.browseId + (m.params || ''), () => this.openCategory(m));
+    this.detailRefresh = null;
+    this.returnView = this.view === 'detail' ? this.returnView : (this.view === 'search' ? (this.beforeSearch || 'home') : this.view);
+    this.view = 'detail';
     const body = $('#musicBody');
     body.innerHTML = '';
     body.append(this.skeleton(6));
-    let result = null, failed = false;
-    try { result = await YTM.search(q); } catch (e) { failed = true; console.error('Music search failed:', e); }
-    if ($('#musicSearch').value.trim() !== q) return;
+    let shelves;
+    try { shelves = await YTM.category(m.browseId, m.params); } catch { toast(t('music.loadError')); return this.goBack(this.returnView || 'home'); }
+    if (this.view !== 'detail') return;
     body.innerHTML = '';
-    /* A thrown error is NOT "no results": the old code showed the same message
-     * for both, so a network/API failure looked like YouTube having no Wegz. */
-    if (failed) return body.append(el('div', { class: 'empty' }, t('music.searchError')));
-    const songs = result?.songs || [], cards = result?.cards || [];
-    if (!songs.length && !cards.length) return body.append(el('div', { class: 'empty' }, t('music.noResults', { q })));
-    body.append(el('div', { class: 'browse-head' }, el('h2', {}, `“${q}”`)));
-    /* Artist/album cards first (the top hit for a name query), then the songs:
-     * "ويجز" shows the Wegz artist card + his top songs, not an empty page. */
-    if (cards.length) body.append(this.shelf(t('music.searchTop'), cards));
-    if (songs.length) body.append(el('ol', { class: 'song-list' }, songs.map((s, i) => this.songRow(s, i, () => this.play(songs, i)))));
+    body.append(el('div', { class: 'browse-head' },
+      el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.goBack(this.returnView || 'home') }, icon('i-back')),
+      el('h2', { class: 'mood-title', style: `--mood:${m.color || 'var(--gold)'}` }, m.title)));
+    if (!shelves.length) return body.append(el('div', { class: 'empty' }, t('yt.nothing')));
+    const rows = el('div', { class: 'rows', style: 'margin-top:0' });
+    for (const sh of shelves) rows.append(this.shelf(sh.title || m.title, sh.items));
+    body.append(rows);
   },
 
-  songRow(s, i, onclick, active, rank) {
-    return el('li', {}, el('button', { class: 'song-row' + (active ? ' active' : ''), type: 'button', style: rank != null ? `--i:${i};grid-template-columns:28px 52px minmax(0,1fr) auto` : `--i:${i}`, onclick },
-      rank != null ? el('span', { class: 'song-rank num' }, String(rank)) : null,
-      el('span', { class: 'song-art', style: s.art ? `background-image:url("${s.art.replace(/"/g, '%22')}")` : '' }, el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
-      el('span', { class: 'song-text' }, el('b', {}, s.title), el('small', {}, [s.artist, s.album].filter(Boolean).join(' · '))),
-      el('span', { class: 'song-dur num' }, s.duration || '')));
+  /* ---------- Your mix: radio from the songs you play most and like, mixed together ---------- */
+  mixSeeds() {
+    const out = [], seen = new Set();
+    const add = (x) => { if (x?.videoId && !seen.has(x.videoId) && !MusicUI.isDisliked(x)) { seen.add(x.videoId); out.push(x); } };
+    const month = MusicUI.stats.monthOf(Date.now());
+    MusicUI.stats.summary([month]).songs.slice(0, 3).forEach(add);
+    MusicUI.stats.summary().songs.slice(0, 3).forEach(add);
+    MusicUI.lib.load().liked.slice(0, 2).forEach(add);
+    this.history().slice(0, 3).forEach(add);
+    return out.slice(0, 4);
+  },
+  mixCard() {
+    const seeds = this.mixSeeds();
+    if (seeds.length < 2) return null;
+    return { kind: 'mix', title: t('ml.myMix'), subtitle: seeds.slice(0, 3).map((x) => x.artist).filter(Boolean).filter((a, i, l) => l.indexOf(a) === i).join('، '), art: seeds[0].art, seeds };
+  },
+  async playMyMix(seeds = this.mixSeeds()) {
+    if (!seeds.length) return;
+    toast(t('ml.mixLoading'), 1500);
+    const lists = await Promise.all(seeds.map((x) => YTM.queue({ videoId: x.videoId }).catch(() => [])));
+    const mixed = MusicLib.interleave(lists).filter((x) => !MusicUI.isDisliked(x));
+    if (!mixed.length) return toast(t('music.loadError'));
+    this.play(mixed.slice(0, 60), 0, { keep: true });
+  },
+
+  /** One song in a list. ctx: { queueIndex } in the queue, { playlistId, index } in a Sahra playlist,
+   * { drag: true } shows a handle to reorder, { menu: false } leaves out the ⋯ button. */
+  songRow(s, i, onclick, active, rank, ctx = {}) {
+    const liked = MusicUI.isLiked(s);
+    const menu = () => MusicUI.songMenu(s, ctx);
+    return el('li', { class: 'song-li' + (ctx.drag ? ' has-drag' : '') },
+      ctx.drag ? el('span', { class: 'drag-handle', 'aria-hidden': 'true' }, icon('i-drag')) : null,
+      el('button', { class: 'song-row' + (active ? ' active' : ''), type: 'button', style: rank != null ? `--i:${i};grid-template-columns:28px 52px minmax(0,1fr) auto` : `--i:${i}`, onclick,
+        onpointerdown: () => AudioStreams.warm(s.videoId), // the song's sound starts loading as the finger lands
+        oncontextmenu: (e) => { if (ctx.menu === false) return; e.preventDefault(); menu(); } },
+        rank != null ? el('span', { class: 'song-rank num' }, String(rank)) : null,
+        el('span', { class: 'song-art', style: s.art ? `background-image:url("${s.art.replace(/"/g, '%22')}")` : '' }, el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
+        el('span', { class: 'song-text' }, el('b', {}, s.title), el('small', {}, liked ? icon('i-heart-fill', 'ic song-liked') : null, [s.artist, s.album].filter(Boolean).join(' · '))),
+        el('span', { class: 'song-dur num' }, s.duration || '')),
+      ctx.addQueue ? el('button', { class: 'song-addq', type: 'button', 'aria-label': t('ml.addQueue'), title: t('ml.addQueue'), onclick: (e) => { e.stopPropagation(); this.addToQueue([s]); } }, icon('i-queue-add')) : null,
+      ctx.menu === false ? null : el('button', { class: 'song-more', type: 'button', 'aria-label': t('ml.more'), title: t('ml.more'), onclick: (e) => { e.stopPropagation(); menu(); } }, icon('i-more')));
   },
 
   /** Play songs[i]; with one song, the rest of the queue comes from its radio. */
-  async play(songs, i, { keep } = {}) {
+  async play(songs, i, { keep, change = 'open' } = {}) {
     if (!App.canStart()) return;
+    this.change = change; // a song picked from a list opens the player
     this.queue = songs.slice();
-    this.index = Math.max(0, i);
+    this.index = Math.max(0, Math.min(i, this.queue.length - 1));
+    this.unshuffled = null;
+    // Played from a playlist, album or liked songs: the queue is that list, and shuffle stays inside it.
+    this.listMode = !!keep && this.queue.length > 1;
+    if (this.shuffle && this.listMode) {
+      // Shuffle a list from the song picked: that song first, then every other song of the list (before it too) in a random order.
+      const pick = this.queue[this.index];
+      this.unshuffled = this.queue.slice();
+      this.queue = [pick, ...MusicLib.shuffled(this.queue.filter((_, k) => k !== this.index))];
+      this.index = 0;
+    } else if (this.shuffle && this.queue.length > 2) this.shuffleRest();
     this.start();
     if (!keep && this.queue.length - this.index < 5) {
       const radio = await YTM.queue({ videoId: this.current.videoId }).catch(() => []);
       const have = new Set(this.queue.map((s) => s.videoId));
-      this.queue.push(...radio.filter((s) => !have.has(s.videoId)));
-      Player.adapter?.renderQueue?.();
+      const more = radio.filter((s) => !have.has(s.videoId) && !MusicUI.isDisliked(s));
+      this.queue.push(...(this.shuffle ? MusicLib.shuffled(more) : more));
+      if (this.unshuffled) this.unshuffled.push(...more);
+      this.queueChanged();
     }
   },
 
@@ -736,22 +1274,216 @@ const Music = {
     const t = this.current;
     if (!t) return;
     this.recordHistory(t);
+    MusicUI.stats.play(t);
     const source = { kind: 'music', videoId: t.videoId, title: t.title, artist: t.artist, album: t.album, art: t.art, duration: t.duration };
     App.startPlayback('music', source, { source });
   },
 
+  guest() { return Room.inRoom && !Room.isOwner && Room.source?.kind === 'music'; }, // the person who picked the music leads the queue
+
+  /** The next song in the queue that you haven't marked "don't like", or -1. */
+  nextIndex(from = this.index) {
+    for (let k = from + 1; k < this.queue.length; k++) if (!MusicUI.isDisliked(this.queue[k])) return k;
+    return -1;
+  },
+
+  /** Where the queue goes when this song ends by itself (repeat and "don't like" included), or -1. */
+  upcomingIndex() {
+    if (this.repeat === 'one') return this.index;
+    const k = this.nextIndex();
+    if (k >= 0) return k;
+    if (this.repeat === 'all' && this.queue.length > 1) return this.nextIndex(-1);
+    return -1;
+  },
+  upcoming() {
+    const k = this.upcomingIndex();
+    return k >= 0 && k !== this.index ? this.queue[k] : null;
+  },
+
   next() {
-    if (Room.inRoom && !Room.isOwner && Room.source?.kind === 'music') return; // the person who picked the music leads the queue
-    if (this.index + 1 < this.queue.length) { this.index++; this.start(); }
-    else if (this.current) this.play([this.current], 0).then(() => { if (this.queue.length > 1) { this.index = 1; this.start(); } });
+    if (this.guest()) return;
+    this.change = 1;
+    const k = this.nextIndex();
+    if (k >= 0) { this.index = k; this.start(); }
+    else if (this.repeat === 'all' && this.queue.length > 1) { this.index = 0; this.start(); }
+    else if (this.listMode && this.shuffle) this.reshuffleList();
+    else if (this.current) this.play([this.current], 0, { change: 'same' }).then(() => { const j = this.nextIndex(0); if (j > 0) { this.index = j; this.start(); } });
+  },
+
+  /** The song played to its end (not a press of Next): repeat and the sleep timer have their say first. */
+  ended() {
+    if (this.guest()) return;
+    if (this.sleep?.end) return this.sleepNow();
+    if (this.repeat === 'one' && Player.adapter) { Player.adapter.seekTo(0); if (Player.adapter.last.paused) Player.adapter.toggle(); return; }
+    this.next();
+  },
+
+  /* ---------- Queue ---------- */
+  queueChanged() { Player.adapter?.renderQueue?.(); Player.adapter?.engine?.refreshNext?.(); },
+  playNext(songs) {
+    songs = songs.filter((s) => s?.videoId);
+    if (!songs.length) return;
+    if (Player.kind !== 'music' || !this.current) return this.play(songs, 0, { keep: songs.length > 1 });
+    // Songs you queue yourself are marked: they show in the Queue tab and play before the rest of the list.
+    this.queue.splice(this.index + 1, 0, ...songs.map((x) => ({ ...x, queued: true })));
+    toast(t('ml.queuedNext'), 1600);
+    this.queueChanged();
+  },
+  addToQueue(songs) {
+    songs = songs.filter((s) => s?.videoId);
+    if (!songs.length) return;
+    if (Player.kind !== 'music' || !this.current) return this.play(songs, 0, { keep: true });
+    // After the song now and the songs you queued before (in the order you add them), before the rest of the list.
+    let at = this.index + 1;
+    while (at < this.queue.length && this.queue[at].queued) at++;
+    this.queue.splice(at, 0, ...songs.map((x) => ({ ...x, queued: true })));
+    toast(t('ml.queued'), 1600);
+    this.queueChanged();
+  },
+  removeAt(i) {
+    if (i === this.index || i < 0 || i >= this.queue.length) return;
+    const [gone] = this.queue.splice(i, 1);
+    if (i < this.index) this.index--;
+    if (this.unshuffled) { const u = this.unshuffled.indexOf(gone); if (u >= 0) this.unshuffled.splice(u, 1); }
+    this.queueChanged();
+  },
+  move(from, to) {
+    if (from === to || from < 0 || from >= this.queue.length) return;
+    const cur = this.current;
+    const [x] = this.queue.splice(from, 1);
+    this.queue.splice(Math.max(0, Math.min(this.queue.length, to)), 0, x);
+    this.index = this.queue.indexOf(cur);
+    this.queueChanged();
+  },
+  /** The songs you queued yourself that haven't played yet. */
+  upQueued() { return this.queue.slice(this.index + 1).filter((x) => x.queued); },
+  /** Take out only the songs you queued yourself; the list carries on. */
+  clearQueued() {
+    const up = new Set(this.upQueued());
+    if (!up.size) return;
+    const cur = this.current;
+    this.queue = this.queue.filter((x) => !up.has(x));
+    this.index = Math.max(0, this.queue.indexOf(cur));
+    toast(t('ml.queueCleared'), 1600);
+    this.queueChanged();
+  },
+  /** Clear what's coming up; the song playing now stays. */
+  clearUpNext() {
+    if (!this.current) return;
+    this.queue = [this.current];
+    this.index = 0;
+    this.unshuffled = null;
+    this.listMode = false;
+    toast(t('ml.queueCleared'), 1600);
+    this.queueChanged();
+  },
+
+  /* ---------- Shuffle and repeat ---------- */
+  /** A shuffled playlist reached its end: play the same list again in a new order (never other songs). */
+  reshuffleList() {
+    let list = (this.unshuffled || this.queue).filter((x) => !MusicUI.isDisliked(x) && !x.queued); // a queued song played once
+    if (!list.length) list = (this.unshuffled || this.queue).filter((x) => !MusicUI.isDisliked(x));
+    if (!list.length) return;
+    const last = this.current;
+    let order = MusicLib.shuffled(list);
+    if (order.length > 1 && order[0] === last) order.push(order.shift()); // not the same song twice in a row
+    this.queue = order;
+    this.unshuffled = list.slice();
+    this.index = 0;
+    this.change = 1;
+    this.start();
+    this.queueChanged();
+  },
+  shuffleRest() {
+    this.unshuffled = this.queue.slice();
+    const up = this.upQueued(); // the songs you queued keep their place right after the song now
+    if (this.listMode) { // a playlist: the song now, then every other song of the list in a random order
+      const cur = this.current;
+      this.queue = [cur, ...up, ...MusicLib.shuffled(this.queue.filter((x, k) => k !== this.index && !up.includes(x)))];
+      this.index = 0;
+      return;
+    }
+    this.queue = [...this.queue.slice(0, this.index + 1), ...up, ...MusicLib.shuffled(this.queue.slice(this.index + 1).filter((x) => !up.includes(x)))];
+  },
+  setShuffle(on) {
+    this.shuffle = !!on;
+    settings.set({ musicShuffle: this.shuffle });
+    if (this.queue.length > 1 && !this.guest()) {
+      if (this.shuffle) this.shuffleRest();
+      else if (this.unshuffled) {
+        const cur = this.current;
+        const have = new Set(this.unshuffled);
+        const up = this.upQueued();
+        const base = [...this.unshuffled.filter((s) => this.queue.includes(s)), ...this.queue.filter((s) => !have.has(s))].filter((s) => !up.includes(s));
+        base.splice(base.indexOf(cur) + 1, 0, ...up);
+        this.queue = base;
+        this.index = Math.max(0, this.queue.indexOf(cur));
+        this.unshuffled = null;
+      }
+      this.queueChanged();
+    }
+    toast(t(this.shuffle ? 'ml.shuffleOn' : 'ml.shuffleOff'), 1400);
+  },
+  cycleRepeat() {
+    this.repeat = this.repeat === 'off' ? 'all' : this.repeat === 'all' ? 'one' : 'off';
+    settings.set({ musicRepeat: this.repeat });
+    toast(t(this.repeat === 'all' ? 'ml.repeatAll' : this.repeat === 'one' ? 'ml.repeatOne' : 'ml.repeatOff'), 1400);
+    Player.adapter?.engine?.refreshNext?.();
+  },
+
+  /* ---------- Volume ---------- */
+  effVolume() { return this.muted ? 0 : this.volume; },
+  setVolume(v) {
+    this.volume = Math.max(0, Math.min(1, Number(v) || 0));
+    this.muted = false;
+    settings.set({ musicVolume: this.volume });
+    Player.adapter?.setVolume?.(this.effVolume());
+  },
+  toggleMute() {
+    this.muted = !this.muted;
+    if (!this.muted && this.volume === 0) this.volume = 0.5;
+    Player.adapter?.setVolume?.(this.effVolume());
+  },
+
+  /* ---------- Sleep timer ---------- */
+  setSleep(min) {
+    clearTimeout(this.sleepTimer);
+    if (min === 'end') { this.sleep = { end: true }; toast(t('ml.sleepSetEnd'), 2200); }
+    else if (min > 0) {
+      this.sleep = { at: Date.now() + min * 60000 };
+      this.sleepTimer = setTimeout(() => this.sleepNow(), min * 60000);
+      toast(t('ml.sleepSet', { n: min }), 2200);
+    } else this.sleep = null;
+    Player.adapter?.syncModes?.();
+  },
+  sleepNow() {
+    clearTimeout(this.sleepTimer);
+    this.sleep = null;
+    const a = Player.kind === 'music' ? Player.adapter : null;
+    if (a && !a.last.paused) a.toggle();
+    a?.syncModes?.();
+    toast(t('ml.sleepDone'), 4000);
   },
 
   prev() {
     if (Player.adapter?.state().time > 4) return Player.adapter.seekTo(0);
-    if (this.index > 0) { this.index--; this.start(); }
+    if (this.index > 0) { this.change = -1; this.index--; this.start(); }
   },
 
-  jump(i) { if (App.canStart()) { this.index = i; this.start(); } },
+  jump(i) {
+    if (!App.canStart() || this.guest()) return;
+    // Jumping ahead in the list doesn't use up the songs you queued: they move along and still play next.
+    if (i > this.index && this.queue[i] && !this.queue[i].queued) {
+      const skipped = this.queue.slice(this.index + 1, i).filter((x) => x.queued);
+      if (skipped.length) {
+        const target = this.queue[i];
+        this.queue = this.queue.filter((x) => !skipped.includes(x));
+        i = this.queue.indexOf(target);
+        this.queue.splice(i + 1, 0, ...skipped);
+      }
+    }
+    this.change = i < this.index ? -1 : 1; this.index = i; this.start();
+  },
 
   /** The same Google sign-in as the YouTube screen: one sign-in brings your liked songs, playlists and artists. */
   async signIn() {

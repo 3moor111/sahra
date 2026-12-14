@@ -395,6 +395,20 @@ const Account = {
     if (error) throw new Error(error.message);
   },
 
+  // ---------- Music library (supabase/migration-2026-12-music-library.sql) ----------
+  /** The account's music library: a state, null when there is none yet, undefined when it can't be read. */
+  async pullMusicLib() {
+    if (!this.sb || !this.user) return undefined;
+    const { data, error } = await this.sb.from('music_library').select('data').eq('user_id', this.user.id).maybeSingle();
+    if (error) return undefined; // offline, or the table isn't there yet: the library stays on this device
+    return data ? data.data : null;
+  },
+  async pushMusicLib(state) {
+    if (!this.sb || !this.user) return;
+    const { error } = await this.sb.from('music_library').upsert({ user_id: this.user.id, data: state, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    if (error) throw new Error(error.message);
+  },
+
   async loadHistory() {
     const { data } = await this.sb.from('watch_history').select('*').eq('user_id', this.user.id).order('updated_at', { ascending: false }).limit(HISTORY_MAX);
     this.history = data || [];

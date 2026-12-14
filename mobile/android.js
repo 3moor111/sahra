@@ -202,7 +202,7 @@
     },
     fetchText: (url) => fetchText(url, 60000),
     ytm: async (endpoint, body, hl, gl) => {
-      if (!/^(browse|search|next)$/.test(endpoint)) throw new Error('Unsupported YouTube Music request');
+      if (!/^(browse|search|next|music\/get_search_suggestions)$/.test(endpoint)) throw new Error('Unsupported YouTube Music request');
       return nativeHttp({
         url: `https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: 'https://music.youtube.com', Referer: 'https://music.youtube.com/' },
@@ -265,6 +265,9 @@
     music: {
       show: (d) => P().SahraNative.musicShow(d),
       hide: () => P().SahraNative.musicHide().catch(() => {}),
+      openNotifySettings: () => P().SahraNative.openNotifySettings().catch(() => {}),
+      // Voice: Android's "Speak now" box. Resolves with what was said ('' when nothing).
+      listen: async (lang, prompt) => (await P().SahraNative.listen({ lang: lang || '', prompt: prompt || '' }))?.text || '',
       onAction: (fn) => musicActions.push(fn),
     },
     // Platforms whose web player refuses phones (Netflix's licence server rejects Android's protection when the

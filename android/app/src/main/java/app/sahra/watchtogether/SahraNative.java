@@ -16,14 +16,21 @@ import android.os.Build;
 import android.provider.Settings;
 import android.view.WindowManager;
 
+import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
+import android.content.pm.PackageManager;
 import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import androidx.activity.result.ActivityResult;
+import android.speech.RecognizerIntent;
+import java.util.ArrayList;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -77,12 +84,77 @@ public class SahraNative extends Plugin {
         String art = call.getString("art", "");
         MusicService.art = art.startsWith("https://") || art.startsWith("http://") ? art : "";
         MusicService.playing = Boolean.TRUE.equals(call.getBoolean("playing", false));
+        MusicService.liked = Boolean.TRUE.equals(call.getBoolean("liked", false));
         MusicService.positionMs = Math.max(0L, call.getData().optLong("positionMs", 0L)); // getLong() drops values JSON reads as Integer
         MusicService.durationMs = Math.max(0L, call.getData().optLong("durationMs", 0L));
         getActivity().runOnUiThread(() -> {
-            try { MusicService.show(getContext()); call.resolve(); }
+            askNotify();
+            JSObject r = new JSObject();
+            r.put("notify", notifyOn());
+            try { MusicService.show(getContext()); call.resolve(r); }
             catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } // started from the background: Android refuses
         });
+    }
+
+    /** Voice: Android's own "Speak now" box (Google's speech recognition on the phone). Answers { text } or { text: "" }. */
+    @PluginMethod
+    public void listen(PluginCall call) {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        String lang = call.getString("lang", "");
+        if (lang != null && !lang.isEmpty()) i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+        String prompt = call.getString("prompt", "");
+        if (prompt != null && !prompt.isEmpty()) i.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt);
+        try { startActivityForResult(call, i, "listenResult"); }
+        catch (ActivityNotFoundException e) { call.reject("no-speech"); }
+    }
+
+    @ActivityCallback
+    private void listenResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject r = new JSObject();
+        String text = "";
+        Intent data = result.getData();
+        if (result.getResultCode() == android.app.Activity.RESULT_OK && data != null) {
+            ArrayList<String> list = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (list != null && !list.isEmpty() && list.get(0) != null) text = list.get(0);
+        }
+        r.put("text", text);
+        call.resolve(r);
+    }
+
+    private static boolean notifyAsked = false;
+
+    /** Android 13 and later show the song in the notification shade only once the person allows notifications. Asks once per launch. */
+    private void askNotify() {
+        if (Build.VERSION.SDK_INT < 33 || notifyAsked) return;
+        notifyAsked = true;
+        if (ContextCompat.checkSelfPermission(getContext(), "android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED) return;
+        try { ActivityCompat.requestPermissions(getActivity(), new String[] { "android.permission.POST_NOTIFICATIONS" }, 7301); } catch (Exception ignored) {}
+    }
+
+    /** Whether Sahra's music notification can show: notifications on for the app and the music channel not silenced. */
+    private boolean notifyOn() {
+        Context c = getContext();
+        if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return false;
+        if (Build.VERSION.SDK_INT >= 26) {
+            android.app.NotificationManager nm = (android.app.NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            android.app.NotificationChannel ch = nm != null ? nm.getNotificationChannel("music") : null;
+            if (ch != null && ch.getImportance() == android.app.NotificationManager.IMPORTANCE_NONE) return false;
+        }
+        return true;
+    }
+
+    /** Opens Sahra's notification settings, where the person can turn them on. */
+    @PluginMethod
+    public void openNotifySettings(PluginCall call) {
+        Context c = getContext();
+        Intent i;
+        if (Build.VERSION.SDK_INT >= 26) i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.getPackageName());
+        else i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + c.getPackageName()));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { c.startActivity(i); call.resolve(); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
     }
 
     @PluginMethod

@@ -130,6 +130,14 @@
 
   window.__sahraRecv = async (channel, cmd) => {
     if (channel === 'wt-do' && cmd && cmd.op === 'duck') return duckTo(cmd.val ? cmd.val.f : 1, cmd.val && cmd.val.sec);
+    // The music player's own volume (as webview-preload.js): the new level, with ducking still on top.
+    if (channel === 'wt-do' && cmd && cmd.op === 'volume') {
+      if (!video) return;
+      duck.el = video; duck.level = Math.max(0, Math.min(1, Number(cmd.val))); duck.wrote = nativeVol.get.call(video);
+      const want = Math.max(0, Math.min(1, duck.level * duck.f));
+      nativeVol.set.call(video, want); duck.wrote = nativeVol.get.call(video);
+      return;
+    }
     if (channel === 'wt-cmd' && cmd && cmd.action === 'meta') return metaNow();
     if (channel !== 'wt-cmd' || !video || !cmd) return;
     suppressUntil = Date.now() + 700;
