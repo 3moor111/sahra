@@ -330,6 +330,8 @@ const App = {
   },
 
   back() {
+    // In Music, Back steps through the music pages (a playlist, an album, search) before it leaves Music.
+    if (this.screen === 'music' && typeof Music !== 'undefined' && Music.back()) return;
     // A video played from a page with "Play video only": Back returns to that page.
     if (this.screen === 'player' && this.isFoundPlayback()) return this.stop();
     // The film/series details panel lives inside the IPTV screen: close it only when that screen is showing.
@@ -360,7 +362,7 @@ const App = {
 
   bindShell() {
     $('#btnBack').addEventListener('click', () => this.back());
-    $('#playerBack').addEventListener('click', () => (Player.kind === 'music' ? this.back() : this.stop()));
+    $('#playerBack').addEventListener('click', () => (Player.kind === 'music' ? (Player.adapter?.minimise ? Player.adapter.minimise() : this.back()) : this.stop()));
     // The previous page inside the website, staying on the site (the button before it leaves the site).
     $('#webBack').addEventListener('click', () => { if (Player.kind === 'web') Player.adapter?.goBack(); });
     $('#webFwd').addEventListener('click', () => { if (Player.kind === 'web') Player.adapter?.goForward(); });
@@ -385,6 +387,8 @@ const App = {
       if (e.sahraBack && this.screen === 'player' && Player.kind === 'web' && Player.adapter?.goBack()) return;
       // Escape first shrinks a full-size picture; only the next Escape leaves the video.
       if (this.screen === 'player' && Player.adapter?.controls?.isFull) return Player.adapter.controls.fullscreen(false);
+      // The song screen slides down into the mini player, the same as the down arrow and the swipe.
+      if (this.screen === 'player' && Player.kind === 'music' && Player.adapter?.minimise) return Player.adapter.minimise();
       if (this.screen !== 'menu' && this.screen !== 'auth') this.back();
     });
     $('#roomPill').addEventListener('click', () => this.toggleDrawer());

@@ -1226,7 +1226,8 @@ body.revealing .app { animation: appReveal .55s ease both; }
   .yt-grid { grid-template-columns: 1fr; padding: 0 16px 32px; }
   #s-youtube .tv-body { padding-top: 76px; }
   #ytWebsite { display: none; }
-  .yt-account span:last-child { display: none; }
+  /* Small screens: signed in, the picture alone; signed out, "Sign in" stays (it used to vanish, leaving an empty button). */
+  .yt-account .yt-avatar + span { display: none; }
 }
 
 /* Music: artists you follow get round pictures, like in YouTube Music */
@@ -1792,8 +1793,10 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .np-vol { -webkit-appearance: none; appearance: none; width: 96px; height: 4px; border-radius: 4px; outline: none; cursor: pointer; background: linear-gradient(90deg, var(--text) var(--v, 100%), rgb(var(--fg-rgb) / 0.2) var(--v, 100%)); }
 [dir="rtl"] .np-vol { background: linear-gradient(-90deg, var(--text) var(--v, 100%), rgb(var(--fg-rgb) / 0.2) var(--v, 100%)); }
 .np-vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--text); }
-.np-music.np-dragging, .np-music.np-leaving { border-radius: 22px; }
-.np-music.np-leaving { transition: transform 220ms var(--ease); }
+/* Pulling the song screen down: the whole screen (its top bar too) follows the finger, with round corners. */
+.player.np-dragging, .player.np-leaving { border-radius: 22px; overflow: hidden; will-change: transform; }
+.player.np-leaving { transition: transform 230ms cubic-bezier(.2,.8,.2,1), opacity 230ms ease; }
+.np-cover { touch-action: pan-y; will-change: transform; }
 .np-queue-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 8px; }
 
 /* Song rows: a ⋯ menu at the end, a handle to drag where the order can change */
@@ -1935,3 +1938,16 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .ml-credits { margin: 4px 0 8px; display: grid; gap: 2px 0; }
 .ml-credits dt { font-size: 12px; color: var(--muted-2); margin-top: 10px; }
 .ml-credits dd { margin: 0; font-weight: 600; white-space: pre-line; }
+
+/* Music pages: a short slide when a page opens or Back returns to one, and a press you can feel on songs and cards. */
+#musicBody.mv-in { animation: mv-in 260ms cubic-bezier(.2,.8,.2,1); }
+#musicBody[data-dir="back"].mv-in { --mv-dir: -1; }
+@keyframes mv-in { from { opacity: 0; transform: translateX(calc(18px * var(--mv-dir, 1) * var(--np-in, 1))); } to { opacity: 1; transform: none; } }
+[dir="rtl"] #musicBody { --np-in: -1; }
+.song-row, .music-card, .mood-btn, .music-tab, .mini-player { transition: transform 120ms ease, background-color 160ms ease; }
+.song-row:active, .mood-btn:active { transform: scale(0.985); }
+.music-card:active { transform: scale(0.96); }
+.mini-player:active:not(:has(.mm-btn:active)) { transform: scale(0.99); }
+.mm-btn:active, .np-skip:active, .np-mode:active { transform: scale(0.88); }
+#playerBack.np-min .ic { transition: transform 160ms ease; }
+@media (prefers-reduced-motion: reduce) { #musicBody.mv-in { animation: none; } }

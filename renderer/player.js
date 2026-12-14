@@ -727,6 +727,30 @@ const AUDIO_EQ_PRESETS = {
   Vocal: [-2, -2, -1, 0, 1, 2, 3, 3, 2, 1],
 };
 
+/** Song stream addresses, fetched once and kept for a while (YouTube's addresses last hours), so a song
+ * that was prefetched, played before, or pressed a moment ago starts at once. Shared by every player. */
+const AudioStreams = {
+  map: new Map(),
+  TTL: 3 * 3600e3,
+  key(videoId) { return videoId + '|' + (typeof Music !== 'undefined' ? Music.quality() : 'high'); },
+  get(videoId) {
+    const k = this.key(videoId);
+    const hit = this.map.get(k);
+    if (hit && Date.now() - hit.at < this.TTL) return hit.p;
+    const p = window.sahra.audio(videoId, typeof Music !== 'undefined' ? Music.quality() : 'high');
+    this.map.set(k, { p, at: Date.now() });
+    p.catch(() => { if (this.map.get(k)?.p === p) this.map.delete(k); }); // a failure is asked again next time
+    if (this.map.size > 80) this.map.delete(this.map.keys().next().value);
+    return p;
+  },
+  /** Start fetching early (a finger on a song, the next songs in the queue); errors stay quiet. */
+  warm(videoId) {
+    if (!videoId || !window.sahra?.audio || typeof settings === 'undefined' || settings.get().musicVideo === true) return;
+    this.get(videoId).catch(() => {});
+  },
+  drop(videoId) { this.map.delete(this.key(videoId)); },
+};
+
 class AudioEngine {
   constructor(host, videoId, { eq = 'Flat', xfade = 0, nextSong = () => null } = {}) {
     this.listeners = {};
@@ -872,7 +896,7 @@ class AudioEngine {
     this.watchdog = setTimeout(() => { if (!this.loaded && !this.failed) this.fail(); }, 15000);
     let stream;
     try {
-      stream = await window.sahra.audio(videoId, Music.quality());
+      stream = await AudioStreams.get(videoId);
     } catch (e) {
       return this.fail();
     }
@@ -916,7 +940,7 @@ class AudioEngine {
     const song = this.nextSong?.();
     if (!song || song.videoId === this.videoId) return;
     try {
-      const stream = await window.sahra.audio(song.videoId, Music.quality());
+      const stream = await AudioStreams.get(song.videoId);
       if (!this.idle.isConnected || this.idle.src || this.nextStream) return; // song already changed
       this.nextStream = { song, ...stream };
       this.idle.src = stream.url;
@@ -1010,6 +1034,12 @@ class AudioEngine {
   /** The stream cannot play: hand back to the embed player for this song. */
   fail() {
     if (this.failed) return;
+    // A kept address may have run out: ask YouTube once more before giving up on sound-only.
+    if (this.stream && this.retriedFor !== this.videoId) {
+      this.retriedFor = this.videoId;
+      AudioStreams.drop(this.videoId);
+      return this.load(this.videoId);
+    }
     this.failed = true;
     clearTimeout(this.watchdog);
     this.emit('video', { event: 'audio-failed', ...this.readState(this.cur) });
@@ -1057,7 +1087,8 @@ class MusicAdapter {
     // Audio-only mode (opt-in, default off): remembered in settings; the embed
     // player is exactly as before when it is off.
     const s = settings.get();
-    this.audioOnly = s.audioOnly === true;
+    // Songs play as sound only unless you asked for the video: it starts much faster (no video page to load).
+    this.audioOnly = s.musicVideo !== true;
     this.eqPreset = AUDIO_EQ_PRESETS[s.audioEq] ? s.audioEq : 'Flat';
     this.xfade = Math.max(0, Math.min(5, Number(s.audioXfade) || 0));
     this.fellBack = false;
@@ -1122,6 +1153,9 @@ class MusicAdapter {
     stage.append(this.root);
     this.animateIn(source);
     this.bindSwipe();
+    // The top-left button makes the song small (a down arrow, as in other music players); the music keeps playing.
+    const pb = $('#playerBack');
+    if (pb) { pb.querySelector('use')?.setAttribute('href', '#i-chevron-down'); pb.setAttribute('aria-label', t('ml.minimise')); pb.title = t('ml.minimise'); pb.classList.add('np-min'); }
 
     this.engine = this.createEngine();
     this.wireEngine(this.engine);
@@ -1161,7 +1195,7 @@ class MusicAdapter {
 
   setAudioOnly(on) {
     this.audioOnly = !!on;
-    settings.set({ audioOnly: this.audioOnly });
+    settings.set({ musicVideo: !this.audioOnly });
     // Rebuild the adapter for the same song with the other engine (restarts the song), with no movement.
     Music.change = 'same';
     Music.start();
@@ -1301,45 +1335,117 @@ class MusicAdapter {
   /** Drag the song screen down to make it small (the music keeps playing in the mini player), like
    * other music apps. Touch only; the lyrics, the queue and the sliders keep their own dragging. */
   bindSwipe() {
-    let start = null, dragging = false;
     const root = this.root;
-    root.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'touch' || e.target.closest('.np-right, input, select, .np-web, .show-video .np-media')) return;
-      start = { x: e.clientX, y: e.clientY, t: Date.now() };
-      dragging = false;
-    });
-    root.addEventListener('pointermove', (e) => {
-      if (!start) return;
-      const dx = e.clientX - start.x, dy = e.clientY - start.y;
-      if (!dragging) {
-        if (dy > 14 && dy > Math.abs(dx) * 1.4) { dragging = true; root.classList.add('np-dragging'); }
-        else if (Math.abs(dx) > 14 || dy < -14) { start = null; return; }
+    const sheet = root.closest('.player') || root; // the whole song screen moves, its top bar too
+    let start = null, dragging = false, swiping = false, last = null, prev = null, scroller = null;
+    // The nearest box under the finger that scrolls: the screen only follows the finger down once that box is at its top.
+    const scrollerOf = (node) => {
+      for (let n = node; n && n !== root; n = n.parentElement) {
+        if (n.scrollHeight > n.clientHeight + 2 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) return n;
       }
-      if (dragging) root.style.transform = `translateY(${Math.max(0, dy)}px) scale(${1 - Math.min(0.08, dy / 4000)})`;
-    });
-    const end = (e) => {
-      if (!start) return;
-      const dy = (e.clientY ?? start.y) - start.y, fast = dy / Math.max(1, Date.now() - start.t) > 0.6;
-      start = null;
-      if (!dragging) return;
-      dragging = false;
-      root.classList.remove('np-dragging');
-      // A swipe should never also press the button it started on.
+      return null;
+    };
+    const reset = () => {
+      sheet.classList.remove('np-dragging');
+      sheet.style.transform = '';
+      sheet.style.opacity = '';
+      this.cover.style.transform = '';
+      this.cover.style.transition = '';
+    };
+    const swallowClick = () => {
       const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
       root.addEventListener('click', stop, { capture: true, once: true });
       setTimeout(() => root.removeEventListener('click', stop, { capture: true }), 400);
-      if (dy > 120 || (fast && dy > 40)) {
-        root.classList.add('np-leaving');
-        root.style.transform = 'translateY(100%)';
-        setTimeout(() => { if (App.screen === 'player' && Player.adapter === this) App.back(); root.classList.remove('np-leaving'); root.style.transform = ''; }, 220);
-      } else {
-        root.classList.add('np-leaving');
-        root.style.transform = '';
-        setTimeout(() => root.classList.remove('np-leaving'), 240);
+    };
+    root.addEventListener('touchstart', (e) => {
+      start = null;
+      if (e.touches.length !== 1 || e.target.closest('.np-right, input, select, textarea, .np-web, .show-video .np-media, .lyrics-full .np-lyrics')) return;
+      const p = e.touches[0];
+      scroller = scrollerOf(e.target);
+      start = { x: p.clientX, y: p.clientY, t: Date.now(), onCover: !!e.target.closest('.np-cover'), atTop: !scroller || scroller.scrollTop <= 0 };
+      last = prev = { y: p.clientY, x: p.clientX, t: Date.now() };
+      dragging = swiping = false;
+    }, { passive: true });
+    root.addEventListener('touchmove', (e) => {
+      if (!start) return;
+      const p = e.touches[0];
+      const dx = p.clientX - start.x, dy = p.clientY - start.y;
+      prev = last; last = { y: p.clientY, x: p.clientX, t: Date.now() };
+      if (!dragging && !swiping) {
+        if (dy > 8 && dy > Math.abs(dx) && start.atTop && (!scroller || scroller.scrollTop <= 0)) {
+          dragging = true;
+          start.y = p.clientY; // follow from here, with no jump
+          sheet.classList.add('np-dragging');
+        } else if (start.onCover && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+          swiping = true;
+          start.x = p.clientX;
+          this.cover.style.transition = 'none';
+        } else if (Math.abs(dx) > 14 || Math.abs(dy) > 14) { start = null; return; }
+      }
+      if (dragging) {
+        e.preventDefault(); // the page under the finger must not scroll or pull to refresh
+        const d = Math.max(0, p.clientY - start.y);
+        sheet.style.transform = `translateY(${d}px)`;
+        sheet.style.opacity = String(Math.max(0.55, 1 - d / 900));
+      } else if (swiping) {
+        e.preventDefault();
+        const d = p.clientX - start.x;
+        this.cover.style.transform = `translateX(${d}px) rotate(${d / 40}deg)`;
+      }
+    }, { passive: false });
+    const end = () => {
+      if (!start) return;
+      const v = last && prev && last.t > prev.t ? (last.y - prev.y) / (last.t - prev.t) : 0; // px per ms, at the end of the move
+      const vx = last && prev && last.t > prev.t ? (last.x - prev.x) / (last.t - prev.t) : 0;
+      const dy = (last?.y ?? start.y) - start.y, dx = (last?.x ?? start.x) - start.x;
+      start = null;
+      if (swiping) {
+        swiping = false;
+        swallowClick();
+        const rtl = document.documentElement.dir === 'rtl';
+        if (Math.abs(dx) > 70 || Math.abs(vx) > 0.5) {
+          // Like other players: swipe the cover toward the start for the next song, the other way for the one before.
+          const toNext = rtl ? dx > 0 : dx < 0;
+          this.cover.style.transition = 'transform 180ms var(--ease), opacity 180ms';
+          this.cover.style.transform = `translateX(${dx > 0 ? 120 : -120}%)`;
+          this.cover.style.opacity = '0';
+          setTimeout(() => { this.cover.style.opacity = ''; reset(); if (Player.adapter === this) (toNext ? Music.next() : Music.prev()); }, 160);
+        } else {
+          this.cover.style.transition = 'transform 260ms var(--ease)';
+          this.cover.style.transform = '';
+        }
+        return;
+      }
+      if (!dragging) return;
+      dragging = false;
+      swallowClick();
+      if (dy > 110 || (v > 0.45 && dy > 30)) this.minimise();
+      else {
+        sheet.classList.remove('np-dragging');
+        sheet.classList.add('np-leaving');
+        sheet.style.transform = '';
+        sheet.style.opacity = '';
+        setTimeout(() => sheet.classList.remove('np-leaving'), 260);
       }
     };
-    root.addEventListener('pointerup', end);
-    root.addEventListener('pointercancel', end);
+    root.addEventListener('touchend', end);
+    root.addEventListener('touchcancel', end);
+  }
+
+  /** Make the song screen small: it slides down and the music keeps playing in the mini player. */
+  minimise() {
+    const sheet = this.root.closest('.player') || this.root;
+    if (sheet.classList.contains('np-closing')) return;
+    sheet.classList.remove('np-dragging');
+    sheet.classList.add('np-leaving', 'np-closing');
+    sheet.style.transform = 'translateY(100%)';
+    sheet.style.opacity = '0.4';
+    setTimeout(() => {
+      if (App.screen === 'player' && Player.adapter === this) App.back();
+      sheet.classList.remove('np-leaving', 'np-closing');
+      sheet.style.transform = '';
+      sheet.style.opacity = '';
+    }, 230);
   }
 
   // Our own buttons: the page script mutes its echo for 700ms, so report to the room here.
@@ -1562,6 +1668,8 @@ class MusicAdapter {
     this.flushListened();
     if (this.fullEsc) { document.removeEventListener('keydown', this.fullEsc, true); this.fullEsc = null; }
     this.engine.destroy(); this.root.remove(); MusicNotify.left(this);
+    const pb = $('#playerBack');
+    if (pb && Player.adapter === this) { pb.querySelector('use')?.setAttribute('href', '#i-back'); pb.setAttribute('aria-label', 'Back'); pb.title = ''; pb.classList.remove('np-min'); }
     setTimeout(() => MusicMini.sync(true), 0); // the next song builds a new screen at once; nothing playing hides the bar
   }
 }
@@ -1761,6 +1869,8 @@ const Player = {
   onNavigate: () => {},
 
   load(kind, source, opts) {
+    const wasMusic = this.kind === 'music';
+    const change = kind === 'music' && typeof Music !== 'undefined' ? Music.change : null; // read before the new screen takes it
     this.stop(true);
     App.showFound?.(null); // the "Play video only" button and its list belong to the page that was showing
     const stage = $('#stage');
@@ -1790,7 +1900,11 @@ const Player = {
     const close = np.querySelector('.np-close');
     close.title = t('np.stop'); close.setAttribute('aria-label', t('np.stop'));
     np.classList.remove('hidden');
-    App.go('player');
+    // The next song while the player is small (mini player, lock screen, end of a song) stays small:
+    // only a song picked from a list opens the full player.
+    const staySmall = kind === 'music' && wasMusic && App.screen !== 'player' && change !== 'open';
+    if (!staySmall) App.go('player');
+    else setTimeout(() => MusicMini.sync(true), 0);
     return this.adapter;
   },
 

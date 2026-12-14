@@ -550,14 +550,52 @@ const Music = {
 
   searchKind: 'all', // the chip picked on the results page
 
+  /* ---------- Back, page by page ---------- */
+  nav: [], // the music pages to go back to, oldest first
+  here: null, // { key, show } of the page on screen
+  goingBack: false,
+  skipPush: false,
+  /** Each music page calls this as it opens: the page that was showing is kept, so Back returns to it. */
+  visit(key, show) {
+    const prev = this.here;
+    const searching = prev && /^search:/.test(prev.key) && /^search:/.test(key); // typing more replaces the results, it is not a new page
+    if (!this.goingBack && !this.skipPush && !searching && prev && prev.key !== key) {
+      this.nav.push(prev);
+      if (this.nav.length > 30) this.nav.shift();
+    }
+    // Each new page slides in from the side it comes from (back: from the start, forward: from the end).
+    const body = $('#musicBody');
+    if (body && (!prev || prev.key !== key) && !searching) {
+      body.classList.remove('mv-in');
+      body.dataset.dir = this.goingBack ? 'back' : 'fwd';
+      void body.offsetWidth; // restart the animation
+      body.classList.add('mv-in');
+    }
+    this.goingBack = false;
+    this.skipPush = false;
+    this.here = { key, show };
+  },
+  /** One page back inside Music; false when there is nowhere left to go back to (the caller leaves Music). */
+  back() {
+    this.hideSuggest?.();
+    const prev = this.nav.pop();
+    if (!prev) return false;
+    this.goingBack = true;
+    if (!/^search:/.test(prev.key) && $('#musicSearch').value) $('#musicSearch').value = '';
+    prev.show();
+    return true;
+  },
+  goBack(fallback = 'home') { if (!this.back()) { this.goingBack = true; this.renderView(fallback); } },
+
   bind() {
     let timer;
     const input = $('#musicSearch');
+    $('#musicBack')?.addEventListener('click', () => { if (!this.back()) App.go('menu', { replace: true }); });
     input.addEventListener('input', (e) => {
       clearTimeout(timer);
       const q = e.target.value.trim();
       this.suggest(q);
-      timer = setTimeout(() => (q.length >= 2 ? this.search(q) : this.renderView(this.view === 'search' ? (this.beforeSearch || 'home') : this.view)), 350);
+      timer = setTimeout(() => { if (q.length >= 2) return this.search(q); if (this.view === 'search') this.skipPush = true; this.renderView(this.view === 'search' ? (this.beforeSearch || 'home') : this.view); }, 350);
     });
     input.addEventListener('focus', () => this.suggest(input.value.trim()));
     input.addEventListener('keydown', (e) => {
@@ -589,6 +627,7 @@ const Music = {
   enter() {
     MusicUI.bindAccount();
     MusicUI.pull();
+    YouTube.loadStatus().catch(() => {}); // the Sign in / account button shows at once, on phones too
     if (!this.rendered) this.renderView('home');
   },
 
@@ -621,6 +660,7 @@ const Music = {
    * their own body instead (no tabs). */
   renderView(view) {
     if (view === 'detail') return;
+    this.visit('view:' + view, () => this.renderView(view));
     this.detailRefresh = null;
     this.view = view;
     this.rendered = true;
@@ -810,18 +850,19 @@ const Music = {
 
   /** A playlist made in Sahra: play, shuffle, rename, delete, find a song, drag to reorder. */
   openSahraPlaylist(id) {
+    this.visit('sahra:' + id, () => this.openSahraPlaylist(id));
     this.returnView = this.view === 'detail' ? this.returnView : (this.view === 'search' ? (this.beforeSearch || 'home') : this.view);
     this.view = 'detail';
     const body = $('#musicBody');
     const draw = () => {
       const p = MusicUI.lib.playlist(id);
-      if (!p) { this.detailRefresh = null; return this.renderView(this.returnView || 'library'); }
+      if (!p) { this.detailRefresh = null; return this.goBack(this.returnView || 'library'); }
       const keep = $('.ml-filter', body)?.value || '';
       body.innerHTML = '';
       const songs = p.songs;
       const art = songs[0]?.art || '';
       body.append(el('div', { class: 'browse-head' },
-        el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => { this.detailRefresh = null; this.renderView(this.returnView || 'library'); } }, icon('i-back'))));
+        el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => { this.detailRefresh = null; this.goBack(this.returnView || 'library'); } }, icon('i-back'))));
       body.append(el('div', { class: 'music-detail-head' },
         el('div', { class: 'music-detail-art' + (art ? '' : ' liked-art'), style: art ? `background-image:url("${art.replace(/"/g, '%22')}")` : '' }, art ? null : icon('i-list')),
         el('div', { class: 'music-detail-meta' },
@@ -899,7 +940,8 @@ const Music = {
   card(it, i, list) {
     const songs = list.filter((x) => x.kind === 'song');
     const open = () => (it.kind === 'song' ? this.play(songs, songs.indexOf(it)) : it.kind === 'mix' ? this.playMyMix(it.seeds) : this.openDetailOrCollection(it));
-    return el('button', { class: 'music-card', type: 'button', style: `--i:${i}`, title: it.title, onclick: open },
+    return el('button', { class: 'music-card', type: 'button', style: `--i:${i}`, title: it.title, onclick: open,
+      onpointerdown: it.kind === 'song' ? () => AudioStreams.warm(it.videoId) : null },
       el('div', { class: 'music-art' + (it.round ? ' round' : ''), style: it.art ? `background-image:url("${it.art.replace(/"/g, '%22')}")` : '' },
         el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
       el('span', { class: 'music-title' }, it.title),
@@ -943,6 +985,7 @@ const Music = {
   /** A playlist's own page, like an album's: its picture, name, how many songs, Play all, Shuffle,
    * and every song in order. Nothing plays until a song or Play is pressed. */
   async openPlaylist(it) {
+    this.visit('pl:' + (it.playlistId || it.browseId || it.title), () => this.openPlaylist(it));
     this.detailRefresh = null;
     this.returnView = this.view === 'detail' ? this.returnView : (this.view === 'search' ? (this.beforeSearch || 'home') : this.view);
     this.view = 'detail';
@@ -950,12 +993,12 @@ const Music = {
     body.innerHTML = '';
     body.append(this.skeleton(4));
     let songs = [];
-    try { songs = await this.collectionSongs(it); } catch (e) { toast(t('music.playlistError')); return this.renderView(this.returnView || 'home'); }
+    try { songs = await this.collectionSongs(it); } catch (e) { toast(t('music.playlistError')); return this.goBack(this.returnView || 'home'); }
     if (this.view !== 'detail') return;
     body.innerHTML = '';
     const art = it.art || songs[0]?.art || '';
     body.append(el('div', { class: 'browse-head' },
-      el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.renderView(this.returnView || 'home') }, icon('i-back'))));
+      el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.goBack(this.returnView || 'home') }, icon('i-back'))));
     const shuffle = () => this.playShuffled(songs);
     body.append(el('div', { class: 'music-detail-head' },
       el('div', { class: 'music-detail-art', style: art ? `background-image:url("${art.replace(/"/g, '%22')}")` : '' }),
@@ -978,17 +1021,18 @@ const Music = {
     this.detailRefresh = null;
     const browseId = it.browseId;
     if (!browseId) return this.openCollection(it);
+    this.visit('detail:' + browseId, () => this.openDetail(it));
     this.returnView = this.view === 'detail' ? this.returnView : (this.view === 'search' ? (this.beforeSearch || 'home') : this.view);
     this.view = 'detail';
     const body = $('#musicBody');
     body.innerHTML = '';
     body.append(this.skeleton(4));
     let d;
-    try { d = await YTM.detail(browseId); } catch (e) { toast(t('music.loadError')); return this.renderView(this.returnView || 'home'); }
+    try { d = await YTM.detail(browseId); } catch (e) { toast(t('music.loadError')); return this.goBack(this.returnView || 'home'); }
     if (this.view !== 'detail') return;
     body.innerHTML = '';
     body.append(el('div', { class: 'browse-head' },
-      el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.renderView(this.returnView || 'home') }, icon('i-back'))));
+      el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.goBack(this.returnView || 'home') }, icon('i-back'))));
     body.append(el('div', { class: 'music-detail-head' },
       el('div', { class: 'music-detail-art' + (d.round ? ' round' : ''), style: d.art ? `background-image:url("${d.art.replace(/"/g, '%22')}")` : '' }),
       el('div', { class: 'music-detail-meta' },
@@ -1073,6 +1117,7 @@ const Music = {
   },
 
   async search(q, kind = this.searchKind) {
+    this.visit('search:' + kind, () => { $('#musicSearch').value = q; this.search(q, kind); });
     if (this.view !== 'search') this.beforeSearch = this.view === 'detail' ? this.returnView : this.view;
     this.view = 'search';
     this.searchKind = kind;
@@ -1135,6 +1180,7 @@ const Music = {
     return wrap;
   },
   async openCategory(m) {
+    this.visit('cat:' + m.browseId + (m.params || ''), () => this.openCategory(m));
     this.detailRefresh = null;
     this.returnView = this.view === 'detail' ? this.returnView : (this.view === 'search' ? (this.beforeSearch || 'home') : this.view);
     this.view = 'detail';
@@ -1142,11 +1188,11 @@ const Music = {
     body.innerHTML = '';
     body.append(this.skeleton(6));
     let shelves;
-    try { shelves = await YTM.category(m.browseId, m.params); } catch { toast(t('music.loadError')); return this.renderView(this.returnView || 'home'); }
+    try { shelves = await YTM.category(m.browseId, m.params); } catch { toast(t('music.loadError')); return this.goBack(this.returnView || 'home'); }
     if (this.view !== 'detail') return;
     body.innerHTML = '';
     body.append(el('div', { class: 'browse-head' },
-      el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.renderView(this.returnView || 'home') }, icon('i-back')),
+      el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.goBack(this.returnView || 'home') }, icon('i-back')),
       el('h2', { class: 'mood-title', style: `--mood:${m.color || 'var(--gold)'}` }, m.title)));
     if (!shelves.length) return body.append(el('div', { class: 'empty' }, t('yt.nothing')));
     const rows = el('div', { class: 'rows', style: 'margin-top:0' });
@@ -1187,6 +1233,7 @@ const Music = {
     return el('li', { class: 'song-li' + (ctx.drag ? ' has-drag' : '') },
       ctx.drag ? el('span', { class: 'drag-handle', 'aria-hidden': 'true' }, icon('i-drag')) : null,
       el('button', { class: 'song-row' + (active ? ' active' : ''), type: 'button', style: rank != null ? `--i:${i};grid-template-columns:28px 52px minmax(0,1fr) auto` : `--i:${i}`, onclick,
+        onpointerdown: () => AudioStreams.warm(s.videoId), // the song's sound starts loading as the finger lands
         oncontextmenu: (e) => { if (ctx.menu === false) return; e.preventDefault(); menu(); } },
         rank != null ? el('span', { class: 'song-rank num' }, String(rank)) : null,
         el('span', { class: 'song-art', style: s.art ? `background-image:url("${s.art.replace(/"/g, '%22')}")` : '' }, el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
