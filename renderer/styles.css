@@ -1951,3 +1951,35 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .mm-btn:active, .np-skip:active, .np-mode:active { transform: scale(0.88); }
 #playerBack.np-min .ic { transition: transform 160ms ease; }
 @media (prefers-reduced-motion: reduce) { #musicBody.mv-in { animation: none; } }
+
+/* The song screen as a sheet: the page it came from shows under it while it moves (SongSheet in player.js). */
+.screen.peek { display: block; z-index: 0; pointer-events: none; }
+#s-player.active { z-index: 1; }
+.app.no-screen-anim .screen.active { animation: none; }
+.player.np-leaving { transition-property: transform; transition-timing-function: cubic-bezier(.22,.9,.24,1); }
+.player.np-dragging, .player.np-leaving { box-shadow: 0 -20px 60px -20px rgba(0,0,0,.6); }
+.mini-player { touch-action: none; }
+
+/* Computer: the light/dark button lives in the corner beside the avatar, on the same line, on the start screen only. */
+.corner > .theme-btn { width: 34px; height: 34px; }
+.corner > .theme-btn .ic { width: 17px; height: 17px; }
+.app:not([data-screen="menu"]) .corner > .theme-btn { display: none; }
+
+/* The song screen has no settings button (its own Sound menu holds the audio choices). */
+#s-player.music-mode #playerSettings { display: none !important; }
+
+/* Phones and narrow windows: the last thing played fills the top as a banner (the framed card at the side
+   has no room there, and in the light theme nothing else showed behind the title). */
+@media (max-width: 900px) {
+  #s-menu .home-cover { display: block; inset: 0; height: auto; aspect-ratio: auto; max-width: none; border-radius: 0; box-shadow: none; transform: none; background-position: center 30%; -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent 100%); mask-image: linear-gradient(to bottom, #000 40%, transparent 100%); }
+}
+
+/* Queue tab: a count beside its name, an add-to-queue button on search results, and a hint when it's empty. */
+.np-qcount { font-style: normal; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-inline-start: 6px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; font-weight: 600; line-height: 1; vertical-align: 1px; }
+.song-addq { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); transition: background var(--fast), color var(--fast), transform var(--fast); }
+.song-addq:hover { background: rgb(var(--fg-rgb) / 0.1); color: var(--text); }
+.song-addq:active { transform: scale(0.9); }
+.np-qempty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 36px 18px; color: var(--muted); }
+.np-qempty .ic { width: 30px; height: 30px; opacity: .7; }
+.np-qempty b { color: var(--text); font-weight: 500; }
+.np-qempty small { max-width: 300px; line-height: 1.5; }

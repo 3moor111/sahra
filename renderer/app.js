@@ -256,6 +256,9 @@ const App = {
     this.accounts = (await window.sahra.loadAccounts()) || [];
     this.bindShell();
     const corner = $('.corner');
+    // On the computer the light/dark button sits in the corner right beside the avatar, on its line
+    // (in the home bar it sat lower and further off). It shows on the start screen only.
+    if (!document.documentElement.classList.contains('android')) corner.insertBefore($('#themeBtn'), $('#profileBtn'));
     new ResizeObserver(() => document.documentElement.style.setProperty('--corner-w', corner.offsetWidth + 'px')).observe(corner);
     this.bindStart();
     this.bindAuth();
@@ -304,7 +307,7 @@ const App = {
   },
 
   // ---------- Navigation ----------
-  go(name, { replace } = {}) {
+  go(name, { replace, instant } = {}) {
     this.closeSavedPicker();
     if (name === this.screen) return;
     if (!replace && this.screen && this.screen !== 'auth') this.stack.push(this.screen);
@@ -321,6 +324,13 @@ const App = {
     // The player opens and closes with a straight cut, like other players: during an animated change the
     // whole page takes the mouse, so the player could not see it moving.
     // Leaving the player animates like any other screen change (the player is gone by then).
+    // The song screen opening or closing as a sheet: it moves by itself, so the page switch is a plain cut.
+    if (instant) {
+      $('#app').classList.add('no-screen-anim');
+      swap();
+      setTimeout(() => $('#app').classList.remove('no-screen-anim'), 50);
+      return;
+    }
     if (this.screen && name !== 'player' && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const vt = document.startViewTransition(swap);
       vt.ready.catch(() => {});
@@ -329,14 +339,14 @@ const App = {
     else swap();
   },
 
-  back() {
+  back({ instant } = {}) {
     // In Music, Back steps through the music pages (a playlist, an album, search) before it leaves Music.
     if (this.screen === 'music' && typeof Music !== 'undefined' && Music.back()) return;
     // A video played from a page with "Play video only": Back returns to that page.
     if (this.screen === 'player' && this.isFoundPlayback()) return this.stop();
     // The film/series details panel lives inside the IPTV screen: close it only when that screen is showing.
     if (this.screen === 'iptv' && !$('#detail').classList.contains('hidden')) return this.closeDetail();
-    this.go(this.stack.pop() || 'menu', { replace: true });
+    this.go(this.stack.pop() || 'menu', { replace: true, instant });
   },
 
   onEnter(name) {

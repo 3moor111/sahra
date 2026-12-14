@@ -18,6 +18,8 @@ Object.assign(I18N.ar, {
   'ml.voice': 'بحث بالصوت', 'ml.voicePrompt': 'قول اسم أغنية أو فنان', 'ml.voiceNone': 'البحث بالصوت مش متاح على الموبايل ده', 'ml.voicePlaying': 'بشغّل: {q}',
   'ml.quality': 'الجودة', 'ml.qualityNext': 'الجودة الجديدة هتبدأ من الأغنية الجاية', 'ml.q.high': 'عالية', 'ml.q.normal': 'عادية', 'ml.q.low': 'موفرة للنت',
   'ml.credits': 'صناع الأغنية', 'ml.noCredits': 'يوتيوب ميوزك معندوش أسماء صناع الأغنية دي.', 'ml.translate': 'ترجمة الكلمات', 'ml.fullLyrics': 'الكلمات بالشاشة كلها', 'ml.translating': 'بترجم الكلمات…', 'ml.translateError': 'معرفتش أترجم الكلمات دلوقتي.',
+  'ml.sound': 'الصوت', 'ml.audioOnly': 'صوت بس', 'ml.showVideo': 'اعرض الفيديو', 'ml.eq': 'المعادل', 'ml.xfade': 'الانتقال بين الأغاني', 'ml.gapless': 'من غير فواصل', 'ml.xfadeN': 'تداخل {n} ث',
+  'ml.queueTab': 'الطابور', 'ml.queueEmpty': 'مفيش أغاني في الطابور', 'ml.queueHint': 'من البحث دوس على زرار الطابور جنب أي أغنية، وهتشتغل بعد الحالية.',
   'ml.minimise': 'صغّر', 'ml.sleep': 'مؤقت النوم', 'ml.sleepOff': 'إيقاف المؤقت', 'ml.sleepMin': '{n} دقيقة', 'ml.sleepEnd': 'آخر الأغنية', 'ml.sleepSet': 'الموسيقى هتقف بعد {n} دقيقة', 'ml.sleepSetEnd': 'الموسيقى هتقف آخر الأغنية', 'ml.sleepDone': 'وقفت الموسيقى (مؤقت النوم)', 'ml.sleepLeft': 'باقي {n} دقيقة',
   'ml.shuffleOn': 'التشغيل العشوائي شغال', 'ml.shuffleOff': 'التشغيل العشوائي مقفول', 'ml.repeatAll': 'تكرار الكل', 'ml.repeatOne': 'تكرار الأغنية', 'ml.repeatOff': 'التكرار مقفول',
   'ml.volume': 'الصوت', 'ml.mute': 'كتم الصوت', 'ml.more': 'المزيد',
@@ -44,6 +46,8 @@ Object.assign(I18N.en, {
   'ml.voice': 'Voice search', 'ml.voicePrompt': 'Say a song or an artist', 'ml.voiceNone': 'Voice search isn\'t available on this phone', 'ml.voicePlaying': 'Playing: {q}',
   'ml.quality': 'Quality', 'ml.qualityNext': 'The new quality starts with the next song', 'ml.q.high': 'High', 'ml.q.normal': 'Normal', 'ml.q.low': 'Data saver',
   'ml.credits': 'Song credits', 'ml.noCredits': 'YouTube Music has no credits for this song.', 'ml.translate': 'Translate lyrics', 'ml.fullLyrics': 'Full-screen lyrics', 'ml.translating': 'Translating the lyrics…', 'ml.translateError': 'Couldn\'t translate the lyrics right now.',
+  'ml.sound': 'Sound', 'ml.audioOnly': 'Sound only', 'ml.showVideo': 'Show the video', 'ml.eq': 'Equalizer', 'ml.xfade': 'Between songs', 'ml.gapless': 'Gapless', 'ml.xfadeN': '{n}s crossfade',
+  'ml.queueTab': 'Queue', 'ml.queueEmpty': 'Your queue is empty', 'ml.queueHint': 'In search, tap the queue button beside any song and it plays after this one.',
   'ml.minimise': 'Minimise', 'ml.sleep': 'Sleep timer', 'ml.sleepOff': 'Turn off timer', 'ml.sleepMin': '{n} minutes', 'ml.sleepEnd': 'End of song', 'ml.sleepSet': 'Music stops in {n} minutes', 'ml.sleepSetEnd': 'Music stops at the end of this song', 'ml.sleepDone': 'Music stopped (sleep timer)', 'ml.sleepLeft': '{n} min left',
   'ml.shuffleOn': 'Shuffle on', 'ml.shuffleOff': 'Shuffle off', 'ml.repeatAll': 'Repeat all', 'ml.repeatOne': 'Repeat this song', 'ml.repeatOff': 'Repeat off',
   'ml.volume': 'Volume', 'ml.mute': 'Mute', 'ml.more': 'More',
@@ -383,12 +387,33 @@ const MusicMini = {
     this.next = el('button', { class: 'mm-btn', type: 'button', 'aria-label': 'Next', onclick: (e) => { e.stopPropagation(); Music.next(); } }, icon('i-next'));
     this.close = el('button', { class: 'mm-btn mm-close', type: 'button', 'aria-label': t('ml.stop'), title: t('ml.stop'), onclick: (e) => { e.stopPropagation(); App.stop(); } }, icon('i-x'));
     this.bar = el('span', { class: 'mm-bar' });
-    this.root = el('div', { class: 'mini-player glass hidden', role: 'button', tabindex: '0', 'aria-label': t('ml.open'), onclick: () => App.go('player'), onkeydown: (e) => { if (e.key === 'Enter' && e.target === this.root) App.go('player'); } },
+    this.root = el('div', { class: 'mini-player glass hidden', role: 'button', tabindex: '0', 'aria-label': t('ml.open'), onclick: () => { if (!this.dragged) SongSheet.open(); }, onkeydown: (e) => { if (e.key === 'Enter' && e.target === this.root) SongSheet.open(); } },
       this.art, el('div', { class: 'mm-text' }, this.title, this.artist), this.like, this.prev, this.play, this.next, this.close, this.bar);
-    // Swipe up opens the player.
-    let y0 = null;
-    this.root.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') y0 = e.clientY; });
-    this.root.addEventListener('pointerup', (e) => { if (y0 != null && y0 - e.clientY > 40) App.go('player'); y0 = null; });
+    // Pull it up with a finger and the song screen comes up with it (let go early and it drops back).
+    let y0 = null, x0 = 0, drag = null, last = null, prev = null;
+    this.root.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1 || e.target.closest('.mm-btn')) { y0 = null; return; }
+      y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; drag = null; this.dragged = false;
+      last = prev = { y: y0, t: Date.now() };
+    }, { passive: true });
+    this.root.addEventListener('touchmove', (e) => {
+      if (y0 == null) return;
+      const y = e.touches[0].clientY, dx = Math.abs(e.touches[0].clientX - x0);
+      prev = last; last = { y, t: Date.now() };
+      if (!drag) {
+        if (y0 - y > 8 && y0 - y > dx) { drag = SongSheet.dragFromMini(y0); this.dragged = true; }
+        else if (dx > 14 || y - y0 > 14) { y0 = null; return; }
+      }
+      if (drag) { e.preventDefault(); drag.move(y); }
+    }, { passive: false });
+    const end = () => {
+      if (y0 == null) return;
+      y0 = null;
+      if (drag) { const v = last && prev && last.t > prev.t ? (last.y - prev.y) / (last.t - prev.t) : 0; drag.end(last.y, v); drag = null; }
+      setTimeout(() => { this.dragged = false; }, 350);
+    };
+    this.root.addEventListener('touchend', end);
+    this.root.addEventListener('touchcancel', end);
     $('#app').append(this.root);
     new MutationObserver(() => this.sync(true)).observe($('#app'), { attributes: true, attributeFilter: ['data-screen'] });
     return this.root;

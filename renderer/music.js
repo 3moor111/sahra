@@ -1141,7 +1141,7 @@ const Music = {
     /* Artist/album cards first (the top hit for a name query), then the songs:
      * "ويجز" shows the Wegz artist card + his top songs, not an empty page. */
     if (cards.length) area.append(kind === 'all' ? this.shelf(t('music.searchTop'), cards) : el('div', { class: 'music-grid' }, cards.map((it, i) => this.card(it, i, cards))));
-    if (songs.length) area.append(el('ol', { class: 'song-list' }, songs.map((s, i) => this.songRow(s, i, () => this.play(songs, i)))));
+    if (songs.length) area.append(el('ol', { class: 'song-list' }, songs.map((s, i) => this.songRow(s, i, () => this.play(songs, i), false, null, { addQueue: true }))));
   },
 
   /* ---------- Voice ---------- */
@@ -1239,6 +1239,7 @@ const Music = {
         el('span', { class: 'song-art', style: s.art ? `background-image:url("${s.art.replace(/"/g, '%22')}")` : '' }, el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
         el('span', { class: 'song-text' }, el('b', {}, s.title), el('small', {}, liked ? icon('i-heart-fill', 'ic song-liked') : null, [s.artist, s.album].filter(Boolean).join(' · '))),
         el('span', { class: 'song-dur num' }, s.duration || '')),
+      ctx.addQueue ? el('button', { class: 'song-addq', type: 'button', 'aria-label': t('ml.addQueue'), title: t('ml.addQueue'), onclick: (e) => { e.stopPropagation(); this.addToQueue([s]); } }, icon('i-queue-add')) : null,
       ctx.menu === false ? null : el('button', { class: 'song-more', type: 'button', 'aria-label': t('ml.more'), title: t('ml.more'), onclick: (e) => { e.stopPropagation(); menu(); } }, icon('i-more')));
   },
 
@@ -1323,7 +1324,8 @@ const Music = {
     songs = songs.filter((s) => s?.videoId);
     if (!songs.length) return;
     if (Player.kind !== 'music' || !this.current) return this.play(songs, 0, { keep: songs.length > 1 });
-    this.queue.splice(this.index + 1, 0, ...songs);
+    // Songs you queue yourself are marked: they show in the Queue tab and play before the rest of the list.
+    this.queue.splice(this.index + 1, 0, ...songs.map((x) => ({ ...x, queued: true })));
     toast(t('ml.queuedNext'), 1600);
     this.queueChanged();
   },
@@ -1331,8 +1333,10 @@ const Music = {
     songs = songs.filter((s) => s?.videoId);
     if (!songs.length) return;
     if (Player.kind !== 'music' || !this.current) return this.play(songs, 0, { keep: true });
-    this.queue.push(...songs);
-    if (this.unshuffled) this.unshuffled.push(...songs);
+    // After the song now and the songs you queued before (in the order you add them), before the rest of the list.
+    let at = this.index + 1;
+    while (at < this.queue.length && this.queue[at].queued) at++;
+    this.queue.splice(at, 0, ...songs.map((x) => ({ ...x, queued: true })));
     toast(t('ml.queued'), 1600);
     this.queueChanged();
   },
@@ -1351,6 +1355,18 @@ const Music = {
     this.index = this.queue.indexOf(cur);
     this.queueChanged();
   },
+  /** The songs you queued yourself that haven't played yet. */
+  upQueued() { return this.queue.slice(this.index + 1).filter((x) => x.queued); },
+  /** Take out only the songs you queued yourself; the list carries on. */
+  clearQueued() {
+    const up = new Set(this.upQueued());
+    if (!up.size) return;
+    const cur = this.current;
+    this.queue = this.queue.filter((x) => !up.has(x));
+    this.index = Math.max(0, this.queue.indexOf(cur));
+    toast(t('ml.queueCleared'), 1600);
+    this.queueChanged();
+  },
   /** Clear what's coming up; the song playing now stays. */
   clearUpNext() {
     if (!this.current) return;
@@ -1365,7 +1381,8 @@ const Music = {
   /* ---------- Shuffle and repeat ---------- */
   /** A shuffled playlist reached its end: play the same list again in a new order (never other songs). */
   reshuffleList() {
-    const list = (this.unshuffled || this.queue).filter((x) => !MusicUI.isDisliked(x));
+    let list = (this.unshuffled || this.queue).filter((x) => !MusicUI.isDisliked(x) && !x.queued); // a queued song played once
+    if (!list.length) list = (this.unshuffled || this.queue).filter((x) => !MusicUI.isDisliked(x));
     if (!list.length) return;
     const last = this.current;
     let order = MusicLib.shuffled(list);
@@ -1379,13 +1396,14 @@ const Music = {
   },
   shuffleRest() {
     this.unshuffled = this.queue.slice();
+    const up = this.upQueued(); // the songs you queued keep their place right after the song now
     if (this.listMode) { // a playlist: the song now, then every other song of the list in a random order
       const cur = this.current;
-      this.queue = [cur, ...MusicLib.shuffled(this.queue.filter((x, k) => k !== this.index))];
+      this.queue = [cur, ...up, ...MusicLib.shuffled(this.queue.filter((x, k) => k !== this.index && !up.includes(x)))];
       this.index = 0;
       return;
     }
-    this.queue = [...this.queue.slice(0, this.index + 1), ...MusicLib.shuffled(this.queue.slice(this.index + 1))];
+    this.queue = [...this.queue.slice(0, this.index + 1), ...up, ...MusicLib.shuffled(this.queue.slice(this.index + 1).filter((x) => !up.includes(x)))];
   },
   setShuffle(on) {
     this.shuffle = !!on;
@@ -1395,7 +1413,10 @@ const Music = {
       else if (this.unshuffled) {
         const cur = this.current;
         const have = new Set(this.unshuffled);
-        this.queue = [...this.unshuffled.filter((s) => this.queue.includes(s)), ...this.queue.filter((s) => !have.has(s))];
+        const up = this.upQueued();
+        const base = [...this.unshuffled.filter((s) => this.queue.includes(s)), ...this.queue.filter((s) => !have.has(s))].filter((s) => !up.includes(s));
+        base.splice(base.indexOf(cur) + 1, 0, ...up);
+        this.queue = base;
         this.index = Math.max(0, this.queue.indexOf(cur));
         this.unshuffled = null;
       }
@@ -1449,7 +1470,20 @@ const Music = {
     if (this.index > 0) { this.change = -1; this.index--; this.start(); }
   },
 
-  jump(i) { if (App.canStart() && !this.guest()) { this.change = i < this.index ? -1 : 1; this.index = i; this.start(); } },
+  jump(i) {
+    if (!App.canStart() || this.guest()) return;
+    // Jumping ahead in the list doesn't use up the songs you queued: they move along and still play next.
+    if (i > this.index && this.queue[i] && !this.queue[i].queued) {
+      const skipped = this.queue.slice(this.index + 1, i).filter((x) => x.queued);
+      if (skipped.length) {
+        const target = this.queue[i];
+        this.queue = this.queue.filter((x) => !skipped.includes(x));
+        i = this.queue.indexOf(target);
+        this.queue.splice(i + 1, 0, ...skipped);
+      }
+    }
+    this.change = i < this.index ? -1 : 1; this.index = i; this.start();
+  },
 
   /** The same Google sign-in as the YouTube screen: one sign-in brings your liked songs, playlists and artists. */
   async signIn() {

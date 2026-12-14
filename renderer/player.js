@@ -876,6 +876,26 @@ class AudioEngine {
     this.normGain.gain.setTargetAtTime(Math.pow(10, db / 20), this.ctx.currentTime, 0.1);
   }
 
+  /** One menu for how the song sounds: sound only or with the video, quality, EQ, crossfade. */
+  soundMenu() {
+    const xfName = (n) => (n === 0 ? t('ml.gapless') : t('ml.xfadeN', { n }));
+    const pick = (title, list, cur, name, set) => Sheet.open({
+      title, items: list.map((v) => ({ label: name(v), on: v === cur, onclick: () => set(v) })),
+    });
+    const items = [
+      { icon: 'i-music', label: t('ml.audioOnly'), on: this.audioOnly, onclick: () => this.setAudioOnly(!this.audioOnly) },
+      !this.audioOnly ? { icon: 'i-tv', label: t('ml.showVideo'), on: this.root.classList.contains('show-video'), onclick: () => this.root.classList.toggle('show-video') } : null,
+      null,
+      { icon: 'i-sliders', label: t('ml.quality') + ': ' + t('ml.q.' + Music.quality()), onclick: () => pick(t('ml.quality'), ['high', 'normal', 'low'], Music.quality(), (q) => t('ml.q.' + q), (q) => { settings.set({ musicQuality: q }); toast(t('ml.qualityNext')); }) },
+    ];
+    if (this.audioOnly) {
+      items.push(
+        { icon: 'i-sliders', label: t('ml.eq') + ': ' + this.eqPreset, onclick: () => pick(t('ml.eq'), Object.keys(AUDIO_EQ_PRESETS), this.eqPreset, (p) => p, (p) => this.setEq(p)) },
+        { icon: 'i-sliders', label: t('ml.xfade') + ': ' + xfName(this.xfade), onclick: () => pick(t('ml.xfade'), [0, 1, 2, 3, 4, 5], this.xfade, xfName, (n) => this.setXfade(n)) });
+    }
+    Sheet.open({ title: t('ml.sound'), items: items.filter((it, i, a) => it || (i > 0 && a[i - 1])) });
+  }
+
   setEq(preset) {
     if (!AUDIO_EQ_PRESETS[preset]) return;
     this.eqPreset = preset;
@@ -1073,6 +1093,77 @@ class AudioEngine {
   }
 }
 
+/** The song screen moves like a sheet over the page it came from: while it is pulled down (or up from the
+ * mini player) that page shows behind it, and when it closes the page is simply there, with no second
+ * animation. */
+const SongSheet = {
+  peekEl: null,
+  sheet() { return $('#s-player .player'); },
+  /** Show the page under the song screen (the one Back returns to). */
+  peek() {
+    const name = App.stack[App.stack.length - 1] || 'menu';
+    const s = $('#s-' + name);
+    if (!s || s.classList.contains('active') || s === this.peekEl) return;
+    this.unpeek();
+    s.classList.add('peek');
+    this.peekEl = s;
+  },
+  unpeek() { this.peekEl?.classList.remove('peek'); this.peekEl = null; },
+  /** Slide the sheet to `y` (px, or a CSS length) with the closing/opening curve; then `done`. */
+  slide(y, done, ms = 260) {
+    const sh = this.sheet();
+    if (!sh) return done?.();
+    sh.classList.remove('np-dragging');
+    sh.classList.add('np-leaving');
+    sh.style.transitionDuration = ms + 'ms';
+    sh.style.transform = typeof y === 'number' ? `translateY(${y}px)` : y;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => { sh.classList.remove('np-leaving'); sh.style.transitionDuration = ''; done?.(); }, ms);
+  },
+  reset() { const sh = this.sheet(); if (sh) { sh.style.transform = ''; sh.style.opacity = ''; sh.classList.remove('np-dragging', 'np-leaving', 'np-closing'); } },
+  /** Close the song screen into the mini player (music keeps playing). */
+  close() {
+    const sh = this.sheet();
+    if (!sh || sh.classList.contains('np-closing') || App.screen !== 'player') return;
+    this.peek();
+    sh.classList.add('np-closing');
+    this.slide('translateY(100%)', () => {
+      App.back({ instant: true });
+      this.reset();
+      this.unpeek();
+    }, 240);
+  },
+  /** Open the song screen from the mini player: it rises from the bottom over the page. */
+  open() {
+    if (App.screen === 'player' || Player.kind !== 'music') return;
+    App.go('player', { instant: true });
+    this.peek();
+    const sh = this.sheet();
+    if (!sh || matchMedia('(prefers-reduced-motion: reduce)').matches) return this.unpeek();
+    sh.style.transition = 'none';
+    sh.style.transform = 'translateY(100%)';
+    void sh.offsetHeight;
+    sh.style.transition = '';
+    this.slide('translateY(0px)', () => { this.reset(); this.unpeek(); }, 300);
+  },
+  /** The mini player pulled up with a finger: the song screen follows it. Returns handlers for the drag. */
+  dragFromMini(startY) {
+    App.go('player', { instant: true });
+    this.peek();
+    const sh = this.sheet();
+    const h = innerHeight;
+    if (sh) { sh.style.transition = 'none'; sh.classList.add('np-dragging'); sh.style.transform = `translateY(${h}px)`; void sh.offsetHeight; sh.style.transition = ''; }
+    return {
+      move: (y) => { if (sh) sh.style.transform = `translateY(${Math.max(0, h - (startY - y) - 70)}px)`; },
+      end: (y, v) => {
+        const pulled = startY - y;
+        if (pulled > h * 0.22 || v < -0.45) this.slide('translateY(0px)', () => { this.reset(); this.unpeek(); }, 240);
+        else this.slide(`translateY(${h}px)`, () => { App.back({ instant: true }); this.reset(); this.unpeek(); }, 220);
+      },
+    };
+  },
+};
+
 class MusicAdapter {
   constructor(stage, { source }) {
     this.src = source;
@@ -1106,7 +1197,8 @@ class MusicAdapter {
     this.panel = el('div', { class: 'np-panel' });
     this.tabs = el('div', { class: 'seg' },
       el('button', { class: 'tab active', type: 'button', 'data-t': 'lyrics', onclick: () => this.showTab('lyrics') }, 'Lyrics'),
-      el('button', { class: 'tab', type: 'button', 'data-t': 'queue', onclick: () => this.showTab('queue') }, 'Up next'));
+      el('button', { class: 'tab', type: 'button', 'data-t': 'next', onclick: () => this.showTab('next') }, t('ml.upNext')),
+      el('button', { class: 'tab', type: 'button', 'data-t': 'queue', onclick: () => this.showTab('queue') }, t('ml.queueTab'), this.qCount = el('i', { class: 'np-qcount hidden' })));
     const videoBtn = el('button', { class: 'btn btn-glass btn-sm' + (this.audioOnly ? ' hidden' : ''), type: 'button', onclick: () => { this.root.classList.toggle('show-video'); videoBtn.classList.toggle('on'); } }, 'Video');
     this.videoBtn = videoBtn;
     this.audioBtn = el('button', { class: 'btn btn-glass btn-sm' + (this.audioOnly ? ' on' : ''), type: 'button', 'aria-pressed': String(this.audioOnly), title: 'Play audio only, without the video', onclick: () => this.setAudioOnly(!this.audioOnly) }, 'Audio only');
@@ -1134,6 +1226,8 @@ class MusicAdapter {
     this.volRange = el('input', { class: 'np-vol', type: 'range', min: 0, max: 100, value: Math.round(Music.effVolume() * 100), 'aria-label': t('ml.volume'),
       oninput: (e) => { Music.setVolume(e.target.value / 100); this.syncModes(); } });
     this.volBox = el('div', { class: 'np-volbox' }, this.volBtn, this.volRange);
+    // Sound only, the video, quality, EQ and crossfade live in one menu (they used to be white boxes on the card).
+    this.soundBtn = act('np-soundbtn', 'i-sliders', t('ml.sound'), () => this.soundMenu());
     this.root.append(this.bg,
       el('div', { class: 'np-main' },
         el('div', { class: 'np-left' },
@@ -1147,8 +1241,7 @@ class MusicAdapter {
             el('button', { class: 'np-skip', type: 'button', 'aria-label': 'Next', onclick: () => Music.next() }, icon('i-next')),
             this.repBtn),
           el('div', { class: 'np-actions' },
-            this.likeBtn, this.dislikeBtn, this.addBtn, this.sleepBtn, this.volBox, this.moreBtn, videoBtn, this.audioBtn),
-          this.audioRow),
+            this.likeBtn, this.dislikeBtn, this.addBtn, this.sleepBtn, this.volBox, this.soundBtn, this.moreBtn)),
         el('div', { class: 'np-right glass' }, this.tabs, this.panel)));
     stage.append(this.root);
     this.animateIn(source);
@@ -1199,6 +1292,26 @@ class MusicAdapter {
     // Rebuild the adapter for the same song with the other engine (restarts the song), with no movement.
     Music.change = 'same';
     Music.start();
+  }
+
+  /** One menu for how the song sounds: sound only or with the video, quality, EQ, crossfade. */
+  soundMenu() {
+    const xfName = (n) => (n === 0 ? t('ml.gapless') : t('ml.xfadeN', { n }));
+    const pick = (title, list, cur, name, set) => Sheet.open({
+      title, items: list.map((v) => ({ label: name(v), on: v === cur, onclick: () => set(v) })),
+    });
+    const items = [
+      { icon: 'i-music', label: t('ml.audioOnly'), on: this.audioOnly, onclick: () => this.setAudioOnly(!this.audioOnly) },
+      !this.audioOnly ? { icon: 'i-tv', label: t('ml.showVideo'), on: this.root.classList.contains('show-video'), onclick: () => this.root.classList.toggle('show-video') } : null,
+      null,
+      { icon: 'i-sliders', label: t('ml.quality') + ': ' + t('ml.q.' + Music.quality()), onclick: () => pick(t('ml.quality'), ['high', 'normal', 'low'], Music.quality(), (q) => t('ml.q.' + q), (q) => { settings.set({ musicQuality: q }); toast(t('ml.qualityNext')); }) },
+    ];
+    if (this.audioOnly) {
+      items.push(
+        { icon: 'i-sliders', label: t('ml.eq') + ': ' + this.eqPreset, onclick: () => pick(t('ml.eq'), Object.keys(AUDIO_EQ_PRESETS), this.eqPreset, (p) => p, (p) => this.setEq(p)) },
+        { icon: 'i-sliders', label: t('ml.xfade') + ': ' + xfName(this.xfade), onclick: () => pick(t('ml.xfade'), [0, 1, 2, 3, 4, 5], this.xfade, xfName, (n) => this.setXfade(n)) });
+    }
+    Sheet.open({ title: t('ml.sound'), items: items.filter((it, i, a) => it || (i > 0 && a[i - 1])) });
   }
 
   setEq(preset) {
@@ -1348,7 +1461,6 @@ class MusicAdapter {
     const reset = () => {
       sheet.classList.remove('np-dragging');
       sheet.style.transform = '';
-      sheet.style.opacity = '';
       this.cover.style.transform = '';
       this.cover.style.transition = '';
     };
@@ -1376,6 +1488,7 @@ class MusicAdapter {
           dragging = true;
           start.y = p.clientY; // follow from here, with no jump
           sheet.classList.add('np-dragging');
+          SongSheet.peek(); // the page under the song shows through as it comes down
         } else if (start.onCover && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.3) {
           swiping = true;
           start.x = p.clientX;
@@ -1386,7 +1499,6 @@ class MusicAdapter {
         e.preventDefault(); // the page under the finger must not scroll or pull to refresh
         const d = Math.max(0, p.clientY - start.y);
         sheet.style.transform = `translateY(${d}px)`;
-        sheet.style.opacity = String(Math.max(0.55, 1 - d / 900));
       } else if (swiping) {
         e.preventDefault();
         const d = p.clientX - start.x;
@@ -1420,33 +1532,15 @@ class MusicAdapter {
       dragging = false;
       swallowClick();
       if (dy > 110 || (v > 0.45 && dy > 30)) this.minimise();
-      else {
-        sheet.classList.remove('np-dragging');
-        sheet.classList.add('np-leaving');
-        sheet.style.transform = '';
-        sheet.style.opacity = '';
-        setTimeout(() => sheet.classList.remove('np-leaving'), 260);
-      }
+      else SongSheet.slide('translateY(0px)', () => { SongSheet.reset(); SongSheet.unpeek(); }, 220);
     };
     root.addEventListener('touchend', end);
     root.addEventListener('touchcancel', end);
   }
 
   /** Make the song screen small: it slides down and the music keeps playing in the mini player. */
-  minimise() {
-    const sheet = this.root.closest('.player') || this.root;
-    if (sheet.classList.contains('np-closing')) return;
-    sheet.classList.remove('np-dragging');
-    sheet.classList.add('np-leaving', 'np-closing');
-    sheet.style.transform = 'translateY(100%)';
-    sheet.style.opacity = '0.4';
-    setTimeout(() => {
-      if (App.screen === 'player' && Player.adapter === this) App.back();
-      sheet.classList.remove('np-leaving', 'np-closing');
-      sheet.style.transform = '';
-      sheet.style.opacity = '';
-    }, 230);
-  }
+  minimise() { SongSheet.close(); }
+
 
   // Our own buttons: the page script mutes its echo for 700ms, so report to the room here.
   toggle() {
@@ -1609,13 +1703,30 @@ class MusicAdapter {
   }
 
   renderQueue() {
-    if (this.tab !== 'queue') return;
+    const up = Music.upQueued();
+    if (this.qCount) { this.qCount.textContent = up.length ? String(up.length) : ''; this.qCount.classList.toggle('hidden', !up.length); }
+    if (this.tab !== 'queue' && this.tab !== 'next') return;
     const leading = !Room.inRoom || Room.isOwner || Room.source?.kind !== 'music';
     if (!leading) return this.panel.replaceChildren(el('p', { class: 'np-note' }, `${Room.nameOf(Room.source?.ownerId)} is choosing the music. You'll hear each song as it starts.`));
-    const items = Music.queue.map((s, i) => Music.songRow(s, i, () => Music.jump(i), i === Music.index, null, { queueIndex: i, drag: i !== Music.index }));
+    if (this.tab === 'queue') {
+      // Only the songs you queued yourself, in the order they will play, right after the song now.
+      const upSet = new Set(up);
+      const at = Music.queue.map((s, i) => i).filter((i) => i > Music.index && upSet.has(Music.queue[i]));
+      if (!at.length) return this.panel.replaceChildren(el('div', { class: 'np-qempty' }, icon('i-queue-add'), el('b', {}, t('ml.queueEmpty')), el('small', {}, t('ml.queueHint'))));
+      const qlist = el('ol', { class: 'song-list compact np-queue' }, at.map((i, n) => Music.songRow(Music.queue[i], n, () => Music.jump(i), false, null, { queueIndex: i, drag: true })));
+      makeSortable(qlist, (from, to) => Music.move(at[from], at[to]));
+      return this.panel.replaceChildren(
+        el('div', { class: 'np-queue-tools' },
+          el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => Music.clearQueued() }, icon('i-x'), t('ml.clearQueue'))),
+        qlist);
+    }
+    // Up next: the list you're playing (the songs you queued are in the Queue tab).
+    const upSet = new Set(up);
+    const at = Music.queue.map((s, i) => i).filter((i) => !(i > Music.index && upSet.has(Music.queue[i])));
+    const items = at.map((i, n) => Music.songRow(Music.queue[i], n, () => Music.jump(i), i === Music.index, null, { queueIndex: i, drag: i !== Music.index }));
     if (!items.length) return this.panel.replaceChildren(el('p', { class: 'np-note' }, 'Nothing queued.'));
     const list = el('ol', { class: 'song-list compact np-queue' }, items);
-    makeSortable(list, (from, to) => Music.move(from, to));
+    makeSortable(list, (from, to) => Music.move(at[from], at[to]));
     this.panel.replaceChildren(
       el('div', { class: 'np-queue-tools' },
         el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => MusicUI.newPlaylist(Music.queue) }, icon('i-playlist-add'), t('ml.saveQueue')),
@@ -1844,7 +1955,7 @@ document.addEventListener('keydown', (e) => {
   if (k === 's') { done(); Music.setShuffle(!Music.shuffle); return a.syncModes(); }
   if (k === 'r') { done(); Music.cycleRepeat(); return a.syncModes(); }
   if (k === 'm') { done(); Music.toggleMute(); return a.syncModes(); }
-  if (k === 'q') { done(); return a.showTab(a.tab === 'queue' ? 'lyrics' : 'queue'); }
+  if (k === 'q') { done(); return a.showTab(a.tab === 'next' ? 'lyrics' : 'next'); }
 }, true);
 
 /** Preview build only: a clock in place of the YouTube Music webview. */
