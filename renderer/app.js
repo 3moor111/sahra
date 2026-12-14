@@ -537,75 +537,221 @@ const App = {
     return h.source?.site ? h.source.site : h.source?.yt ? 'YouTube' : { iptv: 'IPTV', youtube: 'YouTube', music: t('card.musicT'), web: t('card.linkT') }[h.kind] || t('card.fileT');
   },
 
-  /** Start screen hero: the last thing watched fills the top like a film poster, with Continue under its title.
-   *  A wide picture covers the top; a tall one (a poster) stands at the side over a soft copy of itself.
-   *  With nothing watched yet, the greeting takes its place over the playlist backdrop. */
+  /** Start screen hero: slides that take turns. The first is the last thing watched (with Continue),
+   *  then picks of different kinds: a trending film, a trending series, one of the most played singers
+   *  in Egypt and a trending video. With nothing watched yet the picks alone take turns; with nothing
+   *  at all (no connection), the greeting stays as the headline. */
   renderHomeFeature() {
     const lang = settings.get().lang;
     const h = HistoryCore.visible(Account.history)[0];
     const img = h ? h.source?.image || h.source?.art || '' : '';
     const pct = h?.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
     const sig = JSON.stringify([lang, h?.key, h?.title, img, Math.round(pct), this.iptv?.acc.id || '', this.iptvReady === this.iptv?.acc.id]);
-    if (sig === this.featSig) return;
-    const sameTitle = this.featKey && h && this.featKey === HistoryCore.groupKey(h);
-    this.featSig = sig;
-    this.featKey = h ? HistoryCore.groupKey(h) : null;
-    const hero = $('#homeHero'), feat = $('#homeFeature'), slot = $('#homeResume'), art = $('#homeArt'), cover = $('#homeCover');
-    hero.classList.toggle('empty', !h);
-    if (!sameTitle) { art.classList.remove('on', 'wide', 'tall', 'soft'); cover?.classList.remove('on'); }
-    if (!h) { feat.replaceChildren(); slot.replaceChildren(); return; }
-    // A film or a series gets its scene across the screen. A song, a video, a channel or a page has a picture
-    // made for a small card (album art, a thumbnail with words on it): it stands framed at the end side, and
-    // only a dark blur of it fills the back, so the screen keeps its look.
+    if (sig !== this.featSig) {
+      const sameTitle = this.featKey && h && this.featKey === HistoryCore.groupKey(h);
+      this.featSig = sig;
+      this.featKey = h ? HistoryCore.groupKey(h) : null;
+      this.lastSlide = h ? this.slideLast(h, img, pct, lang) : null;
+      const onLast = (this.slideAt || 0) === 0 && this.slideList()[0]?.id === 'last';
+      if (!this.slideList().length) this.showSlide(-1);
+      else if (onLast || !this.slidesShown) this.showSlide(0, { keepArt: sameTitle });
+      else this.drawDots();
+    }
+    if (!this.picksAt || Date.now() - this.picksAt > 30 * 60 * 1000 || this.picksLang !== lang) this.loadPicks(lang);
+    this.slideTimer();
+  },
+
+  slideList() { return [this.lastSlide, ...(this.picks || [])].filter(Boolean); },
+
+  /** The last thing watched, as the first slide. */
+  slideLast(h, img, pct, lang) {
     const s = h.source || {};
+    // A film or a series gets its scene across the screen; a song, a video, a channel or a page has its
+    // picture big and sharp at the end side, fading under the title.
     const media = !(h.kind === 'iptv' && !s.live && ['movies', 'episode', 'series'].includes(s.streamType));
-    hero.classList.toggle('is-media', media);
-    const name = HistoryCore.displayTitle(h, lang);
-    feat.replaceChildren(
-      el('h2', { class: 'home-title', title: name }, name),
-      el('p', { class: 'home-meta' }, el('span', { class: 'home-by' }, (h.kind === 'music' || h.source?.kind === 'music') && h.source?.artist ? h.source.artist : this.sourceLabel(h)),
-        pct ? el('i', { class: 'home-bar', 'aria-hidden': 'true' }, el('i', { style: `width:${pct}%` })) : null,
-        pct ? el('span', { class: 'home-pct' }, `${Math.round(pct)}%`) : null));
-    slot.replaceChildren(el('button', { class: 'btn btn-primary btn-lg home-resume', type: 'button', onclick: () => this.resume(h) }, icon('i-play'), t('home.resume')));
-    // The picture behind it: a wide scene of the title when the playlist or TMDB has one (sharp, full width),
-    // else its own picture; a tall poster stands sharp at the end side and fades into the screen.
-    const size = (url) => new Promise((done) => {
-      if (!url) return done(null);
-      const p = new Image();
-      p.onload = () => done({ w: p.naturalWidth, h: p.naturalHeight });
-      p.onerror = () => done(null);
-      p.src = url;
-    });
-    const show = (url, wide) => {
-      if (this.featSig !== sig) return; // something newer took the hero meanwhile
-      art.style.setProperty('--feat-img', `url("${url.replace(/"/g, '%22')}")`);
-      art.classList.remove('soft');
-      cover?.classList.remove('on');
-      art.classList.add('on');
-      art.classList.toggle('wide', wide);
-      art.classList.toggle('tall', !wide);
+    return {
+      id: 'last', media,
+      title: HistoryCore.displayTitle(h, lang),
+      by: (h.kind === 'music' || s.kind === 'music') && s.artist ? s.artist : this.sourceLabel(h),
+      pct,
+      button: { label: t('home.resume'), run: () => this.resume(h) },
+      pic: async () => {
+        if (media) {
+          const big = Home.bigArt(img);
+          const url = (big !== img && await Home.size(big)) ? big : (await Home.size(img)) ? img : '';
+          return url ? { url, mode: 'side' } : null;
+        }
+        const scene = await this.featureBackdrop(h).catch(() => '');
+        if (scene && await Home.size(scene)) return { url: scene, mode: 'wide' };
+        const d = await Home.size(img);
+        return d ? { url: img, mode: d.w >= d.h * 1.3 ? 'wide' : 'tall' } : null;
+      },
     };
-    if (media) {
-      (async () => {
-        const dims = await size(img);
-        if (this.featSig !== sig || !dims) return;
-        const music = s.kind === 'music' || h.kind === 'music';
-        const ratio = music ? '1 / 1' : s.yt || h.kind === 'youtube' || dims.w >= dims.h * 1.3 ? '16 / 9' : dims.h > dims.w * 1.2 ? '2 / 3' : '1 / 1';
-        const url = `url("${img.replace(/"/g, '%22')}")`;
-        art.style.setProperty('--feat-img', url);
-        art.classList.remove('wide', 'tall');
-        art.classList.add('on', 'soft');
-        if (cover) { cover.style.setProperty('--cover-img', url); cover.style.setProperty('--cover-ar', ratio); cover.classList.add('on'); }
-      })();
+  },
+
+  /** Picks of different kinds for the slides, each on its own so one failing never takes the others. */
+  async loadPicks(lang) {
+    if (this.picksBusy) return;
+    this.picksBusy = true;
+    this.picksLang = lang;
+    const tl = lang === 'ar' ? 'ar' : 'en';
+    const go = (fn) => { if (this.screen !== 'iptv') this.go('iptv'); fn(); };
+    const tmdbPick = async (kind) => {
+      if (!Ratings.tmdbReady()) return null;
+      const items = ((await Ratings.fetchTrending(kind, tl).catch(() => null)) || []).filter((x) => x.backdrop);
+      if (!items.length) return null;
+      // A title that is in the playlist comes first, so the button plays it straight away.
+      let tm = items[0];
+      if (this.iptv) for (const x of items.slice(0, 8)) { if (await this.findInPlaylist(kind, x).catch(() => null)) { tm = x; break; } }
+      return {
+        id: kind, media: false, title: tm.title,
+        by: t(kind === 'series' ? 'home.pickSeries' : 'home.pickFilm'),
+        button: { label: t('home.watch'), run: () => go(() => this.openTrending({ kind: tm.kind, name: tm.title, tm })) },
+        pic: async () => (await Home.size(Home.tmdbBig(tm.backdrop)) ? { url: Home.tmdbBig(tm.backdrop), mode: 'wide' } : { url: tm.backdrop, mode: 'wide' }),
+      };
+    };
+    const ytmPicks = async () => {
+      if (typeof YTM === 'undefined') return [];
+      let charts = await YTM.charts('EG').catch(() => null);
+      if (!charts?.artists?.length && !charts?.top?.length) charts = await YTM.charts().catch(() => null);
+      const out = [];
+      const top = charts?.artists?.[0];
+      if (top) {
+        const d = await YTM.detail(top.browseId).catch(() => null);
+        const all = (d?.songs || []).filter((x) => x.videoId);
+        if (all.length) {
+          const play = (i) => Music.play(all, i, { keep: true });
+          out.push({
+            id: 'singer', media: true, title: d.title || top.title, by: t('home.pickSinger'),
+            extra: () => el('div', { class: 'home-songs' }, all.slice(0, 4).map((x, i) => el('button', { class: 'home-song', type: 'button', onclick: () => play(i), onpointerdown: () => AudioStreams?.warm?.(x.videoId) },
+              el('span', { class: 'home-song-art', style: x.art ? `background-image:url("${x.art.replace(/"/g, '%22')}")` : '' }), el('span', { class: 'home-song-t' }, x.title)))),
+            button: { label: t('home.listen'), run: () => play(0) },
+            pic: async () => {
+              const url = Home.bigArt(d.art || top.art || '');
+              const sz = await Home.size(url);
+              return sz ? { url, mode: sz.w >= sz.h * 1.3 ? 'wide' : 'side' } : null;
+            },
+          });
+        }
+      }
+      const singer = (out[0]?.title || '').toLowerCase();
+      const v = (charts?.top || []).find((x) => x.videoId && !(x.artist || '').toLowerCase().includes(singer || '\u0000'));
+      if (v) {
+        out.push({
+          id: 'video', media: true, title: v.title, by: t('home.pickVideo') + (v.artist ? ' · ' + v.artist : ''),
+          button: { label: t('home.play'), run: () => YouTube.play({ videoId: v.videoId, title: v.title, thumb: v.art }) },
+          pic: async () => {
+            for (const q of ['maxresdefault', 'sddefault', 'hqdefault']) {
+              const url = `https://i.ytimg.com/vi/${encodeURIComponent(v.videoId)}/${q}.jpg`;
+              const sz = await Home.size(url);
+              if (sz && sz.w > 130) return { url, mode: 'wide' };
+            }
+            return null;
+          },
+        });
+      }
+      return out;
+    };
+    try {
+      const [film, series, music] = await Promise.all([tmdbPick('movies').catch(() => null), tmdbPick('series').catch(() => null), ytmPicks().catch(() => [])]);
+      const last = (this.lastSlide?.title || '').toLowerCase();
+      this.picks = [film, series, ...music].filter((x) => x && x.title.toLowerCase() !== last);
+      this.picksAt = Date.now();
+    } finally { this.picksBusy = false; }
+    if (!this.slidesShown && this.slideList().length) this.showSlide(0);
+    else this.drawDots();
+    this.slideTimer();
+  },
+
+  /** Show slide i (wraps around); -1 clears the hero back to the greeting. */
+  showSlide(i, { keepArt } = {}) {
+    const hero = $('#homeHero'), feat = $('#homeFeature'), slot = $('#homeResume'), art = $('#homeArt');
+    if (!hero) return;
+    const list = this.slideList();
+    if (i < 0 || !list.length) {
+      this.slidesShown = false;
+      hero.classList.add('empty'); hero.classList.remove('is-media');
+      feat.replaceChildren(); slot.replaceChildren(); art.classList.remove('on', 'wide', 'tall', 'soft', 'side');
+      this.drawDots();
       return;
     }
-    (async () => {
-      const scene = await this.featureBackdrop(h).catch(() => '');
-      if (this.featSig !== sig) return;
-      if (scene && await size(scene)) return show(scene, true);
-      const dims = await size(img);
-      if (dims) show(img, dims.w >= dims.h * 1.3);
-    })();
+    const n = ((i % list.length) + list.length) % list.length;
+    const sl = list[n];
+    this.slideAt = n;
+    this.slidesShown = true;
+    const tok = this.slideTok = (this.slideTok || 0) + 1;
+    const fill = () => {
+      if (tok !== this.slideTok) return;
+      hero.classList.remove('empty');
+      hero.classList.toggle('is-media', !!sl.media);
+      feat.replaceChildren(
+        el('h2', { class: 'home-title', title: sl.title }, sl.title),
+        el('p', { class: 'home-meta' }, el('span', { class: 'home-by' }, sl.by || ''),
+          sl.pct ? el('i', { class: 'home-bar', 'aria-hidden': 'true' }, el('i', { style: `width:${sl.pct}%` })) : null,
+          sl.pct ? el('span', { class: 'home-pct' }, `${Math.round(sl.pct)}%`) : null),
+        sl.extra ? sl.extra() : null);
+      slot.replaceChildren(el('button', { class: 'btn btn-primary btn-lg home-resume', type: 'button', onclick: sl.button.run }, icon('i-play'), sl.button.label));
+      hero.classList.remove('slide-out');
+      this.drawDots();
+    };
+    // The words fade and the picture changes under them, so one slide never jumps into the next.
+    const swapping = feat.childElementCount && !keepArt;
+    if (swapping) { hero.classList.add('slide-out'); setTimeout(fill, 220); } else fill();
+    if (!keepArt) art.classList.remove('on');
+    sl.pic().catch(() => null).then((p) => {
+      if (tok !== this.slideTok) return;
+      if (!p) { art.classList.remove('on'); return; }
+      setTimeout(() => {
+        if (tok !== this.slideTok) return;
+        art.style.setProperty('--feat-img', `url("${p.url.replace(/"/g, '%22')}")`);
+        art.classList.remove('wide', 'tall', 'soft', 'side');
+        art.classList.add('on', p.mode);
+      }, keepArt ? 0 : 260);
+    });
+  },
+
+  /** The dots and arrows under the hero; one dot per slide. */
+  drawDots() {
+    const hero = $('#homeHero');
+    if (!hero) return;
+    let nav = $('#homeSlides');
+    const list = this.slideList();
+    if (!nav) {
+      nav = el('div', { class: 'home-slides', id: 'homeSlides' });
+      hero.append(nav);
+      hero.addEventListener('pointerenter', () => { this.slideHold = true; });
+      hero.addEventListener('pointerleave', () => { this.slideHold = false; this.slideTimer(true); });
+      // Phones: a sideways swipe on the top moves to the next or previous slide.
+      let sx = null, sy = null;
+      hero.addEventListener('touchstart', (e) => { const p = e.touches[0]; sx = p.clientX; sy = p.clientY; }, { passive: true });
+      hero.addEventListener('touchend', (e) => {
+        if (sx == null) return;
+        const p = e.changedTouches[0], dx = p.clientX - sx, dy = p.clientY - sy;
+        sx = null;
+        if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5 || this.slideList().length < 2) return;
+        const fwd = (dx < 0) !== (document.dir === 'rtl');
+        this.showSlide((this.slideAt || 0) + (fwd ? 1 : -1));
+        this.slideTimer(true);
+      }, { passive: true });
+    }
+    if (list.length < 2 || !this.slidesShown) { nav.replaceChildren(); return; }
+    const step = (d) => { this.showSlide((this.slideAt || 0) + d); this.slideTimer(true); };
+    const rtl = document.dir === 'rtl';
+    nav.replaceChildren(
+      el('button', { class: 'home-slide-arrow prev', type: 'button', 'aria-label': t('home.prevSlide'), onclick: () => step(-1) }, icon(rtl ? 'i-chevron' : 'i-back')),
+      ...list.map((x, k) => el('button', { class: 'home-dot' + (k === this.slideAt ? ' on' : ''), type: 'button', 'aria-label': x.title, 'aria-current': k === this.slideAt ? 'true' : null, onclick: () => { this.showSlide(k); this.slideTimer(true); } })),
+      el('button', { class: 'home-slide-arrow next', type: 'button', 'aria-label': t('home.nextSlide'), onclick: () => step(1) }, icon(rtl ? 'i-back' : 'i-chevron')));
+  },
+
+  /** Every 8 seconds the next slide, while the start screen shows and the pointer is not on the hero. */
+  slideTimer(restart) {
+    if (restart) { clearInterval(this.slideInt); this.slideInt = null; }
+    if (this.slideInt) return;
+    this.slideInt = setInterval(() => {
+      if (this.screen !== 'menu' || document.hidden || this.slideHold || this.slideList().length < 2) return;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      this.showSlide((this.slideAt || 0) + 1);
+    }, 8000);
   },
 
   /** A wide scene for a title on the start screen: the playlist's own backdrop (Xtream has one for most
@@ -2435,4 +2581,66 @@ const App = {
   },
 };
 
+/* The largest copy of a song's or a video's picture that its site offers, for the top of the start screen. */
+const Home = {
+  /** { w, h } of a picture once it loads, or null. */
+  size(url) {
+    return new Promise((done) => {
+      if (!url) return done(null);
+      const p = new Image();
+      p.onload = () => done({ w: p.naturalWidth, h: p.naturalHeight });
+      p.onerror = () => done(null);
+      p.src = url;
+    });
+  },
+  /** TMDB's backdrop at full size instead of w500, sharp across a wide screen. */
+  tmdbBig(url) { return (url || '').replace('/t/p/w500/', '/t/p/w1280/'); },
+  bigArt(url) {
+    if (!url) return url;
+    // YouTube Music / Google pictures: =w120-h120-... asks for a size; ask for a big one.
+    if (/googleusercontent\.com|ggpht\.com/.test(url)) return url.replace(/=w\d+-h\d+[^/?#]*$/, '=w1200-h1200-l90-rj').replace(/=s\d+[^/?#]*$/, '=s1200');
+    // YouTube thumbnails: the HD one (it exists for nearly every video; the caller falls back if not).
+    if (/i\.ytimg\.com\/vi\//.test(url)) return url.replace(/\/(default|mqdefault|hqdefault|sddefault)\.jpg.*$/, '/maxresdefault.jpg');
+    return url;
+  },
+};
+
+/* Arrows on the home screen's rows (Continue watching, Suggested): a round button at each end scrolls the
+ * row by about a screen, so the last items are in reach with a mouse. Each shows only when there is more
+ * that way, and only with a mouse (on a phone the finger scrolls). Works right to left too. */
 App.init();
+
+const RowArrows = {
+  wire(row) {
+    if (row.dataset.arrows || !row.parentNode) return;
+    row.dataset.arrows = '1';
+    const wrap = el('div', { class: 'row-scroll' });
+    row.replaceWith(wrap);
+    const step = (dir) => {
+      const rtl = getComputedStyle(row).direction === 'rtl';
+      row.scrollBy({ left: dir * (rtl ? -1 : 1) * Math.max(240, row.clientWidth * 0.85), behavior: 'smooth' });
+    };
+    const prev = el('button', { class: 'row-arrow prev', type: 'button', tabindex: '-1', 'aria-label': document.documentElement.lang === 'ar' ? 'السابق' : 'Previous', onclick: () => step(-1) }, icon('i-chevron'));
+    const next = el('button', { class: 'row-arrow next', type: 'button', tabindex: '-1', 'aria-label': document.documentElement.lang === 'ar' ? 'التالي' : 'Next', onclick: () => step(1) }, icon('i-chevron'));
+    wrap.append(prev, row, next);
+    const sync = () => {
+      const pos = Math.abs(row.scrollLeft), room = row.scrollWidth - row.clientWidth;
+      prev.classList.toggle('on', pos > 4);
+      next.classList.toggle('on', room - pos > 4);
+      wrap.classList.toggle('at-end', room - pos <= 4);
+    };
+    row.addEventListener('scroll', sync, { passive: true });
+    new ResizeObserver(sync).observe(row);
+    new MutationObserver(sync).observe(row, { childList: true });
+    requestAnimationFrame(sync);
+  },
+  start() {
+    const root = document.getElementById('s-menu');
+    if (!root) return;
+    const scan = () => root.querySelectorAll('.cw-row:not([data-arrows])').forEach((r) => this.wire(r));
+    new MutationObserver(scan).observe(root, { childList: true, subtree: true });
+    scan();
+  },
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => RowArrows.start());
+else RowArrows.start();

@@ -105,11 +105,12 @@ const YTM = {
     })).filter((s) => s.items.length);
   },
 
-  async home() {
-    if (this.cache.has('home')) return this.cache.get('home');
-    const data = await this.call('browse', { browseId: 'FEmusic_home' });
+  async home(gl) {
+    const ck = gl ? 'home:' + gl : 'home';
+    if (this.cache.has(ck)) return this.cache.get(ck);
+    const data = await this.call('browse', { browseId: 'FEmusic_home' }, gl);
     const shelves = this.shelvesFrom(data);
-    this.cache.set('home', shelves);
+    this.cache.set(ck, shelves);
     return shelves;
   },
 
@@ -131,9 +132,10 @@ const YTM = {
    * is no FEmusic_explore browseId in ytm-rs. Rank is the song's position in the
    * chart shelf (the response carries no rank field); the year/release date, when
    * present, rides in a card's subtitle, as elsewhere. */
-  async charts() {
-    if (this.cache.has('charts')) return this.cache.get('charts');
-    const data = await this.call('browse', { browseId: 'FEmusic_charts', params: 'sgYPRkVtdXNpY19leHBsb3Jl', formData: { selectedValues: ['US'] } }, 'US');
+  async charts(gl = 'US') {
+    const ck = gl === 'US' ? 'charts' : 'charts:' + gl;
+    if (this.cache.has(ck)) return this.cache.get(ck);
+    const data = await this.call('browse', { browseId: 'FEmusic_charts', params: 'sgYPRkVtdXNpY19leHBsb3Jl', formData: { selectedValues: [gl] } }, gl);
     const out = { top: [], playlists: [], artists: [] };
     let rank = 0;
     for (const s of [...this.collect(data, 'musicCarouselShelfRenderer'), ...this.collect(data, 'musicShelfRenderer')]) {
@@ -156,7 +158,7 @@ const YTM = {
     // One song once, keeping its best (first) rank.
     const seen = new Set();
     out.top = out.top.filter((s) => !seen.has(s.videoId) && seen.add(s.videoId));
-    this.cache.set('charts', out);
+    this.cache.set(ck, out);
     return out;
   },
 
@@ -682,26 +684,42 @@ const Music = {
     const body = box;
     body.innerHTML = '';
     body.append(this.skeleton());
-    let shelves;
-    try { shelves = await YTM.home(); } catch (e) { body.innerHTML = ''; body.append(el('div', { class: 'empty' }, t('music.loadError'))); return; }
+    // Everything asked at once; each part fills its own place below, so the order never jumps.
+    const again = this.history().slice(0, 16);
+    const seed = again[0];
+    const [homeR, moodR, picksR, relR, chartR] = await Promise.allSettled([
+      YTM.home('EG'), YTM.moods(), seed ? YTM.queue({ videoId: seed.videoId }) : Promise.resolve([]), YTM.newReleases(), YTM.charts('EG'),
+    ]);
     if (!box.isConnected) return;
     if ($('#musicSearch').value.trim().length >= 2) return;
+    const ok = (r) => (r.status === 'fulfilled' ? r.value : null);
+    const shelves = ok(homeR) || [], moods = ok(moodR) || [], rel = ok(relR) || [], charts = ok(chartR);
+    if (!shelves.length && !rel.length && !charts?.top?.length && !again.length) { body.innerHTML = ''; body.append(el('div', { class: 'empty' }, t('music.loadError'))); return; }
     body.innerHTML = '';
     const rows = el('div', { class: 'rows music-home', style: 'margin-top:0' });
     body.append(rows);
-    // Laid out like YouTube Music's home, signed in or not: Listen again (what you played here), Quick picks,
-    // then your playlists and artists when your account is connected, then the rest of YouTube Music's shelves.
-    const again = this.history().slice(0, 16);
+    // In the order of YouTube Music's own home: moods on top, then what is about you (Listen again,
+    // Quick picks from your last song, your mixes, your library), then what is new and popular in
+    // Egypt, and YouTube Music's other shelves last.
+    const chips = (moods[0]?.items || []).slice(0, 14);
+    if (chips.length) rows.append(el('div', { class: 'cw-filters music-chips music-moods', role: 'group' },
+      chips.map((m) => el('button', { class: 'chip', type: 'button', onclick: () => this.openCategory(m) }, m.title))));
     if (again.length >= 4) rows.append(this.listenAgain(again));
-    const mix = this.mixCard();
-    if (mix) rows.append(this.shelf(t('ml.madeForYou'), [mix]));
-    const mine = el('div', { class: 'music-mine' });
-    let rest = shelves;
-    const qi = shelves.findIndex((s) => { const songs = s.items.filter((x) => x.kind === 'song'); return songs.length >= 8 && songs.length === s.items.length; });
-    if (qi >= 0) { rows.append(this.quickPicks(shelves[qi].title, shelves[qi].items)); rest = shelves.filter((_, i) => i !== qi); }
-    rows.append(mine);
-    this.renderMine(mine);
-    for (const s of rest) rows.append(this.shelf(s.title, s.items));
+    // Quick picks: songs like the last one you played; with nothing played yet, YouTube Music's own picks.
+    const qi = shelves.findIndex((sh) => { const songs = sh.items.filter((x) => x.kind === 'song'); return songs.length >= 8 && songs.length === sh.items.length; });
+    const mine = new Set(again.map((x) => x.videoId));
+    const radio = (ok(picksR) || []).filter((x) => x.videoId && !mine.has(x.videoId) && !MusicUI.isDisliked(x)).slice(0, 20);
+    if (radio.length >= 8) rows.append(this.quickPicks(t('music.quickPicks'), radio));
+    else if (qi >= 0) rows.append(this.quickPicks(shelves[qi].title, shelves[qi].items));
+    const mixes = this.mixCards();
+    if (mixes.length) rows.append(this.shelf(t('music.mixedForYou'), mixes));
+    const lib = el('div', { class: 'music-mine' });
+    rows.append(lib);
+    this.renderMine(lib);
+    if (rel.length) rows.append(this.shelf(t('music.newReleases'), rel));
+    if (charts?.top?.length) rows.append(this.quickPicks(t('music.topEgypt'), charts.top.slice(0, 20)));
+    if (charts?.artists?.length) rows.append(this.shelf(t('music.topArtistsEgypt'), charts.artists));
+    shelves.forEach((sh, i) => { if (i !== qi) rows.append(this.shelf(sh.title, sh.items)); }); // their own Quick picks only once
   },
 
   /** Listen again: the songs you played lately as square tiles, two rows scrolling sideways. */
@@ -1215,6 +1233,22 @@ const Music = {
     const seeds = this.mixSeeds();
     if (seeds.length < 2) return null;
     return { kind: 'mix', title: t('ml.myMix'), subtitle: seeds.slice(0, 3).map((x) => x.artist).filter(Boolean).filter((a, i, l) => l.indexOf(a) === i).join('، '), art: seeds[0].art, seeds };
+  },
+  /** Mixed for you: your own mix, then a mix for each artist you play most (as YouTube Music has). */
+  mixCards() {
+    const out = [];
+    const mine = this.mixCard();
+    if (mine) out.push(mine);
+    const seen = new Set();
+    const pool = [...MusicUI.stats.summary().songs, ...this.history()];
+    for (const x of pool) {
+      const a = (x?.artist || '').split(/[,،&]| و /)[0].trim();
+      if (!a || !x.videoId || seen.has(a) || MusicUI.isDisliked(x)) continue;
+      seen.add(a);
+      out.push({ kind: 'mix', title: t('music.artistMix', { a }), subtitle: t('music.artistMixSub', { a }), art: x.art, seeds: [x] });
+      if (out.length >= 8) break;
+    }
+    return out;
   },
   async playMyMix(seeds = this.mixSeeds()) {
     if (!seeds.length) return;
