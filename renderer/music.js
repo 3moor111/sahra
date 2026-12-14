@@ -180,7 +180,7 @@ const YTM = {
       const shelf = this.collect(data, 'musicShelfRenderer')[0];
       songs = (shelf?.contents || []).map((c) => (c.musicResponsiveListItemRenderer ? this.fromListItem(c.musicResponsiveListItemRenderer) : null)).filter(Boolean);
     } else {
-      songs = this.collect(data, 'musicResponsiveListItemRenderer').map((r) => this.fromListItem(r)).filter(Boolean).map((s) => ({ ...s, art: s.art || art }));
+      songs = await this.mainTracks(data, art);
     }
     let kind = /^UC/.test(browseId) ? 'artist' : /^MPRE/.test(browseId) ? 'album' : headerKind === 'artist' ? 'artist' : /^(Album|Single)\b/i.test(subtitle) ? 'album' : 'collection';
     if (/^MPSP/.test(browseId) || (!songs.length && this.first(data, 'musicMultiRowListItemRenderer'))) { kind = 'podcast'; songs = this.episodes(data, title, art); }
@@ -400,21 +400,66 @@ const YTM = {
     if (videoId) body.videoId = videoId;
     body.playlistId = playlistId || (videoId ? 'RDAMVM' + videoId : undefined);
     const data = await this.call('next', body);
-    return this.collect(data, 'playlistPanelVideoRenderer').map((v) => ({
+    return this.panelSongs(data);
+  },
+
+  /** The songs of a "next" answer's queue panel, and nothing else: a song row
+   * wrapped with its music-video twin counts once (the song, not the video),
+   * and the "autoplay" suggestions YouTube Music adds after a playlist are left
+   * out, so a playlist's queue holds only that playlist. */
+  panelSongs(data) {
+    const panels = this.collect(data, 'playlistPanelRenderer');
+    const items = panels.length ? panels.flatMap((p) => p.contents || []) : [];
+    const rows = items.length
+      ? items.map((c) => c.playlistPanelVideoRenderer || c.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer).filter(Boolean)
+      : this.collect(data, 'playlistPanelVideoRenderer');
+    const seen = new Set();
+    return rows.map((v) => ({
       videoId: v.videoId,
       title: this.text(v.title?.runs),
       artist: this.text(v.shortBylineText?.runs) || this.text(v.longBylineText?.runs).split(' • ')[0],
       duration: this.text(v.lengthText?.runs),
       art: this.art(v.thumbnail || v),
       ...this.links(v.longBylineText?.runs),
-    })).filter((v) => v.videoId);
+    })).filter((v) => v.videoId && !seen.has(v.videoId) && seen.add(v.videoId));
+  },
+
+  /** A playlist's or album's own song list: only its main list (never the
+   * "suggestions" or "you might also like" rows on the same page), with the
+   * rest of a long playlist fetched page by page (up to 1000 songs). */
+  async mainTracks(data, art = '') {
+    const shelf = this.first(data, 'musicPlaylistShelfRenderer') || this.first(data, 'musicShelfRenderer');
+    const seen = new Set();
+    const out = [];
+    const add = (list) => {
+      for (const c of list || []) {
+        const r = c.musicResponsiveListItemRenderer;
+        const s = r && this.fromListItem(r);
+        if (s && !seen.has(s.videoId)) { seen.add(s.videoId); out.push({ ...s, art: s.art || art }); }
+      }
+    };
+    const tokenOf = (list, sh) => (list || []).map((c) => c.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token).find(Boolean)
+      || sh?.continuations?.[0]?.nextContinuationData?.continuation || null;
+    if (!shelf) { add(this.collect(data, 'musicResponsiveListItemRenderer').map((r) => ({ musicResponsiveListItemRenderer: r }))); return out; }
+    add(shelf.contents);
+    let token = tokenOf(shelf.contents, shelf);
+    for (let page = 0; token && page < 10; page++) {
+      let more;
+      try { more = await this.call('browse', { continuation: token }); } catch { break; }
+      const items = this.first(more, 'appendContinuationItemsAction')?.continuationItems || this.first(more, 'musicPlaylistShelfContinuation')?.contents || [];
+      const before = out.length;
+      add(items);
+      token = tokenOf(items, this.first(more, 'musicPlaylistShelfContinuation'));
+      if (out.length === before) break;
+    }
+    return out;
   },
 
   /** Album or playlist page → its songs. */
   async tracks(browseId) {
     const data = await this.call('browse', { browseId });
     const art = this.art(this.first(data, 'musicResponsiveHeaderRenderer') || this.first(data, 'musicDetailHeaderRenderer') || data);
-    return this.collect(data, 'musicResponsiveListItemRenderer').map((r) => this.fromListItem(r)).filter(Boolean).map((s) => ({ ...s, art: s.art || art }));
+    return this.mainTracks(data, art);
   },
 
   /** LRC → [{ t: seconds, line, words: [{ t, end?, text }] }].
@@ -758,8 +803,9 @@ const Music = {
   /** Play a list in a random order (the shuffle button on a playlist, album or liked songs). */
   playShuffled(songs) {
     if (!songs.length) return;
-    const list = MusicLib.shuffled(songs);
-    this.play(list, 0, { keep: true });
+    // The Shuffle button turns shuffle on, so the list keeps playing in a random order and never drifts into other songs.
+    if (!this.shuffle) { this.shuffle = true; settings.set({ musicShuffle: true }); Player.adapter?.syncModes?.(); }
+    this.play(songs, Math.floor(Math.random() * songs.length), { keep: true }); // play() puts every other song of the list after it, shuffled
   },
 
   /** A playlist made in Sahra: play, shuffle, rename, delete, find a song, drag to reorder. */
@@ -885,6 +931,12 @@ const Music = {
   /** The songs of a playlist or a mix (private ones through the YouTube sign-in). */
   async collectionSongs(it) {
     if (it.mine) return (await YouTube.playlistVideos(it.playlistId)).map((v) => YouTube.songFrom(v));
+    // A real playlist (not a radio or mix) is read from its own page, so it holds exactly its songs, all of them.
+    const pid = it.playlistId || (/^VL/.test(it.browseId || '') ? it.browseId.slice(2) : '');
+    if (pid && !/^RD/.test(pid) && !it.videoId) {
+      const songs = await YTM.tracks('VL' + pid).catch(() => []);
+      if (songs.length) return songs;
+    }
     return it.playlistId || it.videoId ? YTM.queue({ videoId: it.videoId, playlistId: it.playlistId }) : YTM.tracks(it.browseId);
   },
 
@@ -1150,7 +1202,15 @@ const Music = {
     this.queue = songs.slice();
     this.index = Math.max(0, Math.min(i, this.queue.length - 1));
     this.unshuffled = null;
-    if (this.shuffle && this.queue.length > 2) this.shuffleRest();
+    // Played from a playlist, album or liked songs: the queue is that list, and shuffle stays inside it.
+    this.listMode = !!keep && this.queue.length > 1;
+    if (this.shuffle && this.listMode) {
+      // Shuffle a list from the song picked: that song first, then every other song of the list (before it too) in a random order.
+      const pick = this.queue[this.index];
+      this.unshuffled = this.queue.slice();
+      this.queue = [pick, ...MusicLib.shuffled(this.queue.filter((_, k) => k !== this.index))];
+      this.index = 0;
+    } else if (this.shuffle && this.queue.length > 2) this.shuffleRest();
     this.start();
     if (!keep && this.queue.length - this.index < 5) {
       const radio = await YTM.queue({ videoId: this.current.videoId }).catch(() => []);
@@ -1198,6 +1258,7 @@ const Music = {
     const k = this.nextIndex();
     if (k >= 0) { this.index = k; this.start(); }
     else if (this.repeat === 'all' && this.queue.length > 1) { this.index = 0; this.start(); }
+    else if (this.listMode && this.shuffle) this.reshuffleList();
     else if (this.current) this.play([this.current], 0, { change: 'same' }).then(() => { const j = this.nextIndex(0); if (j > 0) { this.index = j; this.start(); } });
   },
 
@@ -1249,13 +1310,34 @@ const Music = {
     this.queue = [this.current];
     this.index = 0;
     this.unshuffled = null;
+    this.listMode = false;
     toast(t('ml.queueCleared'), 1600);
     this.queueChanged();
   },
 
   /* ---------- Shuffle and repeat ---------- */
+  /** A shuffled playlist reached its end: play the same list again in a new order (never other songs). */
+  reshuffleList() {
+    const list = (this.unshuffled || this.queue).filter((x) => !MusicUI.isDisliked(x));
+    if (!list.length) return;
+    const last = this.current;
+    let order = MusicLib.shuffled(list);
+    if (order.length > 1 && order[0] === last) order.push(order.shift()); // not the same song twice in a row
+    this.queue = order;
+    this.unshuffled = list.slice();
+    this.index = 0;
+    this.change = 1;
+    this.start();
+    this.queueChanged();
+  },
   shuffleRest() {
     this.unshuffled = this.queue.slice();
+    if (this.listMode) { // a playlist: the song now, then every other song of the list in a random order
+      const cur = this.current;
+      this.queue = [cur, ...MusicLib.shuffled(this.queue.filter((x, k) => k !== this.index))];
+      this.index = 0;
+      return;
+    }
     this.queue = [...this.queue.slice(0, this.index + 1), ...MusicLib.shuffled(this.queue.slice(this.index + 1))];
   },
   setShuffle(on) {
