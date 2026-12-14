@@ -576,6 +576,11 @@ const App = {
       pct,
       button: { label: t('home.resume'), run: () => this.resume(h) },
       pic: async () => {
+        // A song: a slowly moving wall of the songs you played and saved, with this one framed in front.
+        if (h.kind === 'music' || s.kind === 'music') {
+          const wall = await Home.musicWall(img);
+          if (wall) return wall;
+        }
         if (media) {
           const big = Home.bigArt(img);
           const url = (big !== img && await Home.size(big)) ? big : (await Home.size(img)) ? img : '';
@@ -614,6 +619,7 @@ const App = {
       if (typeof YTM === 'undefined') return [];
       let charts = await YTM.charts('EG').catch(() => null);
       if (!charts?.artists?.length && !charts?.top?.length) charts = await YTM.charts().catch(() => null);
+      if (charts?.top?.length) Home.chartArts = charts.top.map((x) => Home.midArt(x.art)).filter(Boolean);
       const out = [];
       const top = charts?.artists?.[0];
       if (top) {
@@ -629,7 +635,11 @@ const App = {
             pic: async () => {
               const url = Home.bigArt(d.art || top.art || '');
               const sz = await Home.size(url);
-              return sz ? { url, mode: sz.w >= sz.h * 1.3 ? 'wide' : 'side' } : null;
+              if (!sz) return null;
+              // The singer framed in front of a moving wall of his songs and the most played songs in Egypt.
+              const tiles = Home.uniq([...all.map((x) => Home.midArt(x.art)), ...(Home.chartArts || [])]);
+              if (tiles.length >= 3 && sz.w < sz.h * 1.3) return { url, mode: 'wall', tiles, ar: `${sz.w} / ${sz.h}` };
+              return { url, mode: sz.w >= sz.h * 1.3 ? 'wide' : 'side' };
             },
           });
         }
@@ -685,10 +695,12 @@ const App = {
     const hero = $('#homeHero'), feat = $('#homeFeature'), slot = $('#homeResume'), art = $('#homeArt');
     if (!hero) return;
     const list = this.slideList();
+    const wall = $('#homeWall'), cover = $('#homeCover');
+    const offWall = () => { wall?.classList.remove('on'); cover?.classList.remove('on'); };
     if (i < 0 || !list.length) {
       this.slidesShown = false;
       hero.classList.add('empty'); hero.classList.remove('is-media');
-      feat.replaceChildren(); slot.replaceChildren(); art.classList.remove('on', 'wide', 'tall', 'soft', 'side');
+      feat.replaceChildren(); slot.replaceChildren(); art.classList.remove('on', 'wide', 'tall', 'soft', 'side'); offWall();
       this.drawDots();
       return;
     }
@@ -715,12 +727,21 @@ const App = {
     // The words fade and the picture changes under them, so one slide never jumps into the next.
     const swapping = feat.childElementCount && !keepArt;
     if (swapping) { hero.classList.add('slide-out'); setTimeout(fill, 220); } else fill();
-    if (!keepArt) art.classList.remove('on');
+    if (!keepArt) { art.classList.remove('on'); offWall(); }
     sl.pic().catch(() => null).then((p) => {
       if (tok !== this.slideTok) return;
-      if (!p) { art.classList.remove('on'); return; }
+      if (!p) { art.classList.remove('on'); offWall(); return; }
       setTimeout(() => {
         if (tok !== this.slideTok) return;
+        if (p.mode === 'wall' && wall && cover) {
+          art.classList.remove('on');
+          Home.fillWall(wall, p.tiles);
+          cover.style.setProperty('--cover-img', `url("${p.url.replace(/"/g, '%22')}")`);
+          cover.style.setProperty('--cover-ar', p.ar || '1 / 1');
+          wall.classList.add('on'); cover.classList.add('on');
+          return;
+        }
+        offWall();
         art.style.setProperty('--feat-img', `url("${p.url.replace(/"/g, '%22')}")`);
         art.classList.remove('wide', 'tall', 'soft', 'side');
         art.classList.add('on', p.mode);
@@ -2635,6 +2656,53 @@ const Home = {
   },
   /** TMDB's backdrop at full size instead of w500, sharp across a wide screen. */
   tmdbBig(url) { return (url || '').replace('/t/p/w500/', '/t/p/w1280/'); },
+  /** A middle size for the small covers on the wall. */
+  midArt(url) {
+    if (!url) return '';
+    if (/googleusercontent\.com|ggpht\.com/.test(url)) return url.replace(/=w\d+-h\d+[^/?#]*$/, '=w400-h400-l90-rj').replace(/=s\d+[^/?#]*$/, '=s400');
+    if (/i\.ytimg\.com\/vi\//.test(url)) return url.replace(/\/(default|mqdefault|sddefault|maxresdefault)\.jpg.*$/, '/hqdefault.jpg');
+    return url;
+  },
+  uniq(list) { return [...new Set(list.filter(Boolean))]; },
+  /** The wall behind a song: covers of the songs you played, liked and saved in playlists; topped up with
+   *  the most played songs in Egypt while you have only a few. null when there are too few to make one. */
+  async musicWall(img) {
+    const big = Home.bigArt(img);
+    const url = (big !== img && await Home.size(big)) ? big : img;
+    const sz = await Home.size(url);
+    if (!sz) return null;
+    const mine = [];
+    for (const h of HistoryCore.visible(Account.history)) { const s = h.source || {}; if (h.kind === 'music' || s.kind === 'music') mine.push(s.art || s.image); }
+    try {
+      const lib = MusicUI.lib.load();
+      for (const x of lib.liked || []) mine.push(x.art);
+      for (const p of lib.playlists || []) for (const x of p.songs || []) mine.push(x.art);
+    } catch { /* no library yet */ }
+    let tiles = Home.uniq(mine.map((u) => Home.midArt(u))).slice(0, 40);
+    if (tiles.length < 12) {
+      if (!Home.chartArts && typeof YTM !== 'undefined') {
+        const c = await YTM.charts('EG').catch(() => null);
+        if (c?.top?.length) Home.chartArts = c.top.map((x) => Home.midArt(x.art)).filter(Boolean);
+      }
+      tiles = Home.uniq([...tiles, ...(Home.chartArts || [])]);
+    }
+    if (tiles.length < 3) return null;
+    return { url, mode: 'wall', tiles, ar: `${sz.w} / ${sz.h}` };
+  },
+  /** Six rows of covers, each twice over so its slow slide loops without a seam. */
+  fillWall(box, tiles) {
+    const key = tiles.join('\n');
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    const rows = [];
+    for (let r = 0; r < 6; r++) {
+      const row = [];
+      for (let k = 0; k < 12; k++) row.push(tiles[(r * 5 + k) % tiles.length]);
+      rows.push(el('div', { class: 'home-wall-row' + (r % 2 ? ' rev' : ''), style: `animation-delay:${-r * 23}s` },
+        [...row, ...row].map((u) => el('i', { class: 'home-wall-tile', style: `background-image:url("${u.replace(/"/g, '%22')}")` }))));
+    }
+    box.replaceChildren(...rows);
+  },
   bigArt(url) {
     if (!url) return url;
     // YouTube Music / Google pictures: =w120-h120-... asks for a size; ask for a big one.

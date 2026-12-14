@@ -2015,3 +2015,19 @@ html.touch .row-arrow { display: none; }
 .home-slide-arrow.prev { margin-inline-end: 4px; }
 .home-slide-arrow.next { margin-inline-start: 4px; }
 html.touch .home-slide-arrow { display: none; }
+
+/* A song at the top: a wall of song covers, tilted and dimmed, slides slowly behind it (each row the other
+   way), and the song's own cover stands framed in front at the end side. */
+.home-wall { position: absolute; inset: -40% -15%; direction: ltr; display: flex; flex-direction: column; justify-content: center; gap: 18px; transform: rotate(-12deg); filter: brightness(.42) saturate(.85); opacity: 0; transition: opacity .9s ease; pointer-events: none; }
+.home-wall.on { opacity: 1; }
+.home-wall-row { display: flex; width: max-content; animation: home-wall-drift 170s linear infinite; }
+.home-wall-row.rev { animation-direction: reverse; }
+.home-wall:not(.on) .home-wall-row { animation-play-state: paused; }
+.home-wall-tile { flex: none; width: clamp(120px, 11vw, 200px); aspect-ratio: 1; margin-right: 18px; border-radius: 14px; background: var(--bg-3) center / cover no-repeat; }
+@keyframes home-wall-drift { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .home-wall-row { animation: none; } }
+#s-menu .start-bg:has(.home-wall.on)::before { opacity: 0; }
+.start-bg .home-cover { height: min(44vh, 380px); bottom: 18%; }
+:root[data-theme="light"] #s-menu .start-bg:has(.home-wall.on) { display: block; }
+:root[data-theme="light"] .home-wall { filter: saturate(.8); }
+:root[data-theme="light"] .home-wall.on { opacity: .35; }
