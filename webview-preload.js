@@ -1,6 +1,17 @@
 // Injected into every <webview> (YouTube, Netflix, any site). Finds the main
 // <video> on the page, reports play/pause/seek to the app and applies remote commands.
 const { ipcRenderer, webFrame } = require('electron');
+// A frame of an "I'm not a robot" check (Cloudflare, reCAPTCHA, hCaptcha…) gets nothing from Sahra: no styles,
+// no listeners, no patched functions. The checks look for any change in their own frame and then fail every
+// time, so inside them Sahra stays out completely (the same list as popup-policy.js isCaptcha).
+const SAHRA_CAPTCHA_FRAME = (() => {
+  try {
+    const h = location.hostname.toLowerCase(), p = location.pathname;
+    return /(^|\.)(challenges\.cloudflare\.com|turnstile\.cloudflare\.com|hcaptcha\.com|recaptcha\.net|arkoselabs\.com|funcaptcha\.com|captcha-delivery\.com|geetest\.com|geevisit\.com|captcha\.px-cdn\.net|perimeterx\.net|px-cloud\.net)$/i.test(h)
+      || (/(^|\.)(google\.com|gstatic\.com)$/.test(h) && /^\/recaptcha\//.test(p)) || /^\/cdn-cgi\/challenge-platform\//.test(p);
+  } catch { return false; }
+})();
+if (!SAHRA_CAPTCHA_FRAME) {
 // The same thin rounded scrollbar as the app, on every site (a site's own scrollbar-color still wins).
 try {
   webFrame.insertCSS('::-webkit-scrollbar{width:10px;height:10px;background:transparent}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}'
@@ -25,17 +36,9 @@ for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, gesture
 // ---- ad sweep start (mobile/build-web.js copies this part into the Android page script) ----
 const LEAVE_ALONE = /(^|\.)(accounts\.google\.[a-z.]+|accounts\.youtube\.com|myaccount\.google\.com|appleid\.apple\.com|login\.live\.com|login\.microsoftonline\.com|netflix\.com|mbc\.net|shahid\.net|osnplus\.com|disneyplus\.com|primevideo\.com|amazon\.com|watchit\.com|yango\.com|apple\.com|youtube\.com|music\.youtube\.com|google\.com)$/i;
 if (!LEAVE_ALONE.test(location.hostname) && /^https?:$/.test(location.protocol)) {
-  // Some ad boxes hide inside a closed "shadow" part of the page that outside code can't look into.
-  // Every such part is opened and marked as soon as the page makes it, so the sweep below can see in.
-  try {
-    webFrame.executeJavaScript(`(() => { try {
-      const orig = Element.prototype.attachShadow;
-      if (orig.__sahra) return;
-      const patched = function (init) { const root = orig.call(this, Object.assign({}, init, { mode: 'open' })); try { this.setAttribute('data-sahra-sr', ''); } catch {} return root; };
-      patched.__sahra = true;
-      Object.defineProperty(Element.prototype, 'attachShadow', { value: patched, configurable: true, writable: true });
-    } catch {} })()`);
-  } catch {}
+  // Closed "shadow" parts of the page are left closed. Sahra used to force them open to look for ad boxes
+  // inside, but changing the browser's own attachShadow is exactly what Cloudflare's "I'm not a robot" check
+  // looks for, and the check then failed on every site. Open shadow parts are still swept.
   ipcRenderer.invoke('adblock:rules').then((r) => {
     if (!r) return;
     const AD = new RegExp(r.ad, 'i');
@@ -86,7 +89,10 @@ if (!LEAVE_ALONE.test(location.hostname) && /^https?:$/.test(location.protocol))
       if (src && !/^(about:|javascript:)/i.test(src)) return foreign(src) || bad(src);
       try { const body = f.contentDocument && f.contentDocument.body; return !!body && (foreignAdBox(body) || [...body.querySelectorAll('a[href], img[src], iframe[src]')].some((x) => bad(x.getAttribute('href') || x.getAttribute('src')))); } catch { return false; }
     };
-    const roots = () => [document, ...[...document.querySelectorAll('[data-sahra-sr]')].map((h) => h.shadowRoot).filter(Boolean)];
+    // Elements with an open shadow part, looked up again on the slow timer below (not on every sweep).
+    let shadowHosts = [];
+    const findShadows = () => { shadowHosts = []; if (!document.body) return; for (const n of document.body.getElementsByTagName('*')) { if (n.shadowRoot) shadowHosts.push(n); if (shadowHosts.length >= 200) break; } };
+    const roots = () => [document, ...shadowHosts.map((h) => h.shadowRoot).filter(Boolean)];
     const sweepRoot = (root) => {
       // 1) Pictures, frames and links from ad networks or adult sites.
       for (const n of root.querySelectorAll('iframe[src], img[src], img[srcset], a[href], embed[src], object[data], source[src]')) {
@@ -138,12 +144,13 @@ if (!LEAVE_ALONE.test(location.hostname) && /^https?:$/.test(location.protocol))
     let pending = 0, last = 0;
     const later = () => { if (!pending) pending = setTimeout(() => { pending = 0; last = Date.now(); sweep(); }, Math.max(150, 500 - (Date.now() - last))); };
     const watched = new WeakSet();
-    const watch = (root) => { if (watched.has(root)) return; watched.add(root); new MutationObserver(later).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'href', 'style', 'class', 'data-sahra-sr'] }); };
+    const watch = (root) => { if (watched.has(root)) return; watched.add(root); new MutationObserver(later).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'href', 'style', 'class'] }); };
     const start = () => {
       sweep();
       watch(document.documentElement);
       // Shadow parts made later get watched too; a slow timer catches boxes that only appear after a scroll or delay.
-      setInterval(() => { for (const h of document.querySelectorAll('[data-sahra-sr]')) if (h.shadowRoot) watch(h.shadowRoot); later(); }, 2500);
+      findShadows();
+      setInterval(() => { findShadows(); for (const h of shadowHosts) watch(h.shadowRoot); later(); }, 2500);
     };
     document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start, { once: true }) : start();
   }).catch(() => {});
@@ -588,3 +595,4 @@ if (STREAM_SITE.test(location.hostname)) {
     document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start, { once: true }) : start();
   }).catch(() => {});
 }
+} // not a robot-check frame

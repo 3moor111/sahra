@@ -39,7 +39,9 @@ const sweep = pre.slice(pre.indexOf('\n', pre.indexOf(A)) + 1, pre.indexOf(B));
 fs.appendFileSync(path.join(out, 'webview-inject.js'), `
 // In-page ad boxes (copied from webview-preload.js by mobile/build-web.js). Runs in every frame.
 (() => {
-  if (window.__sahraSweep) return;
+  // Never inside an "I'm not a robot" check's own frame (same list as popup-policy.js isCaptcha).
+  const CAPTCHA_HOSTS = ${PopupPolicy.CAPTCHA_HOSTS.toString()};
+  if (window.__sahraSweep || (${PopupPolicy.isCaptcha.toString()})(location.href)) return;
   window.__sahraSweep = true;
   const ipcRenderer = { invoke: async () => (${JSON.stringify(rules)}) };
   const webFrame = { executeJavaScript: (code) => (0, eval)(code) };
