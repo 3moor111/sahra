@@ -202,7 +202,7 @@
     },
     fetchText: (url) => fetchText(url, 60000),
     ytm: async (endpoint, body, hl, gl) => {
-      if (!/^(browse|search|next)$/.test(endpoint)) throw new Error('Unsupported YouTube Music request');
+      if (!/^(browse|search|next|music\/get_search_suggestions)$/.test(endpoint)) throw new Error('Unsupported YouTube Music request');
       return nativeHttp({
         url: `https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: 'https://music.youtube.com', Referer: 'https://music.youtube.com/' },

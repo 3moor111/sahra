@@ -1878,3 +1878,33 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .app.has-mini .screen { padding-bottom: 84px; }
 @media (max-width: 600px) { .mini-player .mm-prev { display: none; } }
 @media (prefers-reduced-motion: reduce) { .mini-player, .np-like.on .ic, .ml-bar .ml-bar-fill { animation: none; } }
+
+/* ---------- Music search: suggestions and recent searches under the box ---------- */
+.ms-anchor { position: relative; }
+.ms-suggest { position: absolute; top: calc(100% + 6px); inset-inline: 0; min-width: 240px; z-index: 60; padding: 6px; border-radius: 14px; background: rgb(var(--bg-rgb) / 0.97); backdrop-filter: blur(16px); border: 1px solid var(--line); box-shadow: 0 18px 40px rgb(0 0 0 / 0.45); animation: msIn 0.16s ease-out; }
+.ms-suggest[hidden] { display: none; }
+@keyframes msIn { from { opacity: 0; transform: translateY(-4px); } }
+.ms-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 6px; font-size: 12px; color: var(--muted-2); }
+.ms-clear { border: 0; background: none; color: var(--gold); font: inherit; cursor: pointer; }
+.ms-opt { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 10px; border-radius: 10px; color: var(--text); cursor: pointer; }
+.ms-opt span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-opt .ic { width: 16px; height: 16px; color: var(--muted-2); flex: none; }
+.ms-opt:hover, .ms-opt.on { background: rgb(var(--fg-rgb) / 0.08); }
+.ms-x { border: 0; background: none; color: var(--muted-2); padding: 6px; display: grid; place-items: center; cursor: pointer; }
+.ms-kinds { padding-inline: 48px; margin-top: 8px; }
+
+/* ---------- Moods & genres ---------- */
+.moods { padding-inline: 48px; }
+.moods .row-head { padding-inline: 0; }
+.mood-group { margin: 10px 0 8px; font-size: 14px; color: var(--muted-2); font-weight: 600; }
+.mood-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.mood-btn { position: relative; height: 48px; padding: 0 14px 0 18px; border-radius: 10px; border: 1px solid var(--line); background: rgb(var(--fg-rgb) / 0.05); color: var(--text); font: inherit; font-weight: 600; text-align: start; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; animation: card-in 0.35s var(--ease) both; animation-delay: calc(min(var(--i, 0), 20) * 18ms); transition: background 0.15s, transform 0.15s; }
+.mood-btn::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: 6px; background: var(--mood); }
+.mood-btn:hover { background: rgb(var(--fg-rgb) / 0.1); transform: translateY(-1px); }
+.mood-title { border-inline-start: 6px solid var(--mood); padding-inline-start: 12px; }
+@media (max-width: 640px) {
+  .ms-kinds, .moods { padding-inline: 16px; }
+  .mood-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .mood-btn { height: 44px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .ms-suggest, .mood-btn { animation: none; } }

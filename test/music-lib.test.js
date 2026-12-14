@@ -132,3 +132,10 @@ test('shuffled keeps every song', () => {
   assert.deepEqual([...s].sort(), list);
   assert.deepEqual(list, [1, 2, 3, 4, 5, 6]);
 });
+
+test('interleave mixes radios one by one, each song once', () => {
+  const a = [{ videoId: 'a1' }, { videoId: 's' }, { videoId: 'a3' }];
+  const b = [{ videoId: 'b1' }, { videoId: 's' }];
+  const out = MusicLib.interleave([a, b, null]).map((x) => x.videoId);
+  assert.deepStrictEqual(out, ['a1', 'b1', 's', 'a3']);
+});

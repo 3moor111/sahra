@@ -282,7 +282,21 @@ const MusicLib = (() => {
     return s;
   }
 
-  const api = { KEY, uid, songOf, normalize, merge, createStore, createSync, createStats, createRecent, shuffled, monthOf };
+  /** Several radios mixed into one list: one song from each in turn, each song once. */
+  function interleave(lists) {
+    const out = [], seen = new Set();
+    const ls = (lists || []).map((l) => (Array.isArray(l) ? l : []));
+    const longest = Math.max(0, ...ls.map((l) => l.length));
+    for (let i = 0; i < longest; i++) {
+      for (const l of ls) {
+        const x = l[i];
+        if (x?.videoId && !seen.has(x.videoId)) { seen.add(x.videoId); out.push(x); }
+      }
+    }
+    return out;
+  }
+
+  const api = { KEY, uid, songOf, normalize, merge, createStore, createSync, createStats, createRecent, shuffled, monthOf, interleave };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();

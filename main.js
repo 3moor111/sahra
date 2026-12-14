@@ -390,7 +390,7 @@ appHandle('fetch-text', (_e, url) => fetchText(url, 60000));
 // so each person listens with their own account and YouTube's own player.
 const YTM_CLIENT = { clientName: 'WEB_REMIX', clientVersion: '1.20251110.01.00', hl: 'en', gl: 'US' };
 appHandle('ytm', async (_e, { endpoint, body, hl, gl }) => {
-  if (!/^(browse|search|next)$/.test(endpoint)) throw new Error('Unsupported YouTube Music request');
+  if (!/^(browse|search|next|music\/get_search_suggestions)$/.test(endpoint)) throw new Error('Unsupported YouTube Music request');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 20000);
   try {
