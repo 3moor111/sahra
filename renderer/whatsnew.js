@@ -16,7 +16,7 @@ const WhatsNew = (() => {
         { a: 'home', ar: ['البانر لحد فوق', 'على الموبايل صورة كل كارت واصلة لحد أعلى الشاشة، والكلام مبقاش فوق صورة الأغنية، والرجوع من أول كارت بيوديك لآخر كارت.'], en: ['The banner to the top', 'On phones every card\'s picture reaches the top of the screen, the words no longer cover the song, and Back on the first card goes to the last.'] },
         { a: 'signed', ar: ['أنا مش روبوت', 'خانات "أنا مش روبوت" بتشتغل جوا المواقع اللي بتفتحها من التطبيق.'], en: ['I\'m not a robot', 'The "I\'m not a robot" checks work inside the sites you open from the app.'] },
         { a: 'eps', ar: ['الحلقة بتقف لما تخرج', 'لما تخرج من حلقة أو فيلم أو قناة بيقف على طول، من غير صوت في الخلفية.'], en: ['Leaving stops the episode', 'Leaving an episode, a film or a channel stops it at once, with no sound left playing behind.'] },
-        { a: 'trending', ar: ['المغني التريندنج بيتغير', 'كارت المغني في البانر بيلف على أكتر المغنيين سماعاً، مش واحد بس.'], en: ['The trending singer changes', 'The singer card in the banner goes round the most played singers, not just one.'] },
+        { a: 'trending', ar: ['البانر كامل والمغني بيتغير', 'كارت المغني بيلف على أكتر المغنيين سماعاً، وكروت الفيلم والمسلسل والفيديو رجعت للبانر.'], en: ['A full banner, a changing singer', 'The singer card goes round the most played singers, and the film, series and video cards are back in the banner.'] },
         { a: 'tiles', ar: ['كروت التابلت بمقاس واحد', 'على التابلت كل الكروت بنفس المقاس، والأيقونة فوق الاسم من غير ما تغطيه.'], en: ['One size on tablets', 'On tablets every source card has the same size, with the icon above the name, never over it.'] },
       ],
     },
