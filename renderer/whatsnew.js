@@ -10,6 +10,14 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.0.2': {
+      items: [
+        { a: 'home', ar: ['بانر بيتبدل', 'فوق الشاشة: آخر حاجة اتفرجت عليها، وبعدها فيلم ومسلسل ومغني وفيديو ترند بيتبدلوا، بصورهم كبيرة.'], en: ['A banner that changes', 'At the top: what you watched last, then a trending film, series, singer and video taking turns, with big pictures.'] },
+        { a: 'suggest', ar: ['أسهم في الصفوف', 'متابعة المشاهدة والمقترحات فيهم أسهم يمين وشمال توصلك لآخر الصف.'], en: ['Arrows on the rows', 'Continue watching and the suggestions have arrows to reach the end of the row.'] },
+        { a: 'music', ar: ['صفحة موسيقى مرتبة', 'زي يوتيوب ميوزك: المود فوق، وبعدها استمع تاني، واختيارات سريعة، وميكسات ليك، ومكتبتك، والجديد، والأكثر سماعًا في مصر.'], en: ['A tidier music home', 'As in YouTube Music: moods on top, then Listen again, Quick picks, mixes for you, your library, new releases and the top in Egypt.'] },
+        { a: 'smooth', ar: ['تغيير الأغنية أنعم', 'الأغنية الجديدة بتدخل بنعومة من غير ما تقف على جنب وتتنطط للنص.'], en: ['Smoother song changes', 'The next song slides in smoothly, without stopping at one side and jumping to the middle.'] },
+      ],
+    },
     '1.0.1': {
       items: [
         { a: 'music', ar: ['موسيقى أقوى', 'لايك ولا يعجبني، إضافة لقائمة، عشوائي وتكرار، مؤقت نوم، كلمات الأغاني، بحث بالصوت، وجودة الصوت، زي يوتيوب ميوزك وسبوتيفاي.'], en: ['A fuller music player', 'Like and dislike, add to a playlist, shuffle and repeat, a sleep timer, lyrics, voice search and sound quality, as in YouTube Music and Spotify.'] },
