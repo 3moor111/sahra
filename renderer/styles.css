@@ -2003,8 +2003,11 @@ html.touch .row-arrow { display: none; }
 .home-hero.slide-out .home-feature, .home-hero.slide-out .home-resume-slot { opacity: 0; transform: translateY(6px); }
 .home-slides { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .home-slides:empty { display: none; }
-.home-dot { width: 8px; height: 8px; padding: 0; border-radius: 8px; border: 0; background: rgb(var(--fg-rgb) / .35); cursor: pointer; transition: width .3s var(--ease), background .3s; }
-.home-dot.on { width: 26px; background: var(--text); }
+.home-dot { position: relative; overflow: hidden; width: 8px; height: 8px; padding: 0; border-radius: 8px; border: 0; background: rgb(var(--fg-rgb) / .35); cursor: pointer; transition: width .35s var(--ease), background .3s; }
+.home-dot.on { width: 36px; background: rgb(var(--fg-rgb) / .22); }
+.home-dot-fill { position: absolute; inset: 0; border-radius: inherit; background: var(--text); transform-origin: left center; transform: scaleX(0); }
+[dir="rtl"] .home-dot-fill { transform-origin: right center; }
+@media (prefers-reduced-motion: reduce) { .home-dot-fill { transform: none; } }
 .home-dot:hover { background: rgb(var(--fg-rgb) / .7); }
 .home-slide-arrow { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--text); background: rgb(var(--fg-rgb) / .1); border: 1px solid var(--line); cursor: pointer; transition: background var(--fast); }
 .home-slide-arrow:hover { background: rgb(var(--fg-rgb) / .2); }

@@ -652,15 +652,32 @@ const App = {
       }
       return out;
     };
+    // Each pick joins the slides the moment it arrives, so the dots show within seconds and never wait for
+    // the slowest source. A later refresh swaps the whole set at once, so slides never move under the viewer.
+    const first = !this.picks?.length;
+    const fresh = [];
+    const keep = (x) => x && x.title.toLowerCase() !== (this.lastSlide?.title || '').toLowerCase();
+    const show = () => {
+      if (!this.slidesShown && this.slideList().length) this.showSlide(0);
+      else this.drawDots();
+      this.slideTimer();
+    };
+    const add = (got) => {
+      const items = (Array.isArray(got) ? got : [got]).filter(keep);
+      if (!items.length) return;
+      fresh.push(...items);
+      if (first) { this.picks = fresh.slice(); show(); }
+    };
     try {
-      const [film, series, music] = await Promise.all([tmdbPick('movies').catch(() => null), tmdbPick('series').catch(() => null), ytmPicks().catch(() => [])]);
-      const last = (this.lastSlide?.title || '').toLowerCase();
-      this.picks = [film, series, ...music].filter((x) => x && x.title.toLowerCase() !== last);
+      await Promise.all([
+        tmdbPick('movies').catch(() => null).then(add),
+        tmdbPick('series').catch(() => null).then(add),
+        ytmPicks().catch(() => []).then(add),
+      ]);
+      this.picks = fresh;
       this.picksAt = Date.now();
     } finally { this.picksBusy = false; }
-    if (!this.slidesShown && this.slideList().length) this.showSlide(0);
-    else this.drawDots();
-    this.slideTimer();
+    show();
   },
 
   /** Show slide i (wraps around); -1 clears the hero back to the greeting. */
@@ -689,7 +706,8 @@ const App = {
         el('p', { class: 'home-meta' }, el('span', { class: 'home-by' }, sl.by || ''),
           sl.pct ? el('i', { class: 'home-bar', 'aria-hidden': 'true' }, el('i', { style: `width:${sl.pct}%` })) : null,
           sl.pct ? el('span', { class: 'home-pct' }, `${Math.round(sl.pct)}%`) : null),
-        sl.extra ? sl.extra() : null);
+        // replaceChildren() writes a null as the word "null", so only real nodes go in.
+        ...(sl.extra ? [sl.extra()] : []));
       slot.replaceChildren(el('button', { class: 'btn btn-primary btn-lg home-resume', type: 'button', onclick: sl.button.run }, icon('i-play'), sl.button.label));
       hero.classList.remove('slide-out');
       this.drawDots();
@@ -719,8 +737,10 @@ const App = {
     if (!nav) {
       nav = el('div', { class: 'home-slides', id: 'homeSlides' });
       hero.append(nav);
-      hero.addEventListener('pointerenter', () => { this.slideHold = true; });
-      hero.addEventListener('pointerleave', () => { this.slideHold = false; this.slideTimer(true); });
+      // The pointer on the top holds the filling dot where it is; leaving lets it fill on from there.
+      hero.addEventListener('pointerenter', () => { this.slideHold = true; this.fillAnim?.pause(); });
+      hero.addEventListener('pointerleave', () => { this.slideHold = false; this.slideTimer(); });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) this.slideTimer(); });
       // Phones: a sideways swipe on the top moves to the next or previous slide.
       let sx = null, sy = null;
       hero.addEventListener('touchstart', (e) => { const p = e.touches[0]; sx = p.clientX; sy = p.clientY; }, { passive: true });
@@ -734,24 +754,43 @@ const App = {
         this.slideTimer(true);
       }, { passive: true });
     }
+    const prev = this.fillAnim;
+    // Redrawn for the same slide (a pick arrived), the fill carries on from where it was.
+    const from = prev && prev.slideAt === this.slideAt ? prev.currentTime || 0 : 0;
+    prev?.cancel();
+    this.fillAnim = null;
     if (list.length < 2 || !this.slidesShown) { nav.replaceChildren(); return; }
     const step = (d) => { this.showSlide((this.slideAt || 0) + d); this.slideTimer(true); };
     const rtl = document.dir === 'rtl';
+    const fill = el('i', { class: 'home-dot-fill', 'aria-hidden': 'true' });
     nav.replaceChildren(
       el('button', { class: 'home-slide-arrow prev', type: 'button', 'aria-label': t('home.prevSlide'), onclick: () => step(-1) }, icon(rtl ? 'i-chevron' : 'i-back')),
-      ...list.map((x, k) => el('button', { class: 'home-dot' + (k === this.slideAt ? ' on' : ''), type: 'button', 'aria-label': x.title, 'aria-current': k === this.slideAt ? 'true' : null, onclick: () => { this.showSlide(k); this.slideTimer(true); } })),
+      ...list.map((x, k) => el('button', { class: 'home-dot' + (k === this.slideAt ? ' on' : ''), type: 'button', 'aria-label': x.title, 'aria-current': k === this.slideAt ? 'true' : null, onclick: () => { this.showSlide(k); this.slideTimer(true); } }, k === this.slideAt ? fill : null)),
       el('button', { class: 'home-slide-arrow next', type: 'button', 'aria-label': t('home.nextSlide'), onclick: () => step(1) }, icon(rtl ? 'i-back' : 'i-chevron')));
+    // The dot of the slide on show is a short bar that fills over 8 seconds; full, the next slide comes and
+    // this bar shrinks back to a dot. With reduced motion the bar stays full and nothing moves by itself.
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !fill.animate) return;
+    const a = fill.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: Home.SLIDE_MS, easing: 'linear', fill: 'forwards' });
+    a.slideAt = this.slideAt;
+    a.currentTime = Math.min(from, Home.SLIDE_MS);
+    a.onfinish = () => {
+      if (this.fillAnim !== a) return;
+      if (this.screen !== 'menu' || document.hidden) { this.slideDue = true; return; }
+      this.showSlide((this.slideAt || 0) + 1);
+    };
+    if (this.slideHold || this.screen !== 'menu') a.pause();
+    this.fillAnim = a;
   },
 
-  /** Every 8 seconds the next slide, while the start screen shows and the pointer is not on the hero. */
+  /** Keeps the filling dot going while the start screen shows and the pointer is off the top; restart
+   *  sends it back to empty. A slide that came due while away moves on when the start screen is back. */
   slideTimer(restart) {
-    if (restart) { clearInterval(this.slideInt); this.slideInt = null; }
-    if (this.slideInt) return;
-    this.slideInt = setInterval(() => {
-      if (this.screen !== 'menu' || document.hidden || this.slideHold || this.slideList().length < 2) return;
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      this.showSlide((this.slideAt || 0) + 1);
-    }, 8000);
+    const a = this.fillAnim;
+    if (!a) return;
+    if (restart) a.currentTime = 0;
+    if (this.screen !== 'menu' || document.hidden) { a.pause(); return; }
+    if (this.slideDue) { this.slideDue = false; this.showSlide((this.slideAt || 0) + 1); return; }
+    if (!this.slideHold && a.playState !== 'finished') a.play();
   },
 
   /** A wide scene for a title on the start screen: the playlist's own backdrop (Xtream has one for most
@@ -2583,6 +2622,7 @@ const App = {
 
 /* The largest copy of a song's or a video's picture that its site offers, for the top of the start screen. */
 const Home = {
+  SLIDE_MS: 8000,
   /** { w, h } of a picture once it loads, or null. */
   size(url) {
     return new Promise((done) => {
