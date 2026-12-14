@@ -158,6 +158,14 @@ const YTM = {
     // One song once, keeping its best (first) rank.
     const seen = new Set();
     out.top = out.top.filter((s) => !seen.has(s.videoId) && seen.add(s.videoId));
+    // YouTube's charts page no longer lists the top songs itself (Egypt, Dec 2026: only the trending playlists
+    // and the top singers), so the songs come from its first trending playlist. Without them the banner lost
+    // its video card, the top-songs row was empty and new people got no wall of covers.
+    if (!out.top.length && out.playlists[0]?.browseId) {
+      const d = await this.detail(out.playlists[0].browseId).catch(() => null);
+      for (const song of d?.songs || []) if (song.videoId && !seen.has(song.videoId) && seen.add(song.videoId)) out.top.push({ ...song, rank: out.top.length + 1 });
+      out.top = out.top.slice(0, 50);
+    }
     this.cache.set(ck, out);
     return out;
   },
