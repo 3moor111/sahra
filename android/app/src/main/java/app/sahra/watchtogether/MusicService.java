@@ -46,6 +46,8 @@ public class MusicService extends Service {
     /** What the page last said: kept so the service can draw itself as soon as it starts. */
     static String title = "", artist = "", art = "";
     static boolean playing;
+    /** The song is in the person's liked songs: the heart in the notification is filled. */
+    static boolean liked;
     static long positionMs, durationMs;
 
     private MediaSession session;
@@ -78,6 +80,7 @@ public class MusicService extends Service {
             @Override public void onSkipToPrevious() { send("prev", -1); }
             @Override public void onStop() { send("close", -1); }
             @Override public void onSeekTo(long pos) { send("seek", pos); }
+            @Override public void onCustomAction(String action, android.os.Bundle extras) { if ("like".equals(action)) send("like", -1); }
         });
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         session.setSessionActivity(open);
@@ -122,6 +125,8 @@ public class MusicService extends Service {
             .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
                 | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP)
             .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, positionMs, playing ? 1f : 0f, SystemClock.elapsedRealtime())
+            // The heart: Android 13 and later draw the media controls from these, older ones from the notification's buttons.
+            .addCustomAction(new PlaybackState.CustomAction.Builder("like", liked ? "Unlike" : "Like", liked ? R.drawable.ic_music_liked : R.drawable.ic_music_like).build())
             .build());
         // Awake (and on Wi-Fi) only while a song plays: a paused song costs no battery.
         if (playing) { if (!wake.isHeld()) wake.acquire(); if (wifi != null && !wifi.isHeld()) wifi.acquire(); }
@@ -204,13 +209,14 @@ public class MusicService extends Service {
             .setOngoing(true)
             .setShowWhen(false)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addAction(new Notification.Action.Builder(liked ? R.drawable.ic_music_liked : R.drawable.ic_music_like, liked ? "Unlike" : "Like", button("like", 6)).build())
             .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, "Previous", button("prev", 1)).build())
             .addAction(playing
                 ? new Notification.Action.Builder(android.R.drawable.ic_media_pause, "Pause", button("pause", 2)).build()
                 : new Notification.Action.Builder(android.R.drawable.ic_media_play, "Play", button("play", 3)).build())
             .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "Next", button("next", 4)).build())
             .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Stop", button("close", 5)).build())
-            .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2));
+            .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(1, 2, 3));
         if (artBitmap != null && art.equals(artShown)) b.setLargeIcon(artBitmap);
         return b.build();
     }

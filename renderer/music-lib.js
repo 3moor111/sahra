@@ -282,6 +282,21 @@ const MusicLib = (() => {
     return s;
   }
 
+  /** What a spoken sentence asks for: { action } for the player's buttons, or { query } to find and play.
+   * English and Arabic (Egyptian and standard). */
+  function voiceCommand(text) {
+    const s = String(text || '').trim().toLowerCase().replace(/[.!؟?,،]+$/g, '').trim();
+    const is = (...words) => words.some((w) => s === w);
+    if (is('next', 'next song', 'skip', 'التالي', 'اللي بعده', 'اللي بعدها', 'الاغنيه اللي بعدها', 'الأغنية اللي بعدها', 'بعده', 'بعدها', 'غير', 'غيرها')) return { action: 'next' };
+    if (is('previous', 'previous song', 'back', 'go back', 'السابق', 'اللي قبله', 'اللي قبلها', 'ارجع', 'رجع', 'الاغنيه اللي قبلها', 'الأغنية اللي قبلها')) return { action: 'prev' };
+    if (is('pause', 'stop', 'stop music', 'وقف', 'وقفها', 'استوب', 'اقف', 'إيقاف', 'ايقاف', 'وقف الاغنيه', 'وقف الأغنية')) return { action: 'pause' };
+    if (is('play', 'resume', 'continue', 'كمل', 'كملها', 'شغل', 'شغلها', 'تشغيل', 'كمل الاغنيه', 'كمل الأغنية')) return { action: 'resume' };
+    if (is('like', 'like this', 'like this song', 'عجبتني', 'لايك', 'حبيتها')) return { action: 'like' };
+    if (is('shuffle', 'shuffle on', 'عشوائي', 'شفل')) return { action: 'shuffle' };
+    const m = s.match(/^(?:play|put on|listen to|شغلي|شغل لي|شغللي|شغل|شغّل|سمعني|اسمع|عايز اسمع|عاوز اسمع|حط)\s+(.+)$/);
+    return { query: (m ? m[1] : s).trim() };
+  }
+
   /** Several radios mixed into one list: one song from each in turn, each song once. */
   function interleave(lists) {
     const out = [], seen = new Set();
@@ -296,7 +311,7 @@ const MusicLib = (() => {
     return out;
   }
 
-  const api = { KEY, uid, songOf, normalize, merge, createStore, createSync, createStats, createRecent, shuffled, monthOf, interleave };
+  const api = { KEY, uid, songOf, normalize, merge, createStore, createSync, createStats, createRecent, shuffled, monthOf, interleave, voiceCommand };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();

@@ -371,6 +371,18 @@ const YTM = {
     return shelves;
   },
 
+  /** Song credits (performed by, written by, produced by): YouTube Music's "View song credits" page. */
+  async credits(videoId) {
+    const data = await this.call('browse', { browseId: 'MPTC' + videoId });
+    const out = [];
+    for (const r of this.collect(data, 'dismissableDialogContentSectionRenderer')) {
+      const role = this.text(r.title?.runs).trim();
+      const names = this.text(r.subtitle?.runs).trim();
+      if (role && names) out.push({ role, names });
+    }
+    return out;
+  },
+
   /** A podcast's episodes. They play like songs: each episode is a video on YouTube. */
   episodes(data, show, art) {
     return this.collect(data, 'musicMultiRowListItemRenderer').map((r) => {
@@ -483,6 +495,8 @@ const Music = {
   unshuffled: null, // the queue's order before shuffle was turned on
 
   get current() { return this.queue[this.index] || null; },
+  /** Audio-only quality: 'high' | 'normal' | 'low'. */
+  quality() { try { const q = settings.get().musicQuality; return ['high', 'normal', 'low'].includes(q) ? q : 'high'; } catch { return 'high'; } },
 
   /** Which way the now-playing screen moves when the song changes: 1 next, -1 back, 'open' for a song picked
    * from a list, 'same' for the same song again (switching audio mode). Read once by the screen, then cleared. */
@@ -520,6 +534,10 @@ const Music = {
       }
     });
     input.addEventListener('blur', () => setTimeout(() => this.hideSuggest(), 150));
+    // Voice (phones): say a song, an artist, or "next", "pause" and the like.
+    if (window.sahra?.music?.listen) {
+      input.closest('label')?.append(el('button', { class: 'ms-mic', type: 'button', title: t('ml.voice'), 'aria-label': t('ml.voice'), onclick: (e) => { e.preventDefault(); this.voice(); } }, icon('i-mic')));
+    }
     $('#musicAccount').addEventListener('click', () => YouTube.accountClick('music'));
   },
 
@@ -1027,6 +1045,31 @@ const Music = {
      * "ويجز" shows the Wegz artist card + his top songs, not an empty page. */
     if (cards.length) area.append(kind === 'all' ? this.shelf(t('music.searchTop'), cards) : el('div', { class: 'music-grid' }, cards.map((it, i) => this.card(it, i, cards))));
     if (songs.length) area.append(el('ol', { class: 'song-list' }, songs.map((s, i) => this.songRow(s, i, () => this.play(songs, i)))));
+  },
+
+  /* ---------- Voice ---------- */
+  async voice() {
+    let said = '';
+    try { said = await window.sahra.music.listen(settings.get().lang === 'ar' ? 'ar-EG' : '', t('ml.voicePrompt')); } catch { return toast(t('ml.voiceNone')); }
+    said = (said || '').trim();
+    if (!said) return;
+    const cmd = MusicLib.voiceCommand(said);
+    const a = Player.adapter instanceof MusicAdapter ? Player.adapter : null;
+    if (cmd.action === 'next' && a) return Music.next();
+    if (cmd.action === 'prev' && a) return Music.prev();
+    if (cmd.action === 'pause' && a) { if (!a.last.paused) a.toggle(); return; }
+    if (cmd.action === 'resume' && a) { if (a.last.paused) a.toggle(); return; }
+    if (cmd.action === 'like' && a) return MusicUI.toggleLike(a.song());
+    if (cmd.action === 'shuffle' && a) { Music.setShuffle(true); return a.syncModes(); }
+    const q = cmd.query || said;
+    $('#musicSearch').value = q;
+    MusicUI.recent.add(q);
+    toast(t('ml.voicePlaying', { q }), 2500);
+    let r;
+    try { r = await YTM.search(q); } catch { return toast(t('music.searchError')); }
+    const songs = (r?.songs || []).filter((x) => !MusicUI.isDisliked(x));
+    if (!songs.length) { this.search(q); return toast(t('music.noResults', { q })); }
+    this.play(songs, 0);
   },
 
   /* ---------- Moods & genres ---------- */

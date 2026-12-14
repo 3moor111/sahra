@@ -26,7 +26,11 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import androidx.activity.result.ActivityResult;
+import android.speech.RecognizerIntent;
+import java.util.ArrayList;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -80,6 +84,7 @@ public class SahraNative extends Plugin {
         String art = call.getString("art", "");
         MusicService.art = art.startsWith("https://") || art.startsWith("http://") ? art : "";
         MusicService.playing = Boolean.TRUE.equals(call.getBoolean("playing", false));
+        MusicService.liked = Boolean.TRUE.equals(call.getBoolean("liked", false));
         MusicService.positionMs = Math.max(0L, call.getData().optLong("positionMs", 0L)); // getLong() drops values JSON reads as Integer
         MusicService.durationMs = Math.max(0L, call.getData().optLong("durationMs", 0L));
         getActivity().runOnUiThread(() -> {
@@ -89,6 +94,34 @@ public class SahraNative extends Plugin {
             try { MusicService.show(getContext()); call.resolve(r); }
             catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } // started from the background: Android refuses
         });
+    }
+
+    /** Voice: Android's own "Speak now" box (Google's speech recognition on the phone). Answers { text } or { text: "" }. */
+    @PluginMethod
+    public void listen(PluginCall call) {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        String lang = call.getString("lang", "");
+        if (lang != null && !lang.isEmpty()) i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+        String prompt = call.getString("prompt", "");
+        if (prompt != null && !prompt.isEmpty()) i.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt);
+        try { startActivityForResult(call, i, "listenResult"); }
+        catch (ActivityNotFoundException e) { call.reject("no-speech"); }
+    }
+
+    @ActivityCallback
+    private void listenResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject r = new JSObject();
+        String text = "";
+        Intent data = result.getData();
+        if (result.getResultCode() == android.app.Activity.RESULT_OK && data != null) {
+            ArrayList<String> list = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (list != null && !list.isEmpty() && list.get(0) != null) text = list.get(0);
+        }
+        r.put("text", text);
+        call.resolve(r);
     }
 
     private static boolean notifyAsked = false;

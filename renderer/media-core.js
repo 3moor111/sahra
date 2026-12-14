@@ -118,13 +118,14 @@
   // then AAC-LC 140, then HE-AAC 139. `want: 'aac'` takes AAC only (downloads).
   function ytmAudioPick(resp, want) {
     const formats = resp?.streamingData?.adaptiveFormats || [];
-    const itags = want === 'aac' ? [140, 139] : [251, 140, 139];
+    // Quality (Settings > the player's Audio row): high = Opus first, normal = AAC 128k first, low = small Opus for slow data.
+    const itags = want === 'aac' ? [140, 139] : want === 'normal' ? [140, 251, 139] : want === 'low' ? [249, 250, 139, 140, 251] : [251, 140, 139];
     for (const itag of itags) {
       const f = ytmAudioFormat(formats, itag);
       if (!f?.url) continue;
       const bitrate = f.averageBitrate || f.bitrate || 0;
       const duration = f.approxDurationMs ? Number(f.approxDurationMs) / 1000 : Number(resp?.videoDetails?.lengthSeconds || 0);
-      return { url: f.url, itag, mimeType: f.mimeType || '', bitrate, duration, loudnessDb: ytmAudioLoudness(resp, f), opus: itag === 251, aacFormat: itag === 140 ? f : ytmAudioFormat(formats, 140) };
+      return { url: f.url, itag, mimeType: f.mimeType || '', bitrate, duration, loudnessDb: ytmAudioLoudness(resp, f), opus: itag === 251 || itag === 250 || itag === 249, aacFormat: itag === 140 ? f : ytmAudioFormat(formats, 140) };
     }
     return null;
   }
@@ -137,7 +138,7 @@
     for (const [key, client] of Object.entries(YTM_AUDIO_CLIENTS)) {
       try {
         const resp = await ytmAudioPlayer(videoId, client);
-        const picked = ytmAudioPick(resp, key === 'iosProducer' ? 'aac' : (want === 'aac' ? 'aac' : 'play'));
+        const picked = ytmAudioPick(resp, key === 'iosProducer' ? 'aac' : (want === 'aac' || want === 'normal' || want === 'low' ? want : 'play'));
         if (!picked) throw new Error('no audio stream in player response');
         const { aacFormat, ...stream } = picked;
         // The HLS fallback is only fetched when the progressive URL exists but may

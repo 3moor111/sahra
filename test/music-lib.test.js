@@ -139,3 +139,12 @@ test('interleave mixes radios one by one, each song once', () => {
   const out = MusicLib.interleave([a, b, null]).map((x) => x.videoId);
   assert.deepStrictEqual(out, ['a1', 'b1', 's', 'a3']);
 });
+
+test('voiceCommand: buttons and songs, English and Arabic', () => {
+  assert.deepStrictEqual(MusicLib.voiceCommand('Next'), { action: 'next' });
+  assert.deepStrictEqual(MusicLib.voiceCommand('اللي بعده'), { action: 'next' });
+  assert.deepStrictEqual(MusicLib.voiceCommand('وقف'), { action: 'pause' });
+  assert.deepStrictEqual(MusicLib.voiceCommand('play hello adele'), { query: 'hello adele' });
+  assert.deepStrictEqual(MusicLib.voiceCommand('شغل عمرو دياب'), { query: 'عمرو دياب' });
+  assert.deepStrictEqual(MusicLib.voiceCommand('ويجز'), { query: 'ويجز' });
+});

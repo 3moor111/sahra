@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, session, desktopCapturer, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session, desktopCapturer, safeStorage, shell, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -406,6 +406,24 @@ appHandle('ytm', async (_e, { endpoint, body, hl, gl }) => {
     clearTimeout(t);
   }
 });
+
+// The keyboard's media keys (play/pause, next, previous) control Sahra's music while a song is loaded,
+// even when Sahra is not in front. They go back to other apps as soon as the music player closes.
+const MEDIA_KEYS = { MediaPlayPause: 'toggle', MediaNextTrack: 'next', MediaPreviousTrack: 'prev', MediaStop: 'close' };
+let mediaKeysOn = false;
+appHandle('music:keys', (_e, on) => {
+  if (!!on === mediaKeysOn) return mediaKeysOn;
+  if (on) {
+    for (const [accel, action] of Object.entries(MEDIA_KEYS)) {
+      try { globalShortcut.register(accel, () => { if (win && !win.isDestroyed()) win.webContents.send('music:key', action); }); } catch {}
+    }
+  } else {
+    for (const accel of Object.keys(MEDIA_KEYS)) { try { globalShortcut.unregister(accel); } catch {} }
+  }
+  mediaKeysOn = !!on;
+  return mediaKeysOn;
+});
+app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch {} });
 
 // Audio-only music and synced lyrics live in renderer/media-core.js (shared with the Android app).
 const MediaCore = require('./renderer/media-core.js');

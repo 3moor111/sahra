@@ -15,6 +15,9 @@ Object.assign(I18N.ar, {
   'ml.recentSearch': 'عمليات البحث الأخيرة', 'ml.clear': 'مسح', 'ml.remove': 'شيل',
   'ml.k.all': 'الكل', 'ml.k.songs': 'أغاني', 'ml.k.videos': 'فيديوهات', 'ml.k.albums': 'ألبومات', 'ml.k.artists': 'فنانين', 'ml.k.playlists': 'قوائم', 'ml.k.podcasts': 'بودكاست',
   'ml.moods': 'المزاج والأنواع', 'ml.madeForYou': 'معمول ليك', 'ml.myMix': 'مزيجك', 'ml.mixLoading': 'بجهز مزيجك…',
+  'ml.voice': 'بحث بالصوت', 'ml.voicePrompt': 'قول اسم أغنية أو فنان', 'ml.voiceNone': 'البحث بالصوت مش متاح على الموبايل ده', 'ml.voicePlaying': 'بشغّل: {q}',
+  'ml.quality': 'الجودة', 'ml.qualityNext': 'الجودة الجديدة هتبدأ من الأغنية الجاية', 'ml.q.high': 'عالية', 'ml.q.normal': 'عادية', 'ml.q.low': 'موفرة للنت',
+  'ml.credits': 'صناع الأغنية', 'ml.noCredits': 'يوتيوب ميوزك معندوش أسماء صناع الأغنية دي.', 'ml.translate': 'ترجمة الكلمات', 'ml.fullLyrics': 'الكلمات بالشاشة كلها', 'ml.translating': 'بترجم الكلمات…', 'ml.translateError': 'معرفتش أترجم الكلمات دلوقتي.',
   'ml.sleep': 'مؤقت النوم', 'ml.sleepOff': 'إيقاف المؤقت', 'ml.sleepMin': '{n} دقيقة', 'ml.sleepEnd': 'آخر الأغنية', 'ml.sleepSet': 'الموسيقى هتقف بعد {n} دقيقة', 'ml.sleepSetEnd': 'الموسيقى هتقف آخر الأغنية', 'ml.sleepDone': 'وقفت الموسيقى (مؤقت النوم)', 'ml.sleepLeft': 'باقي {n} دقيقة',
   'ml.shuffleOn': 'التشغيل العشوائي شغال', 'ml.shuffleOff': 'التشغيل العشوائي مقفول', 'ml.repeatAll': 'تكرار الكل', 'ml.repeatOne': 'تكرار الأغنية', 'ml.repeatOff': 'التكرار مقفول',
   'ml.volume': 'الصوت', 'ml.mute': 'كتم الصوت', 'ml.more': 'المزيد',
@@ -38,6 +41,9 @@ Object.assign(I18N.en, {
   'ml.recentSearch': 'Recent searches', 'ml.clear': 'Clear', 'ml.remove': 'Remove',
   'ml.k.all': 'All', 'ml.k.songs': 'Songs', 'ml.k.videos': 'Videos', 'ml.k.albums': 'Albums', 'ml.k.artists': 'Artists', 'ml.k.playlists': 'Playlists', 'ml.k.podcasts': 'Podcasts',
   'ml.moods': 'Moods & genres', 'ml.madeForYou': 'Made for you', 'ml.myMix': 'Your mix', 'ml.mixLoading': 'Making your mix…',
+  'ml.voice': 'Voice search', 'ml.voicePrompt': 'Say a song or an artist', 'ml.voiceNone': 'Voice search isn\'t available on this phone', 'ml.voicePlaying': 'Playing: {q}',
+  'ml.quality': 'Quality', 'ml.qualityNext': 'The new quality starts with the next song', 'ml.q.high': 'High', 'ml.q.normal': 'Normal', 'ml.q.low': 'Data saver',
+  'ml.credits': 'Song credits', 'ml.noCredits': 'YouTube Music has no credits for this song.', 'ml.translate': 'Translate lyrics', 'ml.fullLyrics': 'Full-screen lyrics', 'ml.translating': 'Translating the lyrics…', 'ml.translateError': 'Couldn\'t translate the lyrics right now.',
   'ml.sleep': 'Sleep timer', 'ml.sleepOff': 'Turn off timer', 'ml.sleepMin': '{n} minutes', 'ml.sleepEnd': 'End of song', 'ml.sleepSet': 'Music stops in {n} minutes', 'ml.sleepSetEnd': 'Music stops at the end of this song', 'ml.sleepDone': 'Music stopped (sleep timer)', 'ml.sleepLeft': '{n} min left',
   'ml.shuffleOn': 'Shuffle on', 'ml.shuffleOff': 'Shuffle off', 'ml.repeatAll': 'Repeat all', 'ml.repeatOne': 'Repeat this song', 'ml.repeatOff': 'Repeat off',
   'ml.volume': 'Volume', 'ml.mute': 'Mute', 'ml.more': 'More',
@@ -231,6 +237,16 @@ const MusicUI = {
     });
   },
 
+  /** Who sang, wrote and produced the song, as YouTube Music lists it. */
+  async credits(song) {
+    let list = [];
+    try { list = await YTM.credits(song.videoId); } catch {}
+    const body = list.length
+      ? el('dl', { class: 'ml-credits' }, list.flatMap((c) => [el('dt', {}, c.role), el('dd', { dir: 'auto' }, c.names)]))
+      : el('p', { class: 'muted', style: 'padding:8px 4px' }, t('ml.noCredits'));
+    Sheet.open({ title: t('ml.credits'), sub: [song.title, song.artist].filter(Boolean).join(' · '), art: song.art || '', body });
+  },
+
   /** The ⋯ menu of a song. ctx: { queueIndex } in the queue, { playlistId, index } in a Sahra playlist. */
   songMenu(song, ctx = {}) {
     if (!song?.videoId) return;
@@ -246,6 +262,7 @@ const MusicUI = {
     items.push({ icon: 'i-radio', label: t('ml.radio'), onclick: () => Music.play([song], 0) });
     if (song.artist || song.artistId) items.push({ icon: 'i-person', label: t('ml.goArtist'), onclick: () => this.goArtist(song) });
     if (song.albumId) items.push({ icon: 'i-disc', label: t('ml.goAlbum'), onclick: () => this.goTo({ browseId: song.albumId, title: song.album, art: song.art }) });
+    items.push({ icon: 'i-person', label: t('ml.credits'), onclick: () => this.credits(song) });
     items.push({ icon: 'i-share', label: t('ml.share'), onclick: () => this.share(song) });
     items.push(null);
     if (ctx.queueIndex != null && ctx.queueIndex !== Music.index) items.push({ icon: 'i-x', label: t('ml.removeQueue'), onclick: () => Music.removeAt(ctx.queueIndex) });
