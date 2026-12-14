@@ -715,6 +715,18 @@ main#screens { position: absolute; inset: 0; }
 .lyric-offset-btn:hover { background: rgb(var(--fg-rgb) / 0.12); }
 .lyric-offset-label { min-width: 46px; text-align: center; cursor: pointer; font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) { .np-main { grid-template-columns: 1fr; overflow: auto; } .np-right { min-height: 360px; } .song-list { padding: 0 16px; } }
+/* The tabs row holds the fold button; on wide screens the panel is always open and the button hides. */
+.np-right-head { display: flex; align-items: center; gap: 8px; }
+.np-right-head .seg { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.np-fold { display: none; flex: none; width: 40px; height: 40px; border-radius: 50%; place-items: center; color: var(--text); background: rgb(var(--fg-rgb) / .08); transition: background var(--fast); }
+.np-fold .ic { width: 20px; height: 20px; transition: transform var(--mid) var(--ease); }
+.np-music.panel-open .np-fold .ic { transform: rotate(180deg); }
+@media (max-width: 900px) {
+  .np-fold { display: grid; }
+  .np-music:not(.panel-open):not(.lyrics-full) .np-right { min-height: 0 !important; align-self: start; padding-block: 8px; }
+  .np-music:not(.panel-open):not(.lyrics-full) .np-panel { display: none; }
+  .np-music.lyrics-full .np-fold { display: none; }
+}
 @media (prefers-reduced-motion: reduce) { .np-bg { animation: none; } }
 /* Opening a song: the background fades in, the cover rises and grows into place, then the title, the
    time bar, the buttons and the lyrics panel follow one after another. */
@@ -874,8 +886,10 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .update-line { margin: 0 0 10px; font-size: 15px; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .update-bar { height: 6px; border-radius: 6px; background: rgb(var(--fg-rgb) / .12); overflow: hidden; margin-bottom: 12px; }
 .update-bar i { display: block; height: 100%; width: 0; background: var(--gold); transition: width .4s; }
-.update-card { position: fixed; z-index: 70; inset-inline-start: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 12px 12px 12px 18px; border-radius: 18px; box-shadow: var(--shadow); animation: vpMenu var(--mid) var(--ease); }
-[dir="rtl"] .update-card { transform: translateX(50%); }
+/* Centred with left + translate (not transform, which the opening animation replaces), the same in both
+   directions, and never wider than the screen: on a phone it used to slide half off the left edge. */
+.update-card { position: fixed; z-index: 70; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); translate: -50% 0; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; display: flex; align-items: center; gap: 14px; padding-block: 12px; padding-inline: 18px 12px; border-radius: 18px; box-shadow: var(--shadow); animation: vpMenu var(--mid) var(--ease); }
+@media (max-width: 600px) { .update-card { left: 12px; right: 12px; translate: none; width: auto; max-width: none; bottom: calc(12px + env(safe-area-inset-bottom)); gap: 10px; } .update-card .update-text { min-width: 0; flex: 1; } }
 .update-text { display: grid; gap: 2px; font-size: 14px; }
 .update-text .muted { font-size: 13px; }
 
@@ -1243,7 +1257,7 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .song-rank { color: var(--muted); font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 
 /* Update card: progress while the new version downloads */
-.update-text { display: grid; gap: 2px; min-width: 220px; }
+.update-text { display: grid; gap: 2px; min-width: min(220px, 100%); overflow-wrap: anywhere; }
 .update-bar { display: block; height: 4px; margin-top: 6px; border-radius: 4px; overflow: hidden; background: rgb(var(--fg-rgb) / .14); }
 .update-bar i { display: block; height: 100%; background: var(--red); border-radius: inherit; transition: width 400ms var(--ease); }
 
@@ -2001,20 +2015,51 @@ html.touch .row-arrow { display: none; }
 /* Start screen slides: the words fade out and back in as the slide changes; dots and arrows under them. */
 .home-hero .home-feature, .home-hero .home-resume-slot { transition: opacity .22s ease, transform .22s ease; }
 .home-hero.slide-out .home-feature, .home-hero.slide-out .home-resume-slot { opacity: 0; transform: translateY(6px); }
-.home-slides { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+/* The bar under the top, like stories: one short line per slide across a fixed width. The slide on show
+   fills from the start, the ones seen stay lit, the rest wait faint. Each line is a tall, easy target with
+   the thin line drawn in its middle; the count and the two arrows sit at the end of the same row. */
+.home-slides { display: flex; align-items: center; gap: 10px; width: min(100%, 460px); margin-top: 4px; }
 .home-slides:empty { display: none; }
-.home-dot { position: relative; overflow: hidden; width: 8px; height: 8px; padding: 0; border-radius: 8px; border: 0; background: rgb(var(--fg-rgb) / .35); cursor: pointer; transition: width .35s var(--ease), background .3s; }
-.home-dot.on { width: 36px; background: rgb(var(--fg-rgb) / .22); }
+.home-segs { flex: 1; min-width: 0; display: flex; gap: 6px; }
+.home-dot { flex: 1; min-width: 14px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; display: flex; align-items: center; }
+.home-dot-track { position: relative; display: block; width: 100%; height: 3px; border-radius: 3px; overflow: hidden; background: rgb(var(--fg-rgb) / .2); transition: background .3s, height .2s var(--ease); }
+.home-dot.done .home-dot-track { background: rgb(var(--fg-rgb) / .55); }
+.home-dot:hover .home-dot-track, .home-dot:focus-visible .home-dot-track { height: 5px; background: rgb(var(--fg-rgb) / .4); }
+.home-dot.done:hover .home-dot-track { background: rgb(var(--fg-rgb) / .7); }
 .home-dot-fill { position: absolute; inset: 0; border-radius: inherit; background: var(--text); transform-origin: left center; transform: scaleX(0); }
 [dir="rtl"] .home-dot-fill { transform-origin: right center; }
 @media (prefers-reduced-motion: reduce) { .home-dot-fill { transform: none; } }
-.home-dot:hover { background: rgb(var(--fg-rgb) / .7); }
-.home-slide-arrow { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--text); background: rgb(var(--fg-rgb) / .1); border: 1px solid var(--line); cursor: pointer; transition: background var(--fast); }
-.home-slide-arrow:hover { background: rgb(var(--fg-rgb) / .2); }
+.home-count { flex: none; min-width: 4ch; font-size: 13px; color: rgb(var(--fg-rgb) / .6); font-variant-numeric: tabular-nums; text-align: center; direction: ltr; unicode-bidi: isolate; }
+.home-count b { color: var(--text); font-weight: 600; }
+.home-slide-arrow { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--text); background: rgb(var(--bg-rgb) / .35); border: 1px solid var(--line-2); backdrop-filter: blur(8px); cursor: pointer; transition: background var(--fast), transform var(--fast) var(--ease); }
+.home-slide-arrow:hover { background: rgb(var(--fg-rgb) / .16); }
+.home-slide-arrow:active { transform: scale(.94); }
 .home-slide-arrow .ic { width: 16px; height: 16px; }
-.home-slide-arrow.prev { margin-inline-end: 4px; }
-.home-slide-arrow.next { margin-inline-start: 4px; }
 html.touch .home-slide-arrow { display: none; }
+/* A row of songs stays one row (it scrolls sideways when it doesn't fit), so the top never grows for it. */
+.home-songs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.home-songs::-webkit-scrollbar { display: none; }
+.home-song { flex: none; }
+
+/* Phones: the picture keeps its own shape. A wide picture shows whole, edge to edge, under the top bar
+   (16 by 9, nothing cut off the sides as before), the words sit just under it, and a poster stands whole
+   in the middle over a blurred copy of itself. A song shows its cover in front of the moving wall. */
+@media (max-width: 600px) {
+  #s-menu { --hb-top: calc(env(safe-area-inset-top) + 60px); --hb-h: 56.25vw; }
+  #s-menu .start-bg { height: calc(var(--hb-top) + var(--hb-h)); }
+  #s-menu .start-bg::after { background: linear-gradient(to bottom, rgb(var(--bg-rgb) / .9) 0, transparent var(--hb-top), transparent 84%, var(--bg) 100%); }
+  .home-top { height: 60px; }
+  .home-art:not(.soft), .home-art.on.wide, .home-art.on.side, .home-art.on.tall { inset: var(--hb-top) 0 auto; width: 100%; height: var(--hb-h); background-size: cover; background-position: center; -webkit-mask-image: none; mask-image: none; }
+  .home-art.on.tall { overflow: hidden; background: none; }
+  .home-art.on.tall::before, .home-art.on.tall::after { content: ""; position: absolute; inset: 0; background: var(--feat-img, none) center / cover no-repeat; }
+  .home-art.on.tall::before { inset: -30px; filter: blur(26px) brightness(.55) saturate(1.2); }
+  .home-art.on.tall::after { inset: 10px 0; background-size: contain; filter: drop-shadow(0 10px 24px rgb(0 0 0 / .5)); }
+  :root[data-theme="light"] #s-menu .start-bg:has(.home-art.on.tall) { display: block; }
+  .start-bg .home-cover { display: block; inset-inline-end: auto; left: 50%; translate: -50% 0; top: calc(var(--hb-top) + var(--hb-h) * .1); bottom: auto; height: calc(var(--hb-h) * .74); max-width: 80vw; }
+  .home-hero:not(.empty) { justify-content: flex-start; padding-top: calc(var(--hb-h) - 10px); padding-bottom: 16px; }
+  .home-hero.is-media .home-title, .home-title { font-size: 26px; line-height: 1.25; }
+  .home-slides { width: 100%; }
+}
 
 /* A song at the top: a wall of song covers, tilted and dimmed, slides slowly behind it (each row the other
    way), and the song's own cover stands framed in front at the end side. */

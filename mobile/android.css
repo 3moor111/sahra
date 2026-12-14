@@ -31,10 +31,8 @@ html.touch .vp[data-skip="fwd"]::after { right: 0; }
   .home-top { height: 60px; }
   #s-menu .big-logo { width: 28px; height: 28px; }
   #s-menu .wordmark { font-size: 19px; }
-  #s-menu .start-bg { height: 62vh; }
   .home-hero { min-height: 250px; padding: 12px 0 22px; gap: 10px; }
   #s-menu .tagline { font-size: 15px; }
-  .home-title { font-size: 34px; }
   .home-hero.empty #greeting, .home-hero.empty #menuName { font-size: 34px; }
   .home-bar { width: 110px; }
   .home-actions { flex-direction: column; align-items: stretch; gap: 10px; }
@@ -47,7 +45,6 @@ html.touch .vp[data-skip="fwd"]::after { right: 0; }
   #s-menu .card:nth-child(n+5) { grid-column: span 4; height: 86px; }
   #s-menu .card-art { position: static; flex: none; width: 36px; height: 36px; border-radius: 10px; }
   #s-menu .card-art svg { width: 21px; height: 21px; }
-  .home-art.on.tall { width: 100%; -webkit-mask-image: none; mask-image: none; }
   .sg-card { width: 116px; }
   .sg-row .skel { width: 116px; }
   #s-menu .card b { max-width: 100%; margin: 0; font-size: 12.5px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
@@ -93,7 +90,6 @@ html.touch .vp[data-skip="fwd"]::after { right: 0; }
   #roomDrawer .chat-form { position: sticky; bottom: -18px; margin: 0 -18px -18px; padding: 10px 18px calc(18px + env(safe-area-inset-bottom)); background: rgb(var(--bg-rgb) / .96); z-index: 2; }
   /* In a room the corner holds the room, Now playing and the avatar: Now playing shrinks to its bars */
   .app.in-room #nowPlaying .np-title { display: none; }
-  .update-card { inset-inline: 12px; width: auto; bottom: 12px; }
 }
 
 /* ---------- Phones in landscape and other short screens ---------- */

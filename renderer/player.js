@@ -1199,6 +1199,9 @@ class MusicAdapter {
       el('button', { class: 'tab active', type: 'button', 'data-t': 'lyrics', onclick: () => this.showTab('lyrics') }, 'Lyrics'),
       el('button', { class: 'tab', type: 'button', 'data-t': 'next', onclick: () => this.showTab('next') }, t('ml.upNext')),
       el('button', { class: 'tab', type: 'button', 'data-t': 'queue', onclick: () => this.showTab('queue') }, t('ml.queueTab'), this.qCount = el('i', { class: 'np-qcount hidden' })));
+    // Phones and narrow windows: the lyrics and queue under the song fold away and open when you want them
+    // (closed at first; your choice stays from song to song). Wide screens keep the panel beside the song.
+    this.foldBtn = el('button', { class: 'np-fold', type: 'button', onclick: () => this.setPanelOpen(!this.root.classList.contains('panel-open')) }, icon('i-chevron-down'));
     const videoBtn = el('button', { class: 'btn btn-glass btn-sm' + (this.audioOnly ? ' hidden' : ''), type: 'button', onclick: () => { this.root.classList.toggle('show-video'); videoBtn.classList.toggle('on'); } }, 'Video');
     this.videoBtn = videoBtn;
     this.audioBtn = el('button', { class: 'btn btn-glass btn-sm' + (this.audioOnly ? ' on' : ''), type: 'button', 'aria-pressed': String(this.audioOnly), title: 'Play audio only, without the video', onclick: () => this.setAudioOnly(!this.audioOnly) }, 'Audio only');
@@ -1242,7 +1245,8 @@ class MusicAdapter {
             this.repBtn),
           el('div', { class: 'np-actions' },
             this.likeBtn, this.dislikeBtn, this.addBtn, this.sleepBtn, this.volBox, this.soundBtn, this.moreBtn)),
-        el('div', { class: 'np-right glass' }, this.tabs, this.panel)));
+        el('div', { class: 'np-right glass' }, el('div', { class: 'np-right-head' }, this.tabs, this.foldBtn), this.panel)));
+    this.setPanelOpen(settings.get().musicPanelOpen === true, { quiet: true });
     stage.append(this.root);
     this.animateIn(source);
     this.bindSwipe();
@@ -1567,7 +1571,22 @@ class MusicAdapter {
     this.update({});
   }
 
+  /** Opens or folds the lyrics and queue under the song (phones and narrow windows only). */
+  setPanelOpen(on, { quiet } = {}) {
+    this.root.classList.toggle('panel-open', on);
+    this.foldBtn.setAttribute('aria-expanded', String(on));
+    const label = t(on ? 'ml.panelClose' : 'ml.panelOpen');
+    this.foldBtn.setAttribute('aria-label', label); this.foldBtn.title = label;
+    if (quiet) return;
+    settings.set({ musicPanelOpen: on });
+    if (on) requestAnimationFrame(() => this.root.querySelector('.np-right')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+  }
+
+  narrow() { return matchMedia('(max-width: 900px)').matches; }
+
   showTab(t) {
+    // A tab tapped while the panel is folded opens it.
+    if (this.narrow() && !this.root.classList.contains('panel-open')) this.setPanelOpen(true);
     this.tab = t;
     $$('.tab', this.tabs).forEach((b) => b.classList.toggle('active', b.dataset.t === t));
     t === 'lyrics' ? this.renderLyrics() : this.renderQueue();
@@ -1769,18 +1788,27 @@ class MusicAdapter {
       const gCover = el('div', { class: 'np-cover np-ghost np-ghost-cover', style: `background-image:url("${oldArt}")` });
       this.cover.before(gCover);
       gBg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 800, easing: ease, fill: 'forwards' });
-      gCover.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: off(-side * 70, -side * 6, 0.82) }],
+      gCover.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: off(-side * 18, -side * 3, 0.9) }],
         { duration: 560, easing: 'cubic-bezier(.5, 0, .75, .3)', fill: 'forwards' });
       setTimeout(() => { gBg.remove(); gCover.remove(); }, 900);
     }
-    this.changeAnims?.forEach((an) => an.cancel()); // a quick second change starts again from the side
+    this.changeAnims?.forEach((an) => an.cancel()); // a quick second change starts again
     const meta = this.root.querySelector('.np-meta');
-    this.changeAnims = [
-      this.cover.animate([{ opacity: 0, transform: off(side * 70, side * 6, 0.82) }, { opacity: 1, transform: 'none' }],
-        { duration: 640, delay: 90, easing: 'cubic-bezier(.2, .9, .25, 1.08)', fill: 'backwards' }),
-      meta?.animate([{ opacity: 0, transform: `translateX(${side * 24}px)` }, { opacity: 1, transform: 'none' }],
-        { duration: 520, delay: 200, easing: ease, fill: 'backwards' }),
-    ].filter(Boolean);
+    // The new cover grows in where it belongs, in the middle. It used to fly in from one side, and while the
+    // new song was still loading the frames stalled, so the cover sat on the left and then jumped to the
+    // middle. It also waits until the new screen has been drawn twice, after the heavy work of building it.
+    this.cover.style.opacity = '0';
+    if (meta) meta.style.opacity = '0';
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!this.root.isConnected) return;
+      this.cover.style.opacity = ''; if (meta) meta.style.opacity = '';
+      this.changeAnims = [
+        this.cover.animate([{ opacity: 0, transform: 'scale(.86)' }, { opacity: 1, transform: 'none' }],
+          { duration: 520, easing: 'cubic-bezier(.2, .9, .25, 1.06)', fill: 'backwards' }),
+        meta?.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
+          { duration: 460, delay: 120, easing: ease, fill: 'backwards' }),
+      ].filter(Boolean);
+    }));
   }
 
   destroy() {
