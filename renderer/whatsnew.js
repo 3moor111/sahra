@@ -10,6 +10,13 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.0.4': {
+      items: [
+        { a: 'home', ar: ['البانر كامل على الموبايل', 'الصورة بتظهر كاملة بشكلها الطبيعي، والبانر ثابت مبيطلعش وينزل، وشريط جديد بيبين انت في أنهي كارت.'], en: ['The whole banner on phones', 'The picture shows whole in its own shape, the banner keeps one height, and a new bar shows which card you are on.'] },
+        { a: 'eps', ar: ['الترند بيفتح من البلايليست', 'لما تدوس على فيلم أو مسلسل ترند وموجود عندك، بيفتح على طول وتتفرج.'], en: ['Trending opens from your playlist', 'Tap a trending film or series that your playlist has, and it opens ready to watch.'] },
+        { a: 'music', ar: ['الكلمات بمزاجك', 'على الموبايل الكلمات والطابور مقفولين وتفتحهم بزرار، وصورة الأغنية الجديدة بتظهر في النص على طول.'], en: ['Lyrics when you want them', 'On phones the lyrics and queue stay folded until you open them, and the next song\'s cover appears right in the middle.'] },
+      ],
+    },
     '1.0.3': {
       items: [
         { a: 'music', ar: ['حيطة الأغاني', 'لما آخر حاجة تكون أغنية، وراها حيطة من أغانيك بتتحرك بهدوء، والأغنية قدامها في برواز.'], en: ['A wall of songs', 'When your last play is a song, a wall of your songs drifts slowly behind it, with the song framed in front.'] },

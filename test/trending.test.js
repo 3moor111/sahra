@@ -154,3 +154,10 @@ test('genreNames maps known TMDB ids, drops unknown ones, caps at 3', () => {
   assert.deepEqual(R.genreNames('movies', []), []);
   assert.deepEqual(R.genreNames('movies', [999]), []);
 });
+
+test('matchPlaylistItem: series ignore a newer season year, films allow one year off, other-language names match', () => {
+  assert.equal(R.matchPlaylistItem({ kind: 'series', title: 'Squid Game', year: '2021' }, [{ name: 'Squid Game (2025)', id: 's' }]).id, 's');
+  assert.equal(R.matchPlaylistItem({ kind: 'movies', title: 'Anora', year: '2024' }, [{ name: 'Anora (2025)', id: 'a' }]).id, 'a');
+  assert.equal(R.matchPlaylistItem({ kind: 'movies', title: 'Dune', year: '2021' }, [{ name: 'Dune (1984)', id: '4' }]), null);
+  assert.equal(R.matchPlaylistItem({ kind: 'series', title: 'لعبة نيوتن', originalTitle: 'لعبة نيوتن', year: '2021', altTitles: ['Newton\'s Cradle'] }, [{ name: "AR - Newton's Cradle", id: 'n' }]).id, 'n');
+});

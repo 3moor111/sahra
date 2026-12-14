@@ -713,14 +713,8 @@ const App = {
       if (tok !== this.slideTok) return;
       hero.classList.remove('empty');
       hero.classList.toggle('is-media', !!sl.media);
-      feat.replaceChildren(
-        el('h2', { class: 'home-title', title: sl.title }, sl.title),
-        el('p', { class: 'home-meta' }, el('span', { class: 'home-by' }, sl.by || ''),
-          sl.pct ? el('i', { class: 'home-bar', 'aria-hidden': 'true' }, el('i', { style: `width:${sl.pct}%` })) : null,
-          sl.pct ? el('span', { class: 'home-pct' }, `${Math.round(sl.pct)}%`) : null),
-        // replaceChildren() writes a null as the word "null", so only real nodes go in.
-        ...(sl.extra ? [sl.extra()] : []));
-      slot.replaceChildren(el('button', { class: 'btn btn-primary btn-lg home-resume', type: 'button', onclick: sl.button.run }, icon('i-play'), sl.button.label));
+      feat.replaceChildren(...this.slideWords(sl));
+      slot.replaceChildren(this.slideButton(sl));
       hero.classList.remove('slide-out');
       this.drawDots();
     };
@@ -749,7 +743,58 @@ const App = {
     });
   },
 
-  /** The dots and arrows under the hero; one dot per slide. */
+  /** A slide's words: the title, who or what it is (and how far you got), and its extra row. */
+  slideWords(sl) {
+    return [
+      el('h2', { class: 'home-title', title: sl.title }, sl.title),
+      el('p', { class: 'home-meta' }, el('span', { class: 'home-by' }, sl.by || ''),
+        sl.pct ? el('i', { class: 'home-bar', 'aria-hidden': 'true' }, el('i', { style: `width:${sl.pct}%` })) : null,
+        sl.pct ? el('span', { class: 'home-pct' }, `${Math.round(sl.pct)}%`) : null),
+      // replaceChildren() writes a null as the word "null", so only real nodes go in.
+      ...(sl.extra ? [sl.extra()] : [])];
+  },
+  slideButton(sl) {
+    return el('button', { class: 'btn btn-primary btn-lg home-resume', type: 'button', onclick: sl.button.run }, icon('i-play'), sl.button.label);
+  },
+
+  /** The top keeps one height whatever the slide: every slide's words are laid out once, out of sight, at
+   *  the screen's width, and the tallest sets the height. Before, a two-line title or a row of songs made
+   *  the top grow and shrink as the slides changed, and everything under it moved up and down. */
+  lockHeroHeight() {
+    const hero = $('#homeHero');
+    if (!hero) return;
+    const list = this.slidesShown ? this.slideList() : [];
+    const box = hero.parentElement;
+    const cs = getComputedStyle(box);
+    const width = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const sig = width + '|' + list.map((x) => [x.title, x.by, x.media ? 1 : 0, x.pct ? 1 : 0, x.extra ? 1 : 0].join('~')).join('§');
+    if (sig === this.heroSig) return;
+    this.heroSig = sig;
+    hero.style.minHeight = '';
+    if (list.length < 2 || width <= 0) return;
+    const probe = hero.cloneNode(true);
+    probe.removeAttribute('id');
+    probe.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+    probe.classList.remove('slide-out', 'empty');
+    probe.setAttribute('aria-hidden', 'true');
+    Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', pointerEvents: 'none', top: '0', insetInlineStart: '0', width: width + 'px', minHeight: '' });
+    const feat = probe.querySelector('.home-feature'), slot = probe.querySelector('.home-resume-slot');
+    box.append(probe);
+    let tallest = 0;
+    try {
+      for (const sl of list) {
+        probe.classList.toggle('is-media', !!sl.media);
+        feat?.replaceChildren(...this.slideWords(sl));
+        slot?.replaceChildren(this.slideButton(sl));
+        tallest = Math.max(tallest, probe.offsetHeight);
+      }
+    } catch { tallest = 0; }
+    probe.remove();
+    if (tallest) hero.style.minHeight = Math.ceil(tallest) + 'px';
+  },
+
+  /** The bar under the top: one short line per slide, like stories. The slide on show fills over 8 seconds,
+   *  the ones already seen stay lit, the rest wait faint; a count and the arrows sit at its end. */
   drawDots() {
     const hero = $('#homeHero');
     if (!hero) return;
@@ -775,6 +820,12 @@ const App = {
         this.slideTimer(true);
       }, { passive: true });
     }
+    if (!this.heroResize) {
+      let rt = 0;
+      this.heroResize = () => { clearTimeout(rt); rt = setTimeout(() => this.lockHeroHeight(), 150); };
+      addEventListener('resize', this.heroResize);
+    }
+    this.lockHeroHeight();
     const prev = this.fillAnim;
     // Redrawn for the same slide (a pick arrived), the fill carries on from where it was.
     const from = prev && prev.slideAt === this.slideAt ? prev.currentTime || 0 : 0;
@@ -784,9 +835,13 @@ const App = {
     const step = (d) => { this.showSlide((this.slideAt || 0) + d); this.slideTimer(true); };
     const rtl = document.dir === 'rtl';
     const fill = el('i', { class: 'home-dot-fill', 'aria-hidden': 'true' });
+    const at = this.slideAt || 0;
     nav.replaceChildren(
+      el('div', { class: 'home-segs' },
+        ...list.map((x, k) => el('button', { class: 'home-dot' + (k === at ? ' on' : k < at ? ' done' : ''), type: 'button', 'aria-label': x.title, 'aria-current': k === at ? 'true' : null, onclick: () => { this.showSlide(k); this.slideTimer(true); } },
+          el('i', { class: 'home-dot-track', 'aria-hidden': 'true' }, k === at ? fill : null)))),
+      el('span', { class: 'home-count', 'aria-hidden': 'true' }, el('b', {}, String(at + 1)), ' / ' + list.length),
       el('button', { class: 'home-slide-arrow prev', type: 'button', 'aria-label': t('home.prevSlide'), onclick: () => step(-1) }, icon(rtl ? 'i-chevron' : 'i-back')),
-      ...list.map((x, k) => el('button', { class: 'home-dot' + (k === this.slideAt ? ' on' : ''), type: 'button', 'aria-label': x.title, 'aria-current': k === this.slideAt ? 'true' : null, onclick: () => { this.showSlide(k); this.slideTimer(true); } }, k === this.slideAt ? fill : null)),
       el('button', { class: 'home-slide-arrow next', type: 'button', 'aria-label': t('home.nextSlide'), onclick: () => step(1) }, icon(rtl ? 'i-back' : 'i-chevron')));
     // The dot of the slide on show is a short bar that fills over 8 seconds; full, the next slide comes and
     // this bar shrinks back to a dot. With reduced motion the bar stays full and nothing moves by itself.
@@ -1368,11 +1423,18 @@ const App = {
     const accId = this.iptv.acc?.id || 'none';
     this._plIndex = this._plIndex || {};
     const key = kind + ':' + accId;
-    if (!this._plIndex[key]) {
-      const all = this.iptv ? await this.iptv.items(kind, 'all').catch(() => []) : [];
-      this._plIndex[key] = all || [];
+    if (!this._plIndex[key]?.length) {
+      // A failed or empty fetch isn't kept, so the next tap tries the playlist again.
+      const all = await this.iptv.items(kind, 'all').catch(() => []);
+      if (!all?.length) return null;
+      this._plIndex[key] = all;
     }
-    return Ratings.matchPlaylistItem(tm, this._plIndex[key]);
+    const list = this._plIndex[key];
+    const hit = Ratings.matchPlaylistItem(tm, list);
+    if (hit || !tm?.tmdbId || !Ratings.tmdbReady()) return hit;
+    // Not found by the shown name: try the title's English and Arabic names too.
+    const altTitles = await Ratings.altTitles(tm).catch(() => []);
+    return altTitles.length ? Ratings.matchPlaylistItem({ ...tm, altTitles }, list) : null;
   },
 
   /** Tap on a trending title: open the matching playlist title, or its TMDB info. */

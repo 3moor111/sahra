@@ -569,17 +569,48 @@ const Ratings = (() => {
   function matchPlaylistItem(tm, playlistItems, threshold = 70) {
     if (!tm || !playlistItems || !playlistItems.length) return null;
     const qYear = tm.year || null;
+    // Every name the title goes by: TMDB's, the original, and its other-language names when looked up.
+    const names = [...new Set([tm.title, tm.originalTitle, ...(tm.altTitles || [])].map(normalizeTitle).filter(Boolean))];
+    if (!names.length) return null;
     let best = null, bestScore = -1;
     for (const it of playlistItems) {
       const { title, year } = cleanTitle(it.name || '');
       if (!title) continue;
-      const s = Math.max(
-        scoreMatch(normalizeTitle(tm.title), normalizeTitle(title), qYear, year),
-        tm.originalTitle ? scoreMatch(normalizeTitle(tm.originalTitle), normalizeTitle(title), qYear, year) : 0,
-      );
+      const c = normalizeTitle(title);
+      let s = Math.max(...names.map((q) => scoreMatch(q, c, null, null)));
+      if (s && qYear && year) s = Math.max(0, Math.min(100, s + yearShift(tm.kind, qYear, year)));
       if (s > bestScore) { bestScore = s; best = it; }
     }
     return bestScore >= threshold ? best : null;
+  }
+
+  /** How a playlist name's year moves a match. Films: the same year helps, one year off is common (festival
+   *  vs release) and stays neutral, more is another film. Series: the playlist often carries the newest
+   *  season's year, not the first air year, so a different year counts for nothing either way. */
+  function yearShift(kind, qYear, cYear) {
+    const d = Math.abs(Number(qYear) - Number(cYear));
+    if (!Number.isFinite(d)) return 0;
+    if (d === 0) return 15;
+    if (kind === 'series') return Number(cYear) > Number(qYear) ? 0 : -50;
+    return d === 1 ? 0 : -50;
+  }
+
+  /** A title's names in English and Arabic (and its original), from TMDB, so a trending title shown in one
+   *  language still finds a playlist that names it in the other. [] when TMDB can't be reached. */
+  const altCache = new Map();
+  async function altTitles(tm) {
+    if (!tm || !tm.tmdbId) return [];
+    const key = (tm.kind === 'series' ? 'tv' : 'movie') + '/' + tm.tmdbId;
+    if (altCache.has(key)) return altCache.get(key);
+    const p = (async () => {
+      const j = await tmdbJson(key, 'append_to_response=translations,alternative_titles');
+      const out = [j?.title, j?.name, j?.original_title, j?.original_name];
+      for (const tr of j?.translations?.translations || []) if (['en', 'ar'].includes(tr.iso_639_1)) out.push(tr.data?.title, tr.data?.name);
+      for (const a of j?.alternative_titles?.titles || j?.alternative_titles?.results || []) if (['US', 'GB', 'EG', 'SA', 'AE'].includes(a.iso_3166_1)) out.push(a.title);
+      return [...new Set(out.map((x) => (x || '').trim()).filter(Boolean))];
+    })().catch(() => { altCache.delete(key); return []; });
+    altCache.set(key, p);
+    return p;
   }
 
   /* TMDB genre ids are stable. Static map so the info view can name genres
@@ -826,7 +857,7 @@ const Ratings = (() => {
     letterboxdSlug, letterboxdCandidates, verifyLetterboxd,
     formatVotes, tmdbKey, omdbKey, tmdbReady, tmdbUrl, tmdbJson, proxyBase,
     fetchTrending, trendingUrl, trendingLang, setTrendingLang, tmdbImage,
-    normalizeTrending, matchPlaylistItem, genreNames, findTitle, recommendations, interleave,
+    normalizeTrending, matchPlaylistItem, altTitles, genreNames, findTitle, recommendations, interleave,
     discover, imdbFor, rankSuggestions,
     trendCacheKey, trendCacheGet, trendCacheSet, TREND_TTL_MS,
     cleanTitle, normalizeTitle, scoreMatch, pickBest,
