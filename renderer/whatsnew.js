@@ -12,6 +12,12 @@ const WhatsNew = (() => {
   const NOTES = {
     '1.0.1': {
       items: [
+        { a: 'music', ar: ['موسيقى أقوى', 'لايك ولا يعجبني، إضافة لقائمة، عشوائي وتكرار، مؤقت نوم، كلمات الأغاني، بحث بالصوت، وجودة الصوت، زي يوتيوب ميوزك وسبوتيفاي.'], en: ['A fuller music player', 'Like and dislike, add to a playlist, shuffle and repeat, a sleep timer, lyrics, voice search and sound quality, as in YouTube Music and Spotify.'] },
+        { a: 'eps', ar: ['الطابور', 'من البحث ضيف أي أغنية للطابور وهتشتغل بعد الحالية، وتلاقيها في تاب الطابور جنب اللي جاي.'], en: ['Your queue', 'Add any song from search to the queue and it plays after this one. It sits in the Queue tab beside Up next.'] },
+        { a: 'smooth', ar: ['شاشة الأغنية بتتسحب', 'اسحب شاشة الأغنية لتحت تتقفل، واسحب المشغل الصغير لفوق يفتحها، وفيه رجوع لصفحات الموسيقى.'], en: ['A song screen you can pull', 'Pull the song screen down to close it and the small player up to open it, with Back through the music pages.'] },
+        { a: 'resume', ar: ['الأغنية بتبدأ أسرع', 'الأغاني بتبدأ أسرع، والعشوائي بيلف على أغاني القائمة بس.'], en: ['Songs start faster', "Songs start faster, and shuffle only plays the playlist's own songs."] },
+        { a: 'signed', ar: ['الموسيقى على الموبايل', 'الأغنية بتظهر في الإشعارات وشاشة القفل وتتحكم فيها من هناك، وزرار تسجيل الدخول موجود.'], en: ['Music on your phone', 'The song shows in notifications and on the lock screen with its buttons, and Sign in is there.'] },
+        { a: 'settings', ar: ['أيقونة الإعدادات', 'أيقونة الإعدادات بقت ترس واضح في كل الشاشات.'], en: ['Settings icon', 'The settings icon is a clear gear on every screen.'] },
         { a: 'resume', ar: ['أكمل المشاهدة في WATCH IT', 'لما تدوس على حاجة في صف أكمل المشاهدة جوه WATCH IT، بتفتح صفحة المسلسل الأول زي تطبيق WATCH IT، وتختار منها الحلقة.'], en: ['Continue watching on WATCH IT', "A tap in WATCH IT's Continue watching row now opens the show's page first, as WATCH IT's own app does, so you pick the episode there."] },
       ],
     },
