@@ -1983,3 +1983,16 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .np-qempty .ic { width: 30px; height: 30px; opacity: .7; }
 .np-qempty b { color: var(--text); font-weight: 500; }
 .np-qempty small { max-width: 300px; line-height: 1.5; }
+
+/* Arrows at the ends of the home rows (RowArrows in app.js). Shown with a mouse, when there is more that way. */
+.row-scroll { position: relative; min-width: 0; }
+.row-arrow { position: absolute; z-index: 3; top: calc(50% - 30px); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgb(18 18 22 / .78); border: 1px solid rgb(255 255 255 / .14); box-shadow: 0 8px 24px -8px rgb(0 0 0 / .7); backdrop-filter: blur(10px); opacity: 0; pointer-events: none; transform: scale(.9); transition: opacity var(--fast), transform var(--fast) var(--ease), background var(--fast); }
+.row-arrow .ic { width: 22px; height: 22px; }
+.row-arrow.prev { inset-inline-start: -6px; }
+.row-arrow.next { inset-inline-end: -6px; }
+.row-arrow.prev .ic, [dir="rtl"] .row-arrow.next .ic { transform: scaleX(-1); }
+[dir="rtl"] .row-arrow.prev .ic { transform: none; }
+.row-scroll:hover .row-arrow.on, .row-arrow.on:focus-visible { opacity: 1; pointer-events: auto; transform: none; }
+.row-arrow:hover { background: rgb(18 18 22 / .95); transform: scale(1.06) !important; }
+.row-scroll.at-end .cw-row { -webkit-mask-image: none; mask-image: none; }
+html.touch .row-arrow { display: none; }

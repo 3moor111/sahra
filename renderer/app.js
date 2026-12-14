@@ -2436,3 +2436,41 @@ const App = {
 };
 
 App.init();
+
+/* Arrows on the home screen's rows (Continue watching, Suggested): a round button at each end scrolls the
+ * row by about a screen, so the last items are in reach with a mouse. Each shows only when there is more
+ * that way, and only with a mouse (on a phone the finger scrolls). Works right to left too. */
+const RowArrows = {
+  wire(row) {
+    if (row.dataset.arrows || !row.parentNode) return;
+    row.dataset.arrows = '1';
+    const wrap = el('div', { class: 'row-scroll' });
+    row.replaceWith(wrap);
+    const step = (dir) => {
+      const rtl = getComputedStyle(row).direction === 'rtl';
+      row.scrollBy({ left: dir * (rtl ? -1 : 1) * Math.max(240, row.clientWidth * 0.85), behavior: 'smooth' });
+    };
+    const prev = el('button', { class: 'row-arrow prev', type: 'button', tabindex: '-1', 'aria-label': document.documentElement.lang === 'ar' ? 'السابق' : 'Previous', onclick: () => step(-1) }, icon('i-chevron'));
+    const next = el('button', { class: 'row-arrow next', type: 'button', tabindex: '-1', 'aria-label': document.documentElement.lang === 'ar' ? 'التالي' : 'Next', onclick: () => step(1) }, icon('i-chevron'));
+    wrap.append(prev, row, next);
+    const sync = () => {
+      const pos = Math.abs(row.scrollLeft), room = row.scrollWidth - row.clientWidth;
+      prev.classList.toggle('on', pos > 4);
+      next.classList.toggle('on', room - pos > 4);
+      wrap.classList.toggle('at-end', room - pos <= 4);
+    };
+    row.addEventListener('scroll', sync, { passive: true });
+    new ResizeObserver(sync).observe(row);
+    new MutationObserver(sync).observe(row, { childList: true });
+    requestAnimationFrame(sync);
+  },
+  start() {
+    const root = document.getElementById('s-menu');
+    if (!root) return;
+    const scan = () => root.querySelectorAll('.cw-row:not([data-arrows])').forEach((r) => this.wire(r));
+    new MutationObserver(scan).observe(root, { childList: true, subtree: true });
+    scan();
+  },
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => RowArrows.start());
+else RowArrows.start();
