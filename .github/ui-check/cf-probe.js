@@ -28,7 +28,7 @@ app.whenReady().then(async () => {
     prefs.nodeIntegrationInSubFrames = true; prefs.sandbox = true; params.partition = part;
   });
   const host = path.join(os.tmpdir(), `probe-${variant}.html`);
-  fs.writeFileSync(host, `<!doctype html><style>html,body{margin:0;height:100%;background:#000}webview{width:100%;height:100%}</style><webview src="${url}" allowpopups></webview>`);
+  fs.writeFileSync(host, `<!doctype html><style>html,body{margin:0;height:100%;background:#000}webview{width:100%;height:100%}</style><webview src="${url}" partition="${part}" allowpopups></webview>`);
   const wcP = new Promise((r) => win.webContents.once('did-attach-webview', (_e, wc) => r(wc)));
   await win.loadFile(host);
   const wc = await wcP;
@@ -40,6 +40,7 @@ app.whenReady().then(async () => {
       title: document.title, text: (document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').slice(0, 300) };
     try { o.high = await navigator.userAgentData.getHighEntropyValues(['fullVersionList', 'platformVersion', 'uaFullVersion']); } catch (e) { o.high = String(e); }
     try { o.worker = await new Promise((res) => { const w = new Worker(URL.createObjectURL(new Blob(['postMessage({ua:navigator.userAgent,brands:navigator.userAgentData&&navigator.userAgentData.brands})'], { type: 'text/javascript' }))); w.onmessage = (e) => res(e.data); w.onerror = (e) => res('err ' + e.message); setTimeout(() => res('timeout'), 3000); }); } catch (e) { o.worker = String(e); }
+    o.url = location.href; o.frames = [...document.querySelectorAll('iframe')].map((f) => f.src.slice(0, 80));
     return o; })()`).catch((e) => ({ err: String(e) }));
   log('page', info);
   for (const f of wc.mainFrame.framesInSubtree) {

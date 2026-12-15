@@ -53,9 +53,11 @@ jobs:
         run: |
           node node_modules/electron/install.js
           sudo chown root node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
-          for url in https://demo.turnstile.workers.dev/ https://shahedpro.com/; do
+          W=https://go1.moshahda.stream/go/w424758-acce530c62/
+          xvfb-run -a node .github/ui-check/chrome-probe.mjs "$W" 2>&1 | grep CHROME || echo "chrome probe failed"
+          for url in "$W"; do
             for v in session fallback fallback-noch default; do
-              xvfb-run -a node node_modules/electron/cli.js .github/ui-check/cf-probe.js $v "$url" 25 2>&1 | grep -v "^IMG\|dbus\|ERROR:" | cut -c1-2500 || echo "CF $v $url failed"
+              xvfb-run -a node node_modules/electron/cli.js .github/ui-check/cf-probe.js $v "$url" 35 2>&1 | grep -v "^IMG\|dbus\|ERROR:" | cut -c1-2500 || echo "CF $v $url failed"
             done
           done
   android:
