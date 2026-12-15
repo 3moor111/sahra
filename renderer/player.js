@@ -98,10 +98,17 @@ class MediaAdapter {
     });
     if (!live && !file) this.watchStalls(v);
     this.controls = new VideoControls(stage, v, { live, hls: this.hls, full });
-    // A channel that never sends video: say so instead of leaving a black screen.
+    // A channel or video that never sends a picture: say so instead of leaving a black screen. Only when
+    // nothing has played yet (a jump back or forward that waits a moment is not "offline"), and the note
+    // goes away as soon as the picture moves.
+    let played = false, note = null;
+    const moving = () => { if (v.readyState >= 3) { played = true; if (note) { note.remove(); note = null; } } };
+    v.addEventListener('playing', moving);
+    v.addEventListener('timeupdate', moving);
     this.stallTimer = setTimeout(() => {
-      if (v.readyState < 2 && v.isConnected) {
-        stage.append(el('div', { class: 'overlay-msg' }, live ? 'This channel is not responding right now. Try another one.' : 'This video is not loading. It may be offline at your provider.'));
+      if (!played && v.readyState < 2 && v.isConnected) {
+        note = el('div', { class: 'overlay-msg' }, live ? 'This channel is not responding right now. Try another one.' : 'This video is not loading. It may be offline at your provider.');
+        stage.append(note);
       }
     }, 15000);
 
