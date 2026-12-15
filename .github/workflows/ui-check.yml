@@ -29,5 +29,5 @@ jobs:
             node node_modules/electron/install.js
             sudo chown root node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
             timeout 240 xvfb-run -a node node_modules/electron/cli.js .github/ui-check/real-app.js > /dev/null 2>&1 || echo "exit $?"
-            grep -v "console webview debug" ra-out.txt | cut -c1-3200
+            grep -av "console webview debug" ra-out.txt | cut -c1-3200
           fi
