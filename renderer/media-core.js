@@ -125,12 +125,13 @@
       if (!f?.url) continue;
       const bitrate = f.averageBitrate || f.bitrate || 0;
       const duration = f.approxDurationMs ? Number(f.approxDurationMs) / 1000 : Number(resp?.videoDetails?.lengthSeconds || 0);
-      return { url: f.url, itag, mimeType: f.mimeType || '', bitrate, duration, loudnessDb: ytmAudioLoudness(resp, f), opus: itag === 251 || itag === 250 || itag === 249, aacFormat: itag === 140 ? f : ytmAudioFormat(formats, 140) };
+      return { url: f.url, itag, mimeType: f.mimeType || '', bitrate, duration, size: Number(f.contentLength) || 0, loudnessDb: ytmAudioLoudness(resp, f), opus: itag === 251 || itag === 250 || itag === 249, aacFormat: itag === 140 ? f : ytmAudioFormat(formats, 140) };
     }
     return null;
   }
 
-  // The audio-only stream for a song: { url, itag, mimeType, bitrate, duration, loudnessDb, opus, hlsUrl, client }.
+  // The audio-only stream for a song: { url, itag, mimeType, bitrate, duration, size, loudnessDb, opus, hlsUrl, client }
+  // (size: the file's length in bytes when YouTube gives it, else 0; offline downloads use it).
   async function ytmAudio(videoId, want, log = () => {}) {
     if (typeof videoId !== 'string' || !/^[\w-]{6,20}$/.test(videoId)) throw new Error('Bad video id');
     let lastErr;

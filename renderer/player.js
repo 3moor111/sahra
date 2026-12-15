@@ -1191,7 +1191,8 @@ class MusicAdapter {
     this.xfade = Math.max(0, Math.min(5, Number(s.audioXfade) || 0));
     this.fellBack = false;
     this.tab = 'lyrics';
-    const art = (source.art || '').replace(/"/g, '%22');
+    // A downloaded song shows its saved picture (with no internet too).
+    const art = ((typeof Offline !== 'undefined' && Offline.artOf(source)) || source.art || '').replace(/"/g, '%22');
     this.root = el('div', { class: 'np-music' });
     this.bg = el('div', { class: 'np-bg', style: art ? `background-image:url("${art}")` : '' });
     this.cover = el('div', { class: 'np-cover', style: art ? `background-image:url("${art}")` : '' });
@@ -1273,7 +1274,8 @@ class MusicAdapter {
 
   createEngine() {
     if (window.SAHRA_PREVIEW) return new PreviewEngine(this.last.duration);
-    if (this.audioOnly) {
+    // A downloaded song plays from its file when there is no internet, even with the video chosen.
+    if (this.audioOnly || (typeof Offline !== 'undefined' && Offline.has(this.src.videoId) && !navigator.onLine)) {
       return new AudioEngine(this.root.querySelector('.np-media'), this.src.videoId, {
         eq: this.eqPreset, xfade: this.xfade,
         nextSong: () => Music.upcoming(),
@@ -1341,6 +1343,8 @@ class MusicAdapter {
   /** The audio stream could not play: swap this song to the embed player,
    * exactly as if audio mode had never been on. Only once per song. */
   fallbackToEmbed() {
+    // With no internet the video can't load either: skip to the next song that is downloaded.
+    if (!navigator.onLine && typeof Offline !== 'undefined') { toast(t('off.cantPlay'), 3000); return Music.next(); }
     if (this.fellBack || !this.audioOnly) return;
     this.fellBack = true;
     toast('Audio-only playback failed — playing the video version instead.', 4000);

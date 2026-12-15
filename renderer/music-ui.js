@@ -263,6 +263,8 @@ const MusicUI = {
     }
     items.push({ icon: liked ? 'i-heart-fill' : 'i-heart', label: t(liked ? 'ml.unlike' : 'ml.like'), onclick: () => this.toggleLike(song) });
     items.push({ icon: 'i-playlist-add', label: t('ml.addTo'), onclick: () => this.addToPlaylist([song]) });
+    const dl = typeof Offline !== 'undefined' ? Offline.menuItem(song) : null; // Download / Remove download
+    if (dl) items.push(dl);
     items.push({ icon: 'i-radio', label: t('ml.radio'), onclick: () => Music.play([song], 0) });
     if (song.artist || song.artistId) items.push({ icon: 'i-person', label: t('ml.goArtist'), onclick: () => this.goArtist(song) });
     if (song.albumId) items.push({ icon: 'i-disc', label: t('ml.goAlbum'), onclick: () => this.goTo({ browseId: song.albumId, title: song.album, art: song.art }) });

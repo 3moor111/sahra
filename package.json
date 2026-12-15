@@ -25,6 +25,7 @@
     "files": [
       "main.js",
       "popup-policy.js",
+      "offline-store.js",
       "preload.js",
       "turnstile-preload.js",
       "webview-preload.js",

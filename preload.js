@@ -15,6 +15,20 @@ contextBridge.exposeInMainWorld('sahra', {
   // Opt-in audio-only music: Innertube /player as visionOS (see main.js). Returns
   // { url, itag, mimeType, bitrate, duration, loudnessDb, opus, hlsUrl, client }.
   audio: (videoId, want) => ipcRenderer.invoke('ytm:audio', { videoId, want }),
+  // Songs saved for offline play (offline-store.js). url() is where the page plays a saved file from.
+  offline: {
+    download: (job) => ipcRenderer.invoke('offline:download', job),
+    abort: (name) => ipcRenderer.invoke('offline:abort', name),
+    remove: (names) => ipcRenderer.invoke('offline:remove', names),
+    list: () => ipcRenderer.invoke('offline:list'),
+    read: (name) => ipcRenderer.invoke('offline:read', name),
+    write: (name, text) => ipcRenderer.invoke('offline:write', name, text),
+    space: () => ipcRenderer.invoke('offline:space'),
+    // A computer's connection is not counted as mobile data.
+    network: async () => ({ online: navigator.onLine, metered: false }),
+    url: (name) => 'sahra-song://file/' + encodeURIComponent(name),
+    onProgress: (fn) => ipcRenderer.on('offline:progress', (_e, p) => fn(p)),
+  },
   // The keyboard's media keys, while a song is loaded (see main.js).
   musicKeys: (on) => ipcRenderer.invoke('music:keys', !!on),
   onMusicKey: (fn) => ipcRenderer.on('music:key', (_e, action) => fn(action)),

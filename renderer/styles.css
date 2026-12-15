@@ -2090,3 +2090,31 @@ html.touch .home-slide-arrow { display: none; }
 :root[data-theme="light"] #s-menu .start-bg:has(.home-wall.on) { display: block; }
 :root[data-theme="light"] .home-wall { filter: saturate(.8); }
 :root[data-theme="light"] .home-wall.on { opacity: .35; }
+
+/* ---------- Downloads: songs saved to play with no internet (renderer/offline.js) ---------- */
+.song-text small .song-dl:empty { display: none; }
+.song-dl { display: inline-flex; align-items: center; vertical-align: -2px; margin-inline-end: 5px; color: var(--muted); }
+.song-dl .ic { width: 13px; height: 13px; }
+.song-dl.done { color: var(--gold); }
+.song-dl.failed { color: var(--danger); }
+.dl-ring { --p: 0; display: inline-block; width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0;
+  background: conic-gradient(var(--gold) calc(var(--p) * 1%), rgb(var(--fg-rgb) / .18) 0);
+  -webkit-mask: radial-gradient(circle, transparent 42%, #000 46%); mask: radial-gradient(circle, transparent 42%, #000 46%); }
+.dl-ring.spin { animation: dl-spin 1.6s linear infinite; }
+@keyframes dl-spin { to { transform: rotate(360deg); } }
+.btn .dl-ring { width: 16px; height: 16px; }
+.dl-btn.on { color: var(--gold); }
+.dl-btn.on .ic { color: var(--gold); }
+.dl-storage { padding: 0 48px 10px; font-size: 13px; }
+.dl-status { display: grid; gap: 8px; padding: 0 48px 6px; }
+.dl-status:empty { display: none; }
+.dl-busy, .dl-failed { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; background: rgb(var(--fg-rgb) / .06); font-size: 14px; }
+.dl-busy > span, .dl-failed > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.dl-busy small { color: var(--muted); font-size: 12px; }
+.dl-busy .dl-ring { width: 20px; height: 20px; }
+.dl-failed { background: rgba(255,107,107,.1); }
+.dl-lists-h { font-size: 16px; font-weight: 600; padding: 12px 48px 4px; }
+.dl-offline { color: var(--text); }
+.msheet-songs { max-height: 46vh; overflow-y: auto; margin: 4px 0 8px; padding: 0; }
+@media (max-width: 900px) { .dl-storage, .dl-status, .dl-lists-h { padding-inline: 16px; } }
+@media (prefers-reduced-motion: reduce) { .dl-ring.spin { animation: none; } }

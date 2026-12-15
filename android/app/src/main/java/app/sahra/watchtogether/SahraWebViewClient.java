@@ -42,6 +42,11 @@ public class SahraWebViewClient extends BridgeWebViewClient {
     public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
         Uri u = req.getUrl();
         String scheme = u.getScheme(), host = u.getHost();
+        // Songs saved for offline play (OfflineStore): served from Sahra's own storage, with no network at all.
+        String path = u.getPath();
+        if ("localhost".equals(host) && path != null && path.startsWith(OfflineStore.PREFIX) && "GET".equalsIgnoreCase(req.getMethod())) {
+            return OfflineStore.serve(view.getContext(), path, req.getRequestHeaders());
+        }
         if (host != null && ("http".equals(scheme) || "https".equals(scheme))
             && "GET".equalsIgnoreCase(req.getMethod()) && !req.isForMainFrame() && (!PASS.matcher(host).find() || isAudioOnlyStream(u))) {
             WebResourceResponse r = MediaProxy.fetch(u.toString(), req.getRequestHeaders());
