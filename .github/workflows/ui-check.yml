@@ -20,6 +20,7 @@ jobs:
       - run: npm i --no-save --ignore-scripts playwright-core@1.49.1
       - run: node .github/ui-check/singer.mjs
   captcha:
+    if: false
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +41,7 @@ jobs:
           echo ===; grep -v "^IMG" cf-out.txt | cut -c1-3000 || echo no file
           ls; ls node_modules/electron/dist | head -30
   captcha-linux:
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -57,7 +59,6 @@ jobs:
             done
           done
   android:
-    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -91,5 +92,6 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
+            adb shell settings put secure immersive_mode_confirmations confirmed
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
             node .github/ui-check/android.mjs
