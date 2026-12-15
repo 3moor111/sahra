@@ -799,7 +799,7 @@ const Music = {
     box.innerHTML = '';
     // Likes and playlists kept on the YouTube account: YouTube's playlists are Sahra's own here (no second copy).
     const mirrored = MusicUI.ytActive();
-    if (mirrored) lists = [];
+    if (mirrored) { lists = []; liked = []; } // Sahra's own copy is the one kept in step (and may be newer than YouTube's list)
     MusicUI.ytSync();
     const lib = MusicUI.lib.load();
     const likedAll = [...lib.liked];

@@ -355,7 +355,7 @@ const Offline = {
   likedSongs: async () => {
     const lib = MusicUI.lib.load();
     const all = [...lib.liked];
-    if (YouTube.status?.signedIn) {
+    if (YouTube.status?.signedIn && !MusicUI.ytActive()) { // kept on YouTube: Sahra's own list is that list
       const theirs = await YouTube.likedSongs(); // a failure stops the sync: nothing is removed when YouTube can't be read
       const seen = new Set(all.map((x) => x.videoId));
       for (const x of theirs) if (!seen.has(x.videoId) && !MusicUI.isDisliked(x)) { seen.add(x.videoId); all.push(x); }

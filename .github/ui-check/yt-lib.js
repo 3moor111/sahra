@@ -19,6 +19,7 @@ const FAKE = `(() => {
   window.__yt = yt;
   const video = (id) => ({ id, kind: 'youtube#video', snippet: { title: 'Song ' + id, channelTitle: 'Singer - Topic', categoryId: '10', thumbnails: { high: { url: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg' } } }, contentDetails: { duration: 'PT3M10S' } });
   YouTube.status = ${V === 'edit' ? "{ signedIn: true, canEdit: true, profile: { name: 'Test', avatar: '', channelId: 'UCtest' } }" : "{ signedIn: true, canEdit: false, profile: { name: 'Test', avatar: '' } }"};
+  YouTube.client = () => ({ clientId: 'test' });
   YouTube.loadStatus = async function () { this.renderAccount(); if (this.canEdit) MusicUI.ytSync(); return this.status; };
   YouTube.api = async (resource, p) => {
     yt.calls.push(['GET', resource, p.id || p.playlistId || p.myRating || p.mine || '']);
