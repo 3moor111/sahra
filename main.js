@@ -138,6 +138,7 @@ function createWindow() {
     // new window, opens as a real window beside Sahra, still linked to the page that opened it; a link
     // on the same site opens in the same view; ad pop-ups and pop-unders are dropped.
     popupHandler(wc);
+    honestForChecks(wc);
     // Streaming platforms keep their sign-in in cookies or in the page's own storage (WATCH IT keeps a token
     // there). Write both to disk soon after each page change and every minute while one is open, so a
     // sign-in is never lost if Sahra is closed suddenly.
@@ -148,6 +149,38 @@ function createWindow() {
     wc.on('did-navigate-in-page', save);
     const every = setInterval(() => { if (wc.isDestroyed()) return clearInterval(every); if (onStream()) flushWebLogins(); }, 60000);
     wc.once('destroyed', () => { clearInterval(every); clearTimeout(saveSoon); flushWebLogins(); });
+  });
+}
+
+// "I'm not a robot" checks (Cloudflare Turnstile and its full-page check). Website views present
+// themselves as plain Chrome, because streaming platforms and Google sign-in refuse Electron. But a page
+// that says "Chrome" lacks what real Chrome has (window.chrome.app, loadTimes, csi, the Google Chrome
+// brand), and Cloudflare's check notices the mismatch: it stays on "Verifying…" and the site reports a
+// failure. Sahra's own lyrics check runs with Electron's real user agent and passes. So when a page
+// shows a Cloudflare check, that view switches to the real user agent and loads the page again, once.
+// Streaming platforms and sign-in pages keep the Chrome one.
+const CF_CHECK_FRAME = /^https:\/\/challenges\.cloudflare\.com\/cdn-cgi\/challenge-platform\//;
+const NEEDS_CHROME_UA = /(^|\.)(google\.[a-z.]+|youtube\.com|youtube-nocookie\.com|googlevideo\.com|live\.com|microsoftonline\.com|microsoft\.com)$/;
+const needsChromeUA = (host) => !!STREAM_SITES[siteOf(host)] || NEEDS_CHROME_UA.test(host);
+function honestForChecks(wc) {
+  let committed = ''; // the user agent the page on screen was loaded with
+  let retried = ''; // the page already loaded again for a check (never twice)
+  wc.on('did-start-navigation', (d) => {
+    // Back to Chrome's user agent before a streaming platform or a sign-in page in the same view.
+    if (!d.isMainFrame || d.isSameDocument) return;
+    if (needsChromeUA(hostOf(d.url)) && wc.getUserAgent() !== chromeUA()) wc.setUserAgent(chromeUA());
+  });
+  wc.on('did-navigate', () => { committed = wc.getUserAgent(); });
+  wc.on('did-frame-navigate', (_e, url, _code, _status, isMain) => {
+    if (isMain || !CF_CHECK_FRAME.test(url)) return;
+    const page = wc.getURL(), host = hostOf(page);
+    if (!host || needsChromeUA(host)) return;
+    const real = app.userAgentFallback;
+    if (committed === real || retried === page) return;
+    retried = page;
+    diag('robot check: real user agent for', siteOf(host));
+    wc.setUserAgent(real);
+    wc.reload();
   });
 }
 

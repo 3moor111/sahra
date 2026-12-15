@@ -54,14 +54,15 @@ app.whenReady().then(async () => {
     for (const wc of wv) {
       const info = await within(wc.executeJavaScript(`({ url: location.href, title: document.title, text: (document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').slice(0, 220),
         token: ((document.querySelector('[name="cf-turnstile-response"]') || {}).value || '').length,
-        chrome: typeof window.chrome, frames: [...document.querySelectorAll('iframe')].map((f) => f.src.slice(0, 70) + ' ' + f.offsetWidth + 'x' + f.offsetHeight) })`).catch((e) => ({ err: String(e) })), 4000, { err: 'timeout' });
+        chrome: typeof window.chrome, navUA: navigator.userAgent.slice(-60), frames: [...document.querySelectorAll('iframe')].map((f) => f.src.slice(0, 70) + ' ' + f.offsetWidth + 'x' + f.offsetHeight) })`).catch((e) => ({ err: String(e) })), 4000, { err: 'timeout' });
       const cf = [];
       for (const f of wc.mainFrame.framesInSubtree) {
         if (!/challenges\.cloudflare\.com/.test(f.url)) continue;
         cf.push(await within(f.executeJavaScript('(document.body ? document.body.innerText : "").replace(/\\s+/g," ").slice(0,120)').catch((e) => 'x ' + String(e).slice(0, 60)), 3000, 'timeout'));
       }
+      info.wcUA = wc.getUserAgent().slice(-60);
       log('t' + Math.round((Date.now() - t0) / 1000), info, cf.length ? { cf } : '');
-      if (!fpDone) { fpDone = true; const fp = await within(wc.executeJavaScript(require('./fp.js')), 15000, { err: 'timeout' }).catch((e) => ({ err: String(e) })); for (const [k, v] of Object.entries(fp)) log('FP', k, String(v)); }
+      if (!fpDone && Date.now() - t0 > 25000) { fpDone = true; const fp = await within(wc.executeJavaScript(require('./fp.js')), 15000, { err: 'timeout' }).catch((e) => ({ err: String(e) })); for (const [k, v] of Object.entries(fp)) log('FP', k, String(v)); }
       if (shot++ % 3 === 2 || Date.now() - t0 >= SECS * 1000 - 5000) {
         const cap = await within(wc.capturePage(), 5000, null);
         if (!cap) { log('no capture'); continue; }

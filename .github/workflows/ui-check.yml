@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [chrome, app, plainwin-linuxua]
+        v: [app]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,7 +19,7 @@ jobs:
       - name: Probe
         env:
           URL: https://go1.moshahda.stream/go/w94740-4f74d665fd/
-          SECS: '20'
+          SECS: '60'
           V: ${{ matrix.v }}
         run: |
           if [ "$V" = chrome ]; then
