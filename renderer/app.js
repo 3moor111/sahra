@@ -303,6 +303,7 @@ const App = {
     }
     this.endIntro();
     this.bindWidgets();
+    CarLib.start();
     setTimeout(() => this.markStarted(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 350 : 850); // endIntro's hand-off
     setInterval(() => this.saveProgress(), 15000);
   },

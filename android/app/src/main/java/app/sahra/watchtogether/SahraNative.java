@@ -72,12 +72,39 @@ public class SahraNative extends Plugin {
     public void load() {
         instance = this;
         // Buttons in the music notification, on the lock screen or on headphones come back to the page.
-        MusicService.listener = (action, ms) -> {
+        MusicService.listener = (action, ms, arg) -> {
             JSObject e = new JSObject();
             e.put("action", action);
             if (ms >= 0) e.put("ms", ms);
+            if (arg != null) e.put("arg", arg);
             notifyListeners("musicAction", e);
         };
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        // The page is gone: the car now says to open Sahra on the phone instead of pressing into nothing.
+        if (instance == this) { instance = null; MusicService.listener = null; }
+        super.handleOnDestroy();
+    }
+
+    /**
+     * Android Auto: the library the car shows ({ home: [{ title, songs }], liked, playlists: [{ id, name, songs }],
+     * recent, labels }), kept on the phone so the car can browse it while Sahra is closed.
+     */
+    @PluginMethod
+    public void carLibrary(PluginCall call) {
+        org.json.JSONObject d = call.getData();
+        new Thread(() -> { SahraCarService.save(getContext(), d); call.resolve(); }).start();
+    }
+
+    /** The songs found for the car's search box (or none). */
+    @PluginMethod
+    public void carSearchResult(PluginCall call) {
+        org.json.JSONArray songs = call.getData().optJSONArray("songs");
+        SahraCarService.searchSongs = songs != null ? songs : new org.json.JSONArray();
+        getActivity().runOnUiThread(() -> { SahraCarService s = SahraCarService.instance; if (s != null) s.answerSearch(songs); });
+        call.resolve();
     }
 
     /** The song that plays now (title, artist, art, playing, positionMs, durationMs): keeps music going in the background. */
@@ -91,6 +118,12 @@ public class SahraNative extends Plugin {
         MusicService.liked = Boolean.TRUE.equals(call.getBoolean("liked", false));
         MusicService.positionMs = Math.max(0L, call.getData().optLong("positionMs", 0L)); // getLong() drops values JSON reads as Integer
         MusicService.durationMs = Math.max(0L, call.getData().optLong("durationMs", 0L));
+        MusicService.shuffle = Boolean.TRUE.equals(call.getBoolean("shuffle", false));
+        MusicService.repeat = call.getString("repeat", "off");
+        MusicService.from = call.getString("from", "");
+        org.json.JSONArray q = call.getData().optJSONArray("queue");
+        MusicService.queue = q != null ? q.toString() : "";
+        MusicService.queueNow = call.getData().optLong("queueNow", -1L);
         getActivity().runOnUiThread(() -> {
             SahraWidgets.musicChanged(getContext());
             askNotify();

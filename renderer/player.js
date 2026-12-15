@@ -1842,8 +1842,12 @@ const MusicNotify = {
     const api = this.api();
     if (!api || this.bound) return;
     this.bound = true;
-    api.onAction(({ action, ms }) => {
+    api.onAction(({ action, ms, arg }) => {
       const a = Player.adapter instanceof MusicAdapter ? Player.adapter : null;
+      if (action.startsWith('car')) return CarLib.act(action, arg, a);
+      if (action === 'shuffle') { Music.setShuffle(!Music.shuffle); a?.syncModes?.(); return this.resend(a); }
+      if (action === 'repeat') { Music.cycleRepeat(); a?.syncModes?.(); return this.resend(a); }
+      if (action === 'jump' && Number.isFinite(ms)) return Music.jump(ms);
       if (action === 'close') { this.hide(); if (a) App.stop(); return; }
       if (!a) return this.hide(); // nothing to control any more
       if (action === 'next') return Music.next();
@@ -1866,14 +1870,19 @@ const MusicNotify = {
     const pos = Math.max(0, st.time || 0);
     const dur = Number.isFinite(st.duration) && st.duration > 0 ? st.duration : 0;
     const liked = MusicUI.isLiked(adapter.song?.() || src);
-    const key = [src.videoId, src.title, src.artist, src.art, Math.round(dur), liked].join('|');
+    // The car's player (Android Auto) also shows shuffle, repeat, where the song plays from and "Up next".
+    const up = Music.queue.slice(Math.max(0, Music.index), Music.index + 40);
+    const modes = [Music.shuffle, Music.repeat, Music.from || '', Music.index, Music.queue.length, up.map((x) => x.videoId).join(',')].join('|');
+    const key = [src.videoId, src.title, src.artist, src.art, Math.round(dur), liked, modes].join('|');
     const now = Date.now();
     const prev = this.sent;
     // Android moves the bar on its own while playing; only a seek or a stall needs telling.
     const expected = prev ? prev.pos + (prev.playing ? (now - prev.at) / 1000 : 0) : 0;
     if (prev && prev.key === key && prev.playing === playing && Math.abs(expected - pos) < 3) return;
     this.sent = { key, playing, at: now, pos };
-    api.show({ title: src.title || '', artist: [src.artist, src.album].filter(Boolean).join(' · '), art: src.art || '', playing, liked, positionMs: Math.round(pos * 1000), durationMs: Math.round(dur * 1000) })
+    const queue = up.map((x, k) => ({ i: Math.max(0, Music.index) + k, title: x.title || '', artist: x.artist || '', art: x.art || '' }));
+    api.show({ title: src.title || '', artist: [src.artist, src.album].filter(Boolean).join(' · '), art: src.art || '', playing, liked, positionMs: Math.round(pos * 1000), durationMs: Math.round(dur * 1000),
+      shuffle: !!Music.shuffle, repeat: Music.repeat || 'off', from: Music.from || '', queue, queueNow: Music.index })
       .then((r) => this.checkNotify(r))
       .catch(() => { this.sent = null; }); // Android refused (started from the background): try again on the next update
   },
@@ -1901,6 +1910,107 @@ const MusicNotify = {
     if (!this.sent) return;
     this.sent = null;
     this.api()?.hide();
+  },
+  /** Shuffle or repeat changed from the car: show the new state there now, not at the next update. */
+  resend(a) { this.sent = null; if (a) this.sync(a); },
+};
+
+/* Sahra's music in the car (Android Auto, SahraCarService.java). Google draws the screens; Sahra sends the four
+ * tabs' songs (Home, Liked, Playlists, Recent), kept on the phone so the car can browse them while Sahra is
+ * closed. A tap in the car comes back here and plays the song inside its list, as a tap in the app would. */
+const CarLib = {
+  timer: null,
+  sentJson: '',
+  lists: {}, // the page's own lists by the car's key, to play a tapped song inside its list
+  home: { picks: null, top: [], at: 0 },
+  api() { return window.sahra?.car || null; },
+  start() {
+    if (!this.api()) return;
+    MusicNotify.bind(); // the car's taps are heard even before the first song
+    this.schedule(1500);
+  },
+  /** The library changed (a like, a playlist, a song played): send it again soon, once. */
+  schedule(ms = 3000) {
+    if (!this.api()) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.send(), ms);
+  },
+  /** The music home found its Quick picks and Egypt's top songs: the car's Home gets the same rows. */
+  setHome(picks, top) {
+    this.home = { picks: picks?.songs?.length ? picks : this.home.picks, top: top?.length ? top : this.home.top, at: Date.now() };
+    this.schedule();
+  },
+  /** The car opened Home: fetch fresh rows when the app's music home hasn't lately. */
+  async refreshHome() {
+    if (Date.now() - this.home.at < 30 * 60000) return;
+    this.home.at = Date.now();
+    const seed = Music.history()[0];
+    const [picksR, chartR] = await Promise.allSettled([seed ? YTM.queue({ videoId: seed.videoId }) : Promise.resolve([]), YTM.charts('EG')]);
+    const picks = picksR.status === 'fulfilled' ? (picksR.value || []).filter((x) => x.videoId && !MusicUI.isDisliked(x)).slice(0, 20) : [];
+    const top = chartR.status === 'fulfilled' ? chartR.value?.top || [] : [];
+    this.setHome(picks.length >= 4 ? { title: t('music.quickPicks'), songs: picks } : null, top);
+  },
+  songs(list, n) { return (list || []).map((s) => MusicLib.songOf(s)).filter(Boolean).slice(0, n); },
+  build() {
+    const lib = MusicUI.lib.load();
+    const hist = this.songs(Music.history(), 30);
+    const home = [];
+    if (hist.length >= 4) home.push({ key: 'again', title: t('music.listenAgain'), songs: hist.slice(0, 12) });
+    if (this.home.picks) home.push({ key: 'picks', title: this.home.picks.title, songs: this.songs(this.home.picks.songs, 20) });
+    if (this.home.top.length) home.push({ key: 'top', title: t('music.topEgypt'), songs: this.songs(this.home.top, 20) });
+    if (!home.length && hist.length) home.push({ key: 'again', title: t('music.listenAgain'), songs: hist.slice(0, 12) });
+    const liked = this.songs(lib.liked, 300);
+    const playlists = lib.playlists.slice(0, 40).map((p) => ({ id: p.id, name: p.name, songs: this.songs(p.songs, 150) })).filter((p) => p.songs.length);
+    const lists = { liked, recent: hist };
+    home.forEach((g, k) => { lists['home:' + k] = g.songs; });
+    playlists.forEach((p) => { lists['pl:' + p.id] = p.songs; });
+    if (this.lists.search) lists.search = this.lists.search;
+    this.lists = lists;
+    const labels = {};
+    for (const k of ['home', 'liked', 'playlists', 'recent', 'likedSongs', 'shuffleAll', 'songs', 'upNext', 'openPhone', 'shuffleOn', 'shuffleOff', 'repeatAll', 'repeatOne', 'repeatOff']) labels[k] = t('car.' + k);
+    return { home: home.map(({ title, songs }) => ({ title, songs })), liked, playlists, recent: hist, labels };
+  },
+  send() {
+    const api = this.api();
+    if (!api || typeof MusicUI === 'undefined') return;
+    const d = this.build();
+    const json = JSON.stringify(d);
+    if (json === this.sentJson) return;
+    this.sentJson = json;
+    api.library(d);
+  },
+  /** A tap or a voice request in the car. */
+  async act(action, arg, a) {
+    if (action === 'carRefresh') return this.refreshHome();
+    if (action === 'carResume') {
+      if (a) { if (a.last.paused) a.toggle(); return; }
+      const h = this.songs(Music.history(), 30);
+      if (h.length) Music.play(h.slice(0, 1), 0, { from: t('car.recent') });
+      return;
+    }
+    if (action === 'carSearch' || action === 'carSearchPlay') {
+      const q = String(arg || '').trim();
+      let songs = [];
+      try { songs = ((await YTM.search(q))?.songs || []).filter((x) => !MusicUI.isDisliked(x)); } catch {}
+      if (action === 'carSearchPlay') { if (songs.length) Music.play(songs, 0); return; }
+      this.lists.search = this.songs(songs, 30);
+      return this.api()?.searchResult(this.lists.search);
+    }
+    if (action !== 'carPlay') return;
+    let d;
+    try { d = JSON.parse(arg); } catch { return; }
+    if (Number.isFinite(d.jump)) return Music.jump(d.jump);
+    const from = d.list === 'search' ? '' : String(d.from || '');
+    if (d.shuffle) {
+      const songs = this.lists[d.list] || this.songs(d.songs, 300);
+      return Music.playShuffled(songs, { from });
+    }
+    let songs = this.lists[d.list], i = Number(d.index) || 0;
+    // The car showed an older copy of this list: play the tapped song itself.
+    if (!songs || songs[i]?.videoId !== d.song?.videoId) { songs = d.song ? [MusicLib.songOf(d.song)].filter(Boolean) : []; i = 0; }
+    if (!songs.length) return;
+    const keep = d.list === 'liked' || d.list === 'recent' || d.list.startsWith('pl:');
+    Music.play(songs, i, { keep, from });
   },
 };
 

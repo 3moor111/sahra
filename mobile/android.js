@@ -285,6 +285,12 @@
       update: (d) => P().SahraNative?.widgetContinue?.(d).catch(() => {}),
       onOpen: (fn) => { widgetFns.push(fn); takeWidget(); },
     },
+    // Android Auto (SahraCarService.java): the library the car shows, and the songs found by the car's search box.
+    // The car's taps come back through music.onAction ("carPlay", "carSearch", ...).
+    car: {
+      library: (d) => P().SahraNative?.carLibrary?.(d).catch(() => {}),
+      searchResult: (songs) => P().SahraNative?.carSearchResult?.({ songs }).catch(() => {}),
+    },
   };
 
   // ---------- Screen sharing (phones and tablets): Android's capture, painted on a canvas and sent as a stream ----------
