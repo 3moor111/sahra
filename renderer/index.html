@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src * http: https: data: blob:; media-src * http: https: blob: data:; connect-src * http: https: ws: wss:; frame-src * http: https:; worker-src 'self' blob:" />
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src * http: https: data: blob: sahra-song:; media-src * http: https: blob: data: sahra-song:; connect-src * http: https: ws: wss:; frame-src * http: https:; worker-src 'self' blob:" />
   <title>Sahra</title>
   <!-- Readex Pro bundled (Latin + Arabic) so the app looks right offline -->
   <link rel="stylesheet" href="../node_modules/@fontsource/readex-pro/latin-400.css" />
@@ -90,6 +90,9 @@
       <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></symbol>
       <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></symbol>
       <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v8M8.5 12.5 12 16l3.5-3.5"/></symbol>
+      <symbol id="i-downloaded" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="currentColor" stroke="none"/><path d="M12 7.5v8M8.5 12.5 12 16l3.5-3.5" stroke="#000" stroke-opacity=".75"/></symbol>
+      <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.6 16a5 5 0 0 1 6.8 0"/><circle cx="12" cy="19.3" r="1.1" fill="currentColor" stroke="none"/></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
       <symbol id="i-translate" viewBox="0 0 24 24"><path d="M3 5h10M8 3v2M5 9c1.5 3 4 5 7 6M11 5c-.8 4.5-3.5 8-7 10"/><path d="m13 21 4-9 4 9M14.5 18h5"/></symbol>
       <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
@@ -668,6 +671,8 @@
   <script src="music-lib.js"></script>
   <script src="music-ui.js"></script>
   <script src="music.js"></script>
+  <script src="offline-core.js"></script>
+  <script src="offline.js"></script>
   <script src="youtube.js"></script>
   <script src="app.js"></script>
 </body>

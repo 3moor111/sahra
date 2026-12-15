@@ -33,6 +33,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SahraNative.class);
         registerPlugin(SahraWeb.class);
         registerPlugin(SahraScreen.class);
+        registerPlugin(SahraOffline.class);
         super.onCreate(savedInstanceState);
 
         WebView wv = getBridge().getWebView();

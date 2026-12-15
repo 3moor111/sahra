@@ -693,6 +693,8 @@ const Music = {
   async renderHome(box = $('#musicBody')) {
     const body = box;
     body.innerHTML = '';
+    // No internet: the home page can't load, so the downloads show instead (they play as usual).
+    if (typeof Offline !== 'undefined' && !navigator.onLine && Offline.count()) { Offline.renderView(body.appendChild(el('div', { class: 'music-lib-view' })), { offlineNote: true }); return; }
     body.append(this.skeleton());
     // Everything asked at once; each part fills its own place below, so the order never jumps.
     const again = this.history().slice(0, 16);
@@ -704,7 +706,11 @@ const Music = {
     if ($('#musicSearch').value.trim().length >= 2) return;
     const ok = (r) => (r.status === 'fulfilled' ? r.value : null);
     const shelves = ok(homeR) || [], moods = ok(moodR) || [], rel = ok(relR) || [], charts = ok(chartR);
-    if (!shelves.length && !rel.length && !charts?.top?.length && !again.length) { body.innerHTML = ''; body.append(el('div', { class: 'empty' }, t('music.loadError'))); return; }
+    if (!shelves.length && !rel.length && !charts?.top?.length && !again.length) {
+      body.innerHTML = '';
+      if (typeof Offline !== 'undefined' && Offline.count()) { Offline.renderView(body.appendChild(el('div', { class: 'music-lib-view' })), { offlineNote: true }); return; }
+      body.append(el('div', { class: 'empty' }, t('music.loadError'))); return;
+    }
     body.innerHTML = '';
     const rows = el('div', { class: 'rows music-home', style: 'margin-top:0' });
     body.append(rows);
@@ -802,6 +808,7 @@ const Music = {
     box.append(rows);
     if (!st.signedIn) rows.append(el('p', { class: 'music-note' }, t('music.signInNote'), ' ', el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => this.signIn() }, t('music.signin'))));
     const parts = ['playlists', 'songs', 'albums', 'artists', 'history', 'stats'];
+    if (typeof Offline !== 'undefined' && Offline.available()) parts.splice(1, 0, 'downloads'); // songs saved to play with no internet
     let part = localStorage.getItem('sahra.musicLib') || 'playlists';
     if (!parts.includes(part)) part = 'playlists';
     const chips = el('div', { class: 'cw-filters music-chips', role: 'group' });
@@ -851,7 +858,8 @@ const Music = {
         view.append(el('div', { class: 'music-lib-head' }, el('h2', {}, t('music.likedSongs')),
           el('div', { class: 'music-detail-actions' },
             el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => this.play(likedAll, 0, { keep: true, from: t('car.likedSongs') }) }, icon('i-play'), t('music.playAll')),
-            el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => this.playShuffled(likedAll, { from: t('car.likedSongs') }) }, icon('i-shuffle'), t('music.shuffle')))),
+            el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => this.playShuffled(likedAll, { from: t('car.likedSongs') }) }, icon('i-shuffle'), t('music.shuffle')),
+            typeof Offline !== 'undefined' ? Offline.setButton('liked', { kind: 'liked', title: t('off.liked') }, () => Offline.likedSongs()) : null)),
           el('div', { class: 'ml-tools' }, filter, sortSel(draw, ['recent', 'az', 'artist'])), list);
         draw();
       } else if (k === 'albums') {
@@ -861,10 +869,11 @@ const Music = {
       } else if (k === 'artists') {
         if (!followed.length) { view.append(el('p', { class: 'music-note' }, t('ml.noArtists'))); return; }
         view.append(el('div', { class: 'music-grid' }, followed.map((it, i) => this.card(it, i, followed))));
-      } else if (k === 'stats') MusicUI.renderStats(view);
+      } else if (k === 'downloads') Offline.renderView(view, { offlineNote: !navigator.onLine });
+      else if (k === 'stats') MusicUI.renderStats(view);
       else this.libHistory(view);
     };
-    for (const k of parts) chips.append(el('button', { class: 'chip', type: 'button', 'data-k': k, onclick: () => show(k) }, k === 'albums' ? t('ml.albums') : k === 'stats' ? t('ml.stats') : t('music.lib.' + k)));
+    for (const k of parts) chips.append(el('button', { class: 'chip', type: 'button', 'data-k': k, onclick: () => show(k) }, k === 'albums' ? t('ml.albums') : k === 'stats' ? t('ml.stats') : k === 'downloads' ? t('off.chip') : t('music.lib.' + k)));
     rows.append(chips, view);
     show(part);
   },
@@ -901,6 +910,7 @@ const Music = {
           el('div', { class: 'music-detail-actions' },
             songs.length ? el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.play(songs, 0, { keep: true, from: p.name }) }, icon('i-play'), t('music.playAll')) : null,
             songs.length ? el('button', { class: 'btn btn-glass', type: 'button', onclick: () => this.playShuffled(songs, { from: p.name }) }, icon('i-shuffle'), t('music.shuffle')) : null,
+            songs.length && typeof Offline !== 'undefined' ? Offline.setButton('pl:' + id, { kind: 'pl', title: p.name }, () => MusicUI.lib.playlist(id)?.songs || []) : null,
             el('button', { class: 'btn btn-glass', type: 'button', 'aria-label': t('ml.more'), onclick: () => Sheet.open({ title: p.name, items: [
               { icon: 'i-edit', label: t('ml.rename'), onclick: async () => { const n = await Sheet.prompt(t('ml.rename'), p.name); if (n) { MusicUI.lib.renamePlaylist(id, n); MusicUI.changed(); } } },
               ...(songs.length && Player.kind === 'music' ? [{ icon: 'i-list', label: t('ml.addQueue'), onclick: () => this.addToQueue(songs) }] : []),
@@ -1038,6 +1048,12 @@ const Music = {
         songs.length ? el('div', { class: 'music-detail-actions' },
           el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.play(songs, 0, { keep: true }) }, icon('i-play'), t('music.playAll')),
           el('button', { class: 'btn btn-glass', type: 'button', onclick: shuffle }, icon('i-shuffle'), t('music.shuffle')),
+          typeof Offline !== 'undefined' ? (() => {
+            // Download the whole playlist, kept in step with it, as in YouTube Music.
+            const pid = it.playlistId || String(it.browseId || '').replace(/^VL/, '') || it.title;
+            const src = { playlistId: it.playlistId, browseId: it.browseId, videoId: it.videoId, mine: it.mine, title: it.title };
+            return Offline.setButton('yt:' + pid, { kind: 'yt', title: it.title, art, src }, async () => songs);
+          })() : null,
           el('button', { class: 'btn btn-glass', type: 'button', title: t('ml.addTo'), 'aria-label': t('ml.addTo'), onclick: () => MusicUI.addToPlaylist(songs, it.title) }, icon('i-playlist-add'))) : null)));
     if (songs.length) body.append(el('ol', { class: 'song-list' }, songs.map((s, i) => this.songRow(s, i, () => this.play(songs, i, { keep: true })))));
     else body.append(el('div', { class: 'empty' }, t('yt.nothing')));
@@ -1072,7 +1088,10 @@ const Music = {
           d.songs.length ? el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.play(d.songs, 0, { keep: true }) }, icon('i-play'), t('music.playAll')) : null,
           d.songs.length ? el('button', { class: 'btn btn-glass', type: 'button', onclick: () => this.playShuffled(d.songs) }, icon('i-shuffle'), t('music.shuffle')) : null,
           this.saveButton(d.kind === 'artist' ? 'artists' : d.kind === 'album' ? 'albums' : null, { browseId, title: d.title || it.title, subtitle: d.subtitle, art: d.art }),
-          d.songs.length && d.kind !== 'artist' ? el('button', { class: 'btn btn-glass', type: 'button', title: t('ml.addTo'), 'aria-label': t('ml.addTo'), onclick: () => MusicUI.addToPlaylist(d.songs, d.title) }, icon('i-playlist-add')) : null),
+          d.songs.length && d.kind !== 'artist' ? el('button', { class: 'btn btn-glass', type: 'button', title: t('ml.addTo'), 'aria-label': t('ml.addTo'), onclick: () => MusicUI.addToPlaylist(d.songs, d.title) }, icon('i-playlist-add')) : null,
+          // Download the album (or a playlist opened by its page) to play with no internet.
+          d.songs.length && typeof Offline !== 'undefined' && (d.kind === 'album' || d.kind === 'collection')
+            ? Offline.setButton(d.kind === 'album' ? 'al:' + browseId : 'yt:' + browseId.replace(/^VL/, ''), { kind: d.kind === 'album' ? 'al' : 'yt', title: d.title || it.title, art: d.art, src: { browseId } }, async () => d.songs) : null),
         d.about ? el('p', { class: 'music-about', dir: 'auto', title: t('ml.more'), onclick: (e) => e.currentTarget.classList.toggle('open') }, d.about) : null)));
     if (d.songs.length) body.append(el('ol', { class: 'song-list' }, d.songs.map((s, i) => this.songRow(s, i, () => this.play(d.songs, i, { keep: d.kind !== 'artist' })))));
     else body.append(el('div', { class: 'empty' }, t('yt.nothing')));
@@ -1275,14 +1294,15 @@ const Music = {
   songRow(s, i, onclick, active, rank, ctx = {}) {
     const liked = MusicUI.isLiked(s);
     const menu = () => MusicUI.songMenu(s, ctx);
+    const art = typeof Offline !== 'undefined' && Offline.available() ? Offline.artOf(s) : s.art;
     return el('li', { class: 'song-li' + (ctx.drag ? ' has-drag' : '') },
       ctx.drag ? el('span', { class: 'drag-handle', 'aria-hidden': 'true' }, icon('i-drag')) : null,
       el('button', { class: 'song-row' + (active ? ' active' : ''), type: 'button', style: rank != null ? `--i:${i};grid-template-columns:28px 52px minmax(0,1fr) auto` : `--i:${i}`, onclick,
         onpointerdown: () => AudioStreams.warm(s.videoId), // the song's sound starts loading as the finger lands
         oncontextmenu: (e) => { if (ctx.menu === false) return; e.preventDefault(); menu(); } },
         rank != null ? el('span', { class: 'song-rank num' }, String(rank)) : null,
-        el('span', { class: 'song-art', style: s.art ? `background-image:url("${s.art.replace(/"/g, '%22')}")` : '' }, el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
-        el('span', { class: 'song-text' }, el('b', {}, s.title), el('small', {}, liked ? icon('i-heart-fill', 'ic song-liked') : null, [s.artist, s.album].filter(Boolean).join(' · '))),
+        el('span', { class: 'song-art', style: art ? `background-image:url("${art.replace(/"/g, '%22')}")` : '' }, el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
+        el('span', { class: 'song-text' }, el('b', {}, s.title), el('small', {}, typeof Offline !== 'undefined' && Offline.available() ? Offline.mark(s.videoId) : null, liked ? icon('i-heart-fill', 'ic song-liked') : null, [s.artist, s.album].filter(Boolean).join(' · '))),
         el('span', { class: 'song-dur num' }, s.duration || '')),
       ctx.addQueue ? el('button', { class: 'song-addq', type: 'button', 'aria-label': t('ml.addQueue'), title: t('ml.addQueue'), onclick: (e) => { e.stopPropagation(); this.addToQueue([s]); } }, icon('i-queue-add')) : null,
       ctx.menu === false ? null : el('button', { class: 'song-more', type: 'button', 'aria-label': t('ml.more'), title: t('ml.more'), onclick: (e) => { e.stopPropagation(); menu(); } }, icon('i-more')));
@@ -1329,7 +1349,9 @@ const Music = {
 
   /** The next song in the queue that you haven't marked "don't like", or -1. */
   nextIndex(from = this.index) {
-    for (let k = from + 1; k < this.queue.length; k++) if (!MusicUI.isDisliked(this.queue[k])) return k;
+    // With no internet, only downloaded songs can play: the others are passed over.
+    const off = typeof Offline !== 'undefined' && !navigator.onLine;
+    for (let k = from + 1; k < this.queue.length; k++) if (!MusicUI.isDisliked(this.queue[k]) && !(off && !Offline.has(this.queue[k].videoId))) return k;
     return -1;
   },
 

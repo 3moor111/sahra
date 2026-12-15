@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, session, desktopCapturer, safeStorage, shell, globalShortcut } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session, desktopCapturer, safeStorage, shell, globalShortcut, protocol } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -6,6 +6,9 @@ const { autoUpdater } = require('electron-updater');
 const { ElectronBlocker } = require('@ghostery/adblocker-electron');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Songs saved for offline play are served to the page as sahra-song://file/<name> (see offline-store.js).
+// Registered before the app is ready, as Electron asks; corsEnabled + secure so <audio crossOrigin> and Web Audio hear them.
+protocol.registerSchemesAsPrivileged([{ scheme: 'sahra-song', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 // Separate profile for testing (keeps the everyday sign-in and history untouched).
 if (process.env.SAHRA_USER_DATA) app.setPath('userData', process.env.SAHRA_USER_DATA);
 // Running from source (npm start) gets its own profile, so it never shares the installed app's
@@ -457,6 +460,26 @@ appHandle('music:keys', (_e, on) => {
   return mediaKeysOn;
 });
 app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch {} });
+
+// ---------- Offline music: songs saved inside Sahra to play with no internet ----------
+// renderer/offline.js decides what to save; offline-store.js keeps the files in userData/offline-music.
+// The files stay in Sahra's own folder: there is no way here to hand one out as an MP3.
+const OfflineStore = require('./offline-store.js');
+const offlineDir = () => process.env.SAHRA_OFFLINE_DIR || path.join(app.getPath('userData'), 'offline-music');
+let offlineStore = null;
+const offline = () => (offlineStore ||= OfflineStore.createStore(offlineDir(), {
+  onProgress: (p) => { if (win && !win.isDestroyed()) win.webContents.send('offline:progress', p); },
+}));
+app.whenReady().then(() => {
+  protocol.handle('sahra-song', (req) => offline().serve(req));
+});
+appHandle('offline:download', (_e, job) => offline().download(job || {}));
+appHandle('offline:abort', (_e, name) => offline().abort(name));
+appHandle('offline:remove', (_e, names) => offline().remove(names));
+appHandle('offline:list', () => offline().list());
+appHandle('offline:read', (_e, name) => offline().read(name));
+appHandle('offline:write', (_e, name, text) => offline().write(name, text));
+appHandle('offline:space', () => offline().space());
 
 // Audio-only music and synced lyrics live in renderer/media-core.js (shared with the Android app).
 const MediaCore = require('./renderer/media-core.js');

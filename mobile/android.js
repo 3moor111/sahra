@@ -231,6 +231,20 @@
       if (typeof videoId !== 'string' || !/^[\w-]{6,20}$/.test(videoId)) throw new Error('Bad video id');
       return core.ytmAudio(videoId, want);
     },
+    // Songs saved for offline play, in Sahra's private storage (SahraOffline.java / OfflineStore.java). The page plays
+    // them from http://localhost/_offline/<name>, which Android answers from the file itself (no network needed).
+    offline: {
+      download: (job) => P().SahraOffline.download(job),
+      abort: async (name) => (await P().SahraOffline.abort({ name }))?.value || false,
+      remove: (names) => P().SahraOffline.remove({ names: [].concat(names || []) }),
+      list: async () => (await P().SahraOffline.list())?.files || [],
+      read: async (name) => { const r = await P().SahraOffline.read({ name }); return typeof r?.text === 'string' ? r.text : null; },
+      write: (name, text) => P().SahraOffline.write({ name, text: String(text) }),
+      space: () => P().SahraOffline.space(),
+      network: async () => { try { return await P().SahraOffline.network(); } catch { return { online: navigator.onLine, metered: false }; } },
+      url: (name) => '/_offline/' + encodeURIComponent(name),
+      onProgress: (fn) => { P().SahraOffline?.addListener('progress', (p) => { try { fn(p); } catch {} }); },
+    },
     // Saved IPTV logins stay on this device, in Sahra's private storage.
     loadAccounts: async () => { try { const { value } = await P().Preferences.get({ key: 'accounts' }); return value ? JSON.parse(value) : []; } catch { return []; } },
     saveAccounts: async (list) => { await P().Preferences.set({ key: 'accounts', value: JSON.stringify(list || []) }); return true; },

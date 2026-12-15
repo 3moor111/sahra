@@ -10,6 +10,12 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.0.8': {
+      items: [
+        { a: 'music', ar: ['اسمع من غير نت', 'تقدر تحمّل أي أغنية أو ألبوم أو قايمة أو الأغاني اللي عاملها لايك جوا سهرة، وتسمعهم لما النت يقطع.'], en: ['Listen with no internet', 'Download any song, album, playlist or your liked songs inside Sahra, and play them when the internet is off.'] },
+        { a: 'cloud', ar: ['التحميلات في مكتبتك', 'قسم التحميلات فيه المساحة والتقدم، وتقدر توقف وتكمل، وتختار الجودة، وWi‑Fi بس، وتحميل ذكي لأغانيك.'], en: ['Downloads in your library', 'The Downloads part shows space and progress, with pause and resume, quality, Wi‑Fi only, and smart downloads of your songs.'] },
+      ],
+    },
     '1.0.7': {
       items: [
         { a: 'signed', ar: ['التحقق بقى يعدّي', 'لما موقع يطلب "أنا مش روبوت" من Cloudflare، سهرة بتفتح الصفحة تاني بطريقة الفحص بيقبلها، فالخانة بتعدّي بدل ما تفضل تلف.'], en: ['The robot check goes through', 'When a site shows Cloudflare\'s "I\'m not a robot" check, Sahra loads the page again in a way the check accepts, so it passes instead of spinning.'] },
