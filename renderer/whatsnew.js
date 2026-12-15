@@ -10,6 +10,14 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.0.6': {
+      items: [
+        { a: 'tiles', ar: ['ويدجت على الموبايل', 'على أندرويد تقدر تحط على الشاشة الرئيسية ويدجت "أكمل المشاهدة" وويدجت للأغنية الشغالة، وتصغرهم لحد سطر واحد.'], en: ['Widgets on your phone', 'On Android you can put a Continue watching widget and a Now playing widget on the home screen, and shrink them down to one line.'] },
+        { a: 'music', ar: ['سهرة في العربية', 'سهرة بقت بتظهر في Android Auto: أغانيك المفضلة وآخر اللي سمعته وقوايمك، والبحث بالصوت. خلي سهرة مفتوحة على الموبايل.'], en: ['Sahra in the car', 'Sahra now shows in Android Auto: your liked songs, recent plays and playlists, with voice search. Keep Sahra open on the phone.'] },
+        { a: 'trending', ar: ['صورة المغني بتظهر', 'كارت المغني الترند مبقاش بيفضل أسود: لو صورته اتأخرت بيحاول تاني أو بيحط صورة تانية له.'], en: ['The singer\'s picture shows', 'The trending singer card no longer stays black: when its picture is slow it tries again or shows another one.'] },
+        { a: 'home', ar: ['من غير خط', 'الخط الغريب اللي كان بيظهر وانت بتنزل في الشاشة الرئيسية على الويندوز اختفى.'], en: ['No more stray line', 'The thin line that showed while scrolling the Windows home screen is gone.'] },
+      ],
+    },
     '1.0.5': {
       items: [
         { a: 'music', ar: ['شاشة الأغنية ثابتة', 'الأغنية بتفتح في مكانها من أول لحظة، وصورتها بمقاس واحد ثابت، وزرار الإيقاف بيستجيب كل مرة.'], en: ['A steady song screen', 'The song opens in its place from the first moment, its cover keeps one size, and Pause answers every press.'] },

@@ -778,6 +778,7 @@ const App = {
         art.classList.add('on', p.mode);
       }, keepArt ? 0 : 260);
     });
+    pic();
   },
 
   /** A slide's words: the title, who or what it is (and how far you got), and its extra row. */
