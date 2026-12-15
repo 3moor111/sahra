@@ -160,7 +160,7 @@ function makeSortable(list, onMove) {
 
 /* ---------- Liking, playlists, the song menu ---------- */
 const MusicUI = {
-  lib: MusicLib.createStore(undefined, () => MusicUI.sync().schedule()),
+  lib: MusicLib.createStore(undefined, () => { MusicUI.sync().schedule(); CarLib.schedule(); }),
   stats: MusicLib.createStats(),
   recent: MusicLib.createRecent(),
 

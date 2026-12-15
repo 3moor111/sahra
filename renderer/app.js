@@ -302,6 +302,8 @@ const App = {
       if (last && Date.now() - Date.parse(last.updated_at) < 3 * 60000) { toast(t('app.recovered'), 6000); setTimeout(() => this.resume(last), 2600); }
     }
     this.endIntro();
+    this.bindWidgets();
+    CarLib.start();
     setTimeout(() => this.markStarted(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 350 : 850); // endIntro's hand-off
     setInterval(() => this.saveProgress(), 15000);
   },
@@ -1018,6 +1020,7 @@ const App = {
     const box = $('#sideRecent');
     const lang = settings.get().lang;
     const all = HistoryCore.visible(Account.history);
+    this.pushWidget(all, lang);
     // Filter chips: one per kind that has something to continue, plus All.
     const cats = HistoryCore.CATEGORIES.filter((c) => c === 'all' || all.some((h) => HistoryCore.category(h) === c));
     let cat = localStorage.getItem('sahra.cwFilter') || 'all';
@@ -1083,6 +1086,50 @@ const App = {
   async clearRecent() {
     const removed = await Account.removeHistory(Account.history.map((x) => x.key));
     toast(t('cw.cleared'), 8000, { label: t('cw.undo'), onclick: () => Account.restoreHistory(removed) });
+  },
+
+  /** Android's "Continue watching" home screen widget shows the newest unfinished title that isn't a song
+   *  (songs have their own widget, "Now playing"). Sent only when what it shows changes. */
+  pushWidget(all, lang) {
+    const api = window.sahra?.widget;
+    if (!api) return;
+    const h = all.find((x) => HistoryCore.category(x) !== 'music');
+    let d = { key: '' };
+    if (h) {
+      const full = HistoryCore.displayTitle(h, lang);
+      const cut = full.indexOf(' · ');
+      const name = cut > 0 ? full.slice(0, cut) : full;
+      const ep = cut > 0 ? full.slice(cut + 3) : '';
+      const leftMin = h.duration && h.position < h.duration ? Math.max(1, Math.round((h.duration - h.position) / 60)) : 0;
+      d = {
+        key: h.key, title: name, sub: [ep, this.sourceLabel(h)].filter(Boolean).join(' · '),
+        left: leftMin ? t('ml.sleepLeft', { n: leftMin }) : '',
+        pct: h.duration ? Math.min(1, h.position / h.duration) : 0,
+        image: h.source?.image || h.source?.art || '',
+      };
+    }
+    Object.assign(d, { label: t('browse.continue'), play: t('cw.play'), empty: t('browse.cwEmpty'), nowPlaying: t('ml.nowPlaying'), musicEmpty: t('widget.musicEmpty') });
+    const sig = JSON.stringify([d.key, d.title, d.sub, d.left, Math.round(d.pct * 100), d.image, d.label, lang]);
+    if (sig === this.widgetSig) return;
+    this.widgetSig = sig;
+    api.update(d);
+  },
+
+  /** A home screen widget opened Sahra: carry on watching, or play / open music. */
+  bindWidgets() {
+    window.sahra?.widget?.onOpen(({ what, key }) => {
+      if (what === 'continue') {
+        const h = key && Account.history.find((x) => x.key === key);
+        if (h) return this.resume(h);
+        return this.go('menu');
+      }
+      if (what === 'music-play') {
+        if (Player.adapter instanceof MusicAdapter) return Player.adapter.last?.paused ? Player.adapter.toggle() : null;
+        const last = HistoryCore.visible(Account.history, 'music')[0] || Account.history.find((x) => HistoryCore.category(x) === 'music');
+        if (last) return this.resume(last);
+      }
+      if (what === 'music' || what === 'music-play') return this.go('music');
+    });
   },
 
   resume(h) {

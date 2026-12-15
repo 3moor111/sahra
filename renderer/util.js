@@ -352,3 +352,9 @@ Object.assign(I18N.ar, { 'wn.title': 'إيه الجديد؟', 'wn.version': 'ا�
   'wn.next': 'التالي', 'wn.prev': 'السابق', 'wn.skip': 'تخطي', 'wn.count': '{i} من {n}', 'wn.oneByOne': 'واحد واحد', 'wn.all': 'كلهم مرة واحدة', 'wn.goTo': 'التحديث {i}' });
 Object.assign(I18N.en, { 'wn.title': "What's new?", 'wn.version': 'Version {v}', 'wn.ok': 'Got it', 'wn.show': "What's new",
   'wn.next': 'Next', 'wn.prev': 'Previous', 'wn.skip': 'Skip', 'wn.count': '{i} of {n}', 'wn.oneByOne': 'One by one', 'wn.all': 'All at once', 'wn.goTo': 'Update {i}' });
+
+// Android home screen widgets (Continue watching, Now playing)
+Object.assign(I18N.ar, { 'cw.play': 'كمّل', 'widget.musicEmpty': 'شغّل أغنية في سهرة' });
+Object.assign(I18N.en, { 'cw.play': 'Continue', 'widget.musicEmpty': 'Play a song in Sahra' });
+Object.assign(I18N.ar, { 'car.home': 'الرئيسية', 'car.liked': 'المفضلة', 'car.playlists': 'القوايم', 'car.recent': 'الأخيرة', 'car.likedSongs': 'الأغاني المفضلة', 'car.shuffleAll': 'شغّل عشوائي', 'car.songs': 'أغنية', 'car.upNext': 'اللي جاي', 'car.openPhone': 'افتح سهرة على الموبايل وبعدين شغّل من هنا', 'car.shuffleOn': 'العشوائي شغال', 'car.shuffleOff': 'العشوائي مقفول', 'car.repeatAll': 'تكرار الكل', 'car.repeatOne': 'تكرار الأغنية', 'car.repeatOff': 'التكرار مقفول' });
+Object.assign(I18N.en, { 'car.home': 'Home', 'car.liked': 'Liked', 'car.playlists': 'Playlists', 'car.recent': 'Recent', 'car.likedSongs': 'Liked songs', 'car.shuffleAll': 'Shuffle all', 'car.songs': 'songs', 'car.upNext': 'Up next', 'car.openPhone': 'Open Sahra on your phone, then play from here', 'car.shuffleOn': 'Shuffle on', 'car.shuffleOff': 'Shuffle off', 'car.repeatAll': 'Repeat all', 'car.repeatOne': 'Repeat one', 'car.repeatOff': 'Repeat off' });
