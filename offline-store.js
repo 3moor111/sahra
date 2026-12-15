@@ -72,12 +72,13 @@ function createStore(dir, { http = (url, opts) => fetch(url, opts), onProgress =
           got = total = buf.length;
           onProgress({ name, got, total });
         } else {
+          // YouTube's own way (the range= parameter) when the length is known; a Range header otherwise,
+          // whose answer says the whole length. A server that doesn't know range= gets the header too.
+          let byHeader = !total;
           while (!total || got < total) {
             const end = total ? Math.min(total - 1, got + CHUNK - 1) : got + CHUNK - 1;
-            // YouTube's own way (the range= parameter) when the length is known; a Range header otherwise,
-            // whose answer says the whole length.
-            const u = total ? url + (url.includes('?') ? '&' : '?') + `range=${got}-${end}` : url;
-            const res = await ask(u, total ? {} : { Range: `bytes=${got}-${end}` }, ctrl);
+            const u = byHeader ? url : url + (url.includes('?') ? '&' : '?') + `range=${got}-${end}`;
+            const res = await ask(u, byHeader ? { Range: `bytes=${got}-${end}` } : {}, ctrl);
             if (!total) {
               const m = /\/(\d+)\s*$/.exec(res.headers.get('content-range') || '');
               if (m) total = Number(m[1]);
@@ -87,8 +88,13 @@ function createStore(dir, { http = (url, opts) => fetch(url, opts), onProgress =
             if (!buf.length) throw new Error('empty answer');
             const want = end - got + 1;
             if (buf.length > want) {
-              // The server sent the whole file instead of the piece: keep it only if it starts at the beginning.
-              if (got !== 0) throw new Error('bad range answer');
+              // The server sent the whole file instead of the piece: keep it if it starts at the beginning,
+              // otherwise ask again for this piece with a Range header.
+              if (got !== 0) {
+                if (byHeader) throw new Error('bad range answer');
+                byHeader = true;
+                continue;
+              }
               await fh.truncate(0);
               await fh.write(buf, 0, buf.length, 0);
               got = total = buf.length;

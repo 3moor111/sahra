@@ -133,18 +133,26 @@ final class OfflineStore {
                     got = total = b.length;
                     progress.on(name, got, total);
                 } else {
+                    // YouTube's range= parameter when the length is known, a Range header otherwise
+                    // (and for a server that doesn't know range=).
+                    boolean byHeader = total == 0;
                     while (total == 0 || got < total) {
                         long end = total > 0 ? Math.min(total - 1, got + CHUNK - 1) : got + CHUNK - 1;
                         long[] t = new long[] { 0 };
-                        byte[] b = total > 0
-                            ? piece(url + (url.contains("?") ? "&" : "?") + "range=" + got + "-" + end, null, null, stop)
-                            : piece(url, "bytes=" + got + "-" + end, t, stop);
+                        byte[] b = byHeader
+                            ? piece(url, "bytes=" + got + "-" + end, t, stop)
+                            : piece(url + (url.contains("?") ? "&" : "?") + "range=" + got + "-" + end, null, null, stop);
                         if (total == 0 && t[0] > 0) total = t[0];
                         if (b.length == 0) throw new IOException("empty answer");
                         long want = end - got + 1;
                         if (b.length > want) {
-                            // The whole file came instead of the piece: keep it only from the beginning.
-                            if (got != 0) throw new IOException("bad range answer");
+                            // The whole file came instead of the piece: keep it from the beginning,
+                            // otherwise ask for this piece again with a Range header.
+                            if (got != 0) {
+                                if (byHeader) throw new IOException("bad range answer");
+                                byHeader = true;
+                                continue;
+                            }
                             raf.setLength(0);
                             raf.seek(0);
                             raf.write(b);

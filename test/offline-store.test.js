@@ -77,6 +77,24 @@ test('serves the file with Range so a song can be sought, and refuses bad names'
   await assert.rejects(store.download({ name: 'abcdefghijk.m4a', url: 'http://plain/v' }), /Bad address/);
 });
 
+test('a server that ignores range= but knows Range headers still gives a whole file', async () => {
+  const dir = tmp();
+  let n = 0;
+  const http = async (url, opts = {}) => {
+    n++;
+    const m = /^bytes=(\d+)-(\d+)$/.exec(opts.headers?.Range || '');
+    if (!m) return new Response(DATA, { status: 200 });
+    const a = Number(m[1]), b = Math.min(Number(m[2]), SIZE - 1);
+    return new Response(DATA.subarray(a, b + 1), { status: 206, headers: { 'content-range': `bytes ${a}-${b}/${SIZE}` } });
+  };
+  const store = createStore(dir, { http });
+  // A stopped download left the first piece: the next piece comes back whole, so it asks again with a header.
+  fs.writeFileSync(path.join(dir, 'abcdefghijk.ogg.part'), DATA.subarray(0, CHUNK));
+  await store.download({ name: 'abcdefghijk.ogg', url: 'https://upload.example.org/a.ogg', size: SIZE });
+  assert.ok(fs.readFileSync(path.join(dir, 'abcdefghijk.ogg')).equals(DATA));
+  assert.strictEqual(n, 3);
+});
+
 test('index, remove and space', async () => {
   const dir = tmp();
   const store = createStore(dir, { http: fakeHttp() });

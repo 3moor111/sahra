@@ -2,7 +2,7 @@
 // Online: saves songs. Then airplane mode, the app closed and opened again, and the songs play.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
-import { connect, enterMusic, saveMany, playOffline, removeSome, note, wait, printImage, findStandIns } from './scenario.mjs';
+import { connect, enterMusic, saveMany, playOffline, removeSome, note, wait, printImage, standInFiles } from './scenario.mjs';
 
 const sh = (c) => execSync(c, { encoding: 'utf8' }).trim();
 const PKG = 'app.sahra.watchtogether.test';
@@ -25,8 +25,8 @@ async function open() {
 }
 let c = await open();
 note('ANDROID online', await enterMusic(c.ev));
-await saveMany(c.ev, { big: false, shot, standIns: await findStandIns() });
-note('ANDROID FILES', sh(`adb shell run-as ${PKG} sh -c 'ls files/offline-music | wc -l; du -sh files/offline-music'`).replace(/\n/g, ' '));
+await saveMany(c.ev, { big: false, shot, standIns: standInFiles('https://10.0.2.2:8443') });
+note('ANDROID FILES', sh(`adb shell run-as ${PKG} sh -c 'ls files/offline-music | wc -l; du -sh files/offline-music' || echo none`).replace(/\n/g, ' '));
 c.close();
 // No internet at all: airplane mode, Wi-Fi and mobile data off. Then Sahra is closed and opened again.
 sh('adb shell cmd connectivity airplane-mode enable');

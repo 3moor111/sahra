@@ -1,6 +1,7 @@
 // Temporary (removed before merge): the offline-songs check, shared by the desktop and Android drivers.
 // It drives the real app page over the DevTools protocol: saves many songs (single songs, an album, a
 // playlist, liked songs, smart downloads), waits for every file, then (with no internet) plays them.
+import fs from 'node:fs';
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** A picture printed into the log in pieces (the log is what can be read back). */
 export function printImage(name, buf) {
@@ -43,38 +44,37 @@ export async function enterMusic(ev) {
   return ev(() => ({ ready: Offline.ready, available: Offline.available(), online: navigator.onLine, screen: App.screen, saved: Offline.count(), ua: navigator.userAgent.slice(0, 120) }));
 }
 
-/** GitHub's test machines get no YouTube audio ("confirm you're not a bot"). When that happens, the songs
- * are downloaded from free public-domain recordings on Wikimedia Commons instead, through the very same
- * download, storage and playback path; only the address differs. Found here, on the test machine. */
-export async function findStandIns() {
-  const out = [];
-  for (const q of ['symphony', 'concerto', 'sonata', 'nocturne', 'oud', 'arabic music', 'jazz', 'opera']) {
-    const u = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=40&prop=imageinfo&iiprop=url|size|mime&gsrsearch=' + encodeURIComponent('filetype:audio ' + q);
-    try {
-      const d = await (await fetch(u, { headers: { 'User-Agent': 'SahraOfflineCheck/1.0 (GitHub Actions test of a music app)' } })).json();
-      for (const p of Object.values(d.query?.pages || {})) {
-        const i = p.imageinfo?.[0];
-        if (!i || !/^audio\/(mpeg|ogg|webm)|^application\/ogg/.test(i.mime) || i.size < 1.5e6 || i.size > 120e6) continue;
-        if (!out.some((x) => x.url === i.url)) out.push({ url: i.url, mimeType: i.mime.replace('application/ogg', 'audio/ogg'), size: i.size, title: p.title });
-      }
-    } catch (e) { note('STANDIN search failed', q, e.message); }
-  }
-  out.sort((a, b) => b.size - a.size);
-  const picked = [...out.slice(0, 3), ...out.filter((x) => x.size < 25e6).slice(0, 25)];
-  note('STANDINS', picked.length, picked.map((x) => `${x.mimeType} ${Math.round(x.size / 1e6)}MB ${x.title}`).slice(0, 30));
-  return picked;
+/** GitHub's test machines get no YouTube audio ("confirm you're not a bot"). When that happens, each song's
+ * file comes from a small test server on the same machine (server.mjs) instead, through the very same
+ * download, storage and playback path; only the address differs. The server answers YouTube's ?range=a-b,
+ * Range headers, and some addresses stop working half way, like an expired YouTube address. */
+export function standInFiles(base) {
+  const dir = process.env.STANDINS || process.env.HOME + '/standins';
+  const names = fs.readdirSync(dir).filter((n) => /\.(webm|m4a)$/.test(n)).sort((x, y) => (/^long/.test(y) - /^long/.test(x)) || x.localeCompare(y));
+  const list = names.map((n) => ({
+    url: `${base}/f/${n}`, size: fs.statSync(dir + '/' + n).size, title: n,
+    mimeType: n.endsWith('.webm') ? 'audio/webm; codecs="opus"' : 'audio/mp4; codecs="mp4a.40.2"',
+  }));
+  note('STANDINS', list.length, list.map((x) => `${x.title} ${Math.round(x.size / 1e5) / 10}MB`));
+  return list;
 }
 
-/** In the page: YouTube refused the test machine, so each song gets a public recording (by its id). */
+/** In the page: YouTube refused the test machine, so each song gets a test file (by its id). */
 async function useStandIns(ev, list) {
   return ev((list) => {
-    window.__standIns = list;
+    const calls = new Map();
+    const firstTwo = (window.__singles || []).slice(0, 2).map((s) => s.videoId);
     Offline.resolve = async (id) => {
       let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-      const x = list[h % list.length];
-      return { url: x.url, mimeType: x.mimeType, size: 0, duration: 0, loudnessDb: null };
+      const k = firstTwo.indexOf(id);
+      const x = k >= 0 ? list[k] : list[2 + (h % (list.length - 2))];
+      const n = (calls.get(id) || 0) + 1;
+      calls.set(id, n);
+      // Every fifth song: the first address expires after two pieces. Every fourth: no length given.
+      const tok = h % 5 === 0 && n === 1 ? 'x' + id : 'ok' + n;
+      return { url: x.url + '?tok=' + tok, mimeType: x.mimeType, size: h % 4 === 0 ? 0 : x.size, duration: 0, loudnessDb: null };
     };
-    // The player itself would ask YouTube too: saved songs play from their files, which is what is tested.
+    window.__resolveCalls = calls;
     const n = Offline.failed.size;
     Offline.retryFailed();
     return n;
@@ -136,7 +136,7 @@ export async function saveMany(ev, { big = true, shot, standIns } = {}) {
   const refused = await ev(() => [...Offline.failed.values()].filter((m) => /LOGIN_REQUIRED|UNPLAYABLE|not a bot|isn.t available/i.test(m)).length);
   if (refused) {
     note('YOUTUBE REFUSED THE TEST MACHINE', refused, 'songs: using public-domain recordings for the files');
-    note('STANDIN retried', await useStandIns(ev, standIns || await findStandIns()));
+    note('STANDIN retried', await useStandIns(ev, standIns));
   }
   note('LIKED-SYNC', await ev(() => ({ ids: Offline.idx.sets.liked?.ids.length, hasNew: Offline.idx.sets.liked?.ids.includes(window.__toLike?.videoId) })));
   await ev(() => MusicUI.toggleLike(window.__unlike));
@@ -173,6 +173,11 @@ export async function saveMany(ev, { big = true, shot, standIns } = {}) {
       space: await window.sahra.offline.space(),
     };
   }));
+  try {
+    const st = await (await fetch('https://127.0.0.1:8443/stats')).json();
+    delete st.files;
+    note('SERVER', st, 'songs asked again after an expired address:', await ev(() => [...(window.__resolveCalls || new Map()).values()].filter((n) => n > 1).length));
+  } catch (e) { note('SERVER stats failed', e.message); }
   if (shot) {
     await ev(() => { localStorage.setItem('sahra.musicLib', 'downloads'); Music.renderView('library'); });
     await wait(2500);

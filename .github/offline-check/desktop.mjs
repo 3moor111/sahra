@@ -3,7 +3,7 @@
 // node desktop.mjs offline  (run with no network at all) opens the app again and plays them
 import { spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
-import { connect, enterMusic, saveMany, playOffline, removeSome, note, wait, printImage, findStandIns } from './scenario.mjs';
+import { connect, enterMusic, saveMany, playOffline, removeSome, note, wait, printImage, standInFiles } from './scenario.mjs';
 
 const phase = process.argv[2];
 const app = spawn('node_modules/.bin/electron', ['.', '--remote-debugging-port=9223', '--no-sandbox', '--disable-gpu'], { env: { ...process.env, SAHRA_OFFLINE_DIR: process.env.HOME + '/sahra-offline' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -25,7 +25,7 @@ const shot = async (name) => {
   printImage(`desktop-${phase}-${name}`, buf);
 };
 note('DESKTOP', phase, await enterMusic(ev));
-if (phase === 'online') await saveMany(ev, { big: true, shot, standIns: await findStandIns() });
+if (phase === 'online') await saveMany(ev, { big: true, shot, standIns: standInFiles('https://127.0.0.1:8443') });
 else {
   await playOffline(ev, { shot });
   await removeSome(ev);

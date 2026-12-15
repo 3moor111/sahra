@@ -30,7 +30,15 @@ jobs:
           node node_modules/electron/install.js || true
           sudo chown root node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
           sudo apt-get install -y xvfb >/dev/null 2>&1 || true
+      - name: Test songs and a test file server (YouTube refuses audio to GitHub's machines)
+        run: |
+          bash .github/offline-check/make-files.sh "$HOME/standins"
+          nohup node .github/offline-check/server.mjs "$HOME/standins" "$HOME/standins/key.pem" "$HOME/standins/cert.pem" > "$HOME/server.log" 2>&1 &
+          sleep 2; curl -s --cacert "$HOME/standins/ca.pem" https://127.0.0.1:8443/stats
       - name: Save songs (internet on)
+        env:
+          NODE_EXTRA_CA_CERTS: /home/runner/standins/ca.pem
+          NODE_TLS_REJECT_UNAUTHORIZED: '0'
         run: xvfb-run -a node .github/offline-check/desktop.mjs online
       - name: Play them (no network at all, the app opened again)
         run: |
@@ -60,6 +68,18 @@ jobs:
       - run: printf '%s\n' "$SAHRA_OAUTH_JS" > renderer/oauth.js
         env:
           SAHRA_OAUTH_JS: ${{ secrets.SAHRA_OAUTH_JS }}
+      - name: Test songs, a test file server, and its test certificate trusted by this debug build only
+        run: |
+          bash .github/offline-check/make-files.sh "$HOME/standins"
+          cp "$HOME/standins/ca.pem" android/app/src/main/res/raw/offline_test_ca.pem 2>/dev/null || { mkdir -p android/app/src/main/res/raw; cp "$HOME/standins/ca.pem" android/app/src/main/res/raw/offline_test_ca.pem; }
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<network-security-config>' \
+            '  <base-config cleartextTrafficPermitted="true"><trust-anchors><certificates src="system"/></trust-anchors></base-config>' \
+            '  <debug-overrides><trust-anchors><certificates src="@raw/offline_test_ca"/></trust-anchors></debug-overrides>' \
+            '</network-security-config>' > android/app/src/main/res/xml/offline_test_nsc.xml
+          sed -i 's#android:usesCleartextTraffic="true"#android:usesCleartextTraffic="true" android:networkSecurityConfig="@xml/offline_test_nsc"#' android/app/src/main/AndroidManifest.xml
+          grep -n networkSecurityConfig android/app/src/main/AndroidManifest.xml
+          nohup node .github/offline-check/server.mjs "$HOME/standins" "$HOME/standins/key.pem" "$HOME/standins/cert.pem" > "$HOME/server.log" 2>&1 &
+          sleep 2; curl -s --cacert "$HOME/standins/ca.pem" https://127.0.0.1:8443/stats
       - run: |
           SAHRA_VERSION="$(node -p "require('./package.json').version")-test.${{ github.run_number }}" node mobile/build-web.js
           npx cap sync android
@@ -83,7 +103,7 @@ jobs:
           script: |
             adb shell settings put secure immersive_mode_confirmations confirmed
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-            node .github/offline-check/android.mjs
+            NODE_TLS_REJECT_UNAUTHORIZED=0 node .github/offline-check/android.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
