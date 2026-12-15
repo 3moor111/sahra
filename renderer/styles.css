@@ -2162,6 +2162,8 @@ html.touch .home-slide-arrow { display: none; }
 .ytw-avatar.xs { width: 24px; height: 24px; }
 .ytw-verified { width: 14px; height: 14px; vertical-align: -2px; color: var(--muted); }
 .btn.ytw-subscribe { border-radius: 999px; background: var(--text); color: var(--bg); border: 0; }
+.btn.ytw-subscribe.btn-white { background: var(--text); color: #111; }
+:root[data-theme="light"] .yt-ch-head .btn.ytw-subscribe.btn-white { color: #fff; }
 .btn.ytw-subscribe.on, .btn.ytw-subscribe.btn-glass { background: rgb(var(--fg-rgb) / .12); color: var(--text); }
 .ytw-menu-note { padding: 4px 10px 6px; max-width: 240px; }
 .ytw-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
@@ -2172,7 +2174,7 @@ html.touch .home-slide-arrow { display: none; }
 .ytw-desc { padding: 12px 14px; border-radius: 14px; background: rgb(var(--fg-rgb) / .06); font-size: 14px; line-height: 1.6; }
 .ytw-desc-txt { white-space: pre-wrap; word-break: break-word; unicode-bidi: plaintext; text-align: start; max-height: 4.8em; overflow: hidden; }
 .ytw-desc.open .ytw-desc-txt { max-height: none; }
-.ytw-desc a, .ytw-desc .lnk { color: #3ea6ff; cursor: pointer; }
+.ytw-desc a, .ytw-desc .lnk, .ytw-cm a, .yt-short-comments a { color: #3ea6ff; cursor: pointer; text-decoration: none; overflow-wrap: anywhere; }
 .ytw-desc-more { font-weight: 600; margin-top: 4px; }
 .ytw-comments { display: flex; flex-direction: column; gap: 12px; }
 .ytw-c-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

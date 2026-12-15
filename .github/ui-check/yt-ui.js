@@ -190,6 +190,6 @@ app.whenReady().then(async () => {
   W.setSize(430, 900);
   await sleep(2000);
   await shot('shorts-narrow');
-  await step('leave', `(() => { App.go('menu'); return [App.screen, !!document.querySelector('.yt-short-stage webview')]; })()`, 1500);
+  await step('leave', `(async () => { App.go('menu'); await new Promise((r) => setTimeout(r, 2500)); return [App.screen, !!document.querySelector('.yt-short-stage webview')]; })()`);
   app.exit(0);
 });
