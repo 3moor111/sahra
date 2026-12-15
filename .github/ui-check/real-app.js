@@ -4,7 +4,11 @@ const path = require('path');
 const V = process.env.V || 'app', URL_ = process.env.URL, SECS = +(process.env.SECS || 60);
 const { app, session, BrowserWindow, webContents } = require('electron');
 const within = (p, ms, d) => Promise.race([p, new Promise((r) => setTimeout(() => r(d), ms))]);
-const log = (...a) => console.log(`RA ${V}`, ...a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))));
+const fs = require('fs');
+const out = (line) => { try { fs.appendFileSync('ra-out.txt', line + '\n'); } catch {} };
+const log = (...a) => out([`RA ${V}`, ...a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))].join(' '));
+app.on('will-quit', () => log('will-quit'));
+app.on('before-quit', () => log('before-quit'));
 process.on('uncaughtException', (e) => log('crash', String(e.stack || e)));
 const major = process.versions.chrome.split('.')[0];
 const LINUX_UA = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
@@ -45,6 +49,7 @@ app.whenReady().then(async () => {
   const t0 = Date.now(); let shot = 0;
   while (Date.now() - t0 < SECS * 1000) {
     await new Promise((r) => setTimeout(r, 5000));
+    log('tick', Math.round((Date.now() - t0) / 1000), webContents.getAllWebContents().map((x) => x.getType() + ':' + x.getURL().slice(0, 60)));
     const wv = webContents.getAllWebContents().filter((x) => (x.getType() === 'webview' || (/plainwin/.test(V) && x.getType() === 'window' && !/^file:/.test(x.getURL()))) && !x.isDestroyed());
     for (const wc of wv) {
       const info = await within(wc.executeJavaScript(`({ url: location.href, title: document.title, text: (document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').slice(0, 220),
@@ -61,7 +66,7 @@ app.whenReady().then(async () => {
         if (!cap) { log('no capture'); continue; }
         const img = cap.resize({ width: 640 }).toJPEG(50).toString('base64');
         const name = `ra-${V}-${String(shot).padStart(2, '0')}`;
-        for (let i = 0; i < img.length; i += 3000) console.log(`IMG ${name} ${String(i / 3000).padStart(4, '0')} ${img.slice(i, i + 3000)}`);
+        for (let i = 0; i < img.length; i += 3000) out(`IMG ${name} ${String(i / 3000).padStart(4, '0')} ${img.slice(i, i + 3000)}`);
       }
     }
     if (!wv.length) log('no webview yet');
