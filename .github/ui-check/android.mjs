@@ -25,6 +25,9 @@ let seq = 0; const pend = new Map();
 ws.addEventListener('message', (m) => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); } else if (d.method === 'Runtime.exceptionThrown') note('PAGEERROR', JSON.stringify(d.params.exceptionDetails).slice(0, 400)); else if (d.method === 'Runtime.consoleAPICalled' && /error|warn/.test(d.params.type)) note('CONSOLE', d.params.type, JSON.stringify(d.params.args.map((a) => a.value ?? a.description)).slice(0, 300)); });
 const cmd = (method, params = {}) => new Promise((r) => { const id = ++seq; pend.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 await cmd('Runtime.enable');
+await cmd('Network.enable');
+const reqs = new Map();
+ws.addEventListener('message', (m) => { const d = JSON.parse(m.data); if (d.method === 'Network.requestWillBeSent') reqs.set(d.params.requestId, d.params.request.url); if (d.method === 'Network.loadingFailed' && /googleusercontent|ggpht/.test(reqs.get(d.params.requestId) || '')) note('IMGFAIL', (reqs.get(d.params.requestId) || '').slice(0, 120), d.params.errorText, d.params.blockedReason || ''); if (d.method === 'Network.responseReceived' && /googleusercontent|ggpht/.test(d.params.response.url) && d.params.response.status >= 400) note('IMGSTATUS', d.params.response.status, d.params.response.url.slice(0, 120)); });
 const ev = async (fn, arg) => { const d = await cmd('Runtime.evaluate', { expression: `(${fn})(${JSON.stringify(arg ?? null)})`, awaitPromise: true, returnByValue: true }); if (d.result?.exceptionDetails) return { EXC: JSON.stringify(d.result.exceptionDetails).slice(0, 400) }; return d.result?.result?.value; };
 note('screen', await ev(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio, cls: document.documentElement.className, theme: document.documentElement.dataset.theme, ua: navigator.userAgent })));
 // Past What's new and the sign-in screen (no account).

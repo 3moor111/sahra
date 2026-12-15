@@ -655,13 +655,15 @@ const App = {
                 el('span', { class: 'home-song-art', style: x.art ? `background-image:url("${x.art.replace(/"/g, '%22')}")` : '' }), el('span', { class: 'home-song-t' }, x.title)))),
               button: { label: t('home.listen'), run: () => play(0) },
               pic: async () => {
-                const url = Home.bigArt(d.art || top.art || '');
-                const sz = await Home.size(url);
-                if (!sz) return null;
+                // The singer's own picture, else the smaller copy of it, else the chart's, else a song cover:
+                // the top never stays empty because one picture didn't load.
+                const got = await Home.firstSize([Home.bigArt(d.art), d.art, Home.bigArt(top.art), top.art, ...all.slice(0, 3).map((x) => Home.bigArt(x.art))]);
                 // The singer framed in front of a moving wall of his songs and the most played songs in Egypt.
                 const tiles = Home.uniq([...all.map((x) => Home.midArt(x.art)), ...(Home.chartArts || [])]);
-                if (tiles.length >= 3 && sz.w < sz.h * 1.3) return { url, mode: 'wall', tiles, ar: `${sz.w} / ${sz.h}` };
-                return { url, mode: sz.w >= sz.h * 1.3 ? 'wide' : 'side' };
+                if (!got) return tiles.length >= 3 ? { url: tiles[0], mode: 'wall', tiles, ar: '1 / 1' } : null;
+                const { url, w, h } = got;
+                if (tiles.length >= 3 && w < h * 1.3) return { url, mode: 'wall', tiles, ar: `${w} / ${h}` };
+                return { url, mode: w >= h * 1.3 ? 'wide' : 'side' };
               },
             });
           };
@@ -753,9 +755,11 @@ const App = {
     const swapping = feat.childElementCount && !keepArt;
     if (swapping) { hero.classList.add('slide-out'); setTimeout(fill, 220); } else fill();
     if (!keepArt) { art.classList.remove('on'); offWall(); }
-    sl.pic().catch(() => null).then((p) => {
+    const tries = { n: 0 };
+    const pic = () => sl.pic().catch(() => null).then((p) => {
       if (tok !== this.slideTok) return;
-      if (!p) { art.classList.remove('on'); offWall(); return; }
+      // Nothing loaded (a weak connection): ask once more a little later while this slide is still on.
+      if (!p) { art.classList.remove('on'); offWall(); if (tries.n++ < 1) setTimeout(() => { if (tok === this.slideTok) pic(); }, 4000); return; }
       setTimeout(() => {
         if (tok !== this.slideTok) return;
         if (p.mode === 'wall' && wall && cover) {
@@ -2739,13 +2743,26 @@ const Home = {
   SLIDE_MS: 8000,
   /** { w, h } of a picture once it loads, or null. */
   size(url) {
-    return new Promise((done) => {
-      if (!url) return done(null);
+    if (!url) return Promise.resolve(null);
+    if (Home.sizes.has(url)) return Promise.resolve(Home.sizes.get(url));
+    const once = () => new Promise((done) => {
       const p = new Image();
-      p.onload = () => done({ w: p.naturalWidth, h: p.naturalHeight });
-      p.onerror = () => done(null);
+      const end = (v) => { clearTimeout(tm); p.onload = p.onerror = null; done(v); };
+      // A picture that never answers counts as missing, so the slide can try another one.
+      const tm = setTimeout(() => { p.src = ''; end(null); }, 15000);
+      p.onload = () => end(p.naturalWidth ? { w: p.naturalWidth, h: p.naturalHeight } : null);
+      p.onerror = () => end(null);
       p.src = url;
     });
+    // Google's picture servers sometimes refuse one request out of a burst (on Android the singer's
+    // picture failed this way and the top of the screen stayed black), so a failed picture is asked again.
+    return once().then((v) => v || new Promise((r) => setTimeout(r, 1500)).then(once)).then((v) => { if (v) Home.sizes.set(url, v); return v; });
+  },
+  sizes: new Map(),
+  /** The first of these pictures that loads, as { url, w, h }, or null when none does. */
+  async firstSize(urls) {
+    for (const url of Home.uniq(urls)) { const sz = await Home.size(url); if (sz) return { url, ...sz }; }
+    return null;
   },
   /** TMDB's backdrop at full size instead of w500, sharp across a wide screen. */
   tmdbBig(url) { return (url || '').replace('/t/p/w500/', '/t/p/w1280/'); },
