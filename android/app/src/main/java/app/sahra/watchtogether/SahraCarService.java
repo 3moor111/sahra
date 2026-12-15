@@ -99,7 +99,7 @@ public class SahraCarService extends MediaBrowserService {
                     for (int i = 0; songs != null && i < songs.length(); i++)
                         out.add(song("home|" + g + "|" + i, songs.optJSONObject(i), grp.optString("title")));
                 }
-                SahraSession.send("carRefresh", -1, null); // fresh picks for the next look, when the page is open
+                if (SahraSession.pageAlive()) SahraSession.send("carRefresh", -1, null); // fresh picks for the next look
                 break;
             }
             case "liked": {
