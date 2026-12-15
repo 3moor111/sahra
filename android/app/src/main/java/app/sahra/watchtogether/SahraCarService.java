@@ -2,13 +2,15 @@ package app.sahra.watchtogether;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.media.MediaDescription;
-import android.media.browse.MediaBrowser.MediaItem;
+import android.support.v4.media.MediaBrowserCompat.MediaItem;
+import android.support.v4.media.MediaDescriptionCompat;
+import android.support.v4.media.session.MediaSessionCompat;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.service.media.MediaBrowserService;
+
+import androidx.media.MediaBrowserServiceCompat;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -31,7 +33,7 @@ import java.util.Set;
  * is closed. Playing needs the page: a tap in the car goes to it as "carPlay" with the song and where it came
  * from, and the page plays it exactly as a tap in the app would.
  */
-public class SahraCarService extends MediaBrowserService {
+public class SahraCarService extends MediaBrowserServiceCompat {
     static SahraCarService instance;
     private static JSONObject lib;
     private static final String FILE = "car-library.json";
@@ -57,7 +59,7 @@ public class SahraCarService extends MediaBrowserService {
     public void onCreate() {
         super.onCreate();
         instance = this;
-        setSessionToken(SahraSession.get(this).getSessionToken());
+        setSessionToken(MediaSessionCompat.Token.fromToken(SahraSession.get(this).getSessionToken()));
     }
 
     @Override
@@ -164,7 +166,7 @@ public class SahraCarService extends MediaBrowserService {
         Bundle extras = new Bundle();
         extras.putInt(STYLE_BROWSABLE, browsable);
         extras.putInt(STYLE_PLAYABLE, playable);
-        MediaDescription d = new MediaDescription.Builder().setMediaId(id).setTitle(title)
+        MediaDescriptionCompat d = new MediaDescriptionCompat.Builder().setMediaId(id).setTitle(title)
             .setIconUri(Uri.parse("android.resource://" + getPackageName() + "/" + icon)).setExtras(extras).build();
         return new MediaItem(d, MediaItem.FLAG_BROWSABLE);
     }
@@ -178,7 +180,7 @@ public class SahraCarService extends MediaBrowserService {
         Bundle extras = new Bundle();
         if (group != null && !group.isEmpty()) extras.putString(STYLE_GROUP, group);
         if (browsable) extras.putInt(STYLE_PLAYABLE, LIST);
-        MediaDescription.Builder d = new MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(sub).setExtras(extras);
+        MediaDescriptionCompat.Builder d = new MediaDescriptionCompat.Builder().setMediaId(id).setTitle(title).setSubtitle(sub).setExtras(extras);
         Uri u = art != null ? SahraArtProvider.uri(this, art) : null;
         if (u != null) d.setIconUri(u);
         else if (icon != 0) d.setIconUri(Uri.parse("android.resource://" + getPackageName() + "/" + icon));
