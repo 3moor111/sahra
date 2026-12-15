@@ -7,7 +7,6 @@ permissions:
   contents: read
 jobs:
   singer:
-    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +40,7 @@ jobs:
           echo ===; grep -v "^IMG" cf-out.txt | cut -c1-3000 || echo no file
           ls; ls node_modules/electron/dist | head -30
   captcha-linux:
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
