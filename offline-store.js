@@ -12,9 +12,11 @@ const { Readable } = require('stream');
 const CHUNK = 1024 * 1024;
 // A file name the renderer may use: a song id and an extension or two (abc.m4a, abc.lyrics.json, index.json).
 const NAME = /^[\w-]{1,64}(\.[a-z0-9]{1,8}){1,2}$/;
-const TYPES = { m4a: 'audio/mp4', mp4: 'audio/mp4', webm: 'audio/webm', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', json: 'application/json' };
+const TYPES = { m4a: 'audio/mp4', mp4: 'audio/mp4', webm: 'audio/webm', mp3: 'audio/mpeg', ogg: 'audio/ogg', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', json: 'application/json' };
 
 function typeOf(name) { return TYPES[name.split('.').pop()] || 'application/octet-stream'; }
+// The same kind of browser name the player's own requests carry.
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function createStore(dir, { http = (url, opts) => fetch(url, opts), onProgress = () => {} } = {}) {
@@ -33,7 +35,7 @@ function createStore(dir, { http = (url, opts) => fetch(url, opts), onProgress =
     for (let k = 0; k < 4; k++) {
       if (ctrl.signal.aborted) throw new Error('cancelled');
       try {
-        const res = await http(url, { headers, signal: ctrl.signal, redirect: 'follow' });
+        const res = await http(url, { headers: { 'User-Agent': UA, ...headers }, signal: ctrl.signal, redirect: 'follow' });
         if (res.status === 403 || res.status === 410) { const e = new Error('expired'); e.code = 'expired'; throw e; }
         if (res.status === 404) { const e = new Error('gone'); e.code = 'gone'; throw e; }
         if (res.status >= 500 || res.status === 429) throw new Error('HTTP ' + res.status);

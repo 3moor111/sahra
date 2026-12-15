@@ -130,7 +130,7 @@ const Offline = {
   /** The song as a stream the audio player can play: the saved file. */
   stream(id) {
     const e = this.entry(id);
-    return { url: this.api().url(e.file), loudnessDb: e.ldb, duration: e.dur, mimeType: e.file.endsWith('.webm') ? 'audio/webm' : 'audio/mp4', offline: true };
+    return { url: this.api().url(e.file), loudnessDb: e.ldb, duration: e.dur, offline: true };
   },
   /** The saved picture of a song, or its own address. */
   artOf(s) {
@@ -212,7 +212,8 @@ const Offline = {
       this.failed.delete(id);
       if (this.active.has(id)) { api.abort(this.active.get(id).name).catch(() => {}); this.active.get(id).cancelled = true; }
       const e = entries[i];
-      names.push(id + '.m4a', id + '.webm', id + '.m4a.part', id + '.webm.part', id + '.jpg', id + '.lyrics.json');
+      for (const x of ['m4a', 'webm', 'mp3', 'ogg']) names.push(id + '.' + x); // remove() takes the .part with each
+      names.push(id + '.jpg', id + '.lyrics.json');
       if (e?.file && !names.includes(e.file)) names.push(e.file);
     });
     if (names.length) await api.remove(names).catch(() => {});
@@ -275,6 +276,9 @@ const Offline = {
     if (this.queue.length && this.waitReason && this.waitReason !== 'paused') this.retryT = setTimeout(() => { this.net.at = 0; this.pump(); }, 30000);
   },
 
+  /** The song's audio address, the same one the player uses (asked again when YouTube's runs out). */
+  resolve(id, quality) { return window.sahra.audio(id, quality); },
+
   async run(id) {
     const api = this.api();
     const job = { name: '', bytes: 0, total: 0 };
@@ -285,7 +289,7 @@ const Offline = {
       const q = this.opts().quality;
       let stream = null, name = '';
       for (let tries = 0; ; tries++) {
-        stream = await window.sahra.audio(id, q);
+        stream = await this.resolve(id, q);
         if (!stream?.url) throw new Error('no stream');
         name = id + '.' + OfflineCore.extOf(stream.mimeType);
         job.name = name;
@@ -339,7 +343,7 @@ const Offline = {
     const id = p.name.split('.')[0];
     const job = this.active.get(id);
     if (!job || job.name !== p.name) return;
-    job.bytes = p.bytes || 0;
+    job.bytes = p.got ?? p.bytes ?? 0; // both stores send { name, got, total }
     if (p.total) job.total = p.total;
     this.emit([id]);
   },

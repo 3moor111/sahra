@@ -142,7 +142,7 @@ const OfflineCore = (() => {
   }
 
   /** The file extension for a stream's MIME type. */
-  function extOf(mimeType) { return /webm/i.test(mimeType || '') ? 'webm' : 'm4a'; }
+  function extOf(mimeType) { const m = String(mimeType || ''); return /webm/i.test(m) ? 'webm' : /mpeg|mp3/i.test(m) ? 'mp3' : /ogg/i.test(m) ? 'ogg' : 'm4a'; }
 
   /** A bigger picture for a saved song (YouTube Music gives small ones in lists). */
   function bigArt(url) {

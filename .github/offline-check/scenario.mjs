@@ -43,10 +43,48 @@ export async function enterMusic(ev) {
   return ev(() => ({ ready: Offline.ready, available: Offline.available(), online: navigator.onLine, screen: App.screen, saved: Offline.count(), ua: navigator.userAgent.slice(0, 120) }));
 }
 
+/** GitHub's test machines get no YouTube audio ("confirm you're not a bot"). When that happens, the songs
+ * are downloaded from free public-domain recordings on Wikimedia Commons instead, through the very same
+ * download, storage and playback path; only the address differs. Found here, on the test machine. */
+export async function findStandIns() {
+  const out = [];
+  for (const q of ['symphony', 'concerto', 'sonata', 'nocturne', 'oud', 'arabic music', 'jazz', 'opera']) {
+    const u = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=40&prop=imageinfo&iiprop=url|size|mime&gsrsearch=' + encodeURIComponent('filetype:audio ' + q);
+    try {
+      const d = await (await fetch(u, { headers: { 'User-Agent': 'SahraOfflineCheck/1.0 (GitHub Actions test of a music app)' } })).json();
+      for (const p of Object.values(d.query?.pages || {})) {
+        const i = p.imageinfo?.[0];
+        if (!i || !/^audio\/(mpeg|ogg|webm)|^application\/ogg/.test(i.mime) || i.size < 1.5e6 || i.size > 120e6) continue;
+        if (!out.some((x) => x.url === i.url)) out.push({ url: i.url, mimeType: i.mime.replace('application/ogg', 'audio/ogg'), size: i.size, title: p.title });
+      }
+    } catch (e) { note('STANDIN search failed', q, e.message); }
+  }
+  out.sort((a, b) => b.size - a.size);
+  const picked = [...out.slice(0, 3), ...out.filter((x) => x.size < 25e6).slice(0, 25)];
+  note('STANDINS', picked.length, picked.map((x) => `${x.mimeType} ${Math.round(x.size / 1e6)}MB ${x.title}`).slice(0, 30));
+  return picked;
+}
+
+/** In the page: YouTube refused the test machine, so each song gets a public recording (by its id). */
+async function useStandIns(ev, list) {
+  return ev((list) => {
+    window.__standIns = list;
+    Offline.resolve = async (id) => {
+      let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+      const x = list[h % list.length];
+      return { url: x.url, mimeType: x.mimeType, size: 0, duration: 0, loudnessDb: null };
+    };
+    // The player itself would ask YouTube too: saved songs play from their files, which is what is tested.
+    const n = Offline.failed.size;
+    Offline.retryFailed();
+    return n;
+  }, list);
+}
+
 const SINGLES = ['عمرو دياب تملي معاك', 'Adele Hello', 'Baby Shark Pinkfong', 'ام كلثوم انت عمري', 'Imagine Dragons Believer', 'ويجز البخت', 'فيروز كيفك انت', 'Eminem Lose Yourself', 'Queen Bohemian Rhapsody', 'محمد منير الليلة يا سمرة', 'Billie Eilish birds of a feather', 'BTS Dynamite'];
 
 /** Phase 1 (online): save many kinds of things, wait for all of them. */
-export async function saveMany(ev, { big = true, shot } = {}) {
+export async function saveMany(ev, { big = true, shot, standIns } = {}) {
   note('SAVE-START', await ev(async (q) => {
     const out = { singles: [], errors: [] };
     const singles = [];
@@ -95,6 +133,11 @@ export async function saveMany(ev, { big = true, shot } = {}) {
     return out;
   }, big));
   await wait(4000);
+  const refused = await ev(() => [...Offline.failed.values()].filter((m) => /LOGIN_REQUIRED|UNPLAYABLE|not a bot|isn.t available/i.test(m)).length);
+  if (refused) {
+    note('YOUTUBE REFUSED THE TEST MACHINE', refused, 'songs: using public-domain recordings for the files');
+    note('STANDIN retried', await useStandIns(ev, standIns || await findStandIns()));
+  }
   note('LIKED-SYNC', await ev(() => ({ ids: Offline.idx.sets.liked?.ids.length, hasNew: Offline.idx.sets.liked?.ids.includes(window.__toLike?.videoId) })));
   await ev(() => MusicUI.toggleLike(window.__unlike));
   await wait(4000);
@@ -144,7 +187,7 @@ export async function playOffline(ev, { shot } = {}) {
   const res = await ev(async () => {
     const out = [];
     const songs = Offline.songs();
-    const longest = songs.slice().sort((a, b) => (Offline.entry(b.videoId).dur - Offline.entry(a.videoId).dur))[0];
+    const longest = songs.slice().sort((a, b) => (Offline.entry(b.videoId).bytes - Offline.entry(a.videoId).bytes))[0];
     const order = [longest, ...songs.filter((s) => s !== longest)];
     window.__order = order;
     Music.play(order, 0, { keep: true });
@@ -154,13 +197,14 @@ export async function playOffline(ev, { shot } = {}) {
     out.push(['start', state()]);
     await sleep(5000);
     out.push(['5s later', state()]);
-    Player.adapter.seekTo(1800); // half an hour into the longest song
+    const to = Math.min(1800, Math.floor((Player.adapter.engine.cur.duration || 600) * 0.7));
+    Player.adapter.seekTo(to); // far into the biggest file
     await sleep(4000);
-    out.push(['seek 30:00', state()]);
+    out.push(['seek to ' + to + 's', state()]);
     for (let k = 0; k < 3; k++) { Music.next(); await sleep(6000); out.push(['next', state()]); }
     return out;
   });
-  for (const r of res || []) note('PLAY', r);
+  if (Array.isArray(res)) for (const r of res) note('PLAY', r); else note('PLAY', res);
   if (shot) await shot('offline-player');
   // A song that is not downloaded is passed over with no internet.
   note('SKIP', await ev(async () => {
