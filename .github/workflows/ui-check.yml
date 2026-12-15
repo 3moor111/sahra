@@ -1,0 +1,37 @@
+# Temporary checks for 1.0.6 (removed before merging).
+name: UI check
+on:
+  push:
+    branches: ['claude/sahra-106']
+permissions:
+  contents: read
+jobs:
+  singer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node preview/build.js
+      - run: npm i --no-save --ignore-scripts playwright-core@1.49.1
+      - run: node .github/ui-check/singer.mjs
+  captcha:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Probe Cloudflare checks in a Sahra-like webview
+        shell: bash
+        run: |
+          for url in https://demo.turnstile.workers.dev/ https://shahedpro.com/; do
+            for v in session fallback fallback-noch default; do
+              timeout 150 npx electron .github/ui-check/cf-probe.js $v "$url" 25 || echo "CF $v $url exit $?"
+            done
+          done

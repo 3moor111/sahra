@@ -997,6 +997,10 @@ body.revealing .app { animation: appReveal .55s ease both; }
 
 /* The picture behind the top: the last thing watched, sharp; a playlist film, blurred, when there is nothing yet */
 #s-menu .start-bg { z-index: 0; inset: 0 0 auto; height: min(74vh, 720px); background: none; }
+/* The picture layer ends in nothing: its last few pixels fade out under a mask. Before, the colour on top
+   only reached the page colour at the very last pixel, and while scrolling (a laptop touchpad moves the page
+   by fractions of a pixel) the picture's bottom row showed through as a thin coloured line across the screen. */
+#s-menu .start-bg { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent 100%); mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent 100%); }
 #s-menu .start-bg::after { background: linear-gradient(to bottom, rgb(var(--bg-rgb) / .55) 0%, transparent 18%, transparent 52%, var(--bg) 100%), linear-gradient(to var(--home-fade, left), transparent 25%, rgb(var(--bg-rgb) / .86) 70%, var(--bg) 100%); }
 [dir="rtl"] #s-menu { --home-fade: right; --home-fade-in: left; }
 .home-art { position: absolute; inset: 0; background: var(--feat-img, none) center 30% / cover no-repeat; opacity: 0; transition: opacity .8s ease; }
