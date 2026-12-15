@@ -1,7 +1,7 @@
 // Temporary (removed before merge): runs the real Sahra (main.js), opens a link with App.openLink and
 // watches the website view. Run: xvfb-run electron .github/ui-check/real-app.js  (env V=variant, URL, SECS)
 const path = require('path');
-const V = process.env.V || 'app', URL_ = process.env.URL, SECS = +(process.env.SECS || 60);
+const V = process.env.V || 'app', URL_ = process.env.URL, SECS = +(process.env.SECS || 30);
 const { app, session, BrowserWindow, webContents } = require('electron');
 const within = (p, ms, d) => Promise.race([p, new Promise((r) => setTimeout(() => r(d), ms))]);
 const fs = require('fs');
@@ -46,7 +46,7 @@ app.whenReady().then(async () => {
     pw.loadURL(URL_);
   }
   if (!/plainwin/.test(V)) await w.webContents.executeJavaScript(`App.openLink(${JSON.stringify(URL_)}); 'ok'`).then((r) => log('opened', r)).catch((e) => log('open failed', String(e)));
-  const t0 = Date.now(); let shot = 0;
+  const t0 = Date.now(); let shot = 0; let fpDone = false;
   while (Date.now() - t0 < SECS * 1000) {
     await new Promise((r) => setTimeout(r, 5000));
     log('tick', Math.round((Date.now() - t0) / 1000), webContents.getAllWebContents().map((x) => x.getType() + ':' + x.getURL().slice(0, 60)));
@@ -61,6 +61,7 @@ app.whenReady().then(async () => {
         cf.push(await within(f.executeJavaScript('(document.body ? document.body.innerText : "").replace(/\\s+/g," ").slice(0,120)').catch((e) => 'x ' + String(e).slice(0, 60)), 3000, 'timeout'));
       }
       log('t' + Math.round((Date.now() - t0) / 1000), info, cf.length ? { cf } : '');
+      if (!fpDone) { fpDone = true; const fp = await within(wc.executeJavaScript(require('./fp.js')), 15000, { err: 'timeout' }).catch((e) => ({ err: String(e) })); for (const [k, v] of Object.entries(fp)) log('FP', k, String(v)); }
       if (shot++ % 3 === 2 || Date.now() - t0 >= SECS * 1000 - 5000) {
         const cap = await within(wc.capturePage(), 5000, null);
         if (!cap) { log('no capture'); continue; }

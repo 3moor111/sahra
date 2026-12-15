@@ -11,6 +11,8 @@ p.on('response', (r) => { if (/challenges\.cloudflare/.test(r.url()) && !/\.(js|
 ctx.on('page', (np) => log('popup', np.url()));
 p.on('framenavigated', (f) => log('nav', f === p.mainFrame() ? 'main' : 'sub', f.url().slice(0, 140)));
 await p.goto(url, { waitUntil: 'domcontentloaded' }).catch((e) => log('goto', String(e)));
+await p.waitForTimeout(6000);
+{ const { createRequire } = await import('module'); const fp = createRequire(import.meta.url)('./fp.js'); const r = await p.evaluate(fp).catch((e) => ({ err: String(e) })); for (const [k, v] of Object.entries(r)) log('FP', k, String(v)); }
 const t0 = Date.now(); let shot = 0;
 while (Date.now() - t0 < secs * 1000) {
   await p.waitForTimeout(5000);
