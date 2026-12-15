@@ -117,7 +117,9 @@ final class SahraWidgets {
     }
 
     private static RemoteViews continueViews(Context c, Bundle opts) {
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_continue);
+        int size = size(opts), w = width(opts);
+        RemoteViews v = new RemoteViews(c.getPackageName(),
+            size == ROW ? R.layout.widget_continue_row : size == SQUARE ? R.layout.widget_continue_square : R.layout.widget_continue);
         JSONObject d;
         try { d = new JSONObject(prefs(c).getString("cw", "{}")); } catch (Exception e) { d = new JSONObject(); }
         String key = d.optString("key", "");
@@ -126,7 +128,7 @@ final class SahraWidgets {
         v.setViewVisibility(R.id.cw_empty, has ? View.GONE : View.VISIBLE);
         if (!d.optString("empty", "").isEmpty()) v.setTextViewText(R.id.cw_empty_text, d.optString("empty"));
         if (!has) { v.setOnClickPendingIntent(R.id.w_root, open(c, "continue", null, 10)); return v; }
-        boolean small = height(opts) < 140;
+        boolean small = height(opts) < 190;
         String label = d.optString("label", "");
         if (!label.isEmpty()) v.setTextViewText(R.id.cw_label, label.toUpperCase(java.util.Locale.ROOT));
         v.setViewVisibility(R.id.cw_label, small ? View.GONE : View.VISIBLE);
@@ -136,6 +138,10 @@ final class SahraWidgets {
         v.setViewVisibility(R.id.cw_sub, sub.isEmpty() ? View.GONE : View.VISIBLE);
         v.setTextViewText(R.id.cw_left, left);
         v.setViewVisibility(R.id.cw_left, left.isEmpty() || small ? View.GONE : View.VISIBLE);
+        if (size == ROW) {
+            v.setViewVisibility(R.id.cw_poster, w >= WIDE_ROW ? View.VISIBLE : View.GONE);
+            v.setViewVisibility(R.id.cw_sub, sub.isEmpty() || height(opts) < 64 ? View.GONE : View.VISIBLE);
+        }
         double pct = d.optDouble("pct", 0);
         v.setProgressBar(R.id.cw_bar, 1000, (int) Math.round(Math.max(0, Math.min(1, pct)) * 1000), false);
         v.setViewVisibility(R.id.cw_bar, pct > 0 ? View.VISIBLE : View.GONE);
@@ -195,14 +201,16 @@ final class SahraWidgets {
     }
 
     private static RemoteViews musicViews(Context c, Bundle opts) {
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_music);
+        int size = size(opts), w = width(opts);
+        RemoteViews v = new RemoteViews(c.getPackageName(),
+            size == ROW ? R.layout.widget_music_row : size == SQUARE ? R.layout.widget_music_square : R.layout.widget_music);
         SharedPreferences p = prefs(c);
         boolean live = MusicService.instance != null; // a song is loaded in Sahra right now
         String title = live ? MusicService.title : p.getString("npTitle", "");
         String artist = live ? MusicService.artist : p.getString("npArtist", "");
         boolean liked = live ? MusicService.liked : p.getBoolean("npLiked", false);
         boolean playing = live && MusicService.playing;
-        boolean small = height(opts) < 140;
+        boolean small = height(opts) < 190;
         String label = p.getString("npLabel", "");
         if (!label.isEmpty()) v.setTextViewText(R.id.np_label, label.toUpperCase(java.util.Locale.ROOT));
         v.setViewVisibility(R.id.np_label, small ? View.GONE : View.VISIBLE);
@@ -228,6 +236,13 @@ final class SahraWidgets {
             v.setViewVisibility(R.id.np_times, View.GONE);
         }
 
+        if (size == ROW) {
+            // One row: the narrower it is, the fewer things it shows (play and next always stay).
+            v.setViewVisibility(R.id.np_art, w >= WIDE_ROW ? View.VISIBLE : View.GONE);
+            v.setViewVisibility(R.id.np_prev, w >= 300 ? View.VISIBLE : View.GONE);
+            v.setViewVisibility(R.id.np_like, w >= 340 ? View.VISIBLE : View.GONE);
+            v.setViewVisibility(R.id.np_artist, artist.isEmpty() || height(opts) < 64 ? View.GONE : View.VISIBLE);
+        }
         v.setImageViewResource(R.id.np_like, liked ? R.drawable.ic_w_heart_on : R.drawable.ic_w_heart);
         v.setImageViewResource(R.id.np_play, playing ? R.drawable.ic_w_pause : R.drawable.ic_w_play);
         v.setContentDescription(R.id.np_play, playing ? "Pause" : "Play");
@@ -309,6 +324,26 @@ final class SahraWidgets {
     }
 
     // ---------- Helpers ----------
+
+    // The look each widget takes for the size it was given on the home screen.
+    private static final int FULL = 0, ROW = 1, SQUARE = 2;
+    /** Below this width (dp) a one-row widget leaves out the picture so the name still fits. */
+    private static final int WIDE_ROW = 230;
+
+    /** One row tall: a line; two cells wide and taller: picture on top; anything bigger: the full card. */
+    private static int size(Bundle opts) {
+        if (height(opts) < 150) return ROW;
+        if (width(opts) < 250) return SQUARE;
+        return FULL;
+    }
+
+    /** The widget's width in dp as placed (portrait phones use the smaller of the two Android reports). */
+    private static int width(Bundle opts) {
+        if (opts == null) return 320;
+        int w = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+        if (w <= 0) w = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+        return w > 0 ? w : 320;
+    }
 
     /** The widget's height in dp as placed (portrait phones use the larger of the two Android reports). */
     private static int height(Bundle opts) {

@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Now playing" one row tall (2 to 5 cells wide): cover, song and the buttons in a line. Narrow sizes keep
+     only play and next (SahraWidgets.musicViews). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:clipToOutline="true"
+    android:padding="8dp">
+
+    <LinearLayout
+        android:id="@+id/np_full"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:id="@+id/np_art"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="10dp">
+
+            <ImageView
+                android:id="@+id/np_cover"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:adjustViewBounds="true"
+                android:maxWidth="64dp"
+                android:minWidth="28dp"
+                android:scaleType="fitCenter"
+                android:importantForAccessibility="no"
+                android:src="@drawable/widget_poster_bg" />
+
+            <ImageView
+                android:id="@+id/np_note"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_w_music" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/np_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/np_artist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#AAA39B"
+                android:textSize="12sp" />
+
+            <ProgressBar
+                android:id="@+id/np_bar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:layout_marginTop="5dp"
+                android:max="1000"
+                android:progressDrawable="@drawable/widget_progress" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/np_like"
+            android:layout_width="34dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="Like"
+            android:padding="8dp"
+            android:src="@drawable/ic_w_heart" />
+
+        <ImageView
+            android:id="@+id/np_prev"
+            android:layout_width="34dp"
+            android:layout_height="40dp"
+            android:contentDescription="Previous"
+            android:padding="7dp"
+            android:src="@drawable/ic_w_prev" />
+
+        <ImageView
+            android:id="@+id/np_play"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:background="@drawable/widget_btn_gold"
+            android:contentDescription="Play"
+            android:padding="11dp"
+            android:src="@drawable/ic_w_play" />
+
+        <ImageView
+            android:id="@+id/np_next"
+            android:layout_width="34dp"
+            android:layout_height="40dp"
+            android:contentDescription="Next"
+            android:padding="7dp"
+            android:src="@drawable/ic_w_next" />
+    </LinearLayout>
+</FrameLayout>
