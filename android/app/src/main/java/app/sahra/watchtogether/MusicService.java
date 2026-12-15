@@ -93,6 +93,7 @@ public class MusicService extends Service {
             wifi = wm.createWifiLock(Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Sahra:music");
             wifi.setReferenceCounted(false);
         }
+        SahraWidgets.drawMusic(this); // the widget's buttons now go straight to this service
     }
 
     @Override
@@ -106,6 +107,9 @@ public class MusicService extends Service {
         refresh();
         return START_NOT_STICKY;
     }
+
+    /** A button on the "Now playing" home screen widget: the same as the notification's. */
+    void press(String action) { send(action, -1); }
 
     private void send(String action, long ms) {
         Listener l = listener;
@@ -169,7 +173,7 @@ public class MusicService extends Service {
         return out;
     }
 
-    private static Bitmap fetch(String u) {
+    static Bitmap fetch(String u) {
         try {
             HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
             c.setConnectTimeout(8000);
@@ -229,6 +233,7 @@ public class MusicService extends Service {
         if (session != null) { session.setActive(false); session.release(); session = null; }
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); else stopForeground(true);
         super.onDestroy();
+        SahraWidgets.drawMusic(this); // the widget keeps the last song, with a play button that opens Sahra
     }
 
     @Override

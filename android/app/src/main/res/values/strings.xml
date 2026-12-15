@@ -4,4 +4,8 @@
     <string name="title_activity_main">Sahra</string>
     <string name="package_name">app.sahra.watchtogether</string>
     <string name="custom_url_scheme">app.sahra.watchtogether</string>
+    <string name="widget_continue_name">Continue watching</string>
+    <string name="widget_continue_desc">The last thing you watched. Tap play to carry on from the same minute.</string>
+    <string name="widget_music_name">Now playing</string>
+    <string name="widget_music_desc">The song that\'s on, with like, back, play and next.</string>
 </resources>

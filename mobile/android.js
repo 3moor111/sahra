@@ -279,6 +279,12 @@
       return r?.opened || null;
     },
     platform: async () => 'android',
+    // Home screen widgets (SahraWidgets.java): the page sends what "Continue watching" shows, and hears a widget
+    // tap that opened Sahra (or brought it to the front). A tap from before the page listened waits for it.
+    widget: {
+      update: (d) => P().SahraNative?.widgetContinue?.(d).catch(() => {}),
+      onOpen: (fn) => { widgetFns.push(fn); takeWidget(); },
+    },
   };
 
   // ---------- Screen sharing (phones and tablets): Android's capture, painted on a canvas and sent as a stream ----------
@@ -461,6 +467,13 @@
   // ---------- Native events ----------
   const mediaFound = [];
   const musicActions = [];
+  const widgetFns = [];
+  async function takeWidget() {
+    if (!widgetFns.length) return; // the app isn't listening yet: the tap waits in Android until it is
+    const d = await P().SahraNative?.widgetTake?.().catch(() => null);
+    if (!d || !d.what) return;
+    for (const fn of widgetFns) { try { fn(d); } catch {} }
+  }
   let lastMediaHosts = [];
   function hookNative() {
     const p = P();
@@ -483,6 +496,7 @@
       v.dispatchEvent(ev);
     });
     p.SahraNative?.addListener('musicAction', (d) => { for (const fn of musicActions) { try { fn(d); } catch {} } });
+    p.SahraNative?.addListener('widgetOpen', () => takeWidget());
     p.SahraNative?.addListener('update', (s) => {
       if (s.state === 'downloading') setUpd({ state: 'downloading', percent: s.percent });
       else if (s.state === 'ready') setUpd({ state: 'ready' });

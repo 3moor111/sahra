@@ -65,8 +65,12 @@ public class SahraNative extends Plugin {
         call.resolve();
     }
 
+    /** The plugin of the running page, to tell it about a widget tap while Sahra is open. */
+    static SahraNative instance;
+
     @Override
     public void load() {
+        instance = this;
         // Buttons in the music notification, on the lock screen or on headphones come back to the page.
         MusicService.listener = (action, ms) -> {
             JSObject e = new JSObject();
@@ -88,6 +92,7 @@ public class SahraNative extends Plugin {
         MusicService.positionMs = Math.max(0L, call.getData().optLong("positionMs", 0L)); // getLong() drops values JSON reads as Integer
         MusicService.durationMs = Math.max(0L, call.getData().optLong("durationMs", 0L));
         getActivity().runOnUiThread(() -> {
+            SahraWidgets.musicChanged(getContext());
             askNotify();
             JSObject r = new JSObject();
             r.put("notify", notifyOn());
@@ -95,6 +100,37 @@ public class SahraNative extends Plugin {
             catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } // started from the background: Android refuses
         });
     }
+
+    /**
+     * Home screen widgets: the last thing watched for "Continue watching" ({ key, title, sub, left, pct, image,
+     * label, play, empty }; no key when there is nothing), and the labels of "Now playing" in the app's language.
+     */
+    @PluginMethod
+    public void widgetContinue(PluginCall call) {
+        org.json.JSONObject d = call.getData();
+        SahraWidgets.saveLabels(getContext(), d.optString("nowPlaying", ""), d.optString("musicEmpty", ""));
+        SahraWidgets.saveContinue(getContext(), d);
+        call.resolve();
+    }
+
+    /** A widget tap that opened Sahra or brought it to the front: { what, key } once, then nothing. */
+    @PluginMethod
+    public void widgetTake(PluginCall call) {
+        String p = SahraWidgets.pendingOpen;
+        SahraWidgets.pendingOpen = null;
+        JSObject r = new JSObject();
+        if (p != null) {
+            try {
+                org.json.JSONObject o = new org.json.JSONObject(p);
+                r.put("what", o.optString("what", ""));
+                if (o.has("key")) r.put("key", o.optString("key"));
+            } catch (Exception ignored) {}
+        }
+        call.resolve(r);
+    }
+
+    /** Sahra was already open when a widget was tapped: the page asks for it with widgetTake. */
+    void widgetTapped() { notifyListeners("widgetOpen", new JSObject()); }
 
     /** Voice: Android's own "Speak now" box (Google's speech recognition on the phone). Answers { text } or { text: "" }. */
     @PluginMethod

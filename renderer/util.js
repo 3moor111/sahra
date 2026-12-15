@@ -352,3 +352,7 @@ Object.assign(I18N.ar, { 'wn.title': 'إيه الجديد؟', 'wn.version': 'ا�
   'wn.next': 'التالي', 'wn.prev': 'السابق', 'wn.skip': 'تخطي', 'wn.count': '{i} من {n}', 'wn.oneByOne': 'واحد واحد', 'wn.all': 'كلهم مرة واحدة', 'wn.goTo': 'التحديث {i}' });
 Object.assign(I18N.en, { 'wn.title': "What's new?", 'wn.version': 'Version {v}', 'wn.ok': 'Got it', 'wn.show': "What's new",
   'wn.next': 'Next', 'wn.prev': 'Previous', 'wn.skip': 'Skip', 'wn.count': '{i} of {n}', 'wn.oneByOne': 'One by one', 'wn.all': 'All at once', 'wn.goTo': 'Update {i}' });
+
+// Android home screen widgets (Continue watching, Now playing)
+Object.assign(I18N.ar, { 'cw.play': 'كمّل', 'widget.musicEmpty': 'شغّل أغنية في سهرة' });
+Object.assign(I18N.en, { 'cw.play': 'Continue', 'widget.musicEmpty': 'Play a song in Sahra' });
