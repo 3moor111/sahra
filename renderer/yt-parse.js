@@ -191,7 +191,7 @@ const YTParse = (() => {
       videoId,
       title: text(pri.title), views: text(vc.viewCount), viewsShort: text(vc.extraShortViewCount) || text(vc.shortViewCount), live: !!vc.isLive,
       date: text(pri.dateText), ago: text(pri.relativeDateText), description: desc, likes: like,
-      channel: { id: owner.navigationEndpoint?.browseEndpoint?.browseId || channelOf(owner.title) || sub.channelId || '', name: text(owner.title), thumb: pic(owner.thumbnail), subs: text(owner.subscriberCountText), verified },
+      channel: { id: owner.navigationEndpoint?.browseEndpoint?.browseId || channelOf(owner.title) || sub.channelId || find(owner, 'browseId').find((b) => /^UC/.test(b)) || '', name: text(owner.title) || text(owner.attributedTitle) || (find(owner, 'title').map(text).find(Boolean) || ''), thumb: pic(owner.thumbnail), subs: text(owner.subscriberCountText), verified },
       related, relatedMore: more(results || {}),
       commentsToken: commentSec ? more(commentSec) : '', commentsCount: text(panelCount?.contextualInfo),
     };

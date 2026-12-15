@@ -9,9 +9,9 @@ const log = (...a) => out(['YT ' + V, ...a.map((x) => (typeof x === 'string' ? x
 process.on('uncaughtException', (e) => log('crash', String(e.stack || e)));
 app.on('web-contents-created', (_e, wc) => {
   wc.on('console-message', (...args) => {
-    const d = args[0] && args[0].message !== undefined ? args[0] : { message: args[2], level: args[1] };
+    const d = args[0] && args[0].message !== undefined ? args[0] : { message: args[2], level: args[1], lineNumber: args[3], sourceId: args[4] };
     const m = String(d.message || '');
-    if (/error|uncaught|TypeError|ReferenceError/i.test(m) || String(d.level) === '3' || d.level === 'error') log('console', String(d.level), m.slice(0, 500));
+    if (/error|uncaught|TypeError|ReferenceError/i.test(m) || String(d.level) === '3' || d.level === 'error') log('console', String(d.level), wc.getType(), String(d.sourceId || '').slice(0, 120) + ':' + d.lineNumber, m.slice(0, 300));
   });
 });
 require('../../main.js');
@@ -151,8 +151,10 @@ app.whenReady().then(async () => {
   await step('related click', `(async () => { const r = document.querySelector('.ytw-rel:not(.skel)'); if (!r) return 'none'; r.click(); await new Promise((res) => setTimeout(res, 9000)); return (document.querySelector('.ytw-title') || {}).textContent; })()`);
 
   // Phone-sized window
+  W.setMinimumSize(300, 400);
   W.setSize(430, 900);
   await sleep(2500);
+  log('narrow size', W.getSize());
   log('watch narrow', await js(WATCH));
   await shot('watch-narrow');
   await step('back to youtube', `(() => { App.go('youtube'); return App.screen; })()`, 4000);
@@ -171,8 +173,9 @@ app.whenReady().then(async () => {
     log('calls', await js(`JSON.stringify(window.__yt.calls.filter((c) => c[0] !== 'GET'))`));
   }
 
-  // Shorts, one at a time
+  // Shorts, one at a time: first what YouTube's Shorts search sends back
   W.setSize(1400, 900);
+  log('shorts raw', await js(`(async () => { const out = {}; for (const q of ['مصر', 'shorts']) { try { const j = await window.sahra.ytWeb('search', { query: q, params: 'EgIQCQ==' }, 'ar', 'US'); const s = JSON.stringify(j || {}); const kinds = {}; YTParse.items(j).forEach((x) => { kinds[x.kind] = (kinds[x.kind] || 0) + 1; }); out[q] = { len: s.length, kinds, keys: Object.keys(j || {}), renderers: [...new Set(s.match(/"[a-zA-Z]+(Renderer|ViewModel)"/g) || [])].slice(0, 25), err: j && j.error }; } catch (e) { out[q] = 'ERR ' + e.message; } } return JSON.stringify(out); })()`));
   await step('shorts', `(() => { YouTube.show({ view: 'shorts' }, { root: true }); return 1; })()`, 10000);
   const SH = `JSON.stringify({ n: YouTube.shorts && YouTube.shorts.list.length, at: YouTube.shorts && YouTube.shorts.at, src: (document.querySelector('.yt-short-stage webview') || {}).src, info: (document.querySelector('.yt-short-info') || {}).textContent, like: (document.querySelector('.yt-short-side .like span') || {}).textContent })`;
   log('shorts', await js(SH));

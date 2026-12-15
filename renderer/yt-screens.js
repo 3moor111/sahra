@@ -169,9 +169,22 @@ Object.assign(YouTube, {
     return YTParse.shelves(j).slice(0, max).map((s) => (s.shorts ? this.shortsShelfFrom(s.title, s.items) : this.shelf(s.title, s.items.map((x, i) => this.card(x, i)))));
   },
   async shortsShelf() {
-    const j = await this.webCached('shorts-home', 30 * 60000, 'search', { query: this.shortsQuery(), params: YTParse.searchParams({ type: 9 }) });
-    const list = YTParse.items(j).filter((v) => v.kind === 'short');
+    const list = await this.findShorts();
     return list.length ? this.shortsShelfFrom(t('ytw.shorts'), list) : null;
+  },
+  /** The Shorts in a Shorts search (YouTube sometimes lists them as plain videos). */
+  shortsFrom(j) {
+    return YTParse.items(j).filter((x) => x.kind === 'short' || (x.kind === 'video' && !x.live && (!x.duration || YTParse.seconds(x.duration) <= 180))).map((x) => (x.kind === 'short' ? x : { ...x, kind: 'short' }));
+  },
+  /** Shorts to start from: a Shorts search, then YouTube's own Shorts rows on the Gaming page. */
+  async findShorts() {
+    for (const q of [this.shortsQuery(), this.lang() === 'ar' ? 'شورتس' : 'shorts', 'shorts']) {
+      const j = await this.webCached('shorts:' + q, 30 * 60000, 'search', { query: q, params: YTParse.searchParams({ type: 9 }) }).catch(() => null);
+      const list = j ? this.shortsFrom(j) : [];
+      if (list.length) return list;
+    }
+    const j = await this.webCached('topic:gaming', 30 * 60000, 'browse', { browseId: this.TOPICS.gaming }).catch(() => null);
+    return j ? YTParse.items(j).filter((x) => x.kind === 'short') : [];
   },
   shortsQuery() {
     const last = this.ytHistory()[0];
@@ -221,6 +234,7 @@ Object.assign(YouTube, {
     const shelves = YTParse.shelves(j).filter((s) => s.shorts);
     const shortIds = new Set(shelves.flatMap((s) => s.items.map((x) => x.videoId)));
     const items = YTParse.items(j).filter((x) => !(x.kind === 'short' && shortIds.has(x.videoId)));
+    if (this.page?.view === 'search' && this.page.f?.type === 9) { this.shortsFrom(j).forEach((x, i) => box.append(this.resultRow(x, i))); return; }
     let shelfAt = Math.min(3, items.length);
     items.forEach((x, i) => {
       if (i === shelfAt && shelves.length) { const s = shelves.shift(); box.append(this.shortsShelfFrom(s.title || t('ytw.shorts'), s.items)); shelfAt += 8; }
@@ -489,10 +503,7 @@ Object.assign(YouTube, {
     this.fill(this.tabs('shorts'), el('div', { class: 'yt-short-wrap' }, stage, this.shortSide()), this.shortInfoBox());
     if (!this.shorts.list.length) {
       stage.append(App.spinner());
-      try {
-        const j = await this.web('search', { query: this.shortsQuery(), params: YTParse.searchParams({ type: 9 }) });
-        this.shorts.list = YTParse.items(j).filter((x) => x.kind === 'short');
-      } catch {}
+      try { this.shorts.list = await this.findShorts(); } catch {}
       if (!this.mine(my)) return;
       if (!this.shorts.list.length) return stage.replaceChildren(this.errorBox(() => this.show({ view: 'shorts' }, { root: true })));
     }

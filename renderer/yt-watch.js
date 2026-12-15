@@ -150,15 +150,17 @@ const YTWatch = {
   async qualityMenu(anchor) {
     const d = await this.ask('info');
     const NAMES = { hd2160: '2160p 4K', hd1440: '1440p', hd1080: '1080p HD', hd720: '720p HD', large: '480p', medium: '360p', small: '240p', tiny: '144p', auto: t('vp.auto') };
-    const list = (d?.qualities || []).filter((q) => NAMES[q]);
+    let list = (d?.qualities || []).filter((q) => NAMES[q]);
+    if (!list.length) list = ['auto']; // before the video starts the player lists none: Auto is still the choice
     this.menu(anchor, t('ytw.quality'), list.map((q) => ({ label: NAMES[q], on: q === d.quality || (q === 'auto' && !list.includes(d.quality)), pick: () => this.toPage('quality', q) })));
   },
   async ccMenu(anchor) {
     let d = await this.ask('info');
     if (d && !d.tracks?.length) { d = await this.ask('ccload'); await new Promise((r) => setTimeout(r, 900)); d = await this.ask('info'); }
     const tracks = d?.tracks || [];
-    const items = tracks.length ? [{ label: t('vp.off'), on: !d.cc, pick: () => this.toPage('cc', 'off') }, ...tracks.map((tr) => ({ label: tr.name + (tr.auto ? ' ' + t('ytw.autoCc') : ''), on: tr.code === d.cc, pick: () => this.toPage('cc', tr.code) }))] : [];
-    this.menu(anchor, t('ytw.captions'), items);
+    const items = [{ label: t('vp.off'), on: !d?.cc, pick: () => this.toPage('cc', 'off') }, ...tracks.map((tr) => ({ label: tr.name + (tr.auto ? ' ' + t('ytw.autoCc') : ''), on: tr.code === d.cc, pick: () => this.toPage('cc', tr.code) }))];
+    const m = this.menu(anchor, t('ytw.captions'), items);
+    if (!tracks.length) m.append(el('p', { class: 'muted small ytw-menu-note' }, t('ytw.noCc')));
   },
 
   // ---------- Title, channel, actions, description ----------

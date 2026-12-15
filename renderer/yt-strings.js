@@ -25,7 +25,7 @@ Object.assign(I18N.en, {
   'ytw.historyHere': 'Watched in Sahra', 'ytw.newPlaylist': 'New playlist', 'ytw.playlistName': 'Playlist name', 'ytw.create': 'Create',
   'ytw.privateNote': 'Made private on your YouTube account.', 'ytw.private': 'Private',
   'ytw.created': 'Made the playlist "{n}"', 'ytw.saveTo': 'Save to...', 'ytw.savedTo': 'Saved to "{n}"', 'ytw.shuffle': 'Shuffle',
-  'ytw.nextShort': 'Next Short', 'ytw.prevShort': 'Previous Short',
+  'ytw.nextShort': 'Next Short', 'ytw.noCc': 'This video has no captions (or it hasn\'t started yet).', 'ytw.prevShort': 'Previous Short',
 });
 Object.assign(I18N.ar, {
   'ytw.home': 'الرئيسية', 'ytw.shorts': 'شورتس', 'ytw.subs': 'الاشتراكات', 'ytw.library': 'المكتبة',
@@ -53,5 +53,5 @@ Object.assign(I18N.ar, {
   'ytw.historyHere': 'شاهدتها في سهرة', 'ytw.newPlaylist': 'قائمة جديدة', 'ytw.playlistName': 'اسم القائمة', 'ytw.create': 'إنشاء',
   'ytw.privateNote': 'تتعمل خاصة على حساب يوتيوب بتاعك.', 'ytw.private': 'خاصة',
   'ytw.created': 'اتعملت القائمة "{n}"', 'ytw.saveTo': 'حفظ في...', 'ytw.savedTo': 'اتحفظ في "{n}"', 'ytw.shuffle': 'عشوائي',
-  'ytw.nextShort': 'الشورت التالي', 'ytw.prevShort': 'الشورت السابق',
+  'ytw.nextShort': 'الشورت التالي', 'ytw.noCc': 'مفيش ترجمة للفيديو ده (أو لسه مابدأش).', 'ytw.prevShort': 'الشورت السابق',
 });
