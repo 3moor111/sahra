@@ -10,16 +10,13 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.media.MediaMetadata;
 import android.media.session.MediaSession;
-import android.media.session.PlaybackState;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
-import android.os.SystemClock;
 
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -37,8 +34,12 @@ public class MusicService extends Service {
     private static final int NOTE_ID = 3;
     static final String EXTRA_ACTION = "musicAction";
 
-    /** Receives the buttons: "play", "pause", "next", "prev", "close", or "seek" with a position in ms. */
-    interface Listener { void onAction(String action, long ms); }
+    /**
+     * Receives the buttons: "play", "pause", "next", "prev", "close", "like", "seek" with a position in ms, and from
+     * the car "shuffle", "repeat", "jump" (a queue index in ms), "carPlay" (a song from the car's library in arg),
+     * "carSearchPlay" (a spoken search in arg), "carSearch" (the car's search box in arg) and "carResume".
+     */
+    interface Listener { void onAction(String action, long ms, String arg); }
 
     static volatile Listener listener;
     static MusicService instance;
@@ -49,6 +50,10 @@ public class MusicService extends Service {
     /** The song is in the person's liked songs: the heart in the notification is filled. */
     static boolean liked;
     static long positionMs, durationMs;
+    /** For the car (player B): shuffle and repeat ("off", "all", "one"), where the song plays from, and "Up next". */
+    static boolean shuffle;
+    static String repeat = "off", from = "", queue = "";
+    static long queueNow = -1;
 
     private MediaSession session;
     private PowerManager.WakeLock wake;
@@ -72,19 +77,7 @@ public class MusicService extends Service {
     public void onCreate() {
         super.onCreate();
         instance = this;
-        session = new MediaSession(this, "SahraMusic");
-        session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { send("play", -1); }
-            @Override public void onPause() { send("pause", -1); }
-            @Override public void onSkipToNext() { send("next", -1); }
-            @Override public void onSkipToPrevious() { send("prev", -1); }
-            @Override public void onStop() { send("close", -1); }
-            @Override public void onSeekTo(long pos) { send("seek", pos); }
-            @Override public void onCustomAction(String action, android.os.Bundle extras) { if ("like".equals(action)) send("like", -1); }
-        });
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
-        session.setSessionActivity(open);
-        session.setActive(true);
+        session = SahraSession.get(this); // shared with the car (Android Auto)
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Sahra:music");
         wake.setReferenceCounted(false);
@@ -93,6 +86,7 @@ public class MusicService extends Service {
             wifi = wm.createWifiLock(Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Sahra:music");
             wifi.setReferenceCounted(false);
         }
+        SahraWidgets.drawMusic(this); // the widget's buttons now go straight to this service
     }
 
     @Override
@@ -107,27 +101,19 @@ public class MusicService extends Service {
         return START_NOT_STICKY;
     }
 
+    /** A button on the "Now playing" home screen widget: the same as the notification's. */
+    void press(String action) { send(action, -1); }
+
     private void send(String action, long ms) {
         Listener l = listener;
-        if (l != null) l.onAction(action, ms);
+        if (l != null) l.onAction(action, ms, null);
     }
 
     /** Redraws the notification and the lock-screen card from the last state the page gave. */
     void refresh() {
         if (session == null) return;
-        MediaMetadata.Builder m = new MediaMetadata.Builder()
-            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, artist);
-        if (durationMs > 0) m.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
-        if (artBitmap != null && art.equals(artShown)) m.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, artBitmap);
-        session.setMetadata(m.build());
-        session.setPlaybackState(new PlaybackState.Builder()
-            .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
-                | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP)
-            .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, positionMs, playing ? 1f : 0f, SystemClock.elapsedRealtime())
-            // The heart: Android 13 and later draw the media controls from these, older ones from the notification's buttons.
-            .addCustomAction(new PlaybackState.CustomAction.Builder("like", liked ? "Unlike" : "Like", liked ? R.drawable.ic_music_liked : R.drawable.ic_music_like).build())
-            .build());
+        // The song, its buttons and "Up next", for the lock screen, the notification and the car.
+        SahraSession.publish(this, artBitmap, art.equals(artShown));
         // Awake (and on Wi-Fi) only while a song plays: a paused song costs no battery.
         if (playing) { if (!wake.isHeld()) wake.acquire(); if (wifi != null && !wifi.isHeld()) wifi.acquire(); }
         else { if (wake.isHeld()) wake.release(); if (wifi != null && wifi.isHeld()) wifi.release(); }
@@ -169,7 +155,7 @@ public class MusicService extends Service {
         return out;
     }
 
-    private static Bitmap fetch(String u) {
+    static Bitmap fetch(String u) {
         try {
             HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
             c.setConnectTimeout(8000);
@@ -226,9 +212,12 @@ public class MusicService extends Service {
         instance = null;
         if (wake != null && wake.isHeld()) wake.release();
         if (wifi != null && wifi.isHeld()) wifi.release();
-        if (session != null) { session.setActive(false); session.release(); session = null; }
+        // The session stays (the car keeps Sahra's library and a Play button); only this song's state goes.
+        session = null;
+        SahraSession.stopped();
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); else stopForeground(true);
         super.onDestroy();
+        SahraWidgets.drawMusic(this); // the widget keeps the last song, with a play button that opens Sahra
     }
 
     @Override

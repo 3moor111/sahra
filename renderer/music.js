@@ -655,9 +655,11 @@ const Music = {
       list.unshift({ kind: 'song', videoId: track.videoId, title: track.title, artist: track.artist, album: track.album || '', duration: track.duration || '', art: track.art || '' });
       localStorage.setItem(this.HISTORY_KEY, JSON.stringify(list.slice(0, 50)));
     } catch {}
+    CarLib.schedule();
   },
   clearHistory() {
     try { localStorage.removeItem(this.HISTORY_KEY); } catch {}
+    CarLib.schedule();
     this.renderView('library');
   },
 
@@ -726,6 +728,7 @@ const Music = {
     this.renderMine(lib);
     if (rel.length) rows.append(this.shelf(t('music.newReleases'), rel));
     if (charts?.top?.length) rows.append(this.quickPicks(t('music.topEgypt'), charts.top.slice(0, 20)));
+    CarLib.setHome(radio.length >= 8 ? { title: t('music.quickPicks'), songs: radio } : qi >= 0 ? { title: shelves[qi].title, songs: shelves[qi].items } : null, charts?.top || []);
     if (charts?.artists?.length) rows.append(this.shelf(t('music.topArtistsEgypt'), charts.artists));
     shelves.forEach((sh, i) => { if (i !== qi) rows.append(this.shelf(sh.title, sh.items)); }); // their own Quick picks only once
   },
@@ -842,13 +845,13 @@ const Music = {
           let songs = likedAll.filter((x) => !q || (x.title + ' ' + x.artist + ' ' + (x.album || '')).toLowerCase().includes(q));
           if (sortKey() === 'az') songs = [...songs].sort(byName);
           if (sortKey() === 'artist') songs = [...songs].sort((a, b) => (a.artist || '').localeCompare(b.artist || ''));
-          list.replaceChildren(...songs.map((x, i) => this.songRow(x, i, () => this.play(songs, i, { keep: true }))));
+          list.replaceChildren(...songs.map((x, i) => this.songRow(x, i, () => this.play(songs, i, { keep: true, from: t('car.likedSongs') }))));
         };
         filter.addEventListener('input', draw);
         view.append(el('div', { class: 'music-lib-head' }, el('h2', {}, t('music.likedSongs')),
           el('div', { class: 'music-detail-actions' },
-            el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => this.play(likedAll, 0, { keep: true }) }, icon('i-play'), t('music.playAll')),
-            el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => this.playShuffled(likedAll) }, icon('i-shuffle'), t('music.shuffle')))),
+            el('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => this.play(likedAll, 0, { keep: true, from: t('car.likedSongs') }) }, icon('i-play'), t('music.playAll')),
+            el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => this.playShuffled(likedAll, { from: t('car.likedSongs') }) }, icon('i-shuffle'), t('music.shuffle')))),
           el('div', { class: 'ml-tools' }, filter, sortSel(draw, ['recent', 'az', 'artist'])), list);
         draw();
       } else if (k === 'albums') {
@@ -867,11 +870,11 @@ const Music = {
   },
 
   /** Play a list in a random order (the shuffle button on a playlist, album or liked songs). */
-  playShuffled(songs) {
+  playShuffled(songs, { from = '' } = {}) {
     if (!songs.length) return;
     // The Shuffle button turns shuffle on, so the list keeps playing in a random order and never drifts into other songs.
     if (!this.shuffle) { this.shuffle = true; settings.set({ musicShuffle: true }); Player.adapter?.syncModes?.(); }
-    this.play(songs, Math.floor(Math.random() * songs.length), { keep: true }); // play() puts every other song of the list after it, shuffled
+    this.play(songs, Math.floor(Math.random() * songs.length), { keep: true, from }); // play() puts every other song of the list after it, shuffled
   },
 
   /** A playlist made in Sahra: play, shuffle, rename, delete, find a song, drag to reorder. */
@@ -896,8 +899,8 @@ const Music = {
           el('h2', {}, p.name),
           el('p', { class: 'muted' }, t('music.songsN', { n: songs.length })),
           el('div', { class: 'music-detail-actions' },
-            songs.length ? el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.play(songs, 0, { keep: true }) }, icon('i-play'), t('music.playAll')) : null,
-            songs.length ? el('button', { class: 'btn btn-glass', type: 'button', onclick: () => this.playShuffled(songs) }, icon('i-shuffle'), t('music.shuffle')) : null,
+            songs.length ? el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.play(songs, 0, { keep: true, from: p.name }) }, icon('i-play'), t('music.playAll')) : null,
+            songs.length ? el('button', { class: 'btn btn-glass', type: 'button', onclick: () => this.playShuffled(songs, { from: p.name }) }, icon('i-shuffle'), t('music.shuffle')) : null,
             el('button', { class: 'btn btn-glass', type: 'button', 'aria-label': t('ml.more'), onclick: () => Sheet.open({ title: p.name, items: [
               { icon: 'i-edit', label: t('ml.rename'), onclick: async () => { const n = await Sheet.prompt(t('ml.rename'), p.name); if (n) { MusicUI.lib.renamePlaylist(id, n); MusicUI.changed(); } } },
               ...(songs.length && Player.kind === 'music' ? [{ icon: 'i-list', label: t('ml.addQueue'), onclick: () => this.addToQueue(songs) }] : []),
@@ -913,7 +916,7 @@ const Music = {
       const drawList = () => {
         const q = filter.value.trim().toLowerCase();
         const rows = songs.map((x, i) => [x, i]).filter(([x]) => !q || (x.title + ' ' + x.artist).toLowerCase().includes(q));
-        list.replaceChildren(...rows.map(([x, i], n) => this.songRow(x, n, () => this.play(songs, i, { keep: true }), Player.source?.videoId === x.videoId, null, { playlistId: id, index: i, drag: !q })));
+        list.replaceChildren(...rows.map(([x, i], n) => this.songRow(x, n, () => this.play(songs, i, { keep: true, from: p.name }), Player.source?.videoId === x.videoId, null, { playlistId: id, index: i, drag: !q })));
       };
       filter.addEventListener('input', drawList);
       makeSortable(list, (from, to) => { MusicUI.lib.moveInPlaylist(id, from, to); MusicUI.sync().schedule(); draw(); });
@@ -1286,8 +1289,9 @@ const Music = {
   },
 
   /** Play songs[i]; with one song, the rest of the queue comes from its radio. */
-  async play(songs, i, { keep, change = 'open' } = {}) {
+  async play(songs, i, { keep, change = 'open', from = '' } = {}) {
     if (!App.canStart()) return;
+    this.from = from; // where the list came from, for the car's player ("Liked songs")
     this.change = change; // a song picked from a list opens the player
     this.queue = songs.slice();
     this.index = Math.max(0, Math.min(i, this.queue.length - 1));

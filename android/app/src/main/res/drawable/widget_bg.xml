@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sahra's home screen widgets: the dark card of the app (raised-1) with round corners. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#F5141418" />
+    <corners android:radius="24dp" />
+</shape>

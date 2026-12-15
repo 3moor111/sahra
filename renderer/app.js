@@ -302,6 +302,8 @@ const App = {
       if (last && Date.now() - Date.parse(last.updated_at) < 3 * 60000) { toast(t('app.recovered'), 6000); setTimeout(() => this.resume(last), 2600); }
     }
     this.endIntro();
+    this.bindWidgets();
+    CarLib.start();
     setTimeout(() => this.markStarted(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 350 : 850); // endIntro's hand-off
     setInterval(() => this.saveProgress(), 15000);
   },
@@ -655,13 +657,15 @@ const App = {
                 el('span', { class: 'home-song-art', style: x.art ? `background-image:url("${x.art.replace(/"/g, '%22')}")` : '' }), el('span', { class: 'home-song-t' }, x.title)))),
               button: { label: t('home.listen'), run: () => play(0) },
               pic: async () => {
-                const url = Home.bigArt(d.art || top.art || '');
-                const sz = await Home.size(url);
-                if (!sz) return null;
+                // The singer's own picture, else the smaller copy of it, else the chart's, else a song cover:
+                // the top never stays empty because one picture didn't load.
+                const got = await Home.firstSize([Home.bigArt(d.art), d.art, Home.bigArt(top.art), top.art, ...all.slice(0, 3).map((x) => Home.bigArt(x.art))]);
                 // The singer framed in front of a moving wall of his songs and the most played songs in Egypt.
                 const tiles = Home.uniq([...all.map((x) => Home.midArt(x.art)), ...(Home.chartArts || [])]);
-                if (tiles.length >= 3 && sz.w < sz.h * 1.3) return { url, mode: 'wall', tiles, ar: `${sz.w} / ${sz.h}` };
-                return { url, mode: sz.w >= sz.h * 1.3 ? 'wide' : 'side' };
+                if (!got) return tiles.length >= 3 ? { url: tiles[0], mode: 'wall', tiles, ar: '1 / 1' } : null;
+                const { url, w, h } = got;
+                if (tiles.length >= 3 && w < h * 1.3) return { url, mode: 'wall', tiles, ar: `${w} / ${h}` };
+                return { url, mode: w >= h * 1.3 ? 'wide' : 'side' };
               },
             });
           };
@@ -753,9 +757,11 @@ const App = {
     const swapping = feat.childElementCount && !keepArt;
     if (swapping) { hero.classList.add('slide-out'); setTimeout(fill, 220); } else fill();
     if (!keepArt) { art.classList.remove('on'); offWall(); }
-    sl.pic().catch(() => null).then((p) => {
+    const tries = { n: 0 };
+    const pic = () => sl.pic().catch(() => null).then((p) => {
       if (tok !== this.slideTok) return;
-      if (!p) { art.classList.remove('on'); offWall(); return; }
+      // Nothing loaded (a weak connection): ask once more a little later while this slide is still on.
+      if (!p) { art.classList.remove('on'); offWall(); if (tries.n++ < 1) setTimeout(() => { if (tok === this.slideTok) pic(); }, 4000); return; }
       setTimeout(() => {
         if (tok !== this.slideTok) return;
         if (p.mode === 'wall' && wall && cover) {
@@ -772,6 +778,7 @@ const App = {
         art.classList.add('on', p.mode);
       }, keepArt ? 0 : 260);
     });
+    pic();
   },
 
   /** A slide's words: the title, who or what it is (and how far you got), and its extra row. */
@@ -1014,6 +1021,7 @@ const App = {
     const box = $('#sideRecent');
     const lang = settings.get().lang;
     const all = HistoryCore.visible(Account.history);
+    this.pushWidget(all, lang);
     // Filter chips: one per kind that has something to continue, plus All.
     const cats = HistoryCore.CATEGORIES.filter((c) => c === 'all' || all.some((h) => HistoryCore.category(h) === c));
     let cat = localStorage.getItem('sahra.cwFilter') || 'all';
@@ -1079,6 +1087,50 @@ const App = {
   async clearRecent() {
     const removed = await Account.removeHistory(Account.history.map((x) => x.key));
     toast(t('cw.cleared'), 8000, { label: t('cw.undo'), onclick: () => Account.restoreHistory(removed) });
+  },
+
+  /** Android's "Continue watching" home screen widget shows the newest unfinished title that isn't a song
+   *  (songs have their own widget, "Now playing"). Sent only when what it shows changes. */
+  pushWidget(all, lang) {
+    const api = window.sahra?.widget;
+    if (!api) return;
+    const h = all.find((x) => HistoryCore.category(x) !== 'music');
+    let d = { key: '' };
+    if (h) {
+      const full = HistoryCore.displayTitle(h, lang);
+      const cut = full.indexOf(' · ');
+      const name = cut > 0 ? full.slice(0, cut) : full;
+      const ep = cut > 0 ? full.slice(cut + 3) : '';
+      const leftMin = h.duration && h.position < h.duration ? Math.max(1, Math.round((h.duration - h.position) / 60)) : 0;
+      d = {
+        key: h.key, title: name, sub: [ep, this.sourceLabel(h)].filter(Boolean).join(' · '),
+        left: leftMin ? t('ml.sleepLeft', { n: leftMin }) : '',
+        pct: h.duration ? Math.min(1, h.position / h.duration) : 0,
+        image: h.source?.image || h.source?.art || '',
+      };
+    }
+    Object.assign(d, { label: t('browse.continue'), play: t('cw.play'), empty: t('browse.cwEmpty'), nowPlaying: t('ml.nowPlaying'), musicEmpty: t('widget.musicEmpty') });
+    const sig = JSON.stringify([d.key, d.title, d.sub, d.left, Math.round(d.pct * 100), d.image, d.label, lang]);
+    if (sig === this.widgetSig) return;
+    this.widgetSig = sig;
+    api.update(d);
+  },
+
+  /** A home screen widget opened Sahra: carry on watching, or play / open music. */
+  bindWidgets() {
+    window.sahra?.widget?.onOpen(({ what, key }) => {
+      if (what === 'continue') {
+        const h = key && Account.history.find((x) => x.key === key);
+        if (h) return this.resume(h);
+        return this.go('menu');
+      }
+      if (what === 'music-play') {
+        if (Player.adapter instanceof MusicAdapter) return Player.adapter.last?.paused ? Player.adapter.toggle() : null;
+        const last = HistoryCore.visible(Account.history, 'music')[0] || Account.history.find((x) => HistoryCore.category(x) === 'music');
+        if (last) return this.resume(last);
+      }
+      if (what === 'music' || what === 'music-play') return this.go('music');
+    });
   },
 
   resume(h) {
@@ -2739,13 +2791,26 @@ const Home = {
   SLIDE_MS: 8000,
   /** { w, h } of a picture once it loads, or null. */
   size(url) {
-    return new Promise((done) => {
-      if (!url) return done(null);
+    if (!url) return Promise.resolve(null);
+    if (Home.sizes.has(url)) return Promise.resolve(Home.sizes.get(url));
+    const once = () => new Promise((done) => {
       const p = new Image();
-      p.onload = () => done({ w: p.naturalWidth, h: p.naturalHeight });
-      p.onerror = () => done(null);
+      const end = (v) => { clearTimeout(tm); p.onload = p.onerror = null; done(v); };
+      // A picture that never answers counts as missing, so the slide can try another one.
+      const tm = setTimeout(() => { p.src = ''; end(null); }, 15000);
+      p.onload = () => end(p.naturalWidth ? { w: p.naturalWidth, h: p.naturalHeight } : null);
+      p.onerror = () => end(null);
       p.src = url;
     });
+    // Google's picture servers sometimes refuse one request out of a burst (on Android the singer's
+    // picture failed this way and the top of the screen stayed black), so a failed picture is asked again.
+    return once().then((v) => v || new Promise((r) => setTimeout(r, 1500)).then(once)).then((v) => { if (v) Home.sizes.set(url, v); return v; });
+  },
+  sizes: new Map(),
+  /** The first of these pictures that loads, as { url, w, h }, or null when none does. */
+  async firstSize(urls) {
+    for (const url of Home.uniq(urls)) { const sz = await Home.size(url); if (sz) return { url, ...sz }; }
+    return null;
   },
   /** TMDB's backdrop at full size instead of w500, sharp across a wide screen. */
   tmdbBig(url) { return (url || '').replace('/t/p/w500/', '/t/p/w1280/'); },

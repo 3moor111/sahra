@@ -29,6 +29,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        SahraWidgets.takeIntent(getIntent()); // opened from a home screen widget: the page asks for it once loaded
         registerPlugin(SahraNative.class);
         registerPlugin(SahraWeb.class);
         registerPlugin(SahraScreen.class);
@@ -47,6 +48,12 @@ public class MainActivity extends BridgeActivity {
         wv.setBackgroundColor(0xFF121216);
         if (isTv(this)) { wv.setFocusable(true); wv.setFocusableInTouchMode(true); wv.requestFocus(); }
         immersive();
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        if (SahraWidgets.takeIntent(intent) && SahraNative.instance != null) SahraNative.instance.widgetTapped();
     }
 
     @Override
