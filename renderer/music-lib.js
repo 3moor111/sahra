@@ -23,8 +23,11 @@ const MusicLib = (() => {
     const o = { videoId: s.videoId.slice(0, 40), title: str(s.title), artist: str(s.artist), album: str(s.album), duration: str(s.duration, 12), art: str(s.art, 600) };
     if (s.artistId) o.artistId = str(s.artistId, 60);
     if (s.albumId) o.albumId = str(s.albumId, 60);
+    if (s.item) o.item = str(s.item, 120); // its entry in a playlist kept on YouTube (music-yt.js)
     return o;
   }
+  /** A song added to a playlist here: not on YouTube in that playlist yet, whichever list it came from. */
+  function fresh(s) { const o = songOf(s); if (o) delete o.item; return o; }
   function itemOf(it) {
     if (!it || typeof it.browseId !== 'string' || !it.browseId) return null;
     return { browseId: it.browseId.slice(0, 80), title: str(it.title), subtitle: str(it.subtitle), art: str(it.art, 600), at: Number(it.at) || Date.now() };
@@ -38,7 +41,10 @@ const MusicLib = (() => {
       const o = songOf(s);
       if (!o || seen.has(o.videoId)) continue;
       seen.add(o.videoId);
-      liked.push({ ...o, at: Number(s.at) || Date.now() });
+      const l = { ...o, at: Number(s.at) || Date.now() };
+      delete l.item;
+      if (s.yt) l.yt = str(s.yt, 60); // liked on this YouTube account too (music-yt.js)
+      liked.push(l);
     }
     const disliked = [...new Set((Array.isArray(src.disliked) ? src.disliked : []).filter((v) => typeof v === 'string' && v && !seen.has(v)))].slice(0, MAX_SONGS);
     const playlists = [];
@@ -49,10 +55,17 @@ const MusicLib = (() => {
       if (pids.has(id)) continue;
       pids.add(id);
       const songs = (Array.isArray(p.songs) ? p.songs : []).map(songOf).filter(Boolean).slice(0, MAX_SONGS);
-      playlists.push({ id, name: p.name.trim().slice(0, 80), songs, createdAt: Number(p.createdAt) || Date.now() });
+      const o = { id, name: p.name.trim().slice(0, 80), songs, createdAt: Number(p.createdAt) || Date.now() };
+      if (p.yt) o.yt = str(p.yt, 60); // the same playlist on YouTube (music-yt.js)
+      playlists.push(o);
     }
     const uniq = (list) => { const ids = new Set(); return (Array.isArray(list) ? list : []).map(itemOf).filter((x) => x && !ids.has(x.browseId) && ids.add(x.browseId)); };
-    return { liked: liked.slice(0, MAX_SONGS), disliked, playlists, albums: uniq(src.albums), artists: uniq(src.artists) };
+    const out = { liked: liked.slice(0, MAX_SONGS), disliked, playlists, albums: uniq(src.albums), artists: uniq(src.artists) };
+    // The YouTube account this library is kept in step with, and whether Sahra's older likes and playlists
+    // are still being copied there (music-yt.js).
+    if (src.yt) out.yt = str(src.yt, 60);
+    if (src.ytMove) out.ytMove = 1;
+    return out;
   }
 
   /** Union of two libraries (the first time a device meets the account). `a` wins where both have it. */
@@ -64,12 +77,13 @@ const MusicLib = (() => {
     liked.sort((x, y) => y.at - x.at);
     const playlists = A.playlists.map((p) => ({ ...p, songs: [...p.songs] }));
     for (const p of B.playlists) {
-      const same = playlists.find((q) => q.id === p.id || q.name.toLowerCase() === p.name.toLowerCase());
+      const same = playlists.find((q) => q.id === p.id || (q.yt && q.yt === p.yt) || (!(q.yt && p.yt) && q.name.toLowerCase() === p.name.toLowerCase()));
       if (!same) { playlists.push(p); continue; }
+      if (!same.yt && p.yt) same.yt = p.yt;
       const ids = new Set(same.songs.map((s) => s.videoId));
       for (const s of p.songs) if (!ids.has(s.videoId)) { ids.add(s.videoId); same.songs.push(s); }
     }
-    return normalize({ liked, disliked: [...A.disliked, ...B.disliked], playlists, albums: [...A.albums, ...B.albums], artists: [...A.artists, ...B.artists] });
+    return normalize({ liked, disliked: [...A.disliked, ...B.disliked], playlists, albums: [...A.albums, ...B.albums], artists: [...A.artists, ...B.artists], yt: A.yt || B.yt, ytMove: A.ytMove || B.ytMove });
   }
 
   const same = (a, b) => JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
@@ -120,7 +134,7 @@ const MusicLib = (() => {
         if (!n) return null;
         return edit((s) => {
           const ids = new Set();
-          const p = { id: uid(), name: n, songs: songs.map(songOf).filter((x) => x && !ids.has(x.videoId) && ids.add(x.videoId)), createdAt: Date.now() };
+          const p = { id: uid(), name: n, songs: songs.map(fresh).filter((x) => x && !ids.has(x.videoId) && ids.add(x.videoId)), createdAt: Date.now() };
           s.playlists.unshift(p);
           return p;
         });
@@ -138,7 +152,7 @@ const MusicLib = (() => {
           if (!p) return 0;
           const ids = new Set(p.songs.map((x) => x.videoId));
           let n = 0;
-          for (const song of songs) { const o = songOf(song); if (o && !ids.has(o.videoId)) { ids.add(o.videoId); p.songs.push(o); n++; } }
+          for (const song of songs) { const o = fresh(song); if (o && !ids.has(o.videoId)) { ids.add(o.videoId); p.songs.push(o); n++; } }
           return n;
         });
       },

@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('sahra', {
     status: () => ipcRenderer.invoke('yt:status'),
     signIn: (client) => ipcRenderer.invoke('yt:signin', { client }),
     api: (path, params, client) => ipcRenderer.invoke('yt:api', { path, params, client }),
+    edit: (method, path, params, body, client) => ipcRenderer.invoke('yt:edit', { method, path, params, body, client }),
     signOut: (client) => ipcRenderer.invoke('yt:signout', { client }),
   },
   lyrics: (track) => ipcRenderer.invoke('lyrics', track),
