@@ -618,15 +618,28 @@ const App = {
         items = ((await Ratings.fetchTrending(kind, tl).catch(() => null)) || []).filter((x) => x.backdrop);
       }
       if (!items.length) return null;
-      // A title that is in the playlist comes first, so the button plays it straight away.
-      let tm = items[0];
-      if (this.iptv) for (const x of items.slice(0, 8)) { if (await this.findInPlaylist(kind, x).catch(() => null)) { tm = x; break; } }
-      return {
-        id: kind, media: false, title: tm.title,
-        by: t(kind === 'series' ? 'home.pickSeries' : 'home.pickFilm'),
-        button: { label: t('home.watch'), run: () => go(() => this.openTrending({ kind: tm.kind, name: tm.title, tm })) },
-        pic: async () => (await Home.size(Home.tmdbBig(tm.backdrop)) ? { url: Home.tmdbBig(tm.backdrop), mode: 'wide' } : { url: tm.backdrop, mode: 'wide' }),
+      // The film and the series take turns, like the singer: each opening of the app starts on the next of the
+      // top trending titles, and the slide moves on when it comes round again once a while has passed. They
+      // used to be the first title every time, so the same film and series stayed on the banner for days.
+      // Titles that are in the playlist come first, so the button plays them straight away.
+      const top = items.slice(0, 8);
+      const inList = [];
+      if (this.iptv) for (const x of top) inList.push(!!(await this.findInPlaylist(kind, x).catch(() => null)));
+      const list = BannerTurns.choose(top, inList);
+      const slide = { id: kind, media: false, by: t(kind === 'series' ? 'home.pickSeries' : 'home.pickFilm'), turn: 0, changedAt: 0 };
+      const set = (k) => {
+        const tm = list[k % list.length];
+        slide.changedAt = Date.now();
+        Object.assign(slide, {
+          title: tm.title,
+          button: { label: t('home.watch'), run: () => go(() => this.openTrending({ kind: tm.kind, name: tm.title, tm })) },
+          pic: async () => (await Home.size(Home.tmdbBig(tm.backdrop)) ? { url: Home.tmdbBig(tm.backdrop), mode: 'wide' } : { url: tm.backdrop, mode: 'wide' }),
+        });
       };
+      slide.turn = BannerTurns.start(localStorage, 'sahra.trendTurn.' + kind, list.length);
+      set(slide.turn);
+      if (list.length > 1) slide.rotate = () => { if (BannerTurns.due(slide.changedAt, Date.now())) set(++slide.turn); };
+      return slide;
     };
     const ytmPicks = async () => {
       if (typeof YTM === 'undefined') return [];
@@ -738,7 +751,7 @@ const App = {
     }
     const n = ((i % list.length) + list.length) % list.length;
     const sl = list[n];
-    // A slide with turns (the trending singer) shows its next one each time it comes round again.
+    // A slide with turns (the trending singer, film and series) shows its next one when it comes round again.
     if (sl.rotate && sl.seen && this.slideAt !== n) sl.rotate();
     if (sl.rotate) sl.seen = true;
     this.slideAt = n;
