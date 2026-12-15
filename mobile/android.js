@@ -105,7 +105,7 @@
     return ytAccess.token;
   }
   // The changes Sahra makes on the person's YouTube account: like or dislike a song, and their own playlists.
-  const YT_EDITS = { 'videos/rate': ['POST'], playlists: ['POST', 'PUT', 'DELETE'], playlistItems: ['POST', 'PUT', 'DELETE'] };
+  const YT_EDITS = { 'videos/rate': ['POST'], playlists: ['POST', 'PUT', 'DELETE'], playlistItems: ['POST', 'PUT', 'DELETE'], subscriptions: ['POST', 'DELETE'] };
   // e.message starts with the kind, as on the desktop: "[scope] …" (the sign-in can only read), "[quota] …", "[gone] …".
   function ytError(status, j) {
     const reason = j?.error?.errors?.[0]?.reason || j?.error?.details?.[0]?.reason || '';
@@ -198,12 +198,19 @@
   window.sahra = {
     youtube,
     ytWeb: async (endpoint, body, hl, gl) => {
-      if (!/^(search|browse|next)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
+      if (!/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
       return nativeHttp({
         url: `https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/' },
         data: { context: { client: { clientName: 'WEB', clientVersion: '2.20251110.00.00', hl: hl || 'en', gl: gl || 'US' } }, ...body },
       });
+    },
+    ytSuggest: async (q, hl, gl) => {
+      const query = String(q || '').slice(0, 120);
+      if (!query.trim()) return '';
+      const r = await P().CapacitorHttp.request({ url: `https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&oe=utf-8&hl=${encodeURIComponent(hl || 'en')}&gl=${encodeURIComponent((gl || 'US').toLowerCase())}&q=${encodeURIComponent(query)}`, method: 'GET', responseType: 'text', connectTimeout: 8000, readTimeout: 8000 });
+      if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
+      return typeof r.data === 'string' ? r.data : JSON.stringify(r.data ?? '');
     },
     xtream: async ({ server, username, password, action, params }) => {
       const u = new URL(server.replace(/\/+$/, '') + '/player_api.php');

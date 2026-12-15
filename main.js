@@ -997,7 +997,7 @@ async function ytApi(resource, params, client, method = 'GET', body = null) {
   }
 }
 // The changes Sahra makes on the person's YouTube account: like or dislike a song, and their own playlists.
-const YT_EDITS = { 'videos/rate': ['POST'], playlists: ['POST', 'PUT', 'DELETE'], playlistItems: ['POST', 'PUT', 'DELETE'] };
+const YT_EDITS = { 'videos/rate': ['POST'], playlists: ['POST', 'PUT', 'DELETE'], playlistItems: ['POST', 'PUT', 'DELETE'], subscriptions: ['POST', 'DELETE'] };
 // e.code: 'scope' (the sign-in can only read), 'quota' (YouTube's daily limit), 'gone' (not there any more).
 function ytError(status, j) {
   const reason = j.error?.errors?.[0]?.reason || j.error?.details?.[0]?.reason || '';
@@ -1065,9 +1065,23 @@ appHandle('yt:signin', (_e, { client }) => new Promise((resolve, reject) => {
   });
 }));
 
+// Search suggestions as you type (YouTube's own suggest service, no account): the plain answer, read by YTParse.
+appHandle('ytsuggest', async (_e, { q, hl, gl }) => {
+  const query = String(q || '').slice(0, 120);
+  if (!query.trim()) return '';
+  const u = `https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&oe=utf-8&hl=${encodeURIComponent(hl || 'en')}&gl=${encodeURIComponent((gl || 'US').toLowerCase())}&q=${encodeURIComponent(query)}`;
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch(u, { signal: ctrl.signal, headers: { 'User-Agent': chromeUA(), Referer: 'https://www.youtube.com/' } });
+    if (!res.ok) throw new Error(`YouTube answered ${res.status}`);
+    return await res.text();
+  } finally { clearTimeout(t); }
+});
+
 // YouTube search without an account: YouTube's own web API (metadata only; videos play in YouTube's player).
 appHandle('ytweb', async (_e, { endpoint, body, hl, gl }) => {
-  if (!/^(search|browse|next)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
+  if (!/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 20000);
   try {

@@ -1,0 +1,728 @@
+/* The YouTube screen's pages, as in YouTube itself: Home with category chips (All, Music, Gaming, News,
+ * Sports, Live) and Continue watching, Shorts, Subscriptions, Library (liked videos, your playlists,
+ * history in Sahra), search with suggestions and filters, channel pages with their tabs, and playlists.
+ * What anyone can see comes from YouTube's web answers without an account (read by yt-parse.js); what is
+ * yours (subscriptions, liked videos, playlists) from the signed-in account (youtube.js). */
+Object.assign(YouTube, {
+  page: null, // { view, ...args } of the page showing
+  pages: [], // the pages before it, for Back
+  chip: 'all',
+  TOPICS: { music: 'UC-9-kyTW8ZkZNDHQJ6FgpwQ', news: 'UCYfdidRxbB8Qhf0Nx7ioOYw', sports: 'UCEgdi0XIXXZ-qJOFPf4JSKw', live: 'UC4R8DWoMoI7CAwX8_LjQHig', gaming: 'UCOpNcN46UbXVtpKMrmU4Abg' },
+
+  web(endpoint, body) { return window.sahra.ytWeb(endpoint, body, this.lang(), this.gl()); },
+  webCached(key, ms, endpoint, body) { return this.cached('w:' + key, ms, () => this.web(endpoint, body)); },
+
+  // ---------- Header and moving between pages ----------
+  bind() {
+    const box = $('#ytSearch');
+    let timer, seq = 0;
+    box.addEventListener('input', () => {
+      clearTimeout(timer);
+      const q = box.value;
+      if (!q.trim()) return this.hideSuggest();
+      timer = setTimeout(async () => {
+        const my = ++seq;
+        let list = [];
+        try { list = YTParse.suggestions(await window.sahra.ytSuggest?.(q, this.lang(), this.gl())); } catch {}
+        if (my === seq && box.value === q && document.activeElement === box) this.showSuggest(list);
+      }, 140);
+    });
+    box.addEventListener('keydown', (e) => {
+      const pop = $('#ytSuggest');
+      const items = pop ? $$('button', pop) : [];
+      const at = items.indexOf(document.activeElement);
+      if (e.key === 'Enter') { e.preventDefault(); this.searchFor(box.value); }
+      else if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); items[0].focus(); }
+      else if (e.key === 'Escape' && pop) { e.stopPropagation(); this.hideSuggest(); }
+      void at;
+    });
+    box.addEventListener('blur', () => setTimeout(() => { if (!$('#ytSuggest')?.contains(document.activeElement)) this.hideSuggest(); }, 150));
+    $('#ytAccount').addEventListener('click', () => this.accountClick());
+    $('#ytWebsite').addEventListener('click', () => App.openLink('https://www.youtube.com'));
+  },
+  showSuggest(list) {
+    this.hideSuggest();
+    if (!list.length) return;
+    const box = $('#ytSearch');
+    const pop = el('div', { id: 'ytSuggest', class: 'yt-suggest glass', role: 'listbox' }, list.map((s) => el('button', { type: 'button', role: 'option', onclick: () => { box.value = s; this.searchFor(s); },
+      onkeydown: (e) => {
+        const items = $$('#ytSuggest button'), i = items.indexOf(e.currentTarget);
+        if (e.key === 'ArrowDown') { e.preventDefault(); (items[i + 1] || items[0]).focus(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); i <= 0 ? box.focus() : items[i - 1].focus(); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.hideSuggest(); box.focus(); }
+      } }, icon('i-search'), el('span', {}, s))));
+    box.closest('.tv-search').append(pop);
+  },
+  hideSuggest() { $('#ytSuggest')?.remove(); },
+  searchFor(q) {
+    q = String(q || '').trim();
+    if (!q) return;
+    this.hideSuggest();
+    $('#ytSearch').value = q;
+    $('#ytSearch').blur();
+    if (App.screen !== 'youtube') App.go('youtube');
+    this.show({ view: 'search', q, f: {} });
+  },
+  async enter() {
+    await this.loadStatus();
+    if (!this.page) this.show({ view: 'home' }, { root: true });
+  },
+  /** Leaving the YouTube screen: a Short stops playing. */
+  leave() { if (this.page?.view === 'shorts') this.stopShorts(); },
+  /** Back inside YouTube: true when it moved back a page, false when there is nowhere back to go. */
+  back() {
+    this.hideSuggest();
+    if (!this.pages.length) {
+      if (this.page && this.page.view !== 'home') { this.show({ view: 'home' }, { root: true }); return true; }
+      return false;
+    }
+    const prev = this.pages.pop();
+    this.show(prev, { back: true });
+    return true;
+  },
+  /** Open a page: the one before it is kept for Back (tabs at the top start again from there). */
+  show(page, { root, back } = {}) {
+    if (this.page?.view === 'shorts' && page.view !== 'shorts') this.stopShorts();
+    if (root) this.pages = [];
+    else if (!back && this.page) this.pages.push({ ...this.page, scroll: this.body().scrollTop });
+    if (this.pages.length > 30) this.pages.shift();
+    this.page = page;
+    this.rendered = true;
+    if (page.view !== 'search') $('#ytSearch').value = '';
+    const body = this.body();
+    body.classList.toggle('yt-shorts-mode', page.view === 'shorts');
+    this.seq = (this.seq || 0) + 1;
+    const my = this.seq;
+    const draw = {
+      home: () => this.renderHome(), shorts: () => this.renderShorts(page), subs: () => this.renderSubs(), library: () => this.renderLibrary(),
+      search: () => this.renderSearch(page), channel: () => this.renderChannel(page), playlist: () => this.renderPlaylist(page),
+    }[page.view];
+    Promise.resolve(draw && draw()).then(() => { if (back && page.scroll && my === this.seq) body.scrollTop = page.scroll; });
+  },
+  mine(my) { return my === this.seq; },
+  body() { return $('#ytBody'); },
+  /** The tabs at the top of each page, as YouTube's own side menu. */
+  tabs(active) {
+    const tab = (id, label, ic) => el('button', { class: 'yt-tab' + (active === id ? ' on' : ''), type: 'button', 'aria-current': active === id ? 'page' : undefined, onclick: () => this.show({ view: id }, { root: true }) }, icon(ic), el('span', {}, t(label)));
+    return el('nav', { class: 'yt-tabs' },
+      tab('home', 'ytw.home', 'o-youtube'), tab('shorts', 'ytw.shorts', 'i-play'), tab('subs', 'ytw.subs', 'i-users'), tab('library', 'ytw.library', 'i-folder'));
+  },
+  skeleton(n = 8) { return el('div', { class: 'yt-grid yt-skel' }, Array.from({ length: n }, () => el('div', { class: 'yt-card' }, el('div', { class: 'yt-thumb skel' }), el('div', { class: 'skel', style: 'height:14px;width:80%;border-radius:6px' })))); },
+  fill(...nodes) { const b = this.body(); b.replaceChildren(...nodes.flat().filter(Boolean)); return b; },
+  errorBox(retry) { return el('div', { class: 'empty' }, t('yt.loadError'), ' ', retry ? el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: retry }, t('ytw.retry')) : null); },
+
+  // ---------- Home ----------
+  async renderHome() {
+    const my = this.seq;
+    const chip = this.chip;
+    const chips = el('div', { class: 'yt-chips', role: 'tablist' }, [['all', 'ytw.all'], ['music', 'ytw.music'], ['gaming', 'ytw.gaming'], ['news', 'ytw.news'], ['sports', 'ytw.sports'], ['live', 'ytw.live']].map(([id, k]) =>
+      el('button', { class: 'ytw-chip' + (chip === id ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(chip === id), onclick: () => { if (this.chip !== id) { this.chip = id; this.show({ view: 'home' }, { root: true }); } } }, t(k))));
+    const rows = el('div', { class: 'rows yt-rows' });
+    this.fill(this.tabs('home'), chips, rows);
+    rows.append(this.skeleton());
+    const parts = chip === 'all' ? await this.homeAll() : await this.homeTopic(chip);
+    if (!this.mine(my)) return;
+    rows.replaceChildren(...parts.filter(Boolean));
+    if (!rows.children.length) rows.append(this.errorBox(() => this.show({ view: 'home' }, { root: true })));
+  },
+  /** All: what you were watching, your subscriptions, more like your last video, Shorts, and what's popular now. */
+  async homeAll() {
+    const cw = this.continueRow();
+    const last = this.ytHistory()[0];
+    const tasks = [
+      this.status.signedIn ? this.feed().then((v) => v.length && this.shelf(t('yt.subs'), v.slice(0, 20).map((x, i) => this.card(x, i)), () => this.show({ view: 'subs' }, { root: true }))).catch(() => null) : null,
+      last ? this.webCached('next:' + last.source.yt, 30 * 60000, 'next', { videoId: last.source.yt }).then((j) => {
+        const rel = YTParse.watch(j).related.filter((v) => v.kind === 'video').slice(0, 16);
+        return rel.length ? this.shelf(t('ytw.becauseYou', { s: (last.title || '').slice(0, 48) }), rel.map((x, i) => this.card(x, i))) : null;
+      }).catch(() => null) : null,
+      this.shortsShelf(),
+      this.topicShelves('live', 1),
+      this.topicShelves('music', 2),
+      this.topicShelves('news', 1),
+      this.topicShelves('sports', 1),
+    ];
+    const got = await Promise.all(tasks.map((p) => Promise.resolve(p).catch(() => null)));
+    const [subs, because, shorts, live, music, news, sports] = got;
+    const out = [cw, subs, because, shorts, ...(live || []), ...(music || []), ...(news || []), ...(sports || [])];
+    if (!this.status.signedIn && this.ready) out.splice(1, 0, this.signInNote());
+    return out;
+  },
+  async homeTopic(chip) {
+    const shelves = await this.topicShelves(chip, 12).catch(() => null);
+    const out = [...(shelves || [])];
+    // Gaming's own page lists only Shorts: add the most watched gaming videos this week.
+    if (chip === 'gaming') {
+      const j = await this.webCached('gaming-week', 30 * 60000, 'search', { query: this.lang() === 'ar' ? 'ألعاب فيديو' : 'gaming', params: YTParse.searchParams({ sort: 3, date: 3, type: 1 }) }).catch(() => null);
+      const list = j ? YTParse.items(j).filter((v) => v.kind === 'video') : [];
+      if (list.length) out.unshift(this.gridSection(t('ytw.popularWeek'), list));
+    }
+    if (chip === 'news') {
+      const j = await this.webCached('news-today', 15 * 60000, 'search', { query: this.lang() === 'ar' ? 'أخبار' : 'news', params: YTParse.searchParams({ date: 2, type: 1 }) }).catch(() => null);
+      const list = j ? YTParse.items(j).filter((v) => v.kind === 'video') : [];
+      if (list.length) out.push(this.gridSection(t('ytw.today'), list));
+    }
+    return out;
+  },
+  /** A topic page of YouTube's (Music, News, Sports, Live, Gaming): its rows, as rows here. */
+  async topicShelves(topic, max) {
+    const j = await this.webCached('topic:' + topic, 30 * 60000, 'browse', { browseId: this.TOPICS[topic] });
+    return YTParse.shelves(j).slice(0, max).map((s) => (s.shorts ? this.shortsShelfFrom(s.title, s.items) : this.shelf(s.title, s.items.map((x, i) => this.card(x, i)))));
+  },
+  async shortsShelf() {
+    const j = await this.webCached('shorts-home', 30 * 60000, 'search', { query: this.shortsQuery(), params: YTParse.searchParams({ type: 9 }) });
+    const list = YTParse.items(j).filter((v) => v.kind === 'short');
+    return list.length ? this.shortsShelfFrom(t('ytw.shorts'), list) : null;
+  },
+  shortsQuery() {
+    const last = this.ytHistory()[0];
+    return last?.source?.channel || (this.lang() === 'ar' ? 'مصر' : 'trending');
+  },
+  shortsShelfFrom(title, list) {
+    return this.shelf(title, list.slice(0, 20).map((s, i) => this.shortCard(s, i, list)), null, 'yt-shorts-row');
+  },
+  signInNote() {
+    return el('div', { class: 'yt-note glass' }, icon('o-youtube'), el('span', {}, t(this.android ? 'yt.welcomeSubCode' : 'yt.welcomeSub')),
+      el('button', { class: 'btn btn-white btn-sm', type: 'button', onclick: () => this.signIn() }, t('yt.signinGoogle')));
+  },
+
+  // ---------- Continue watching (videos started in Sahra) ----------
+  ytHistory() {
+    const seen = new Set();
+    return (Account.history || []).filter((h) => h.source?.yt && !seen.has(h.source.yt) && seen.add(h.source.yt));
+  },
+  continueRow() {
+    const list = this.ytHistory().filter((h) => h.position > 10 && !HistoryCore.isFinished(h)).slice(0, 20);
+    if (!list.length) return null;
+    return this.shelf(t('browse.continue'), list.map((h, i) => this.card(this.fromHistory(h), i)));
+  },
+  fromHistory(h) {
+    const s = h.source;
+    return { kind: 'video', videoId: s.yt, title: h.title || s.title || '', thumb: s.image || `https://i.ytimg.com/vi/${s.yt}/hqdefault.jpg`, at: h.position, progress: h.duration ? Math.min(1, h.position / h.duration) : 0, when: '' };
+  },
+
+  // ---------- Search ----------
+  async renderSearch(page) {
+    const my = this.seq;
+    const { q, f } = page;
+    $('#ytSearch').value = q;
+    const results = el('div', { class: 'yt-results' }, this.skeleton(6));
+    this.fill(this.tabs(''), this.filterBar(page), results);
+    let j;
+    try { j = await this.web('search', { query: q, ...(YTParse.searchParams(f) ? { params: YTParse.searchParams(f) } : {}) }); } catch { j = null; }
+    if (!this.mine(my)) return;
+    if (!j) return results.replaceChildren(this.errorBox(() => this.show(page, { back: true })));
+    results.replaceChildren();
+    this.appendResults(results, j, true);
+    if (!results.children.length) results.append(el('div', { class: 'empty' }, t('yt.noResults', { q })));
+    this.infinite(results, YTParse.more(j), async (tok) => { const r = await this.web('search', { continuation: tok }); this.appendResults(results, r); return YTParse.more(r); });
+  },
+  /** Search answers as YouTube lists them: videos as rows, channels and playlists, and Shorts in a row. */
+  appendResults(box, j) {
+    const shelves = YTParse.shelves(j).filter((s) => s.shorts);
+    const shortIds = new Set(shelves.flatMap((s) => s.items.map((x) => x.videoId)));
+    const items = YTParse.items(j).filter((x) => !(x.kind === 'short' && shortIds.has(x.videoId)));
+    let shelfAt = Math.min(3, items.length);
+    items.forEach((x, i) => {
+      if (i === shelfAt && shelves.length) { const s = shelves.shift(); box.append(this.shortsShelfFrom(s.title || t('ytw.shorts'), s.items)); shelfAt += 8; }
+      if (x.kind === 'channel') box.append(this.channelRow(x));
+      else if (x.kind === 'playlist') box.append(this.resultRow(x, i));
+      else if (x.kind === 'short') box.append(this.resultRow({ ...x, kind: 'short' }, i));
+      else box.append(this.resultRow(x, i));
+    });
+    for (const s of shelves) box.append(this.shortsShelfFrom(s.title || t('ytw.shorts'), s.items));
+  },
+  filterBar(page) {
+    const f = page.f || {};
+    const set = (patch) => this.show({ view: 'search', q: page.q, f: { ...f, ...patch } }, { back: true });
+    const TYPES = [[0, 'ytw.all'], [1, 'ytw.videos'], [9, 'ytw.shorts'], [2, 'ytw.channels'], [3, 'ytw.playlists'], ['live', 'ytw.live']];
+    const typeOn = f.live ? 'live' : (f.type || 0);
+    const pick = (label, key, opts) => {
+      const cur = opts.find(([v]) => v === (f[key] || 0));
+      const b = el('button', { class: 'ytw-chip' + (f[key] ? ' on' : ''), type: 'button', onclick: () => {
+        $$('.yt-filter-pop').forEach((m) => m.remove());
+        const pop = el('div', { class: 'ytw-menu glass yt-filter-pop' }, el('div', { class: 'ytw-menu-h' }, t(label)), opts.map(([v, k]) => el('button', { class: 'vp-item' + ((f[key] || 0) === v ? ' on' : ''), type: 'button', onclick: () => { pop.remove(); set({ [key]: v }); } }, (f[key] || 0) === v ? icon('i-check') : el('span', { class: 'ic' }), el('span', {}, t(k)))));
+        b.parentElement.append(pop);
+        const r = b.getBoundingClientRect(), box = b.parentElement.getBoundingClientRect();
+        pop.style.insetInlineStart = (document.dir === 'rtl' ? box.right - r.right : r.left - box.left) + 'px';
+        setTimeout(() => document.addEventListener('click', function off(e) { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener('click', off); } }), 0);
+      } }, icon('i-sliders'), el('span', {}, f[key] ? t(cur[1]) : t(label)), icon('i-chevron-down'));
+      return b;
+    };
+    return el('div', { class: 'yt-filters' },
+      TYPES.map(([v, k]) => el('button', { class: 'ytw-chip' + (typeOn === v ? ' on' : ''), type: 'button', onclick: () => set(v === 'live' ? { live: true, type: 1 } : { live: false, type: v }) }, t(k))),
+      el('span', { class: 'yt-filters-sep' }),
+      pick('ytw.uploadDate', 'date', [[0, 'ytw.anyTime'], [1, 'ytw.lastHour'], [2, 'ytw.today'], [3, 'ytw.thisWeek'], [4, 'ytw.thisMonth'], [5, 'ytw.thisYear']]),
+      pick('ytw.duration', 'duration', [[0, 'ytw.anyLength'], [1, 'ytw.short4'], [3, 'ytw.mid420'], [2, 'ytw.long20']]),
+      pick('ytw.sortBy', 'sort', [[0, 'ytw.relevance'], [2, 'ytw.uploadDate'], [3, 'ytw.viewCount'], [1, 'ytw.rating']]));
+  },
+
+  // ---------- Channel ----------
+  openChannel(id, name) {
+    if (!id) return;
+    if (App.screen !== 'youtube') App.go('youtube');
+    this.show({ view: 'channel', id, name: name || '', tab: 'featured' });
+  },
+  async renderChannel(page) {
+    const my = this.seq;
+    const content = el('div', { class: 'yt-ch-content' }, this.skeleton(8));
+    const headBox = el('div', { class: 'yt-ch-head' }, el('div', { class: 'yt-ch-banner skel' }), el('div', { class: 'yt-ch-who' }, el('span', { class: 'yt-ch-avatar skel' }), el('h1', {}, page.name || '')));
+    this.fill(this.tabs(''), headBox, content);
+    const params = page.params || '';
+    let j;
+    try { j = await this.webCached('ch:' + page.id + ':' + params, 10 * 60000, 'browse', { browseId: page.id, ...(params ? { params } : {}) }); } catch { j = null; }
+    if (!this.mine(my)) return;
+    if (!j) return content.replaceChildren(this.errorBox(() => this.show(page, { back: true })));
+    const c = YTParse.channel(j);
+    page.name = c.title;
+    headBox.replaceWith(this.channelHead(c, page));
+    const keys = ['featured', 'videos', 'shorts', 'streams', 'playlists'];
+    const tabs = c.tabs.filter((tb) => keys.includes(tb.key));
+    const nav = el('div', { class: 'yt-ch-tabs', role: 'tablist' }, tabs.map((tb) => el('button', { class: 'yt-ch-tab' + (tb.key === page.tab ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(tb.key === page.tab), onclick: () => { if (tb.key !== page.tab) { page.tab = tb.key; page.params = tb.params; this.show(page, { back: true }); } } }, tb.title)));
+    content.before(nav);
+    content.replaceChildren();
+    if (page.tab === 'featured') {
+      const sh = c.shelves;
+      if (sh.length) content.append(...sh.map((s) => (s.shorts ? this.shortsShelfFrom(s.title, s.items) : this.shelf(s.title, s.items.map((x, i) => (x.kind === 'playlist' ? this.playlistCard(x, i) : this.card(x, i)))))));
+      else if (c.items.length) content.append(this.grid(c.items));
+      if (c.about) content.prepend(el('p', { class: 'yt-ch-about muted' }, c.about));
+    } else {
+      const g = page.tab === 'shorts' ? el('div', { class: 'yt-shorts-grid' }) : el('div', { class: 'yt-grid' });
+      const add = (list) => list.forEach((x, i) => g.append(x.kind === 'short' ? this.shortCard(x, i, list) : x.kind === 'playlist' ? this.playlistCard(x, i) : this.card(x, i)));
+      add(c.items);
+      content.append(g);
+      if (!c.items.length) content.append(el('div', { class: 'empty' }, t('yt.nothing')));
+      this.infinite(g, c.more, async (tok) => { const r = await this.web('browse', { continuation: tok }); add(YTParse.items(r)); return YTParse.more(r); });
+    }
+  },
+  channelHead(c, page) {
+    const sub = el('button', { class: 'btn btn-white btn-sm ytw-subscribe', type: 'button' }, t('ytw.subscribe'));
+    const paint = (on) => { sub.classList.toggle('btn-white', !on); sub.classList.toggle('btn-glass', on); sub.replaceChildren(on ? icon('i-check') : '', t(on ? 'ytw.subscribed' : 'ytw.subscribe')); };
+    let subId = null;
+    if (this.status.signedIn) this.api('subscriptions', { part: 'id', mine: 'true', forChannelId: page.id, maxResults: 1 }).then((r) => { subId = r.items?.[0]?.id || ''; paint(!!subId); }).catch(() => {});
+    sub.addEventListener('click', async () => {
+      if (!YTWatch.needEdit()) return;
+      sub.disabled = true;
+      try {
+        if (subId) { await this.edit('DELETE', 'subscriptions', { id: subId }); subId = ''; toast(t('ytw.unsubscribedFrom', { n: c.title })); }
+        else { const r = await this.edit('POST', 'subscriptions', { part: 'snippet' }, { snippet: { resourceId: { kind: 'youtube#channel', channelId: page.id } } }); subId = r?.id || 'yes'; toast(t('ytw.subscribedTo', { n: c.title })); }
+        this.cache.delete('feed'); this.cache.delete('subsList');
+      } catch (e) { this.editError(e); }
+      sub.disabled = false;
+      paint(!!subId);
+    });
+    return el('div', { class: 'yt-ch-head' },
+      c.banner ? el('div', { class: 'yt-ch-banner', style: `background-image:url("${c.banner.replace(/"/g, '%22')}")` }) : null,
+      el('div', { class: 'yt-ch-who' },
+        c.avatar ? el('img', { class: 'yt-ch-avatar', src: c.avatar, alt: '', referrerpolicy: 'no-referrer' }) : el('span', { class: 'yt-ch-avatar yt-initial' }, (c.title || '?').slice(0, 1)),
+        el('div', { class: 'yt-ch-txt' }, el('h1', {}, c.title), el('div', { class: 'muted' }, [c.handle, c.subs, c.videos].filter(Boolean).join(' · ')), sub)));
+  },
+
+  // ---------- Playlists ----------
+  /** A playlist or a mix from YouTube (anyone's), or one of your own (p.mine). */
+  openPlaylist(p) {
+    if (App.screen !== 'youtube') App.go('youtube');
+    this.show({ view: 'playlist', ...p });
+  },
+  async renderPlaylist(page) {
+    const my = this.seq;
+    const list = el('div', { class: 'yt-pl-list' }, this.skeleton(4));
+    const head = el('div', { class: 'yt-pl-head' }, el('h1', {}, page.title || ''));
+    this.fill(this.tabs(''), head, list);
+    let items = [], title = page.title || '', more = '';
+    try {
+      if (page.mine) items = await this.playlistVideos(page.id);
+      else if (page.mix || /^RD/.test(page.id)) { const r = YTParse.playlist(await this.web('next', { playlistId: page.id, ...(page.videoId ? { videoId: page.videoId } : {}) })); items = r.items; title = title || r.title; }
+      else { const r = YTParse.playlist(await this.web('browse', { browseId: 'VL' + page.id })); items = r.items; title = r.title || title; more = r.more; }
+    } catch { items = null; }
+    if (!this.mine(my)) return;
+    if (!items) return list.replaceChildren(this.errorBox(() => this.show(page, { back: true })));
+    const queue = { title, items, id: page.id };
+    head.replaceChildren(
+      items[0] ? el('span', { class: 'yt-pl-art', style: `background-image:url("${(items[0].thumb || '').replace(/"/g, '%22')}")` }) : null,
+      el('div', { class: 'yt-pl-txt' }, el('h1', {}, title), el('div', { class: 'muted' }, t('yt.videos', { n: items.length + (more ? '+' : '') })),
+        el('div', { class: 'yt-pl-btns' },
+          el('button', { class: 'btn btn-white', type: 'button', disabled: items.length ? undefined : '', onclick: () => this.play(items[0], { queue }) }, icon('i-play'), t('music.playAll')),
+          el('button', { class: 'btn btn-glass', type: 'button', disabled: items.length ? undefined : '', onclick: () => { const sh = [...items].sort(() => Math.random() - 0.5); this.play(sh[0], { queue: { ...queue, items: sh } }); } }, icon('i-shuffle'), t('ytw.shuffle')))));
+    list.replaceChildren(...items.map((v, i) => this.resultRow(v, i, { queue, n: i + 1 })));
+    if (!items.length) list.append(el('div', { class: 'empty' }, t('yt.nothing')));
+    this.infinite(list, more, async (tok) => {
+      const r = await this.web('browse', { continuation: tok });
+      const add = YTParse.items(r).filter((x) => x.kind === 'video');
+      const n = items.length;
+      items.push(...add);
+      list.append(...add.map((v, i) => this.resultRow(v, n + i, { queue, n: n + i + 1 })));
+      return YTParse.more(r);
+    });
+  },
+
+  // ---------- Subscriptions ----------
+  subsList() {
+    return this.cached('subsList', 20 * 60000, async () => {
+      const out = [];
+      let page = '';
+      for (let i = 0; i < 6; i++) {
+        const r = await this.api('subscriptions', { part: 'snippet', mine: 'true', maxResults: 50, order: 'alphabetical', ...(page ? { pageToken: page } : {}) });
+        out.push(...(r.items || []).map((s) => ({ subId: s.id, channelId: s.snippet?.resourceId?.channelId, title: s.snippet?.title || '', thumb: this.thumb(s.snippet) })));
+        page = r.nextPageToken;
+        if (!page) break;
+      }
+      return out;
+    });
+  },
+  async renderSubs() {
+    const my = this.seq;
+    if (!this.status.signedIn) return this.fill(this.tabs('subs'), this.welcome());
+    const box = el('div', { class: 'rows yt-rows' }, this.skeleton());
+    this.fill(this.tabs('subs'), box);
+    const [subs, feed] = await Promise.all([this.subsList().catch(() => null), this.feed().catch(() => null)]);
+    if (!this.mine(my)) return;
+    box.replaceChildren();
+    if (subs?.length) {
+      const strip = el('div', { class: 'yt-subs-strip' }, subs.map((s) => el('div', { class: 'yt-sub' },
+        el('button', { class: 'yt-sub-ch', type: 'button', title: s.title, onclick: () => this.openChannel(s.channelId, s.title) }, s.thumb ? el('img', { src: s.thumb, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' }) : el('span', { class: 'yt-initial' }, s.title.slice(0, 1)), el('span', {}, s.title)),
+        el('button', { class: 'yt-unsub', type: 'button', onclick: (e) => this.unsubscribe(s, e.currentTarget) }, t('ytw.unsubscribe')))));
+      box.append(el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, t('ytw.yourSubs'), el('span', { class: 'muted' }, ' ' + subs.length))), strip));
+    }
+    if (feed?.length) box.append(this.gridSection(t('ytw.latest'), feed));
+    if (!box.children.length) box.append(subs || feed ? el('div', { class: 'empty' }, t('ytw.noSubs')) : this.errorBox(() => this.show({ view: 'subs' }, { root: true })));
+  },
+  async unsubscribe(s, btn) {
+    if (!YTWatch.needEdit()) return;
+    btn.disabled = true;
+    try {
+      await this.edit('DELETE', 'subscriptions', { id: s.subId });
+      this.cache.delete('subsList'); this.cache.delete('feed');
+      btn.closest('.yt-sub').remove();
+      toast(t('ytw.unsubscribedFrom', { n: s.title }));
+    } catch (e) { btn.disabled = false; this.editError(e); }
+  },
+
+  // ---------- Library: liked videos, your playlists, history in Sahra ----------
+  async renderLibrary() {
+    const my = this.seq;
+    const box = el('div', { class: 'rows yt-rows' });
+    this.fill(this.tabs('library'), box);
+    const hist = this.ytHistory();
+    const cw = this.continueRow();
+    if (cw) box.append(cw);
+    if (hist.length) box.append(this.shelf(t('ytw.historyHere'), hist.slice(0, 30).map((h, i) => this.card({ ...this.fromHistory(h), at: 0, progress: HistoryCore.isFinished(h) ? 1 : (h.duration ? h.position / h.duration : 0) }, i))));
+    if (!this.status.signedIn) { box.append(this.welcome()); return; }
+    const sk = this.skeleton(4);
+    box.append(sk);
+    const [liked, lists] = await Promise.all([this.liked().catch(() => null), this.playlists().catch(() => null)]);
+    if (!this.mine(my)) return;
+    sk.remove();
+    if (liked?.length) box.append(this.shelf(t('yt.liked'), liked.map((v, i) => this.card(v, i)), () => this.openPlaylist({ id: 'LL', title: t('yt.liked'), mine: true })));
+    const newBtn = el('button', { class: 'yt-card yt-new-pl', type: 'button', onclick: () => this.newPlaylist() }, el('span', { class: 'yt-thumb' }, icon('i-plus', 'ic ic-xl')), el('span', { class: 'yt-title' }, t('ytw.newPlaylist')));
+    box.append(this.shelf(t('yt.playlists'), [newBtn, ...(lists || []).map((p, i) => this.playlistCard({ ...p, playlistId: p.id, mine: true }, i))]));
+  },
+  async newPlaylist(videoId) {
+    if (!YTWatch.needEdit()) return null;
+    const name = await this.promptName(t('ytw.newPlaylist'));
+    if (!name) return null;
+    try {
+      const api = this.libraryApi();
+      const id = await api.createPlaylist(name);
+      if (videoId) await api.insert(id, videoId);
+      toast(videoId ? t('ytw.savedTo', { n: name }) : t('ytw.created', { n: name }));
+      this.cache.delete('playlists');
+      if (this.page?.view === 'library') this.show({ view: 'library' }, { root: true });
+      return id;
+    } catch (e) { this.editError(e); return null; }
+  },
+  promptName(title) {
+    return new Promise((resolve) => {
+      const input = el('input', { class: 'input', maxlength: '150', placeholder: t('ytw.playlistName') });
+      const done = (v) => { box.remove(); resolve(v); };
+      const box = el('div', { class: 'yt-modal' }, el('form', { class: 'yt-modal-card glass', onsubmit: (e) => { e.preventDefault(); done(input.value.trim()); } },
+        el('h3', {}, title), input, el('small', { class: 'muted' }, t('ytw.privateNote')),
+        el('div', { class: 'yt-modal-actions' }, el('button', { class: 'btn btn-ghost', type: 'button', onclick: () => done('') }, t('common.cancel')), el('button', { class: 'btn btn-primary', type: 'submit' }, t('ytw.create')))));
+      document.body.append(box);
+      input.focus();
+    });
+  },
+  /** Save a video to one of your playlists, or to a new one. */
+  async saveTo(v, anchor) {
+    $$('.yt-save-pop').forEach((m) => m.remove());
+    const pop = el('div', { class: 'ytw-menu glass yt-save-pop' }, el('div', { class: 'ytw-menu-h' }, t('ytw.saveTo')), App.spinner());
+    (anchor.closest('.ytw-owner') || anchor.parentElement).append(pop);
+    setTimeout(() => document.addEventListener('click', function off(e) { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener('click', off); } }), 0);
+    let lists;
+    try { lists = (await this.libraryApi().playlists()).lists; } catch (e) { pop.remove(); return this.editError(e); }
+    pop.querySelector('.spinner')?.remove();
+    pop.append(
+      ...lists.map((p) => el('button', { class: 'vp-item', type: 'button', onclick: async (e) => {
+        const b = e.currentTarget;
+        b.disabled = true;
+        try { await this.libraryApi().insert(p.id, v.videoId); toast(t('ytw.savedTo', { n: p.title })); this.cache.delete('pl:' + p.id); pop.remove(); }
+        catch (err) { b.disabled = false; this.editError(err); }
+      } }, icon('i-list'), el('span', {}, p.title))),
+      el('button', { class: 'vp-item', type: 'button', onclick: () => { pop.remove(); this.newPlaylist(v.videoId); } }, icon('i-plus'), el('span', {}, t('ytw.newPlaylist'))));
+  },
+  /** A change on the account did not go through: say why in plain words. */
+  editError(e) {
+    const m = /\[(scope|quota|gone)\]/.exec(String(e?.message || e || ''));
+    const k = m ? m[1] : '';
+    if (k === 'scope') return toast(t('ytw.allowNeeded'), 6000, { label: t('ytw.allow'), onclick: () => this.signIn() });
+    if (k === 'quota') return toast(t('ytw.quota'), 6000);
+    if (k === 'gone') return toast(t('ytw.gone'), 5000);
+    if (/signed-out/.test(String(e?.message || ''))) return toast(t('ytw.signinNeeded'), 6000, { label: t('yt.signin'), onclick: () => this.signIn() });
+    toast(t('ytw.editFailed'), 5000);
+  },
+  welcome() {
+    return el('div', { class: 'yt-welcome' },
+      el('span', { class: 'stage-art', style: '--c1:#FF5A36;--c2:#D81F3C' }, icon('o-youtube', '')),
+      el('h2', {}, t('yt.welcomeTitle')),
+      el('p', { class: 'muted' }, this.ready ? t(this.android ? 'yt.welcomeSubCode' : 'yt.welcomeSub') : t('yt.notSetUp')),
+      el('div', { class: 'yt-welcome-actions' },
+        this.ready ? el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => this.signIn() }, $('#authGoogle .g-mark')?.cloneNode(true), t('yt.signinGoogle')) : null));
+  },
+
+  // ---------- Shorts: one at a time, swipe up for the next ----------
+  async renderShorts(page) {
+    const my = this.seq;
+    // Something else playing (a video, a song) waits while Shorts play.
+    if (Player.kind === 'web' && Player.adapter?.page && !Player.adapter.page.paused) Player.adapter.page.pause();
+    if (Player.kind === 'music' && Player.adapter && !Player.adapter.last?.paused) Player.adapter.toggle?.();
+    this.shorts = { list: page.list ? [...page.list] : [], at: page.at || 0, more: '', loading: false };
+    const stage = el('div', { class: 'yt-short-stage' });
+    this.fill(this.tabs('shorts'), el('div', { class: 'yt-short-wrap' }, stage, this.shortSide()), this.shortInfoBox());
+    if (!this.shorts.list.length) {
+      stage.append(App.spinner());
+      try {
+        const j = await this.web('search', { query: this.shortsQuery(), params: YTParse.searchParams({ type: 9 }) });
+        this.shorts.list = YTParse.items(j).filter((x) => x.kind === 'short');
+      } catch {}
+      if (!this.mine(my)) return;
+      if (!this.shorts.list.length) return stage.replaceChildren(this.errorBox(() => this.show({ view: 'shorts' }, { root: true })));
+    }
+    this.playShort(this.shorts.at);
+    this.shortKeys = (e) => {
+      if (this.page?.view !== 'shorts' || App.screen !== 'youtube' || e.target.closest('input, textarea')) return;
+      if (e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); this.stepShort(1); }
+      if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); this.stepShort(-1); }
+    };
+    document.addEventListener('keydown', this.shortKeys);
+    // A wheel turn or a swipe on Sahra's side of the screen too (over the video, the page itself reports it).
+    let wheelAt = 0;
+    stage.parentElement.addEventListener('wheel', (e) => { if (Date.now() - wheelAt > 700 && Math.abs(e.deltaY) > 30) { wheelAt = Date.now(); this.stepShort(e.deltaY > 0 ? 1 : -1); } }, { passive: true });
+    let y0 = null;
+    stage.parentElement.addEventListener('touchstart', (e) => { y0 = e.touches[0]?.clientY; }, { passive: true });
+    stage.parentElement.addEventListener('touchend', (e) => { const dy = (e.changedTouches[0]?.clientY ?? y0) - y0; if (y0 != null && Math.abs(dy) > 60) this.stepShort(dy < 0 ? 1 : -1); y0 = null; }, { passive: true });
+  },
+  shortSide() {
+    const b = (cls, ic, label, fn) => el('button', { class: 'yt-short-btn ' + cls, type: 'button', title: t(label), 'aria-label': t(label), onclick: fn }, icon(ic), el('span', {}, ''));
+    return el('div', { class: 'yt-short-side' },
+      b('up', 'i-chevron-down', 'ytw.prevShort', () => this.stepShort(-1)),
+      b('like', 'i-like', 'ytw.like', () => this.likeShort()),
+      b('comments', 'i-chat', 'ytw.comments', () => this.openShortComments()),
+      b('share', 'i-share', 'ytw.share', () => { const s = this.shorts.list[this.shorts.at]; if (s) navigator.clipboard?.writeText('https://www.youtube.com/shorts/' + s.videoId).then(() => toast(t('ytw.linkCopied'))); }),
+      b('down', 'i-chevron-down', 'ytw.nextShort', () => this.stepShort(1)));
+  },
+  shortInfoBox() { return el('div', { class: 'yt-short-info' }); },
+  embedUrl(id, extra = '') { return `https://www.youtube.com/embed/${encodeURIComponent(id)}?autoplay=1&playsinline=1&loop=1&playlist=${encodeURIComponent(id)}&rel=0&modestbranding=1&enablejsapi=1${extra}&origin=${encodeURIComponent(EMBED_REFERRER.replace(/\/$/, ''))}`; },
+  playShort(i) {
+    const S = this.shorts;
+    if (!S || !S.list[i]) return;
+    S.at = i;
+    if (this.page) this.page.at = i;
+    const s = S.list[i];
+    const stage = $('.yt-short-stage');
+    if (!stage) return;
+    let w = stage.querySelector('webview, sahra-webview');
+    if (!w) {
+      w = el('webview', { src: this.embedUrl(s.videoId), partition: 'persist:web', httpreferrer: EMBED_REFERRER, allowpopups: true });
+      w.addEventListener('ipc-message', (e) => { if (e.channel === 'wt-swipe') this.stepShort((e.args[0] || {}).dir > 0 ? 1 : -1); });
+      stage.replaceChildren(w);
+    } else {
+      try { w.loadURL(this.embedUrl(s.videoId), { httpReferrer: EMBED_REFERRER }); } catch {}
+    }
+    $('.yt-short-side .up').disabled = i === 0;
+    this.shortInfo(s);
+    // The next Shorts come from YouTube's own row after this one; fetch more before the end.
+    if (S.list.length - i < 4 && !S.loading) this.moreShorts();
+  },
+  stepShort(d) {
+    const S = this.shorts;
+    if (!S) return;
+    const now = Date.now();
+    if (now - (S.stepAt || 0) < 350) return;
+    S.stepAt = now;
+    const n = S.at + d;
+    if (n < 0) return;
+    if (n >= S.list.length) { if (!S.loading) this.moreShorts().then(() => this.playShort(Math.min(n, S.list.length - 1))); return; }
+    const stage = $('.yt-short-stage');
+    stage?.classList.remove('next', 'prev'); void stage?.offsetWidth; stage?.classList.add(d > 0 ? 'next' : 'prev');
+    this.playShort(n);
+  },
+  async moreShorts() {
+    const S = this.shorts;
+    if (!S || S.loading) return;
+    S.loading = true;
+    try {
+      const last = S.list[S.list.length - 1];
+      const body = S.more ? { continuation: S.more } : last?.seq ? { sequenceParams: last.seq } : null;
+      if (body) {
+        const r = YTParse.shortsSequence(await this.web('reel/reel_watch_sequence', body));
+        const have = new Set(S.list.map((x) => x.videoId));
+        S.list.push(...r.items.filter((x) => !have.has(x.videoId)));
+        S.more = r.more;
+      }
+    } catch {}
+    S.loading = false;
+  },
+  async shortInfo(s) {
+    const box = $('.yt-short-info');
+    if (!box) return;
+    box.replaceChildren(el('b', { class: 'yt-short-title' }, s.title || ''));
+    const side = $('.yt-short-side');
+    side.querySelector('.like span').textContent = '';
+    side.querySelector('.comments span').textContent = '';
+    side.querySelector('.like').setAttribute('aria-pressed', 'false');
+    let d;
+    try { d = YTParse.watch(await this.webCached('next:' + s.videoId, 30 * 60000, 'next', { videoId: s.videoId })); } catch { return; }
+    if (this.shorts?.list[this.shorts.at] !== s) return;
+    s.watch = d;
+    const c = d.channel || {};
+    box.replaceChildren(
+      el('button', { class: 'ytw-ch', type: 'button', onclick: () => this.openChannel(c.id, c.name) }, c.thumb ? el('img', { class: 'ytw-avatar sm', src: c.thumb, alt: '', referrerpolicy: 'no-referrer' }) : null, el('b', {}, c.name || '')),
+      el('span', { class: 'yt-short-title' }, d.title || s.title || ''),
+      el('small', { class: 'muted' }, [d.views, d.ago].filter(Boolean).join(' · ')));
+    side.querySelector('.like span').textContent = d.likes || '';
+    side.querySelector('.comments span').textContent = d.commentsCount || '';
+    if (this.status.signedIn) this.api('videos/getRating', { id: s.videoId }).then((r) => { if (this.shorts?.list[this.shorts.at] === s) { s.rating = r.items?.[0]?.rating; this.paintShortLike(s); } }).catch(() => {});
+  },
+  paintShortLike(s) {
+    const b = $('.yt-short-side .like');
+    if (!b) return;
+    b.setAttribute('aria-pressed', String(s.rating === 'like'));
+    b.querySelector('use').setAttribute('href', s.rating === 'like' ? '#i-like-fill' : '#i-like');
+  },
+  async likeShort() {
+    const s = this.shorts?.list[this.shorts.at];
+    if (!s || !YTWatch.needEdit()) return;
+    const was = s.rating;
+    s.rating = was === 'like' ? 'none' : 'like';
+    this.paintShortLike(s);
+    try { await this.edit('POST', 'videos/rate', { id: s.videoId, rating: s.rating }); } catch (e) { s.rating = was; this.paintShortLike(s); this.editError(e); }
+  },
+  /** A Short's comments, in a panel beside it (below it on a phone). */
+  async openShortComments() {
+    const s = this.shorts?.list[this.shorts.at];
+    if (!s) return;
+    let panel = $('.yt-short-comments');
+    if (panel) { panel.remove(); return; }
+    panel = el('div', { class: 'yt-short-comments glass' }, el('div', { class: 'ytw-c-head' }, el('h3', {}, t('ytw.comments')), el('button', { class: 'back', type: 'button', 'aria-label': t('common.cancel'), onclick: () => panel.remove() }, icon('i-x'))), el('div', { class: 'ytw-c-list' }, App.spinner()));
+    $('.yt-short-wrap').append(panel);
+    if (!s.watch) { try { s.watch = YTParse.watch(await this.web('next', { videoId: s.videoId })); } catch {} }
+    const tok = s.watch?.commentsToken;
+    const list = panel.querySelector('.ytw-c-list');
+    if (!tok) return list.replaceChildren(el('p', { class: 'muted' }, t('ytw.commentsOff')));
+    let c;
+    try { c = YTParse.comments(await this.web('next', { continuation: tok })); } catch { c = null; }
+    list.replaceChildren(...(c?.items || []).map((x) => YTWatch.comment(x)));
+    if (!c?.items.length) list.append(el('p', { class: 'muted' }, c ? t('ytw.noComments') : t('yt.loadError')));
+  },
+  stopShorts() {
+    document.removeEventListener('keydown', this.shortKeys || (() => {}));
+    $$('.yt-short-stage webview, .yt-short-stage sahra-webview').forEach((w) => w.remove());
+    this.shorts = null;
+  },
+  openShort(s, list) {
+    const all = list && list.length ? list.filter((x) => x.kind === 'short') : [s];
+    const at = Math.max(0, all.findIndex((x) => x.videoId === s.videoId));
+    if (App.screen !== 'youtube') App.go('youtube');
+    this.show({ view: 'shorts', list: all, at });
+  },
+
+  // ---------- Building blocks ----------
+  shelf(title, cards, onAll, cls = '') {
+    if (!cards.length) return null;
+    const strip = el('div', { class: 'strip' }, cards);
+    const scroll = (d) => strip.scrollBy({ left: (document.dir === 'rtl' ? -d : d) * strip.clientWidth * 0.85, behavior: 'smooth' });
+    return el('section', { class: 'row ' + cls },
+      el('div', { class: 'row-head' }, el('h3', {}, title),
+        onAll ? el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: onAll }, t('iptv.seeAll')) : null,
+        el('div', { class: 'row-nav' },
+          el('button', { type: 'button', 'aria-label': 'Scroll back', onclick: () => scroll(-1) }, icon('i-back')),
+          el('button', { type: 'button', 'aria-label': 'Scroll forward', onclick: () => scroll(1) }, icon('i-chevron')))),
+      strip);
+  },
+  grid(list) { return el('div', { class: 'yt-grid' }, list.map((x, i) => (x.kind === 'playlist' ? this.playlistCard(x, i) : x.kind === 'short' ? this.shortCard(x, i, list) : this.card(x, i)))); },
+  gridSection(title, list) { return el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, title)), this.grid(list)); },
+  /** Load the next part of a list when its end comes into view. */
+  infinite(box, token, fetchMore) {
+    if (!token) return;
+    const my = this.seq;
+    const sentinel = el('div', { class: 'yt-sentinel' }, App.spinner());
+    box.after(sentinel);
+    let tok = token, busy = false;
+    const io = new IntersectionObserver(async (es) => {
+      if (!es.some((e) => e.isIntersecting) || busy) return;
+      if (!this.mine(my) || !sentinel.isConnected) return io.disconnect();
+      busy = true;
+      try { tok = await fetchMore(tok); } catch { tok = ''; }
+      busy = false;
+      if (!tok || !this.mine(my)) { io.disconnect(); sentinel.remove(); }
+    }, { root: this.body(), rootMargin: '600px' });
+    io.observe(sentinel);
+  },
+  card(v, i) {
+    const img = (v.thumb || '').replace(/"/g, '%22');
+    const meta = [v.channel, v.views, v.when || (v.published ? this.ago(v.published) : '')].filter(Boolean).join(' · ');
+    const c = el('div', { class: 'yt-card', style: `--i:${Math.min(i, 12)}` },
+      el('button', { class: 'yt-card-hit', type: 'button', title: v.title, onclick: () => this.play(v, { at: v.at }) },
+        el('span', { class: 'yt-thumb', style: img ? `background-image:url("${img}")` : '' },
+          v.duration ? el('span', { class: 'yt-dur num' }, v.duration) : v.live ? el('span', { class: 'badge badge-live' }, t('ytw.live')) : null,
+          v.progress ? el('span', { class: 'yt-progress' }, el('i', { style: `width:${Math.round(v.progress * 100)}%` })) : null,
+          el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
+        el('span', { class: 'yt-title' }, v.title)),
+      el('div', { class: 'yt-card-meta' },
+        v.channelThumb ? el('img', { class: 'ytw-avatar xs', src: v.channelThumb, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' }) : null,
+        v.channelId ? el('button', { class: 'yt-meta yt-meta-link', type: 'button', onclick: () => this.openChannel(v.channelId, v.channel) }, meta) : el('span', { class: 'yt-meta' }, meta)));
+    return c;
+  },
+  playlistCard(p, i) {
+    const img = (p.thumb || '').replace(/"/g, '%22');
+    const id = p.playlistId || p.id;
+    return el('button', { class: 'yt-card yt-pl', type: 'button', title: p.title, style: `--i:${Math.min(i, 12)}`, onclick: () => this.openPlaylist({ id, title: p.title, videoId: p.videoId, mix: p.mix, mine: p.mine }) },
+      el('span', { class: 'yt-thumb', style: img ? `background-image:url("${img}")` : '' },
+        el('span', { class: 'yt-count' }, icon(p.mix ? 'i-radio' : 'i-list'), String(p.count || (p.mine ? t('yt.videos', { n: p.count }) : '')))),
+      el('span', { class: 'yt-title' }, p.title),
+      el('span', { class: 'yt-meta' }, p.channel || (p.mine ? t('ytw.private') : '')));
+  },
+  shortCard(s, i, list) {
+    const img = (s.thumb || '').replace(/"/g, '%22');
+    return el('button', { class: 'yt-short-card', type: 'button', title: s.title, style: `--i:${Math.min(i, 12)}`, onclick: () => this.openShort(s, list) },
+      el('span', { class: 'yt-short-th', style: img ? `background-image:url("${img}")` : '' }),
+      el('span', { class: 'yt-title' }, s.title),
+      s.views ? el('span', { class: 'yt-meta' }, s.views) : null);
+  },
+  /** A row as in YouTube's search: the picture on one side, the title, channel, views and a line of the
+   *  description on the other. queue: the playlist it is part of. */
+  resultRow(v, i, { queue, n } = {}) {
+    const img = (v.thumb || '').replace(/"/g, '%22');
+    const isList = v.kind === 'playlist', isShort = v.kind === 'short';
+    const open = () => (isList ? this.openPlaylist({ id: v.playlistId, title: v.title, videoId: v.videoId, mix: v.mix }) : isShort ? this.openShort(v, [v]) : this.play(v, { queue }));
+    return el('div', { class: 'yt-res' + (isShort ? ' short' : ''), style: `--i:${Math.min(i, 12)}` },
+      n ? el('span', { class: 'yt-res-n muted num' }, String(n)) : null,
+      el('button', { class: 'yt-res-th', type: 'button', onclick: open, style: img ? `background-image:url("${img}")` : '', 'aria-label': v.title },
+        isList ? el('span', { class: 'yt-count' }, icon(v.mix ? 'i-radio' : 'i-list'), v.count || '') : v.duration ? el('span', { class: 'yt-dur num' }, v.duration) : v.live ? el('span', { class: 'badge badge-live' }, t('ytw.live')) : isShort ? el('span', { class: 'yt-dur' }, t('ytw.short')) : null),
+      el('div', { class: 'yt-res-txt' },
+        el('button', { class: 'yt-res-t', type: 'button', onclick: open }, v.title),
+        el('small', { class: 'muted' }, [v.views, v.when].filter(Boolean).join(' · ')),
+        v.channel ? el('button', { class: 'yt-res-ch muted', type: 'button', onclick: () => v.channelId && this.openChannel(v.channelId, v.channel) }, v.channelThumb ? el('img', { class: 'ytw-avatar xs', src: v.channelThumb, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' }) : null, el('span', {}, v.channel)) : null),
+      !isList && !isShort ? el('button', { class: 'yt-res-more', type: 'button', title: t('ytw.save'), 'aria-label': t('ytw.save'), onclick: (e) => { if (YTWatch.needEdit()) this.saveTo(v, e.currentTarget); } }, icon('i-playlist-add')) : null);
+  },
+  channelRow(c) {
+    return el('div', { class: 'yt-res yt-res-channel' },
+      el('button', { class: 'yt-res-th round', type: 'button', onclick: () => this.openChannel(c.channelId, c.title) }, c.thumb ? el('img', { src: c.thumb, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' }) : el('span', { class: 'yt-initial' }, (c.title || '?').slice(0, 1))),
+      el('div', { class: 'yt-res-txt' },
+        el('button', { class: 'yt-res-t', type: 'button', onclick: () => this.openChannel(c.channelId, c.title) }, c.title),
+        el('small', { class: 'muted' }, [c.handle, c.subs].filter(Boolean).join(' · ')),
+        c.about ? el('small', { class: 'muted yt-res-about' }, c.about) : null),
+      el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => this.openChannel(c.channelId, c.title) }, t('ytw.viewChannel')));
+  },
+  /** The account changed (sign-in, switch, sign-out): a page that shows the account's things is drawn again. */
+  redraw() { if (this.page && ['home', 'subs', 'library'].includes(this.page.view)) this.show({ view: this.page.view }, { root: !this.pages.length, back: !!this.pages.length }); },
+});

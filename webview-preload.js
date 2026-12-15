@@ -595,4 +595,60 @@ if (STREAM_SITE.test(location.hostname)) {
     document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start, { once: true }) : start();
   }).catch(() => {});
 }
+
+// ---------- YouTube's embedded player (Sahra's YouTube video page and Shorts) ----------
+// Speed, quality and captions through the player's own functions, and a swipe or a wheel turn over a Short
+// for the next or previous one. Only on youtube.com/embed pages.
+if (TOP && /(^|\.)youtube(-nocookie)?\.com$/i.test(location.hostname) && /^\/embed\//.test(location.pathname)) {
+  const ytOp = (op, val) => webFrame.executeJavaScript(`(${sahraYtOp})(${JSON.stringify(op)}, ${JSON.stringify(val ?? null)})`).catch(() => null);
+  ipcRenderer.on('yt-do', async (_e, { op, val } = {}) => {
+    const r = await ytOp(op, val);
+    if (op === 'cc' || op === 'quality') { await new Promise((ok) => setTimeout(ok, 700)); ipcRenderer.sendToHost('wt-yt', await ytOp('info')); }
+    else ipcRenderer.sendToHost('wt-yt', r);
+  });
+  sahraSwipes((dir) => ipcRenderer.sendToHost('wt-swipe', { dir }));
+}
 } // not a robot-check frame
+/** Runs in the embed page itself (its own world): reads and sets the player's speed, quality and captions. */
+function sahraYtOp(op, val) {
+  const p = document.getElementById('movie_player');
+  if (!p || typeof p.getPlayerState !== 'function') return null;
+  try {
+    if (op === 'rate') p.setPlaybackRate(Number(val) || 1);
+    if (op === 'quality' && val) { p.setPlaybackQualityRange(val, val); try { p.setPlaybackQuality(val); } catch (e) {} }
+    if (op === 'cc') {
+      if (val === 'off') { p.setOption('captions', 'track', {}); try { p.unloadModule('captions'); } catch (e) {} }
+      else if (val) { p.loadModule('captions'); p.setOption('captions', 'track', { languageCode: val }); }
+    }
+    if (op === 'ccload') { p.loadModule('captions'); }
+  } catch (e) {}
+  const opt = (a, b) => { try { return p.getOption(a, b); } catch (e) { return null; } };
+  const tl = opt('captions', 'tracklist') || [];
+  const cur = opt('captions', 'track') || {};
+  return {
+    rate: p.getPlaybackRate ? p.getPlaybackRate() : 1,
+    rates: p.getAvailablePlaybackRates ? p.getAvailablePlaybackRates() : [],
+    quality: p.getPlaybackQuality ? p.getPlaybackQuality() : '',
+    qualities: p.getAvailableQualityLevels ? p.getAvailableQualityLevels() : [],
+    tracks: tl.map((t) => ({ code: t.languageCode, name: t.displayName || t.languageName || t.languageCode, auto: t.kind === 'asr' })),
+    cc: cur.languageCode || '',
+  };
+}
+/** A swipe up or down (finger) or a wheel turn over the page: dir 1 is the next Short, -1 the one before. */
+function sahraSwipes(send) {
+  let y0 = null, t0 = 0, wheelAt = 0, acc = 0;
+  addEventListener('touchstart', (e) => { if (e.touches.length === 1) { y0 = e.touches[0].clientY; t0 = Date.now(); } }, { capture: true, passive: true });
+  addEventListener('touchend', (e) => {
+    if (y0 == null) return;
+    const dy = (e.changedTouches[0] || {}).clientY - y0;
+    y0 = null;
+    if (Math.abs(dy) > 60 && Date.now() - t0 < 900) send(dy < 0 ? 1 : -1);
+  }, { capture: true, passive: true });
+  addEventListener('wheel', (e) => {
+    const now = Date.now();
+    if (now - wheelAt > 700) acc = 0;
+    acc += e.deltaY;
+    if (Math.abs(acc) > 60 && now - wheelAt > 700) { wheelAt = now; send(acc > 0 ? 1 : -1); acc = 0; }
+  }, { capture: true, passive: true });
+}
+

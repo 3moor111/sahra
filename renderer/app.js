@@ -344,6 +344,8 @@ const App = {
   back({ instant } = {}) {
     // In Music, Back steps through the music pages (a playlist, an album, search) before it leaves Music.
     if (this.screen === 'music' && typeof Music !== 'undefined' && Music.back()) return;
+    // In YouTube, Back steps back through its pages (a channel, search, Shorts) before it leaves YouTube.
+    if (this.screen === 'youtube' && YouTube.back()) return;
     // A video played from a page with "Play video only": Back returns to that page.
     if (this.screen === 'player' && this.isFoundPlayback()) return this.stop();
     // Leaving a film, an episode, a channel or a page with Back (Escape, the phone's Back) stops it, the same as the
@@ -360,7 +362,7 @@ const App = {
     if (name === 'iptv' && !this.tvRendered) this.setTab(this.tab);
     if (name === 'streaming') { this.renderStreaming(); this.loadStreamLogins(); }
     if (name === 'music') Music.enter();
-    if (name === 'youtube') YouTube.enter();
+    if (name === 'youtube') YouTube.enter(); else YouTube.leave?.();
     if (name === 'screen') this.loadScreenSources();
     if (name === 'playlists') this.renderAccounts();
     if (name === 'settings') this.renderSettings();
@@ -385,7 +387,7 @@ const App = {
     document.addEventListener('click', (e) => {
       const g = e.target.closest('[data-go]');
       if (g) this.go(g.dataset.go);
-      if (e.target.closest('[data-home]')) this.go('menu', { replace: true });
+      if (e.target.closest('[data-home]') && !(this.screen === 'youtube' && YouTube.back())) this.go('menu', { replace: true });
     });
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
