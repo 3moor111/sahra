@@ -39,7 +39,7 @@ for (const [tag, width, height, android] of sizes) {
     const s = (App.picks || []).find((p) => p.id === 'singer');
     if (!s) return { picks: (App.picks || []).map((p) => p.id) };
     const turns = [];
-    for (let k = 0; k < 6; k++) { const p = await s.pic().catch((e) => 'ERR ' + e); turns.push({ title: s.title, pic: p && typeof p === 'object' ? { mode: p.mode, ar: p.ar, url: (p.url || '').slice(0, 110), tiles: p.tiles?.length } : p }); s.rotate?.(); }
+    for (let k = 0; k < 6; k++) { const p = await s.pic().catch((e) => 'ERR ' + e); turns.push({ title: s.title, size: p && p.url ? await Home.size(p.url) : null, pic: p && typeof p === 'object' ? { mode: p.mode, ar: p.ar, url: (p.url || '').slice(0, 110), tiles: p.tiles?.length } : p }); s.rotate?.(); }
     return { picks: (App.picks || []).map((p) => p.id), turns };
   });
   note('SINGER', tag, r);

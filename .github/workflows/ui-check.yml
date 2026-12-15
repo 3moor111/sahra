@@ -32,6 +32,6 @@ jobs:
         run: |
           for url in https://demo.turnstile.workers.dev/ https://shahedpro.com/; do
             for v in session fallback fallback-noch default; do
-              timeout 150 npx electron .github/ui-check/cf-probe.js $v "$url" 25 || echo "CF $v $url exit $?"
+              npx electron .github/ui-check/cf-probe.js $v "$url" 25 || echo "CF $v $url exit $?"
             done
           done
