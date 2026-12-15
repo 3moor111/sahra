@@ -6,6 +6,8 @@ const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', head
 const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
 const p = await ctx.newPage();
 p.on('console', (m) => { if (/turnstile|cloudflare|error/i.test(m.text())) log('console', m.text().slice(0, 300)); });
+p.on('requestfailed', (r) => log('reqerr', r.failure()?.errorText, r.url().slice(0, 140)));
+p.on('response', (r) => { if (/challenges\.cloudflare/.test(r.url()) && !/\.(js|css|png|svg)/.test(r.url())) log('req', r.status(), r.url().slice(0, 140)); });
 ctx.on('page', (np) => log('popup', np.url()));
 p.on('framenavigated', (f) => log('nav', f === p.mainFrame() ? 'main' : 'sub', f.url().slice(0, 140)));
 await p.goto(url, { waitUntil: 'domcontentloaded' }).catch((e) => log('goto', String(e)));

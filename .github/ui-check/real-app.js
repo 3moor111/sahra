@@ -3,6 +3,7 @@
 const path = require('path');
 const V = process.env.V || 'app', URL_ = process.env.URL, SECS = +(process.env.SECS || 60);
 const { app, session, BrowserWindow, webContents } = require('electron');
+const within = (p, ms, d) => Promise.race([p, new Promise((r) => setTimeout(() => r(d), ms))]);
 const log = (...a) => console.log(`RA ${V}`, ...a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))));
 process.on('uncaughtException', (e) => log('crash', String(e.stack || e)));
 const major = process.versions.chrome.split('.')[0];
@@ -26,8 +27,6 @@ app.on('web-contents-created', (_e, wc) => {
 require('../../main.js');
 app.whenReady().then(async () => {
   const ses = session.fromPartition('persist:web');
-  if (/linuxua/.test(V)) ses.setUserAgent(LINUX_UA);
-  if (/electronua/.test(V)) ses.setUserAgent(app.userAgentFallback.replace(/ Sahra\/[^ ]+/, ''));
   ses.webRequest.onCompleted((d) => { if (/cloudflare|challenge|turnstile|moshahda/.test(d.url) || d.statusCode >= 400) log('req', d.statusCode, d.resourceType, d.url.slice(0, 140)); });
   ses.webRequest.onErrorOccurred((d) => { if (!/ERR_ABORTED/.test(d.error) || /cloudflare|challenge/.test(d.url)) log('reqerr', d.error, d.url.slice(0, 140)); });
   if (/noadblock/.test(V)) setTimeout(() => { ses.webRequest.onBeforeRequest(null); ses.webRequest.onHeadersReceived(null); log('adblock off'); }, 8000);
@@ -35,24 +34,32 @@ app.whenReady().then(async () => {
   if (!w) { log('no window'); return app.exit(1); }
   if (w.webContents.isLoading()) await new Promise((r) => w.webContents.once('did-finish-load', r));
   await new Promise((r) => setTimeout(r, 12000));
+  if (/linuxua/.test(V)) ses.setUserAgent(LINUX_UA);
+  if (/electronua/.test(V)) ses.setUserAgent(app.userAgentFallback);
   log('ua', ses.getUserAgent());
-  await w.webContents.executeJavaScript(`App.openLink(${JSON.stringify(URL_)}); 'ok'`).then((r) => log('opened', r)).catch((e) => log('open failed', String(e)));
+  if (/plainwin/.test(V)) {
+    const pw = new BrowserWindow({ width: 1200, height: 800, show: true, webPreferences: { partition: 'persist:web', sandbox: true, contextIsolation: true } });
+    pw.loadURL(URL_);
+  }
+  if (!/plainwin/.test(V)) await w.webContents.executeJavaScript(`App.openLink(${JSON.stringify(URL_)}); 'ok'`).then((r) => log('opened', r)).catch((e) => log('open failed', String(e)));
   const t0 = Date.now(); let shot = 0;
   while (Date.now() - t0 < SECS * 1000) {
     await new Promise((r) => setTimeout(r, 5000));
-    const wv = webContents.getAllWebContents().filter((x) => x.getType() === 'webview' && !x.isDestroyed());
+    const wv = webContents.getAllWebContents().filter((x) => (x.getType() === 'webview' || (/plainwin/.test(V) && x.getType() === 'window' && !/^file:/.test(x.getURL()))) && !x.isDestroyed());
     for (const wc of wv) {
-      const info = await wc.executeJavaScript(`({ url: location.href, title: document.title, text: (document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').slice(0, 220),
+      const info = await within(wc.executeJavaScript(`({ url: location.href, title: document.title, text: (document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').slice(0, 220),
         token: ((document.querySelector('[name="cf-turnstile-response"]') || {}).value || '').length,
-        chrome: typeof window.chrome, frames: [...document.querySelectorAll('iframe')].map((f) => f.src.slice(0, 70) + ' ' + f.offsetWidth + 'x' + f.offsetHeight) })`).catch((e) => ({ err: String(e) }));
+        chrome: typeof window.chrome, frames: [...document.querySelectorAll('iframe')].map((f) => f.src.slice(0, 70) + ' ' + f.offsetWidth + 'x' + f.offsetHeight) })`).catch((e) => ({ err: String(e) })), 4000, { err: 'timeout' });
       const cf = [];
       for (const f of wc.mainFrame.framesInSubtree) {
         if (!/challenges\.cloudflare\.com/.test(f.url)) continue;
-        cf.push(await f.executeJavaScript('(document.body ? document.body.innerText : "").replace(/\\s+/g," ").slice(0,120)').catch((e) => 'x ' + String(e).slice(0, 60)));
+        cf.push(await within(f.executeJavaScript('(document.body ? document.body.innerText : "").replace(/\\s+/g," ").slice(0,120)').catch((e) => 'x ' + String(e).slice(0, 60)), 3000, 'timeout'));
       }
       log('t' + Math.round((Date.now() - t0) / 1000), info, cf.length ? { cf } : '');
       if (shot++ % 3 === 2 || Date.now() - t0 >= SECS * 1000 - 5000) {
-        const img = (await wc.capturePage()).resize({ width: 640 }).toJPEG(50).toString('base64');
+        const cap = await within(wc.capturePage(), 5000, null);
+        if (!cap) { log('no capture'); continue; }
+        const img = cap.resize({ width: 640 }).toJPEG(50).toString('base64');
         const name = `ra-${V}-${String(shot).padStart(2, '0')}`;
         for (let i = 0; i < img.length; i += 3000) console.log(`IMG ${name} ${String(i / 3000).padStart(4, '0')} ${img.slice(i, i + 3000)}`);
       }
