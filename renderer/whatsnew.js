@@ -10,6 +10,12 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.0.7': {
+      items: [
+        { a: 'signed', ar: ['التحقق بقى يعدّي', 'لما موقع يطلب "أنا مش روبوت" من Cloudflare، سهرة بتفتح الصفحة تاني بطريقة الفحص بيقبلها، فالخانة بتعدّي بدل ما تفضل تلف.'], en: ['The robot check goes through', 'When a site shows Cloudflare\'s "I\'m not a robot" check, Sahra loads the page again in a way the check accepts, so it passes instead of spinning.'] },
+        { a: 'eps', ar: ['من غير رسالة عالقة', 'رسالة "الفيديو مش بيحمّل" مبقتش بتفضل ظاهرة لما ترجع لورا في الحلقة، وبتختفي أول ما الصورة تتحرك.'], en: ['No stuck message', 'The "video is not loading" note no longer stays after you jump back in an episode, and it goes away once the picture moves.'] },
+      ],
+    },
     '1.0.6': {
       items: [
         { a: 'tiles', ar: ['ويدجت على الموبايل', 'على أندرويد تقدر تحط على الشاشة الرئيسية ويدجت "أكمل المشاهدة" وويدجت للأغنية الشغالة، وتصغرهم لحد سطر واحد.'], en: ['Widgets on your phone', 'On Android you can put a Continue watching widget and a Now playing widget on the home screen, and shrink them down to one line.'] },
