@@ -31,10 +31,10 @@ jobs:
       - name: Probe Cloudflare checks in a Sahra-like webview
         shell: bash
         run: |
-          node node_modules/electron/install.js; cat node_modules/electron/path.txt; echo
+          node node_modules/electron/install.js; cat node_modules/electron/path.txt; echo; node_modules/electron/dist/electron.exe --version; echo "version exit $?"
           for url in https://demo.turnstile.workers.dev/ https://shahedpro.com/; do
             for v in session fallback fallback-noch default; do
-              node node_modules/electron/cli.js .github/ui-check/cf-probe.js $v "$url" 25 2>&1 || echo "CF $v $url exit $?"
+              ELECTRON_ENABLE_LOGGING=1 node_modules/electron/dist/electron.exe .github/ui-check/cf-probe.js $v "$url" 25 2>&1 | grep -v "^IMG" | head -5 || true; ELECTRON_ENABLE_LOGGING=1 node node_modules/electron/cli.js .github/ui-check/cf-probe.js $v "$url" 25 2>&1 || echo "CF $v $url exit $?"
             done
           done
   android:
@@ -57,7 +57,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon -q
-      - run: npm i --no-save --ignore-scripts playwright-core@1.49.1
+      - run: pip install pillow
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
