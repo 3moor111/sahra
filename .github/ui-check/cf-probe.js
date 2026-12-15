@@ -1,8 +1,12 @@
 // Temporary (removed before merge): does Cloudflare's "I'm not a robot" check pass in a Sahra-like <webview>?
 // Run: npx electron .github/ui-check/cf-probe.js <variant> <url> <seconds>
-const { app, BrowserWindow, session } = require('electron');
 const fs = require('fs'), os = require('os'), path = require('path');
-const [variant = 'session', url = 'https://demo.turnstile.workers.dev/', secs = '25'] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const OUT = path.resolve('cf-out.txt');
+const _log = console.log; console.log = (...a) => { try { fs.appendFileSync(OUT, a.join(' ') + '\n'); } catch {} _log(...a); };
+console.log('CF start', process.argv.join(' '));
+process.on('uncaughtException', (e) => { console.log('CF crash', String(e.stack || e)); process.exit(3); });
+const { app, BrowserWindow, session } = require('electron');
+const [variant = 'session', url = 'https://demo.turnstile.workers.dev/', secs = '25'] = process.argv.slice(1).filter((a) => !/cf-probe\.js$/.test(a) && !/electron(\.exe)?$/i.test(a)).filter((a) => !a.startsWith('--'));
 const major = process.versions.chrome.split('.')[0];
 const UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
 const log = (...a) => console.log(`CF ${variant} ${new URL(url).hostname}`, ...a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))));

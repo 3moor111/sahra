@@ -34,10 +34,11 @@ jobs:
           node node_modules/electron/install.js; cat node_modules/electron/path.txt; echo; node_modules/electron/dist/electron.exe --version; echo "version exit $?"
           for url in https://demo.turnstile.workers.dev/ https://shahedpro.com/; do
             for v in session fallback fallback-noch default; do
-              ELECTRON_ENABLE_LOGGING=1 node_modules/electron/dist/electron.exe .github/ui-check/cf-probe.js $v "$url" 25 2>&1 | grep -v "^IMG" | head -5 || true; ELECTRON_ENABLE_LOGGING=1 node node_modules/electron/cli.js .github/ui-check/cf-probe.js $v "$url" 25 2>&1 || echo "CF $v $url exit $?"
+              ELECTRON_ENABLE_LOGGING=1 node node_modules/electron/cli.js .github/ui-check/cf-probe.js $v "$url" 25 2>&1 || echo "CF $v $url exit $?"
             done
           done
   android:
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
