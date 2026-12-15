@@ -198,6 +198,7 @@ const YouTube = {
     if (sig === this.accountSig) return this.renderAccount();
     this.accountSig = sig;
     this.renderAccount();
+    if (typeof CarLib !== 'undefined') CarLib.loadAccount(true); // the car's Liked and Playlists follow the account
     this.renderHome();
     if (typeof Music !== 'undefined') { Music.rendered = false; if (App.screen === 'music') Music.renderView('home'); }
   },

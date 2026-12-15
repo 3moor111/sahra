@@ -98,10 +98,17 @@ class MediaAdapter {
     });
     if (!live && !file) this.watchStalls(v);
     this.controls = new VideoControls(stage, v, { live, hls: this.hls, full });
-    // A channel that never sends video: say so instead of leaving a black screen.
+    // A channel or video that never sends a picture: say so instead of leaving a black screen. Only when
+    // nothing has played yet (a jump back or forward that waits a moment is not "offline"), and the note
+    // goes away as soon as the picture moves.
+    let played = false, note = null;
+    const moving = () => { if (v.readyState >= 3) { played = true; if (note) { note.remove(); note = null; } } };
+    v.addEventListener('playing', moving);
+    v.addEventListener('timeupdate', moving);
     this.stallTimer = setTimeout(() => {
-      if (v.readyState < 2 && v.isConnected) {
-        stage.append(el('div', { class: 'overlay-msg' }, live ? 'This channel is not responding right now. Try another one.' : 'This video is not loading. It may be offline at your provider.'));
+      if (!played && v.readyState < 2 && v.isConnected) {
+        note = el('div', { class: 'overlay-msg' }, live ? 'This channel is not responding right now. Try another one.' : 'This video is not loading. It may be offline at your provider.');
+        stage.append(note);
       }
     }, 15000);
 
@@ -1923,11 +1930,38 @@ const CarLib = {
   sentJson: '',
   lists: {}, // the page's own lists by the car's key, to play a tapped song inside its list
   home: { picks: null, top: [], at: 0 },
+  // What the Google sign-in brings from YouTube Music (liked songs, your playlists with their songs),
+  // shown in the car beside Sahra's own library, as the app's Library screen does.
+  account: { liked: [], playlists: [], at: 0, loading: false },
   api() { return window.sahra?.car || null; },
   start() {
     if (!this.api()) return;
     MusicNotify.bind(); // the car's taps are heard even before the first song
     this.schedule(1500);
+    setTimeout(() => this.loadAccount(), 4000);
+  },
+  /** Read the signed-in account's liked songs and playlists (each playlist's songs too), then send the
+   * car's library again. Again after a sign-in or switch (force), and at most every 20 minutes otherwise. */
+  async loadAccount(force = false) {
+    if (!this.api() || typeof YouTube === 'undefined') return;
+    if (this.account.loading || (!force && Date.now() - this.account.at < 20 * 60000)) return;
+    this.account.loading = true;
+    this.account.at = Date.now();
+    try {
+      const st = YouTube.status && 'signedIn' in YouTube.status ? YouTube.status : await YouTube.loadStatus().catch(() => ({ signedIn: false }));
+      if (!st.signedIn) { this.account.liked = []; this.account.playlists = []; return; }
+      const [liked, lists] = await Promise.all([YouTube.likedSongs().catch(() => []), YouTube.musicPlaylists().catch(() => [])]);
+      this.account.liked = liked;
+      const playlists = [];
+      for (const it of (lists || []).slice(0, 25)) {
+        const songs = await Music.collectionSongs(it).catch(() => []);
+        if (songs.length) playlists.push({ id: 'yt-' + it.playlistId, name: it.title, songs });
+      }
+      this.account.playlists = playlists;
+    } catch {} finally {
+      this.account.loading = false;
+      this.schedule(500);
+    }
   },
   /** The library changed (a like, a playlist, a song played): send it again soon, once. */
   schedule(ms = 3000) {
@@ -1959,8 +1993,12 @@ const CarLib = {
     if (this.home.picks) home.push({ key: 'picks', title: this.home.picks.title, songs: this.songs(this.home.picks.songs, 20) });
     if (this.home.top.length) home.push({ key: 'top', title: t('music.topEgypt'), songs: this.songs(this.home.top, 20) });
     if (!home.length && hist.length) home.push({ key: 'again', title: t('music.listenAgain'), songs: hist.slice(0, 12) });
-    const liked = this.songs(lib.liked, 300);
-    const playlists = lib.playlists.slice(0, 40).map((p) => ({ id: p.id, name: p.name, songs: this.songs(p.songs, 150) })).filter((p) => p.songs.length);
+    // Liked: Sahra's own likes first, then the ones from YouTube Music (each song once, none you disliked).
+    const likedAll = [...lib.liked];
+    const seen = new Set(likedAll.map((x) => x.videoId));
+    for (const x of this.account.liked) if (x?.videoId && !seen.has(x.videoId) && !MusicUI.isDisliked(x)) { seen.add(x.videoId); likedAll.push(x); }
+    const liked = this.songs(likedAll, 300);
+    const playlists = [...lib.playlists.slice(0, 40), ...this.account.playlists].map((p) => ({ id: p.id, name: p.name, songs: this.songs(p.songs, 150) })).filter((p) => p.songs.length);
     const lists = { liked, recent: hist };
     home.forEach((g, k) => { lists['home:' + k] = g.songs; });
     playlists.forEach((p) => { lists['pl:' + p.id] = p.songs; });
@@ -1981,7 +2019,7 @@ const CarLib = {
   },
   /** A tap or a voice request in the car. */
   async act(action, arg, a) {
-    if (action === 'carRefresh') return this.refreshHome();
+    if (action === 'carRefresh') { this.loadAccount(); return this.refreshHome(); }
     if (action === 'carResume') {
       if (a) { if (a.last.paused) a.toggle(); return; }
       const h = this.songs(Music.history(), 30);
