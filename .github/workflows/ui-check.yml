@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   singer:
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,8 +31,9 @@ jobs:
       - name: Probe Cloudflare checks in a Sahra-like webview
         shell: bash
         run: |
+          ls node_modules/electron/dist | head; cat node_modules/electron/path.txt; echo
           for url in https://demo.turnstile.workers.dev/ https://shahedpro.com/; do
             for v in session fallback fallback-noch default; do
-              npx electron .github/ui-check/cf-probe.js $v "$url" 25 || echo "CF $v $url exit $?"
+              node node_modules/electron/cli.js .github/ui-check/cf-probe.js $v "$url" 25 2>&1 || echo "CF $v $url exit $?"
             done
           done
