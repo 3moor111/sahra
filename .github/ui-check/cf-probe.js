@@ -8,7 +8,7 @@ process.on('uncaughtException', (e) => { console.log('CF crash', String(e.stack 
 const { app, BrowserWindow, session } = require('electron');
 const [variant = 'session', url = 'https://demo.turnstile.workers.dev/', secs = '25'] = process.argv.slice(1).filter((a) => !/cf-probe\.js$/.test(a) && !/electron(\.exe)?$/i.test(a)).filter((a) => !a.startsWith('--'));
 const major = process.versions.chrome.split('.')[0];
-const UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+const UA = `Mozilla/5.0 (${process.platform === 'linux' ? 'X11; Linux x86_64' : 'Windows NT 10.0; Win64; x64'}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
 const log = (...a) => console.log(`CF ${variant} ${new URL(url).hostname}`, ...a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))));
 if (/fallback/.test(variant)) app.userAgentFallback = UA;
 if (/noch/.test(variant)) app.commandLine.appendSwitch('disable-features', 'UserAgentClientHint');
@@ -49,7 +49,7 @@ app.whenReady().then(async () => {
   }
   const img = (await wc.capturePage()).resize({ width: 800 }).toJPEG(55).toString('base64');
   const name = `cf-${variant}-${new URL(url).hostname}`;
-  for (let i = 0; i < img.length; i += 2000) console.log(`IMG ${name} ${String(i / 2000).padStart(4, '0')} ${img.slice(i, i + 2000)}`);
+  if (process.platform !== 'linux') for (let i = 0; i < img.length; i += 2000) console.log(`IMG ${name} ${String(i / 2000).padStart(4, '0')} ${img.slice(i, i + 2000)}`);
   clearTimeout(fail);
   app.exit(0);
 });

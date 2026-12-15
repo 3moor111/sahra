@@ -37,6 +37,25 @@ jobs:
               ELECTRON_ENABLE_LOGGING=1 node node_modules/electron/cli.js .github/ui-check/cf-probe.js $v "$url" 25 2>&1 || echo "CF $v $url exit $?"
             done
           done
+          echo ===; grep -v "^IMG" cf-out.txt | cut -c1-3000 || echo no file
+          ls; ls node_modules/electron/dist | head -30
+  captcha-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Probe Cloudflare checks in a Sahra-like webview (Linux)
+        run: |
+          node node_modules/electron/install.js
+          for url in https://demo.turnstile.workers.dev/ https://shahedpro.com/; do
+            for v in session fallback fallback-noch default; do
+              xvfb-run -a node node_modules/electron/cli.js .github/ui-check/cf-probe.js $v "$url" 25 2>&1 | grep -v "^IMG\|dbus\|ERROR:" | cut -c1-2500 || echo "CF $v $url failed"
+            done
+          done
   android:
     if: false
     runs-on: ubuntu-latest
