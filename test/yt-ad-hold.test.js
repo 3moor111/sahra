@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 
 function load(file) {
-  const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8').replace(/\r\n/g, '\n'); // Windows checkouts
   const a = src.indexOf('function sahraAdHold(');
   const b = src.indexOf('\n}\n', a) + 2;
   return new Function(src.slice(a, b) + '\nreturn sahraAdHold;')();
