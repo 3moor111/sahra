@@ -235,8 +235,11 @@ function pickVideo() {
   return vids.sort((a, b) => b.offsetWidth * b.offsetHeight - a.offsetWidth * a.offsetHeight)[0];
 }
 
+// YouTube's embed plays its ads in the same video element: while one shows, nothing is reported (the room
+// and Continue watching follow the real video only).
+let adNow = false;
 function report(event) {
-  if (!video || Date.now() < suppressUntil) return;
+  if (!video || Date.now() < suppressUntil || adNow) return;
   ipcRenderer.sendToHost('wt-video', {
     event,
     time: video.currentTime,
@@ -301,7 +304,7 @@ const ownVolume = (v) => (duck.f < 1 || duck.el === v ? duckLevel(v) : nativeVol
 
 // Periodic state so the app can send heartbeats / correct drift.
 setInterval(() => {
-  if (!video) return;
+  if (!video || adNow) return;
   if (duck.f < 1) duckWrite(video); // the site set its own volume again (a new episode): keep it ducked
   const b = video.buffered;
   let bufEnd = 0;
@@ -607,6 +610,26 @@ if (TOP && /(^|\.)youtube(-nocookie)?\.com$/i.test(location.hostname) && /^\/emb
     else ipcRenderer.sendToHost('wt-yt', r);
   });
   sahraSwipes((dir) => ipcRenderer.sendToHost('wt-swipe', { dir }));
+  // YouTube's own ads in the embed: muted, fast-forwarded and skipped as soon as YouTube offers Skip. Sahra
+  // does not block YouTube's requests (that makes YouTube stop the video after about a minute), so this is
+  // how ads stay out of the way.
+  let was = null;
+  setInterval(() => {
+    const p = document.getElementById('movie_player');
+    const on = !!p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'));
+    const v = p && p.querySelector('video');
+    if (on && v) {
+      if (!adNow) { adNow = true; was = { muted: v.muted, rate: v.playbackRate }; }
+      if (!v.muted) v.muted = true;
+      try { if (v.playbackRate < 16) v.playbackRate = 16; } catch {}
+      for (const b of p.querySelectorAll('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, button[class*="skip-ad"], .ytp-ad-overlay-close-button')) b.click();
+    } else if (adNow) {
+      adNow = false;
+      if (v) { if (was && !was.muted) v.muted = false; v.playbackRate = was && was.rate <= 4 ? was.rate : 1; }
+      was = null;
+      if (video) ipcRenderer.sendToHost('wt-video', { event: video.paused ? 'pause' : 'play', time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration, ...where() });
+    }
+  }, 250);
 }
 } // not a robot-check frame
 /** Runs in the embed page itself (its own world): reads and sets the player's speed, quality and captions. */

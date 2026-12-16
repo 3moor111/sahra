@@ -889,12 +889,18 @@ async function setupAdblock(ses) {
     // Paid streaming platforms are left exactly as they are too: their apps break when their own
     // analytics or player scripts are blocked (Shahid shows "page not found"), and they carry no ad pop-ups.
     const isStream = (h) => !!STREAM_SITES[siteOf(h)];
+    // YouTube is left alone too. With its requests or its player script changed by the lists, YouTube's
+    // player plays about a minute and then stops for good (its answer to ad blockers). Sahra mutes and
+    // skips the embed's ads itself (webview-preload.js) instead.
+    const YT = /(^|\.)(youtube\.com|youtube-nocookie\.com|googlevideo\.com|ytimg\.com|youtubei\.googleapis\.com)$/;
+    const isYouTube = (h) => YT.test(h);
     const onSignIn = (d) => {
       const page = d.webContentsId ? pageHost(d.webContentsId) : '';
       // "I'm not a robot" checks too: their scripts and frames load untouched, or the check fails.
       let frameUrl = ''; try { frameUrl = d.frame?.url || ''; } catch {}
       if (PopupPolicy.isCaptcha(d.url) || PopupPolicy.isCaptcha(frameUrl)) return true;
-      return SIGN_IN.test(hostOf(d.url)) || SIGN_IN.test(page) || SIGN_IN.test(hostOf(d.referrer || '')) || isStream(page) || isStream(hostOf(d.referrer || ''));
+      return SIGN_IN.test(hostOf(d.url)) || SIGN_IN.test(page) || SIGN_IN.test(hostOf(d.referrer || '')) || isStream(page) || isStream(hostOf(d.referrer || ''))
+        || isYouTube(page) || isYouTube(hostOf(frameUrl)) || isYouTube(hostOf(d.url));
     };
     const { onBeforeRequest, onHeadersReceived, onInjectCosmeticFilters } = blocker;
     // Known ad networks (adult ones included) and adult sites loaded inside another site's page are
@@ -908,7 +914,7 @@ async function setupAdblock(ses) {
     };
     blocker.onBeforeRequest = (d, cb) => (onSignIn(d) ? cb({}) : hardBlock(d) ? cb({ cancel: true }) : onBeforeRequest(d, cb));
     blocker.onHeadersReceived = (d, cb) => (onSignIn(d) ? cb({}) : onHeadersReceived(d, cb));
-    blocker.onInjectCosmeticFilters = (e, url, msg) => (SIGN_IN.test(hostOf(url)) || isStream(hostOf(url)) || PopupPolicy.isCaptcha(url) ? undefined : onInjectCosmeticFilters(e, url, msg));
+    blocker.onInjectCosmeticFilters = (e, url, msg) => (SIGN_IN.test(hostOf(url)) || isStream(hostOf(url)) || isYouTube(hostOf(url)) || PopupPolicy.isCaptcha(url) ? undefined : onInjectCosmeticFilters(e, url, msg));
     blocker.enableBlockingInSession(ses);
   } catch (e) { console.warn('Ad blocking unavailable:', e.message); }
 }

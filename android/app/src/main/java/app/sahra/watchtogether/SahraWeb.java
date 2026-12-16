@@ -62,6 +62,7 @@ public class SahraWeb extends Plugin {
         + "sharethrough\\.com|teads\\.tv|33across\\.com|adcash\\.com|admaven\\.com|realsrv\\.com|tsyndicate\\.com|whos\\.amung\\.us)$");
     // "Play video only": plain video streams a page loads (not YouTube or the DRM services, which cannot play outside
     // their page), like the desktop app's sniffer in main.js.
+    private static final Pattern YT = Pattern.compile("(^|[.])(youtube[.]com|youtube-nocookie[.]com)$");
     private static final Pattern NO_SNIFF = Pattern.compile("(^|[.])(googlevideo[.]com|youtube[.]com|ytimg[.]com|nflxvideo[.]net|netflix[.]com|primevideo[.]com|aiv-cdn[.]net|media-amazon[.]com|disneyplus[.]com|bamgrid[.]com|dssott[.]com|shahid[.]net|mbc[.]net)$");
     // The streaming platforms of the Streaming tab (and the sign-in site Prime Video uses).
     private static final Pattern STREAM = Pattern.compile("(^|[.])(netflix[.]com|mbc[.]net|shahid[.]net|osnplus[.]com|disneyplus[.]com|primevideo[.]com|amazon[.]com|watchit[.]com|yango[.]com|apple[.]com)$");
@@ -252,7 +253,11 @@ public class SahraWeb extends Plugin {
                 }
                 @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                     String h = r.getUrl().getHost();
-                    boolean blocked = h != null && (r.isForMainFrame() ? ADS.matcher(h).find() : isAd(h) || (isAdult(h) && !isAdult(Uri.parse(w.url == null ? "" : w.url).getHost())));
+                    String pageHost = Uri.parse(w.url == null ? "" : w.url).getHost();
+                    // YouTube's pages keep all their requests: with its ad requests blocked, YouTube's player
+                    // plays about a minute and then stops for good. The page script mutes and skips its ads.
+                    boolean onYouTube = pageHost != null && YT.matcher(pageHost).find();
+                    boolean blocked = h != null && !onYouTube && (r.isForMainFrame() ? ADS.matcher(h).find() : isAd(h) || (isAdult(h) && !isAdult(pageHost)));
                     if (blocked) return new WebResourceResponse("text/plain", "utf-8", 204, "No Content", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
                     String path = r.getUrl().getPath() == null ? "" : r.getUrl().getPath().toLowerCase();
                     if (h != null && !r.isForMainFrame() && !NO_SNIFF.matcher(h).find()) {

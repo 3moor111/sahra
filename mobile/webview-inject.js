@@ -55,8 +55,31 @@
     return vids.sort((a, b) => b.offsetWidth * b.offsetHeight - a.offsetWidth * a.offsetHeight)[0];
   }
 
+  // YouTube's embed plays its ads in the same video element: muted, fast-forwarded and skipped as soon as
+  // YouTube offers Skip (as in webview-preload.js), and nothing is reported while one shows.
+  let adNow = false;
+  if (YT_EMBED) {
+    let was = null;
+    setInterval(() => {
+      const p = document.getElementById('movie_player');
+      const on = !!p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'));
+      const v = p && p.querySelector('video');
+      if (on && v) {
+        if (!adNow) { adNow = true; was = { muted: v.muted, rate: v.playbackRate }; }
+        if (!v.muted) v.muted = true;
+        try { if (v.playbackRate < 16) v.playbackRate = 16; } catch (e) {}
+        for (const b of p.querySelectorAll('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, button[class*="skip-ad"], .ytp-ad-overlay-close-button')) b.click();
+      } else if (adNow) {
+        adNow = false;
+        if (v) { if (was && !was.muted) v.muted = false; v.playbackRate = was && was.rate <= 4 ? was.rate : 1; }
+        was = null;
+        if (video) sendToHost('wt-video', { event: video.paused ? 'pause' : 'play', time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration });
+      }
+    }, 250);
+  }
+
   function report(event) {
-    if (!video || Date.now() < suppressUntil) return;
+    if (!video || Date.now() < suppressUntil || adNow) return;
     sendToHost('wt-video', { event, time: video.currentTime, paused: video.paused, rate: video.playbackRate, live: !Number.isFinite(video.duration), duration: video.duration });
   }
 
@@ -102,7 +125,7 @@
     metaNow = () => sendMeta(true);
   }
   setInterval(() => {
-    if (video) sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration, protected: !!video.mediaKeys });
+    if (video && !adNow) sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration, protected: !!video.mediaKeys });
   }, 500);
 
   // Voice ducking (as in webview-preload.js): the video plays at the person's level × factor; a change the
