@@ -24,7 +24,7 @@ const SEED = `(() => {
     if (d % 6 === 0) add(dd, 'platform', 'shahid|el hashashin', 'الحشاشين', { pf: 'Shahid' }, 2700, 1);
     add(dd, 'youtube', 'dQw4w9WgXcQ', 'Never Gonna Give You Up', { ch: 'Rick Astley' }, 400, 1);
     if (d % 3 === 0) add(dd, 'youtube', 'abc123def45', 'الدحيح | الذكاء الاصطناعي', { ch: 'الدحيح' }, 900, 1);
-    add(dd, 'music', 'song1aaaaaa', 'ظلمنا الحب', { a: 'عمرو دياب', art: '' }, 700, 3);
+    add(dd, 'music', 'song1aaaaaa', 'ظلمنا الحب', { a: 'أم كلثوم', art: '' }, 700, 3);
     add(dd, 'music', 'song2bbbbbb', 'Blinding Lights', { a: 'The Weeknd', art: '' }, 500, 2);
     if (d % 2) add(dd, 'music', 'song3cccccc', 'تملي معاك', { a: 'عمرو دياب', art: '' }, 400, 2);
     add(dd, 'hour', '23', '', {}, 3000, 0); add(dd, 'hour', '1', '', {}, 2600, 0); add(dd, 'hour', '20', '', {}, 2200, 0);
@@ -88,7 +88,7 @@ app.whenReady().then(async () => {
   for (let i = 0; i < 60 && !(W = BrowserWindow.getAllWindows()[0]); i++) await sleep(500);
   if (!W) { log('no window'); return app.exit(1); }
   const b = MODE === 'phone' ? { x: 0, y: 0, width: 430, height: 860 } : { x: 0, y: 0, width: 1280, height: 800 };
-  W.setBounds(b);
+  W.setMinimumSize(320, 480); W.setBounds(b); await sleep(300); log('bounds', W.getBounds(), await js('innerWidth + "x" + innerHeight'));
   if (W.webContents.isLoading()) await new Promise((r) => W.webContents.once('did-finish-load', r));
   await sleep(5000);
   log('setup', await js(`(() => { settings.set({ lang: 'ar', name: 'Omar' }); applyI18n(); App.go('menu', { instant: true }); return 1; })()`));

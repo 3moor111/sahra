@@ -60,7 +60,7 @@ const SEED = `(() => {
     if (d % 6 === 0) add(dd, 'platform', 'shahid|el hashashin', 'الحشاشين', { pf: 'Shahid' }, 2700, 1);
     add(dd, 'youtube', 'dQw4w9WgXcQ', 'Never Gonna Give You Up', { ch: 'Rick Astley' }, 400, 1);
     if (d % 3 === 0) add(dd, 'youtube', 'abc123def45', 'الدحيح | الذكاء الاصطناعي', { ch: 'الدحيح' }, 900, 1);
-    add(dd, 'music', 'song1aaaaaa', 'ظلمنا الحب', { a: 'عمرو دياب', art: '' }, 700, 3);
+    add(dd, 'music', 'song1aaaaaa', 'ظلمنا الحب', { a: 'أم كلثوم', art: '' }, 700, 3);
     add(dd, 'music', 'song2bbbbbb', 'Blinding Lights', { a: 'The Weeknd', art: '' }, 500, 2);
     if (d % 2) add(dd, 'music', 'song3cccccc', 'تملي معاك', { a: 'عمرو دياب', art: '' }, 400, 2);
     add(dd, 'hour', '23', '', {}, 3000, 0); add(dd, 'hour', '1', '', {}, 2600, 0); add(dd, 'hour', '20', '', {}, 2200, 0);
@@ -74,7 +74,7 @@ const SEED = `(() => {
 app.whenReady().then(async () => {
   for (let i = 0; i < 60 && !(W = BrowserWindow.getAllWindows()[0]); i++) await sleep(500);
   if (!W) { log('no window'); return app.exit(1); }
-  W.setSize(1400, 900);
+  W.setMinimumSize(320, 480); W.setSize(1400, 900);
   if (W.webContents.isLoading()) await new Promise((r) => W.webContents.once('did-finish-load', r));
   await sleep(6000);
   await step('loaded', `JSON.stringify({ Activity: typeof Activity, Wrapped: typeof Wrapped, core: typeof WrappedCore, on: Activity.on, season: WrappedCore.seasonYear() })`);
