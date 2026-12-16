@@ -52,6 +52,7 @@ async function realSeed(seed) {
     elzeroeeeee: await ytId('Elzero Web School learn javascript', 'elzeroeeeee'),
     tedfffffffg: await ytId('TED talk', 'tedfffffffg'),
   };
+  console.log('yt ids', JSON.stringify(ids));
   let s = seed;
   for (const [k, v] of Object.entries(ids)) s = s.split(k).join(v);
   return s.replace("'beIN Sports 1', {}", "'beIN Sports 1', { img: 'https://www.google.com/s2/favicons?domain=beinsports.com&sz=256' }")
