@@ -16,18 +16,37 @@ const SEED = `(() => {
   const add = (d, c, i, t, m, s, p) => rows.push({ d, c, i, t, m: m || {}, s, p });
   for (let m = 1; m <= 12; m++) for (let d = 1; d <= (m === 12 ? 15 : 26); d += (m % 3) + 1) {
     const dd = day(m, d);
-    add(dd, 'series', 'breaking bad', 'Breaking Bad', {}, 2400 + m * 60, 1);
-    if (d % 2) add(dd, 'series', 'the office', 'The Office', {}, 1300, 1);
-    if (d % 5 === 0) add(dd, 'movie', 'inception', 'Inception', {}, 5400, 1);
+    const hr = (h, c, s) => add(dd, 'hour', h + '|' + c, '', {}, s, 0);
+    add(dd, 'series', 'breaking bad', 'Breaking Bad', {}, 2400 + m * 60, 2); hr(23, 'series', 2400);
+    if (d % 2) add(dd, 'series', 'the office', 'The Office', {}, 1300, 2);
+    if (d % 3 === 0) add(dd, 'series', 'el kebeer', 'الكبير أوي', {}, 1500, 1);
+    if (d % 5 === 0) add(dd, 'series', 'dark', 'Dark', {}, 2800, 1);
+    if (d === 7) add(dd, 'series', 'breaking bad', 'Breaking Bad', {}, 14000, 4);
+    if (d % 5 === 0) add(dd, 'movie', 'inception', 'Inception', {}, 5400, m % 2 ? 2 : 1);
     if (d % 7 === 0) add(dd, 'movie', 'el feel el azraq', 'الفيل الأزرق', {}, 6000, 1);
-    if (d % 4 === 0) add(dd, 'live', 'bein sports 1', 'beIN Sports 1', {}, 3600, 1);
+    if (d % 9 === 0) add(dd, 'movie', 'interstellar', 'Interstellar', {}, 5000, 1);
+    if (m === 8 && d < 5) add(dd, 'movie', 'oppenheimer', 'Oppenheimer', {}, 10800, 1);
+    if (d % 4 === 0) { add(dd, 'live', 'bein sports 1', 'beIN Sports 1', {}, 3600, 1); hr(21, 'live', 3600); }
+    if (d % 8 === 0) add(dd, 'live', 'on e', 'ON E', {}, 1800, 1);
+    if (d % 10 === 0) add(dd, 'live', 'mbc masr', 'MBC Masr', {}, 1500, 1);
     if (d % 6 === 0) add(dd, 'platform', 'shahid|el hashashin', 'الحشاشين', { pf: 'Shahid' }, 2700, 1);
-    add(dd, 'youtube', 'dQw4w9WgXcQ', 'Never Gonna Give You Up', { ch: 'Rick Astley' }, 400, 1);
+    if (d % 6 === 1) add(dd, 'platform', 'shahid|grand hotel', 'جراند أوتيل', { pf: 'Shahid' }, 1500, 1);
+    if (d % 9 === 2) add(dd, 'platform', 'netflix|stranger things', 'Stranger Things', { pf: 'Netflix' }, 2600, 1);
+    if (d % 11 === 3) add(dd, 'platform', 'watchit|el ekhtyar', 'الاختيار', { pf: 'WATCH IT' }, 1700, 1);
+    add(dd, 'youtube', 'dQw4w9WgXcQ', 'Never Gonna Give You Up', { ch: 'Rick Astley' }, 400, 1); hr(16, 'youtube', 400);
     if (d % 3 === 0) add(dd, 'youtube', 'abc123def45', 'الدحيح | الذكاء الاصطناعي', { ch: 'الدحيح' }, 900, 1);
-    add(dd, 'music', 'song1aaaaaa', 'ظلمنا الحب', { a: 'أم كلثوم', art: '' }, 700, 3);
-    add(dd, 'music', 'song2bbbbbb', 'Blinding Lights', { a: 'The Weeknd', art: '' }, 500, 2);
+    if (d % 3 === 1) add(dd, 'youtube', 'dahih2bbbbb', 'الدحيح | الأهرامات', { ch: 'الدحيح' }, 800, 1);
+    if (d % 4 === 2) add(dd, 'youtube', 'kurzgcccccc', 'What Is Life?', { ch: 'Kurzgesagt' }, 600, 1);
+    if (d % 5 === 1) add(dd, 'youtube', 'mrbeastdddd', 'MrBeast challenge', { ch: 'MrBeast' }, 700, 1);
+    if (d % 6 === 2) add(dd, 'youtube', 'elzeroeeeee', 'Learn JavaScript', { ch: 'Elzero Web School' }, 500, 1);
+    if (d % 7 === 3) add(dd, 'youtube', 'tedfffffffg', 'TED talk', { ch: 'TED' }, 450, 1);
+    add(dd, 'music', 'song1aaaaaa', 'ظلمنا الحب', { a: 'أم كلثوم', art: '' }, 700, m === 9 && d === 10 ? 9 : 3); hr(1, 'music', 700);
+    add(dd, 'music', 'song2bbbbbb', 'Blinding Lights', { a: 'The Weeknd', art: '' }, 500, 2); hr(9, 'music', 300); hr(14, 'music', 200);
     if (d % 2) add(dd, 'music', 'song3cccccc', 'تملي معاك', { a: 'عمرو دياب', art: '' }, 400, 2);
-    add(dd, 'hour', '23', '', {}, 3000, 0); add(dd, 'hour', '1', '', {}, 2600, 0); add(dd, 'hour', '20', '', {}, 2200, 0);
+    if (m >= 3 && d % 3 === 0) add(dd, 'music', 'song4dddddd', 'Save Your Tears', { a: 'The Weeknd', art: '' }, 380, 2);
+    if (m >= 5 && d % 4 === 1) add(dd, 'music', 'song5eeeeee', 'إزاي', { a: 'محمد منير', art: '' }, 300, 1);
+    if (m >= 9 && d % 2 === 0) add(dd, 'music', 'song6ffffff', 'Bahebak', { a: 'Wegz', art: '' }, 260, 2);
+    hr(20, 'music', 400);
     if (d % 4 === 1) { add(dd, 'room', 'AB12CD', '', {}, 3200, 1); add(dd, 'people', 'mona', 'Mona', {}, 3200, 0); if (m > 6) add(dd, 'people', 'karim', 'Karim', {}, 1800, 0); }
   }
   Activity.ledger.clear();
@@ -48,14 +67,24 @@ async function ytId(q, fallback) {
 }
 async function realSeed(seed) {
   const ids = {
-    song1aaaaaa: await ytId('عمرو دياب ظلمنا الحب', 'song1aaaaaa'),
+    song1aaaaaa: await ytId('أم كلثوم ظلمنا الحب', 'song1aaaaaa'),
     song2bbbbbb: await ytId('The Weeknd Blinding Lights official video', 'song2bbbbbb'),
     song3cccccc: await ytId('عمرو دياب تملي معاك', 'song3cccccc'),
+    song4dddddd: await ytId('The Weeknd Save Your Tears official video', 'song4dddddd'),
+    song5eeeeee: await ytId('محمد منير إزاي', 'song5eeeeee'),
+    song6ffffff: await ytId('Wegz official music video', 'song6ffffff'),
     abc123def45: await ytId('الدحيح الذكاء الاصطناعي', 'abc123def45'),
+    dahih2bbbbb: await ytId('الدحيح الأهرامات', 'dahih2bbbbb'),
+    kurzgcccccc: await ytId('Kurzgesagt what is life', 'kurzgcccccc'),
+    mrbeastdddd: await ytId('MrBeast challenge', 'mrbeastdddd'),
+    elzeroeeeee: await ytId('Elzero Web School learn javascript', 'elzeroeeeee'),
+    tedfffffffg: await ytId('TED talk', 'tedfffffffg'),
   };
   let s = seed;
   for (const [k, v] of Object.entries(ids)) s = s.split(k).join(v);
-  return s.replace("'beIN Sports 1', {}", "'beIN Sports 1', { img: 'https://www.google.com/s2/favicons?domain=beinsports.com&sz=256' }");
+  return s.replace("'beIN Sports 1', {}", "'beIN Sports 1', { img: 'https://www.google.com/s2/favicons?domain=beinsports.com&sz=256' }")
+    .replace("'ON E', {}", "'ON E', { img: 'https://www.google.com/s2/favicons?domain=one.eg&sz=256' }")
+    .replace("'MBC Masr', {}", "'MBC Masr', { img: 'https://www.google.com/s2/favicons?domain=mbc.net&sz=256' }");
 }
 
 // Captions (desktop only) and a dot where a finger would tap.
@@ -63,12 +92,12 @@ const HELP = `(() => {
   if (window.__demo) return 1;
   const phone = innerWidth < 600;
   const css = document.createElement('style');
-  css.textContent = '#demoCap{position:fixed;z-index:100000;right:26px;top:50%;transform:translateY(-50%);width:360px;direction:rtl;font-family:"Readex Pro",sans-serif;color:#fff;background:rgba(20,10,40,.78);border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:18px 20px;box-shadow:0 10px 40px rgba(0,0,0,.5)}#demoCap small{display:block;opacity:.65;font-size:14px;margin-bottom:6px}#demoCap b{display:block;font-size:22px;line-height:1.4}#demoCap p{margin:12px 0 0;font-size:17px;line-height:1.5;color:#ffd166;min-height:1em}#demoCap.off{display:none}.demoTap{position:fixed;z-index:100001;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(255,255,255,.55);border:3px solid #fff;pointer-events:none;animation:demoTap 1s ease-out forwards}.demoTap.hold{animation:demoHold 3s ease-out forwards}@keyframes demoTap{0%{transform:scale(.4);opacity:1}100%{transform:scale(1.6);opacity:0}}@keyframes demoHold{0%{transform:scale(.5);opacity:1}85%{transform:scale(1.1);opacity:.9}100%{transform:scale(1.4);opacity:0}}';
+  css.textContent = '#demoCap{position:fixed;z-index:100000;right:26px;top:50%;transform:translateY(-50%);width:360px;direction:rtl;font-family:"Readex Pro",sans-serif;color:#fff;background:rgba(20,10,40,.78);border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:18px 20px;box-shadow:0 10px 40px rgba(0,0,0,.5)}#demoCap small{display:block;opacity:.65;font-size:14px;margin-bottom:6px}#demoCap b{display:block;font-size:22px;line-height:1.4}#demoCap p{margin:12px 0 0;font-size:17px;line-height:1.5;color:#ffd166;min-height:1em}#demoCap.off{display:none}#demoCap.bar{top:auto;bottom:16px;right:auto;left:16px;transform:none;width:300px;padding:12px 16px}#demoCap.bar b{font-size:18px}#demoCap.bar p{font-size:15px}.demoTap{position:fixed;z-index:100001;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(255,255,255,.55);border:3px solid #fff;pointer-events:none;animation:demoTap 1s ease-out forwards}.demoTap.hold{animation:demoHold 3s ease-out forwards}@keyframes demoTap{0%{transform:scale(.4);opacity:1}100%{transform:scale(1.6);opacity:0}}@keyframes demoHold{0%{transform:scale(.5);opacity:1}85%{transform:scale(1.1);opacity:.9}100%{transform:scale(1.4);opacity:0}}';
   document.head.append(css);
   const cap = document.createElement('div'); cap.id = 'demoCap'; cap.innerHTML = '<small></small><b></b><p></p>';
   if (phone) cap.classList.add('off');
   document.body.append(cap);
-  const NAMES = { intro: 'البداية: سنتك في سهرة', total: 'وقتك كله، والأرقام بتعد قدامك', mix: 'وقتك راح فين: نصيب كل نوع', series: 'أكتر مسلسلات، بالبوسترات', movies: 'أكتر أفلام', live: 'أكتر قنوات مباشرة', platform: 'منصتك الأولى وأكتر حاجة اتفرجت عليها فيها', youtube: 'يوتيوب: أكتر قناة وأكتر فيديوهات', music: 'دقايق الأغاني، أغنيتك رقم 1، وفنانينك', genres: 'الأنواع اللي بتحبها (من TMDB)', together: 'سهراتك مع صحابك في الغرف', rhythm: 'إيقاع سنتك: الشهور، أطول سلسلة، ساعتك، أكبر يوم', persona: 'شخصيتك في سهرة', summary: 'الملخص في صفحة واحدة' };
+  const NAMES = { intro: 'البداية: سنتك في سهرة', total: 'وقتك كله، والأرقام بتعد قدامك', mix: 'وقتك راح فين: نصيب كل نوع', series: 'أكتر 5 مسلسلات، عدد الحلقات، وأطول قعدة', movies: 'أكتر 5 أفلام، اللي اتفرجت عليه تاني، وأطول سهرة', live: 'أكتر قنوات مباشرة، وأكتر وقت بتتفرج فيه', platform: 'منصتك الأولى، أكتر حاجة فيها، والمنصات التانية', yt: 'يوتيوب: ساعاتك، عدد الفيديوهات والقنوات', ytChannels: 'أكتر 5 قنوات يوتيوب، وعدد فيديوهات كل قناة', ytVideos: 'أكتر 5 فيديوهات', music: 'الأغاني: الدقايق، عدد الأغاني والفنانين، وأغنية على الريبيت', songs: 'أكتر 5 أغاني', artists: 'فنانك رقم 1 ونصيبه من سمعك، وباقي الفنانين', clock: 'إمتى بتسمع، والأغاني الجديدة اللي اكتشفتها كل شهر', genres: 'الأنواع اللي بتحبها (من TMDB)', together: 'سهراتك مع صحابك في الغرف', rhythm: 'إيقاع سنتك: الشهور، أطول سلسلة، ساعتك، أكبر يوم', persona: 'شخصيتك في سهرة', summary: 'الملخص في صفحة واحدة' };
   window.__demo = {
     title(small, big) { cap.querySelector('small').textContent = small; cap.querySelector('b').textContent = big; },
     hint(t) { cap.querySelector('p').textContent = t || ''; },
@@ -77,7 +106,7 @@ const HELP = `(() => {
     async hold(ms) { const st = document.querySelector('.wrap-stage .wrap-body'); this.dot(st, true); const o = { bubbles: true, pointerId: 1, isPrimary: true }; st.dispatchEvent(new PointerEvent('pointerdown', o)); await new Promise((r) => setTimeout(r, ms)); st.dispatchEvent(new PointerEvent('pointerup', o)); return Wrapped.paused; },
   };
   const go = Wrapped.go.bind(Wrapped);
-  Wrapped.go = (n) => { go(n); const sl = Wrapped.slides[Wrapped.i]; if (sl) __demo.title('صفحة ' + (Wrapped.i + 1) + ' من ' + Wrapped.slides.length, NAMES[sl.theme] || sl.theme); };
+  Wrapped.go = (n) => { go(n); const sl = Wrapped.slides[Wrapped.i]; if (sl) __demo.title('صفحة ' + (Wrapped.i + 1) + ' من ' + Wrapped.slides.length, NAMES[sl.id || sl.theme] || sl.theme); document.querySelector('#demoCap').classList.remove('bar'); };
   return 1;
 })()`;
 
@@ -95,7 +124,7 @@ app.whenReady().then(async () => {
   log('seed', await js(await realSeed(SEED)));
   await js(`Wrapped.homeBanner()`);
   log('help', await js(HELP));
-  await js(`(() => { const b = document.querySelector('#wrapBanner'); b.scrollIntoView({ block: 'center' }); __demo.title('الدخول', 'بانر في الرئيسية'); __demo.hint('بيظهر من 1 ديسمبر لآخر يناير، لو عندك ساعة فرجة أو أكتر. ومن الإعدادات في أي وقت.'); return 1; })()`);
+  await js(`(() => { const b = document.querySelector('#wrapBanner'); b.scrollIntoView({ block: 'center' }); __demo.title('الدخول', 'بانر في الرئيسية'); document.querySelector('#demoCap').classList.add('bar'); __demo.hint('بيظهر من 1 ديسمبر لآخر يناير، لو عندك ساعة فرجة أو أكتر. ومن الإعدادات في أي وقت.'); return 1; })()`);
   await sleep(1500);
   fs.writeFileSync('rec-start', '1'); // ffmpeg starts now
   await sleep(4500);
@@ -136,7 +165,7 @@ app.whenReady().then(async () => {
   await sleep(1500); await js(`__demo.tap('.wrap-top .wrap-ic:last-of-type')`); await sleep(1500);
   // settings
   await js(`(() => { App.go('settings'); return 1; })()`); await sleep(1200);
-  await js(`(() => { document.querySelector('#wrapPanel').scrollIntoView({ block: 'center' }); __demo.title('الإعدادات', 'ملخص السنة'); __demo.hint('تفتحه في أي وقت، توقف التسجيل بالمفتاح، أو تمسح سجلك كله'); return 1; })()`);
+  await js(`(() => { document.querySelector('#wrapPanel').scrollIntoView({ block: 'center' }); __demo.title('الإعدادات', 'ملخص السنة'); document.querySelector('#demoCap').classList.add('bar'); __demo.hint('تفتحه في أي وقت، توقف التسجيل بالمفتاح، أو تمسح سجلك كله'); return 1; })()`);
   await sleep(2500);
   await js(`__demo.tap('#setWrapRecord')`); await sleep(2000);
   log('record after tap', await js('Activity.on'));

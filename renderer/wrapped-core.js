@@ -185,20 +185,49 @@ const WrappedCore = (() => {
   /* ---------- The recap ---------- */
   function top(map, n) { return [...map.values()].sort((a, b) => (b.sec - a.sec) || (b.plays - a.plays)).slice(0, n); }
   function bump(map, key, title, r, extra) {
-    if (!key) return;
+    if (!key) return null;
     const o = map.get(key) || { key, title: title || key, sec: 0, plays: 0, days: new Set(), ...(extra || {}) };
     o.sec += r.s; o.plays += r.p;
     if (title) o.title = title;
-    if (!r.m?.est) o.days.add(r.d);
+    if (!r.m?.est) {
+      o.days.add(r.d);
+      if (!o.first || r.d < o.first) o.first = r.d;
+      if (!o.best || r.s > o.best.sec) o.best = { day: r.d, sec: r.s }; // the most time on one day
+      if (r.p > 0 && (!o.repeat || r.p > o.repeat.n)) o.repeat = { day: r.d, n: r.p }; // the most plays on one day
+    }
     if (r.m?.art && !o.art) o.art = r.m.art;
     if (r.m?.a && !o.artist) o.artist = r.m.a;
     if (r.m?.pf && !o.platform) o.platform = r.m.pf;
     if (r.m?.img && !o.img) o.img = r.m.img;
     if (r.m?.ch && !o.channel) o.channel = r.m.ch;
-    if (r.m?.ch && !o.channel) o.channel = r.m.ch;
     map.set(key, o);
+    return o;
   }
-  const plain = (list) => list.map((o) => ({ ...o, days: o.days ? o.days.size : 0 }));
+  /** Inside a group (an artist, a channel, a platform): the things in it, to count them and find its top one. */
+  function within(o, r) {
+    if (!o) return;
+    if (!o.subs) o.subs = new Map();
+    const x = o.subs.get(r.i) || { key: r.i, title: r.t || r.i, sec: 0, plays: 0 };
+    x.sec += r.s; x.plays += r.p;
+    if (r.t) x.title = r.t;
+    if (r.m?.art && !x.art) x.art = r.m.art;
+    if (r.m?.img && !x.img) x.img = r.m.img;
+    o.subs.set(r.i, x);
+  }
+  const plain = (list) => list.map((o) => {
+    const { subs, ...rest } = o;
+    const out = { ...rest, days: o.days ? o.days.size : 0 };
+    if (subs) {
+      out.n = subs.size;
+      out.top = [...subs.values()].sort((a, b) => (b.sec - a.sec) || (b.plays - a.plays))[0] || null;
+    }
+    return out;
+  });
+  /** Morning, afternoon, evening and night shares of 24 hourly seconds. */
+  function dayParts(h) {
+    const sum = (a, b) => h.slice(a, b).reduce((x, y) => x + y, 0);
+    return { morning: sum(5, 12), afternoon: sum(12, 17), evening: sum(17, 22), night: sum(22, 24) + sum(0, 5) };
+  }
 
   /** Everything the recap shows for a year (a number like 2026), from ledger rows. */
   function summarize(rows, year) {
@@ -209,22 +238,29 @@ const WrappedCore = (() => {
     const artists = new Map(), ytChannels = new Map(), platforms = new Map(), people = new Map();
     const rooms = new Set();
     const months = Array(12).fill(0), hours = Array(24).fill(0);
+    const monthsBy = Object.fromEntries(CONTENT.map((c) => [c, Array(12).fill(0)]));
+    const hoursBy = Object.fromEntries(CONTENT.map((c) => [c, Array(24).fill(0)]));
     const days = new Map(); // day → seconds (measured days only)
     let total = 0, plays = 0, roomSec = 0;
     for (const r of mine) {
       if (!(r.s > 0) && !(r.p > 0)) continue;
-      if (r.c === 'hour') { const h = Number(r.i); if (h >= 0 && h < 24) hours[h] += r.s; continue; }
+      if (r.c === 'hour') { // "23", or "23|music" for the hour of one kind of thing
+        const [hs, kind] = String(r.i).split('|');
+        const h = Number(hs);
+        if (h >= 0 && h < 24) { hours[h] += r.s; if (hoursBy[kind]) hoursBy[kind][h] += r.s; }
+        continue;
+      }
       if (r.c === 'room') { rooms.add(r.i); roomSec += r.s; continue; }
       if (r.c === 'people') { bump(people, r.i, r.t, r); continue; }
       if (!CONTENT.includes(r.c)) continue;
       total += r.s; plays += r.p; byCat[r.c] += r.s;
       const mo = Number(String(r.d).slice(5, 7)) - 1;
-      if (mo >= 0 && mo < 12) months[mo] += r.s;
+      if (mo >= 0 && mo < 12) { months[mo] += r.s; monthsBy[r.c][mo] += r.s; }
       if (!r.m?.est) days.set(r.d, (days.get(r.d) || 0) + r.s);
       bump(items[r.c], r.i, r.t, r);
-      if (r.c === 'music' && r.m?.a) bump(artists, keyName(r.m.a), r.m.a, { ...r, m: { ...r.m, art: undefined } });
-      if (r.c === 'youtube' && r.m?.ch) bump(ytChannels, keyName(r.m.ch), r.m.ch, r);
-      if (r.m?.pf) bump(platforms, keyName(r.m.pf), r.m.pf, r);
+      if (r.c === 'music' && r.m?.a) within(bump(artists, keyName(r.m.a), r.m.a, { ...r, m: { ...r.m, art: undefined } }), r);
+      if (r.c === 'youtube' && r.m?.ch) within(bump(ytChannels, keyName(r.m.ch), r.m.ch, { ...r, m: { ...r.m, img: undefined } }), r);
+      if (r.m?.pf) within(bump(platforms, keyName(r.m.pf), r.m.pf, { ...r, m: { ...r.m, img: undefined } }), r);
     }
     // Longest run of days in a row with something watched or heard (a minute at least).
     const active = [...days.entries()].filter(([, s]) => s >= 60).map(([d]) => d).sort();
@@ -241,16 +277,28 @@ const WrappedCore = (() => {
     const hourTotal = hours.reduce((a, b) => a + b, 0);
     const peakHour = hourTotal > 0 ? hours.indexOf(Math.max(...hours)) : -1;
     const night = hours.slice(0, 5).reduce((a, b) => a + b, 0) + hours[23];
+    // Songs heard for the first time, month by month (the year's discoveries).
+    const found = Array(12).fill(0);
+    for (const o of items.music.values()) if (o.first) found[Number(o.first.slice(5, 7)) - 1] += 1;
+    const per = (c) => ({
+      months: monthsBy[c], hours: hoursBy[c], parts: dayParts(hoursBy[c]),
+      plays: [...items[c].values()].reduce((a, o) => a + o.plays, 0),
+      days: new Set([...items[c].values()].flatMap((o) => [...o.days])).size,
+    });
     const out = {
       year: Number(year), total, plays, byCat,
       activeDays: active.length, streak, streakEnd, busiestDay, busiestMonth, months, hours, peakHour,
       nightShare: hourTotal ? night / hourTotal : 0,
       series: plain(top(items.series, 5)), movies: plain(top(items.movie, 5)), live: plain(top(items.live, 5)),
       platformTitles: plain(top(items.platform, 5)), videos: plain(top(items.youtube, 5)), songs: plain(top(items.music, 5)),
-      artists: plain(top(artists, 5)), ytChannels: plain(top(ytChannels, 5)), platforms: plain(top(platforms, 3)),
+      artists: plain(top(artists, 5)), ytChannels: plain(top(ytChannels, 5)), platforms: plain(top(platforms, 5)),
       other: plain(top(items.video, 5)),
       roomSec, rooms: rooms.size, people: plain(top(people, 5)),
       counts: Object.fromEntries(CONTENT.map((c) => [c, items[c].size])),
+      artistsN: artists.size, ytChannelsN: ytChannels.size,
+      by: Object.fromEntries(CONTENT.map((c) => [c, per(c)])),
+      found,
+      rewatched: [...items.movie.values()].filter((o) => o.plays >= 2).length,
     };
     out.persona = persona(out);
     return out;
@@ -278,7 +326,7 @@ const WrappedCore = (() => {
     return null;
   }
 
-  const api = { CONTENT, HELPERS, PLAY_AFTER, KEY, dayOf, seriesName, kindOf, createLedger, mergeRows, fromDb, summarize, persona, seasonYear, str };
+  const api = { dayParts, CONTENT, HELPERS, PLAY_AFTER, KEY, dayOf, seriesName, kindOf, createLedger, mergeRows, fromDb, summarize, persona, seasonYear, str };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();

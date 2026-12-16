@@ -20,6 +20,16 @@ Object.assign(I18N.ar, {
   'wr.ytTitle': 'يوتيوب بتاعك', 'wr.ytCh': 'أكتر قناة اتفرجت عليها', 'wr.ytN': '{n} فيديو السنة دي.',
   'wr.musicTitle': 'دقايق الأغاني', 'wr.topSong': 'أغنيتك رقم 1', 'wr.playsN': 'اتشغلت {n} مرة', 'wr.topArtists': 'أكتر فنانين سمعتهم',
   'wr.genresTitle': 'الأنواع اللي بتحبها',
+  'wr.seriesCount': 'عدد المسلسلات', 'wr.episodes': 'حلقات اتفرجت عليها', 'wr.binge': 'أطول قعدة على أول مسلسل',
+  'wr.filmCount': 'عدد الأفلام', 'wr.rewatched': 'أفلام اتفرجت عليها تاني', 'wr.rewatchedN': '{n} فيلم', 'wr.longNight': 'أطول سهرة أفلام',
+  'wr.channelsCount': 'عدد القنوات', 'wr.liveDays': 'أيام فتحت فيها قنوات', 'wr.daysN': '{n} يوم', 'wr.when': 'أكتر وقت بتتفرج فيه',
+  'wr.pfTitlesN': 'اتفرجت على {n} حاجة مختلفة هناك.', 'wr.pfOthers': 'ومنصات تانية',
+  'wr.ytVideos': 'فيديوهات', 'wr.ytChannels': 'قنوات', 'wr.ytChTitle': 'أكتر قنوات اتفرجت عليها', 'wr.videosN': '{n} فيديو', 'wr.ytChN': 'من {n} قناة اتفرجت منها السنة دي.', 'wr.ytVidTitle': 'أكتر فيديوهات اتفرجت عليها',
+  'wr.songsCount': 'أغاني مختلفة', 'wr.artistsCount': 'فنانين', 'wr.musicMonth': 'أكتر شهر سمعت فيه', 'wr.musicDays': 'أيام شغلت فيها أغاني',
+  'wr.onRepeat': 'على الريبيت', 'wr.repeatN': 'سمعتها {n} مرات في يوم واحد ({d})',
+  'wr.topSongs': 'أغانيك الأكتر سماعًا', 'wr.artist1': 'فنانك رقم 1', 'wr.songsN': '{n} أغنية ليه سمعتها', 'wr.mostTheirs': 'أكتر واحدة: {t}',
+  'wr.clockTitle': 'إمتى بتسمع أغاني', 'wr.musicPeak': 'ساعتك للأغاني: {h}', 'wr.found': 'اكتشفت {n} أغنية جديدة السنة دي', 'wr.foundTop': 'أكتر شهر اكتشفت فيه: {m} ({n} أغنية)',
+  'wr.part.morning': 'الصبح', 'wr.part.afternoon': 'الضهر والعصر', 'wr.part.evening': 'بالليل', 'wr.part.night': 'بعد نص الليل',
   'wr.togetherTitle': 'السهرة أحلى مع الناس', 'wr.togetherSub': 'في غرف مع صحابك', 'wr.roomsN': 'في {n} غرفة', 'wr.with': 'أكتر ناس سهرت معاهم',
   'wr.rhythmTitle': 'إيقاع سنتك', 'wr.busiestMonth': 'أكتر شهر', 'wr.streak': 'أطول سلسلة', 'wr.streakN': '{n} يوم ورا بعض', 'wr.peak': 'ساعتك المفضلة', 'wr.bigDay': 'أكبر يوم',
   'wr.personaKicker': 'شخصيتك في سهرة',
@@ -57,6 +67,16 @@ Object.assign(I18N.en, {
   'wr.ytTitle': 'Your YouTube', 'wr.ytCh': 'The channel you watched most', 'wr.ytN': '{n} videos this year.',
   'wr.musicTitle': 'Minutes of music', 'wr.topSong': 'Your number one song', 'wr.playsN': 'Played {n} times', 'wr.topArtists': 'Your top artists',
   'wr.genresTitle': 'What you love to watch',
+  'wr.seriesCount': 'Series', 'wr.episodes': 'Episodes watched', 'wr.binge': 'Longest sitting with your top series',
+  'wr.filmCount': 'Films', 'wr.rewatched': 'Watched again', 'wr.rewatchedN': '{n} films', 'wr.longNight': 'Longest film night',
+  'wr.channelsCount': 'Channels', 'wr.liveDays': 'Days with live TV', 'wr.daysN': '{n} days', 'wr.when': 'When you watch most',
+  'wr.pfTitlesN': 'You watched {n} different things there.', 'wr.pfOthers': 'And other platforms',
+  'wr.ytVideos': 'Videos', 'wr.ytChannels': 'Channels', 'wr.ytChTitle': 'The channels you watched most', 'wr.videosN': '{n} videos', 'wr.ytChN': 'Out of {n} channels you watched this year.', 'wr.ytVidTitle': 'The videos you watched most',
+  'wr.songsCount': 'Different songs', 'wr.artistsCount': 'Artists', 'wr.musicMonth': 'Top month for music', 'wr.musicDays': 'Days with music',
+  'wr.onRepeat': 'On repeat', 'wr.repeatN': 'Played {n} times in one day ({d})',
+  'wr.topSongs': 'Your top songs', 'wr.artist1': 'Your number one artist', 'wr.songsN': '{n} of their songs', 'wr.mostTheirs': 'Most played: {t}',
+  'wr.clockTitle': 'When you listen', 'wr.musicPeak': 'Your music hour: {h}', 'wr.found': 'You found {n} new songs this year', 'wr.foundTop': 'Your top month for new music: {m} ({n} songs)',
+  'wr.part.morning': 'Morning', 'wr.part.afternoon': 'Afternoon', 'wr.part.evening': 'Evening', 'wr.part.night': 'Late night',
   'wr.togetherTitle': 'Better together', 'wr.togetherSub': 'in rooms with your friends', 'wr.roomsN': 'across {n} rooms', 'wr.with': 'Who you watched with most',
   'wr.rhythmTitle': 'Your year\'s rhythm', 'wr.busiestMonth': 'Busiest month', 'wr.streak': 'Longest streak', 'wr.streakN': '{n} days in a row', 'wr.peak': 'Your hour', 'wr.bigDay': 'Biggest day',
   'wr.personaKicker': 'Your Sahra personality',
@@ -177,7 +197,7 @@ const Wrapped = {
     s.videos.forEach((it) => { it.cat = 'youtube'; });
     s.songs.forEach((it) => { it.cat = 'music'; });
     // An artist's picture: the cover of their most played song.
-    s.artists.forEach((a) => { const song = s.songs.find((x) => x.artist && x.artist.toLowerCase() === a.title.toLowerCase()); if (song) a.pic = this.img(song); });
+    s.artists.forEach((a) => { const song = s.songs.find((x) => x.artist && x.artist.toLowerCase() === a.title.toLowerCase()); a.pic = this.img(a.top ? { ...a.top, cat: 'music' } : null) || (song ? this.img(song) : ''); });
     const genre = new Map();
     if (typeof Ratings !== 'undefined' && Ratings.tmdbReady?.()) {
       const jobs = [];
@@ -354,11 +374,23 @@ const Wrapped = {
     const art = this.img(it);
     return el('span', { class: `wrap-poster ${cls}`, style: art ? { backgroundImage: this.bgUrl(art) } : {} }, art ? null : el('i', {}, (it.title || '?').trim().slice(0, 1)));
   },
-  list(items, { art = false, sub, start = 1, wide = false } = {}) {
-    return el('ol', { class: 'wrap-list' }, items.map((it, k) => el('li', { style: { '--d': `${0.35 + k * 0.12}s` } },
+  list(items, { art = false, sub, start = 1, wide = false, dense = false, round = false, sq = false, pic = null } = {}) {
+    return el('ol', { class: `wrap-list${dense ? ' dense' : ''}` }, items.map((it, k) => el('li', { style: { '--d': `${0.35 + k * 0.12}s` } },
       el('span', { class: 'wl-n' }, String(k + start)),
-      art ? this.poster(it, wide ? 'sm wide' : 'sm') : null,
+      art ? this.poster(pic ? { title: it.title, poster: pic(it) } : it, `sm${wide ? ' wide' : ''}${round ? ' round' : ''}${sq ? ' sq' : ''}`) : null,
       el('span', { class: 'wl-t' }, el('b', {}, it.title), el('small', {}, sub ? sub(it) : this.timeText(it.sec))))));
+  },
+
+  /** Two to four small facts in a grid; rows that are null are left out. */
+  facts(rows) {
+    const list = (rows || []).filter(Boolean);
+    return list.length ? el('div', { class: 'wrap-facts' }, list.map(([k, v], i) => el('div', { style: { '--d': `${0.5 + i * 0.1}s` } }, el('small', {}, k), el('b', {}, v)))) : null;
+  },
+  /** The part of the day with the most time: morning, afternoon, evening or late night. */
+  partName(parts) {
+    if (!parts) return '';
+    const best = Object.entries(parts).sort((a, b) => b[1] - a[1])[0];
+    return best && best[1] > 0 ? t(`wr.part.${best[0]}`) : '';
   },
 
   /* ---------- What stands behind each page: pictures of what was watched, and a pattern that fits ---------- */
@@ -454,62 +486,144 @@ const Wrapped = {
       return this.page(this.title(t('wr.mixTitle')), el('div', { class: 'wrap-mix' }, cats.map((c, k) => el('div', { class: `wm-row c-${c}`, style: { '--w': `${Math.max(6, Math.round((s.byCat[c] / max) * 100))}%`, '--d': `${0.2 + k * 0.12}s` } },
         el('span', { class: 'wm-name' }, this.glyph(this.CAT_GLYPH[c], 'wm-ic'), el('span', {}, t(`cat.${c}`))), el('span', { class: 'wm-bar' }, el('i')), el('span', { class: 'wm-val' }, `${Math.round((s.byCat[c] / s.total) * 100)}%`, el('small', {}, this.timeText(s.byCat[c])))))));
     } });
-    const heroPage = (theme, list, kicker, countKey, n) => ({ theme,
-      scene: () => [this.backdrop(list[0].backdrop || this.img(list[0]), { blur: !list[0].backdrop }), theme === 'movies' ? this.filmStrip() : this.floaters(['tv'], 0), this.shade('bottom')],
+    const by = s.by || {};
+    const heroPage = (theme, list, kicker, facts) => ({ theme,
+      scene: () => [this.backdrop(list[0].backdrop || this.img(list[0]), { blur: !list[0].backdrop }), theme === 'movies' ? this.filmStrip() : null, this.shade('bottom')],
       build: () => this.page(
         this.kicker(kicker),
         el('div', { class: 'wrap-hero' }, this.poster(list[0], 'lg'), el('div', {}, el('h2', { class: 'wrap-name' }, list[0].title), el('p', { class: 'wrap-stat' }, this.timeText(list[0].sec)), list[0].days > 1 ? el('p', { class: 'wrap-note' }, t('wr.onDays', { n: list[0].days })) : null)),
-        list.length > 1 ? this.list(list.slice(1), { art: true, start: 2 }) : null,
-        el('p', { class: 'wrap-note' }, t(countKey, { n })),
+        list.length > 1 ? this.list(list.slice(1, 5), { art: true, start: 2, dense: true }) : null,
+        this.facts(facts),
       ) });
-    if (s.series.length && s.series[0].sec >= 300) S.push(heroPage('series', s.series, t('wr.seriesTitle'), 'wr.seriesN', s.counts.series));
-    if (s.movies.length && s.movies[0].sec >= 300) S.push(heroPage('movies', s.movies, t('wr.moviesTitle'), 'wr.moviesN', s.counts.movie));
+    if (s.series.length && s.series[0].sec >= 300) {
+      const b0 = s.series[0].best;
+      S.push(heroPage('series', s.series, t('wr.seriesTitle'), [
+        [t('wr.seriesCount'), this.num(s.counts.series)],
+        by.series?.plays ? [t('wr.episodes'), this.num(by.series.plays)] : null,
+        b0 && b0.sec >= 1800 ? [t('wr.binge'), `${this.timeText(b0.sec)} · ${this.dayName(b0.day)}`] : null,
+      ]));
+    }
+    if (s.movies.length && s.movies[0].sec >= 300) {
+      const long = s.movies.map((m) => m.best).filter(Boolean).sort((x, z) => z.sec - x.sec)[0];
+      S.push(heroPage('movies', s.movies, t('wr.moviesTitle'), [
+        [t('wr.filmCount'), this.num(s.counts.movie)],
+        s.rewatched ? [t('wr.rewatched'), t('wr.rewatchedN', { n: s.rewatched })] : null,
+        long ? [t('wr.longNight'), `${this.timeText(long.sec)} · ${this.dayName(long.day)}`] : null,
+      ]));
+    }
     if (s.live.length && s.live[0].sec >= 300) S.push({ theme: 'live',
       scene: () => [this.img(s.live[0]) ? this.backdrop(this.img(s.live[0]), { blur: true }) : null, el('div', { class: 'sc-rings' }, el('i'), el('i'), el('i')), el('div', { class: 'sc-scan' }), this.shade()],
       build: () => this.page(
         el('span', { class: 'wrap-live' }, el('i'), t('wr.live')),
         this.kicker(t('wr.liveTitle')),
-        this.img(s.live[0]) ? el('span', { class: 'wrap-logo-tile', style: { backgroundImage: this.bgUrl(this.img(s.live[0])) } }) : el('span', { class: 'wrap-logo-tile glyph' }, this.glyph('tv')),
-        el('h2', { class: 'wrap-name xl' }, s.live[0].title), this.big(s.live[0].sec),
-        s.live.length > 1 ? this.list(s.live.slice(1), { start: 2, art: true }) : null,
-        el('p', { class: 'wrap-note' }, t('wr.liveN', { n: s.counts.live })),
+        el('div', { class: 'wrap-pf' }, this.img(s.live[0]) ? el('span', { class: 'wrap-logo-tile', style: { backgroundImage: this.bgUrl(this.img(s.live[0])) } }) : el('span', { class: 'wrap-logo-tile glyph' }, this.glyph('tv')),
+          el('div', {}, el('h2', { class: 'wrap-name' }, s.live[0].title), el('p', { class: 'wrap-stat' }, this.timeText(s.live[0].sec)))),
+        s.live.length > 1 ? this.list(s.live.slice(1, 5), { start: 2, art: true, dense: true }) : null,
+        this.facts([
+          [t('wr.channelsCount'), this.num(s.counts.live)],
+          by.live?.days ? [t('wr.liveDays'), t('wr.daysN', { n: by.live.days })] : null,
+          this.partName(by.live?.parts) ? [t('wr.when'), this.partName(by.live.parts)] : null,
+        ]),
       ) });
     if (s.platforms.length && s.platforms[0].sec >= 300) {
       const pf = this.platformOf(s.platforms[0].title);
       const logo = this.platformLogo(pf);
-      const topT = s.platformTitles[0];
+      const topT = s.platformTitles.find((x) => !x.platform || x.platform === s.platforms[0].title) || s.platformTitles[0];
+      const others = s.platforms.slice(1).filter((x) => x.sec >= 60);
       S.push({ theme: 'platform',
         scene: () => [el('div', { class: 'sc-brand', style: pf ? { '--b1': pf.b1, '--b2': pf.b2 } : {} }),
           logo ? el('div', { class: 'sc-tiles', style: { backgroundImage: this.bgUrl(logo) } }) : this.floaters(['screen'], 12),
           topT && (topT.backdrop || this.img(topT)) ? this.backdrop(topT.backdrop || this.img(topT), { blur: !topT.backdrop }) : null, this.shade('bottom')],
         build: () => this.page(
           this.kicker(t('wr.pfTitle')),
-          el('div', { class: 'wrap-pf' }, logo ? el('span', { class: 'wrap-logo-tile', style: { backgroundImage: this.bgUrl(logo) } }) : el('span', { class: 'wrap-logo-tile glyph' }, this.glyph('screen')), el('h2', { class: 'wrap-name xl' }, pf ? pf.name : s.platforms[0].title)),
-          this.big(s.platforms[0].sec),
+          el('div', { class: 'wrap-pf' }, logo ? el('span', { class: 'wrap-logo-tile', style: { backgroundImage: this.bgUrl(logo) } }) : el('span', { class: 'wrap-logo-tile glyph' }, this.glyph('screen')),
+            el('div', {}, el('h2', { class: 'wrap-name' }, pf ? pf.name : s.platforms[0].title), el('p', { class: 'wrap-stat' }, this.timeText(s.platforms[0].sec)))),
           topT ? el('div', { class: 'wrap-card row' }, this.poster(topT, 'sm'), el('div', {}, el('small', {}, t('wr.pfTopK')), el('b', {}, topT.title), el('span', {}, this.timeText(topT.sec)))) : null,
+          s.platforms[0].n > 1 ? el('p', { class: 'wrap-note' }, t('wr.pfTitlesN', { n: s.platforms[0].n })) : null,
+          others.length ? el('div', { class: 'wrap-others' }, el('small', {}, t('wr.pfOthers')), el('div', {}, others.map((o, k) => {
+            const op = this.platformOf(o.title);
+            return el('span', { class: 'wo', style: { '--d': `${0.5 + k * 0.1}s` } }, op ? el('i', { style: { backgroundImage: this.bgUrl(this.platformLogo(op)) } }) : el('i', {}, (o.title || '?').slice(0, 1)), el('b', {}, op ? op.name : o.title), el('small', {}, this.timeText(o.sec)));
+          }))) : null,
         ) });
     }
     if (s.byCat.youtube >= 300) {
       const thumbs = s.videos.map((v) => this.img(v)).filter(Boolean);
-      S.push({ theme: 'youtube',
-        scene: () => [thumbs.length ? this.wall(thumbs, { cols: 3, wide: true, faint: true }) : null, this.floaters(['play'], 10), this.shade()],
+      const ytScene = (faint = true) => [thumbs.length ? this.wall(thumbs, { cols: 3, wide: true, faint }) : null, this.floaters(['play'], 10), this.shade(faint ? '' : 'strong')];
+      const yb = by.youtube || {};
+      const topMonth = yb.months && yb.months.some((x) => x > 0) ? yb.months.indexOf(Math.max(...yb.months)) : -1;
+      S.push({ theme: 'youtube', id: 'yt', scene: () => ytScene(false),
         build: () => this.page(
-          el('div', { class: 'wrap-yt-head' }, this.glyph('play', 'yt-mark'), this.kicker(t('wr.ytTitle'))), this.big(s.byCat.youtube),
-          s.ytChannels[0] ? el('div', { class: 'wrap-card' }, el('small', {}, t('wr.ytCh')), el('b', {}, s.ytChannels[0].title), el('span', {}, this.timeText(s.ytChannels[0].sec))) : null,
-          s.videos.length ? this.list(s.videos.slice(0, 3), { art: true, wide: true }) : null,
-          el('p', { class: 'wrap-note' }, t('wr.ytN', { n: s.counts.youtube })),
+          el('div', { class: 'wrap-yt-head' }, this.glyph('play', 'yt-mark'), this.kicker(t('wr.ytTitle'))), this.big(s.byCat.youtube, 'huge'),
+          this.facts([
+            [t('wr.ytVideos'), this.num(s.counts.youtube)],
+            s.ytChannelsN ? [t('wr.ytChannels'), this.num(s.ytChannelsN)] : null,
+            topMonth >= 0 ? [t('wr.busiestMonth'), this.monthName(topMonth)] : null,
+            this.partName(yb.parts) ? [t('wr.when'), this.partName(yb.parts)] : null,
+          ]),
+        ) });
+      if (s.ytChannels.length) S.push({ theme: 'youtube', id: 'ytChannels', scene: () => ytScene(),
+        build: () => this.page(
+          el('div', { class: 'wrap-yt-head' }, this.glyph('play', 'yt-mark'), this.kicker(t('wr.ytChTitle'))),
+          this.list(s.ytChannels, { art: true, round: true, pic: (c) => this.img({ ...(c.top || {}), cat: 'youtube' }), sub: (c) => [this.timeText(c.sec), c.n ? t('wr.videosN', { n: c.n }) : ''].filter(Boolean).join(' · ') }),
+          s.ytChannelsN > s.ytChannels.length ? el('p', { class: 'wrap-note' }, t('wr.ytChN', { n: s.ytChannelsN })) : null,
+        ) });
+      if (s.videos.length) S.push({ theme: 'youtube', id: 'ytVideos', scene: () => ytScene(),
+        build: () => this.page(
+          el('div', { class: 'wrap-yt-head' }, this.glyph('play', 'yt-mark'), this.kicker(t('wr.ytVidTitle'))),
+          this.list(s.videos, { art: true, wide: true, sub: (v) => [v.channel, this.timeText(v.sec)].filter(Boolean).join(' · ') }),
         ) });
     }
     if (s.byCat.music >= 300) {
       const song = s.songs[0];
-      S.push({ theme: 'music',
-        scene: () => [song && this.img(song) ? this.backdrop(this.img(song), { blur: true }) : this.floaters(['note'], 14), this.eq(), this.shade()],
+      const mb = by.music || {};
+      const musicScene = (it) => [it && this.img(it) ? this.backdrop(this.img(it), { blur: true }) : this.floaters(['note'], 14), this.eq(), this.shade()];
+      const topMonth = mb.months && mb.months.some((x) => x > 0) ? mb.months.indexOf(Math.max(...mb.months)) : -1;
+      const rep = s.songs.filter((x) => x.repeat && x.repeat.n >= 3).sort((x, z) => z.repeat.n - x.repeat.n)[0];
+      S.push({ theme: 'music', id: 'music', scene: () => musicScene(song),
         build: () => this.page(this.kicker(t('wr.musicTitle')),
           el('div', { class: 'wrap-big huge' }, el('b', { 'data-count': Math.round(s.byCat.music / 60) }, '0'), el('span', {}, t('wr.mins'))),
-          song ? el('div', { class: 'wrap-song' }, el('span', { class: 'wrap-vinyl' }, this.poster(song, 'sq')), el('div', {}, el('small', {}, t('wr.topSong')), el('b', {}, song.title), el('span', {}, [song.artist, song.plays ? t('wr.playsN', { n: song.plays }) : ''].filter(Boolean).join(' · ')))) : null,
-          s.artists.length ? el('div', { class: 'wrap-artists' }, el('small', {}, t('wr.topArtists')), el('div', {}, s.artists.slice(0, 4).map((a, k) => el('span', { class: 'wa', style: { '--d': `${0.5 + k * 0.1}s` } },
-            a.pic ? el('i', { style: { backgroundImage: this.bgUrl(a.pic) } }) : el('i', {}, (a.title || '?').slice(0, 1)), el('b', {}, a.title), el('small', {}, `#${k + 1}`))))) : null),
-      });
+          this.facts([
+            [t('wr.songsCount'), this.num(s.counts.music)],
+            s.artistsN ? [t('wr.artistsCount'), this.num(s.artistsN)] : null,
+            topMonth >= 0 ? [t('wr.musicMonth'), this.monthName(topMonth)] : null,
+            mb.days ? [t('wr.musicDays'), t('wr.daysN', { n: mb.days })] : null,
+          ]),
+          rep ? el('div', { class: 'wrap-card row' }, this.poster(rep, 'sq sm'), el('div', {}, el('small', {}, t('wr.onRepeat')), el('b', {}, rep.title), el('span', {}, t('wr.repeatN', { n: rep.repeat.n, d: this.dayName(rep.repeat.day) })))) : null,
+        ) });
+      if (song) S.push({ theme: 'music', id: 'songs', scene: () => musicScene(song),
+        build: () => this.page(this.kicker(t('wr.topSongs')),
+          el('div', { class: 'wrap-song' }, el('span', { class: 'wrap-vinyl' }, this.poster(song, 'sq')), el('div', {}, el('small', {}, t('wr.topSong')), el('b', {}, song.title), el('span', {}, [song.artist, song.plays ? t('wr.playsN', { n: song.plays }) : ''].filter(Boolean).join(' · ')))),
+          s.songs.length > 1 ? this.list(s.songs.slice(1, 5), { art: true, start: 2, dense: true, sq: true, sub: (x) => [x.artist, x.plays ? t('wr.playsN', { n: x.plays }) : this.timeText(x.sec)].filter(Boolean).join(' · ') }) : null,
+        ) });
+      if (s.artists.length) {
+        const a0 = s.artists[0];
+        S.push({ theme: 'music', id: 'artists', scene: () => musicScene(a0.top ? { ...a0.top, cat: 'music' } : song),
+          build: () => this.page(this.kicker(t('wr.topArtists')),
+            el('div', { class: 'wrap-artist1' }, a0.pic ? el('i', { style: { backgroundImage: this.bgUrl(a0.pic) } }) : el('i', {}, (a0.title || '?').slice(0, 1)),
+              el('div', {}, el('small', {}, t('wr.artist1')), el('h2', { class: 'wrap-name' }, a0.title),
+                el('p', { class: 'wrap-stat' }, `${this.timeText(a0.sec)} · ${Math.round((a0.sec / Math.max(1, s.byCat.music)) * 100)}%`),
+                el('p', { class: 'wrap-note' }, [a0.n ? t('wr.songsN', { n: a0.n }) : '', a0.top ? t('wr.mostTheirs', { t: a0.top.title }) : ''].filter(Boolean).join(' · ')))),
+            s.artists.length > 1 ? el('div', { class: 'wrap-artists' }, el('div', {}, s.artists.slice(1, 5).map((a, k) => el('span', { class: 'wa', style: { '--d': `${0.5 + k * 0.1}s` } },
+              a.pic ? el('i', { style: { backgroundImage: this.bgUrl(a.pic) } }) : el('i', {}, (a.title || '?').slice(0, 1)), el('b', {}, a.title), el('small', {}, `#${k + 2} · ${this.timeText(a.sec)}`))))) : null,
+          ) });
+      }
+      const partsSum = mb.parts ? Object.values(mb.parts).reduce((x, z) => x + z, 0) : 0;
+      const foundN = (s.found || []).reduce((x, z) => x + z, 0);
+      if (partsSum >= 300 || foundN >= 3) {
+        const peak = mb.hours && mb.hours.some((x) => x > 0) ? mb.hours.indexOf(Math.max(...mb.hours)) : -1;
+        const night = peak >= 0 && (peak >= 19 || peak < 5);
+        const fmax = Math.max(...(s.found || [0]), 1);
+        const fTop = foundN ? s.found.indexOf(Math.max(...s.found)) : -1;
+        S.push({ theme: 'music', id: 'clock', scene: () => [this.stars(night ? 30 : 12), el('div', { class: `sc-sky ${night ? 'moon' : 'sun'}` }), this.eq(), this.shade()],
+          build: () => this.page(this.kicker(t('wr.clockTitle')),
+            partsSum >= 300 ? el('div', { class: 'wrap-mix' }, ['morning', 'afternoon', 'evening', 'night'].map((k, i) => el('div', { class: 'wm-row c-part', style: { '--w': `${Math.max(4, Math.round((mb.parts[k] / Math.max(...Object.values(mb.parts), 1)) * 100))}%`, '--d': `${0.2 + i * 0.12}s` } },
+              el('span', { class: 'wm-name' }, el('span', {}, t(`wr.part.${k}`))), el('span', { class: 'wm-bar' }, el('i')), el('span', { class: 'wm-val' }, `${Math.round((mb.parts[k] / partsSum) * 100)}%`)))) : null,
+            peak >= 0 ? el('p', { class: 'wrap-sub' }, t('wr.musicPeak', { h: this.hourName(peak) })) : null,
+            foundN >= 3 ? el('div', { class: 'wrap-found' }, el('small', {}, t('wr.found', { n: foundN })),
+              el('div', { class: 'wrap-months sm', dir: 'ltr' }, s.found.map((m, k) => el('span', { class: k === fTop ? 'top' : '', style: { '--h': `${Math.max(3, Math.round((m / fmax) * 100))}%`, '--d': `${0.3 + k * 0.05}s` } }, el('i'), el('small', {}, this.monthName(k).slice(0, this.ar ? 3 : 1))))),
+              fTop >= 0 ? el('p', { class: 'wrap-note' }, t('wr.foundTop', { m: this.monthName(fTop), n: s.found[fTop] })) : null) : null,
+          ) });
+      }
     }
     if (s.genres && s.genres.length) {
       const pics = [...new Set(s.genres.flatMap((g) => g.pics || []))];

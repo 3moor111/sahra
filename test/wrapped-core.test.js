@@ -104,3 +104,37 @@ test('mergeRows adds the account and the device queue together', () => {
   assert.deepStrictEqual(m, [{ d: '2026-01-01', c: 'music', i: 'a', t: 'A', m: { x: 1 }, s: 15, p: 1 }]);
   assert.deepStrictEqual(W.fromDb({ day: '2026-02-03', cat: 'movie', item: 'x', title: 'X', meta: null, sec: 9, plays: 1 }), { d: '2026-02-03', c: 'movie', i: 'x', t: 'X', m: {}, s: 9, p: 1 });
 });
+
+test('summarize: detail per kind (top song per artist, videos per channel, repeats, discoveries, hours per kind)', () => {
+  const rows = [
+    { d: '2026-02-01', c: 'music', i: 's1', t: 'Song 1', m: { a: 'Amr', art: 'https://x/1.jpg' }, s: 600, p: 4 },
+    { d: '2026-02-02', c: 'music', i: 's1', t: 'Song 1', m: { a: 'Amr' }, s: 300, p: 2 },
+    { d: '2026-05-03', c: 'music', i: 's2', t: 'Song 2', m: { a: 'Amr' }, s: 200, p: 1 },
+    { d: '2026-05-03', c: 'music', i: 's3', t: 'Song 3', m: { a: 'Mona' }, s: 100, p: 1 },
+    { d: '2026-03-01', c: 'youtube', i: 'v1', t: 'V1', m: { ch: 'Chan' }, s: 500, p: 1 },
+    { d: '2026-03-02', c: 'youtube', i: 'v2', t: 'V2', m: { ch: 'Chan' }, s: 900, p: 1 },
+    { d: '2026-03-02', c: 'movie', i: 'm1', t: 'Film', m: {}, s: 5000, p: 2 },
+    { d: '2026-02-01', c: 'hour', i: '23|music', s: 600, p: 0 },
+    { d: '2026-02-01', c: 'hour', i: '9', s: 100, p: 0 },
+  ];
+  const s = W.summarize(rows, 2026);
+  assert.equal(s.artists[0].title, 'Amr');
+  assert.equal(s.artists[0].n, 2);
+  assert.equal(s.artists[0].top.key, 's1');
+  assert.equal(s.artistsN, 2);
+  assert.equal(s.songs[0].repeat.n, 4);
+  assert.equal(s.songs[0].repeat.day, '2026-02-01');
+  assert.equal(s.songs[0].best.sec, 600);
+  assert.equal(s.songs[0].first, '2026-02-01');
+  assert.deepEqual([s.found[1], s.found[4]], [1, 2]);
+  assert.equal(s.ytChannels[0].n, 2);
+  assert.equal(s.ytChannels[0].top.key, 'v2');
+  assert.equal(s.ytChannelsN, 1);
+  assert.equal(s.by.music.hours[23], 600);
+  assert.equal(s.by.music.parts.night, 600);
+  assert.equal(s.hours[23], 600);
+  assert.equal(s.hours[9], 100);
+  assert.equal(s.by.music.months[1], 900);
+  assert.equal(s.by.music.days, 3);
+  assert.equal(s.rewatched, 1);
+});

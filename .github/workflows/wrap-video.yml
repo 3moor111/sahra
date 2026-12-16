@@ -24,10 +24,10 @@ jobs:
           rec() { # $1 mode, $2 size
             rm -f rec-start rec-stop
             Xvfb :99 -screen 0 1280x860x24 & XV=$!; sleep 2
-            DISPLAY=:99 MODE=$1 timeout 300 node node_modules/electron/cli.js .github/ui-check/wrap-video.js > /dev/null 2>&1 & EL=$!
+            DISPLAY=:99 MODE=$1 timeout 420 node node_modules/electron/cli.js .github/ui-check/wrap-video.js > /dev/null 2>&1 & EL=$!
             for i in $(seq 1 120); do [ -f rec-start ] && break; sleep 0.5; done
             ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -framerate 30 -video_size $2 -i :99+0,0 -c:v libx264 -preset veryfast -crf 26 -pix_fmt yuv420p -movflags +faststart out/sahra-recap-$1.mp4 & FF=$!
-            for i in $(seq 1 600); do [ -f rec-stop ] && break; sleep 0.5; done
+            for i in $(seq 1 860); do [ -f rec-stop ] && break; sleep 0.5; done
             kill -INT $FF; wait $FF || true
             wait $EL || true; kill $XV || true; sleep 1
           }

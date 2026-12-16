@@ -2636,3 +2636,34 @@ html.touch .home-slide-arrow { display: none; }
 .ws-strip span { flex: 1; aspect-ratio: 2 / 3; border-radius: 9px; background: rgba(255, 255, 255, .1) center / cover no-repeat; box-shadow: 0 8px 20px -8px rgba(0, 0, 0, .7); animation: wrap-pop .6s var(--d, 0s) cubic-bezier(.2, 1.3, .3, 1) both; }
 .wm-name { display: flex; align-items: center; gap: 2cqw; }
 .wm-ic { width: 5.4cqw; height: 5.4cqw; flex: none; opacity: .9; }
+
+/* "سهرتك": the detailed pages (top 5 lists, facts, artists, channels, listening clock) */
+.wrap-slide.theme-series .wrap-poster.lg, .wrap-slide.theme-movies .wrap-poster.lg { width: 26cqw; }
+.wrap-slide.theme-series, .wrap-slide.theme-movies, .wrap-slide.theme-live, .wrap-slide.theme-platform { gap: 1.8cqh; }
+.wrap-list.dense { gap: .9cqh; }
+.wrap-list.dense .wrap-poster.sm { width: 7.5cqw; }
+.wrap-list.dense .wl-t b { font-size: 4cqw; }
+.wrap-list.dense .wl-t small { font-size: 3.1cqw; }
+.wrap-poster.sm.sq { width: 11cqw; aspect-ratio: 1; border-radius: 8px; }
+.wrap-list.dense .wrap-poster.sm.sq { width: 9.5cqw; }
+.wrap-poster.sm.round { width: 11cqw; aspect-ratio: 1; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .6); }
+.wrap-poster.sm.round i { font-size: 4.6cqw; }
+.wrap-list .wl-t { flex: 1; }
+.wrap-facts div { animation: wrap-rise .6s var(--d, 0s) cubic-bezier(.2, .8, .2, 1) both; padding: 2cqw 3cqw; border-radius: 12px; background: rgba(255, 255, 255, .1); }
+.wrap-facts b { font-size: 4.2cqw; }
+.wrap-pf > div { display: flex; flex-direction: column; min-width: 0; }
+.wrap-pf .wrap-logo-tile { width: 18cqw; }
+.wrap-others, .wrap-found { display: flex; flex-direction: column; gap: 1cqh; }
+.wrap-others > small, .wrap-found > small { font-size: 3.4cqw; opacity: .8; }
+.wrap-others > div { display: flex; flex-wrap: wrap; gap: 3cqw; }
+.wo { display: flex; align-items: center; gap: 2cqw; padding: 1.4cqw 3cqw 1.4cqw 1.4cqw; border-radius: 99px; background: rgba(255, 255, 255, .12); animation: wrap-pop .6s var(--d, 0s) cubic-bezier(.2, 1.3, .3, 1) both; }
+[dir="rtl"] .wo { padding: 1.4cqw 1.4cqw 1.4cqw 3cqw; }
+.wo i { width: 8cqw; height: 8cqw; display: grid; place-items: center; border-radius: 50%; background: #fff center / 70% no-repeat; color: #222; font-style: normal; font-weight: 800; }
+.wo b { font-size: 3.6cqw; }
+.wo small { font-size: 3cqw; opacity: .75; }
+.wrap-artist1 { display: flex; align-items: center; gap: 5cqw; }
+.wrap-artist1 > i { flex: none; width: 34cqw; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, .2) center / cover no-repeat; border: 3px solid rgba(255, 255, 255, .8); box-shadow: 0 16px 40px -12px rgba(0, 0, 0, .7); font-style: normal; font-size: 13cqw; font-weight: 800; animation: wrap-pop .8s .2s cubic-bezier(.2, 1.3, .3, 1) both; }
+.wrap-artist1 > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wrap-artist1 small { font-size: 3.4cqw; opacity: .8; }
+.wrap-months.sm { height: 14cqh; }
+.wm-row.c-part { grid-template-columns: 24cqw 1fr auto; }

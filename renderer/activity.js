@@ -77,7 +77,7 @@ const Activity = {
     let play = 0;
     if (!this.cur.counted && this.cur.acc >= (WrappedCore.PLAY_AFTER[k.cat] || WrappedCore.PLAY_AFTER.default)) { this.cur.counted = true; play = 1; }
     const rows = [{ d, c: k.cat, i: k.item, t: k.title, m: k.meta, s: sec, p: play }];
-    rows.push({ d, c: 'hour', i: String(new Date(now).getHours()), t: '', m: {}, s: sec, p: 0 });
+    rows.push({ d, c: 'hour', i: `${new Date(now).getHours()}|${k.cat}`, t: '', m: {}, s: sec, p: 0 });
     if (typeof Room !== 'undefined' && Room.inRoom && Room.code) {
       rows.push({ d, c: 'room', i: WrappedCore.str(Room.code, 16), t: '', m: {}, s: sec, p: play });
       for (const m of Room.members || []) {
