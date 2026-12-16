@@ -32,7 +32,7 @@ const store = {
 const STR = {
   en: {
     'join.lead': "You're invited to watch together", 'join.room': 'Room', 'join.codeLabel': 'Room code', 'join.nameLabel': 'Your name',
-    'join.namePh': 'What should friends call you?', 'join.go': 'Join the room', 'join.joining': 'Joining…', 'join.waking': 'Waking the room server… this can take a minute.',
+    'join.namePh': 'What should friends call you?', 'join.go': 'Join the room', 'join.pwLabel': 'Room password', 'err.password': 'This room needs a password.', 'err.wrong-password': 'Wrong password.', 'app.open': 'Open in the Sahra app', 'app.openSmall': 'Already have Sahra? Join from the app', 'join.joining': 'Joining…', 'join.waking': 'Waking the room server… this can take a minute.',
     'join.note': 'Plays right here in your browser. No install, no account.', 'join.needName': 'Type your name first.', 'join.needCode': 'Type the 6-letter room code.',
     'app.get': 'Get the Sahra app', 'app.getShort': 'Get the app', 'app.platforms': 'Windows · Mac · Android: voice, Netflix and more',
     'app.why': 'Voice chat, Netflix and streaming sites, your own IPTV, sharing your screen.',
@@ -63,7 +63,7 @@ const STR = {
   },
   ar: {
     'join.lead': 'معزوم على سهرة مشاهدة مع أصحابك', 'join.room': 'الغرفة', 'join.codeLabel': 'رمز الغرفة', 'join.nameLabel': 'اسمك',
-    'join.namePh': 'أصحابك يعرفوك باسم إيه؟', 'join.go': 'ادخل الغرفة', 'join.joining': 'جارٍ الدخول…', 'join.waking': 'جارٍ تشغيل خادم الغرف… قد يستغرق دقيقة.',
+    'join.namePh': 'أصحابك يعرفوك باسم إيه؟', 'join.go': 'ادخل الغرفة', 'join.pwLabel': 'كلمة سر الغرفة', 'err.password': 'الغرفة دي محتاجة كلمة سر.', 'err.wrong-password': 'كلمة السر غلط.', 'app.open': 'افتح في تطبيق سهرة', 'app.openSmall': 'عندك سهرة؟ ادخل من التطبيق', 'join.joining': 'جارٍ الدخول…', 'join.waking': 'جارٍ تشغيل خادم الغرف… قد يستغرق دقيقة.',
     'join.note': 'تشتغل هنا في المتصفح. بدون تثبيت وبدون حساب.', 'join.needName': 'اكتب اسمك الأول.', 'join.needCode': 'اكتب رمز الغرفة المكوّن من 6 أحرف.',
     'app.get': 'حمّل تطبيق سهرة', 'app.getShort': 'حمّل التطبيق', 'app.platforms': 'ويندوز · ماك · أندرويد: صوت ونتفليكس والمزيد',
     'app.why': 'مكالمة صوتية، نتفليكس ومواقع البث، حساب IPTV الخاص بك، ومشاركة الشاشة.',
@@ -574,13 +574,13 @@ const Room = {
     return msg.message === 'Room not found' ? t('err.not-found') : msg.message || t('err.noAnswer');
   },
 
-  async join(code, name) {
+  async join(code, name, password = '') {
     this.name = name;
     await this.connect();
     await new Promise((resolve, reject) => {
       this.firstJoin = { resolve, reject };
       setTimeout(() => reject(new Error(t('err.noAnswer'))), 10000);
-      this.send({ type: 'join', code, name, color: this.color, device: this.device, web: true });
+      this.send({ type: 'join', code, name, color: this.color, device: this.device, web: true, ...(password ? { password } : {}) });
     }).finally(() => { this.firstJoin = null; });
   },
   leave() { this.reconnecting = false; this.send({ type: 'leave' }); this.drop(); this.reset(); },
@@ -658,7 +658,7 @@ const Room = {
     switch (msg.type) {
       case 'error':
         if (this.joinWait) { this.joinWait('error'); break; }
-        if (this.firstJoin) { this.firstJoin.reject(new Error(this.errorText(msg))); this.drop(); break; }
+        if (this.firstJoin) { this.firstJoin.reject(Object.assign(new Error(this.errorText(msg)), { code: msg.code })); this.drop(); break; }
         toast(this.errorText(msg));
         break;
       case 'pong': this.onPong(msg); break;
@@ -949,6 +949,17 @@ function boot() {
     applyLang();
   }));
   let code = codeFromPath();
+  let password = (new URLSearchParams(location.hash.slice(1)).get('p') || '').slice(0, 32);
+  if (password) $('#pwInput').value = password;
+  // "Open in the Sahra app": the app's own room link; on Android the system opens Sahra if it is installed.
+  const appLink = () => {
+    const c = code || $('#codeInput').value.trim().toUpperCase();
+    const q = password || $('#pwInput').value.trim();
+    const path = 'room/' + c + (q ? '?p=' + encodeURIComponent(q) : '');
+    return /Android/i.test(navigator.userAgent) ? `intent://${path}#Intent;scheme=sahra;package=app.sahra.watchtogether;end` : 'sahra://' + path;
+  };
+  $('#openApp').classList.toggle('hidden', !code);
+  $('#openApp').addEventListener('click', (e) => { e.preventDefault(); location.href = appLink(); });
   $('#codeText').textContent = code;
   $('#codeShow').classList.toggle('hidden', !code);
   $('#codeField').classList.toggle('hidden', !!code);
@@ -968,13 +979,16 @@ function boot() {
     store.set('web.name', name);
     const btn = $('#joinBtn');
     btn.disabled = true; btn.firstElementChild.textContent = t('join.joining');
+    const pw = $('#pwInput').value.trim().slice(0, 32);
     try {
-      await Room.join(code, name);
+      await Room.join(code, name, pw);
       if (location.pathname !== '/r/' + code) history.replaceState(null, '', '/r/' + code);
     } catch (e) {
       Room.drop();
       err.style.color = '';
       err.textContent = e.message;
+      // A password room: show the box for it.
+      if (e.code === 'password' || e.code === 'wrong-password') { $('#pwField').classList.remove('hidden'); $('#pwInput').focus(); }
       if (!codeFromPath()) code = '';
     } finally {
       btn.disabled = false; btn.firstElementChild.textContent = t('join.go');
