@@ -15,7 +15,7 @@ Object.assign(I18N.ar, {
   'cat.movie': 'أفلام', 'cat.series': 'مسلسلات', 'cat.live': 'قنوات مباشرة', 'cat.platform': 'منصات', 'cat.youtube': 'يوتيوب', 'cat.music': 'أغاني', 'cat.video': 'فيديوهات تانية',
   'wr.seriesTitle': 'المسلسل اللي مسبتهوش', 'wr.seriesN': 'اتفرجت على {n} مسلسل السنة دي.',
   'wr.moviesTitle': 'أكتر فيلم شدّك', 'wr.moviesN': '{n} فيلم السنة دي.',
-  'wr.liveTitle': 'قناتك المفضلة', 'wr.liveN': 'من {n} قناة اتفرجت عليها.',
+  'wr.liveTitle': 'قناتك المفضلة', 'wr.live': 'مباشر', 'wr.pfTopK': 'أكتر حاجة اتفرجت عليها هناك', 'wr.onDays': 'في {n} يوم مختلف', 'wr.liveN': 'من {n} قناة اتفرجت عليها.',
   'wr.pfTitle': 'منصتك الأولى', 'wr.pfTop': 'وأكتر حاجة اتفرجت عليها فيها: {t}',
   'wr.ytTitle': 'يوتيوب بتاعك', 'wr.ytCh': 'أكتر قناة اتفرجت عليها', 'wr.ytN': '{n} فيديو السنة دي.',
   'wr.musicTitle': 'دقايق الأغاني', 'wr.topSong': 'أغنيتك رقم 1', 'wr.playsN': 'اتشغلت {n} مرة', 'wr.topArtists': 'أكتر فنانين سمعتهم',
@@ -52,7 +52,7 @@ Object.assign(I18N.en, {
   'cat.movie': 'Films', 'cat.series': 'Series', 'cat.live': 'Live channels', 'cat.platform': 'Platforms', 'cat.youtube': 'YouTube', 'cat.music': 'Music', 'cat.video': 'Other videos',
   'wr.seriesTitle': 'The series you couldn\'t leave', 'wr.seriesN': 'You watched {n} series this year.',
   'wr.moviesTitle': 'The film that got you', 'wr.moviesN': '{n} films this year.',
-  'wr.liveTitle': 'Your channel', 'wr.liveN': 'Out of {n} channels you watched.',
+  'wr.liveTitle': 'Your channel', 'wr.live': 'LIVE', 'wr.pfTopK': 'What you watched most there', 'wr.onDays': 'on {n} different days', 'wr.liveN': 'Out of {n} channels you watched.',
   'wr.pfTitle': 'Your top platform', 'wr.pfTop': 'And what you watched most there: {t}',
   'wr.ytTitle': 'Your YouTube', 'wr.ytCh': 'The channel you watched most', 'wr.ytN': '{n} videos this year.',
   'wr.musicTitle': 'Minutes of music', 'wr.topSong': 'Your number one song', 'wr.playsN': 'Played {n} times', 'wr.topArtists': 'Your top artists',
@@ -174,24 +174,49 @@ const Wrapped = {
 
   /** Posters and genres for the top films and series, from TMDB (a few seconds at most; skipped without it). */
   async enrich(s) {
-    if (typeof Ratings === 'undefined' || !Ratings.tmdbReady?.()) return;
+    s.videos.forEach((it) => { it.cat = 'youtube'; });
+    s.songs.forEach((it) => { it.cat = 'music'; });
+    // An artist's picture: the cover of their most played song.
+    s.artists.forEach((a) => { const song = s.songs.find((x) => x.artist && x.artist.toLowerCase() === a.title.toLowerCase()); if (song) a.pic = this.img(song); });
     const genre = new Map();
-    const jobs = [];
-    for (const [kind, list] of [['series', s.series], ['movie', s.movies], ['movie', s.platformTitles]]) {
-      list.forEach((it) => {
-        jobs.push(Ratings.findTitle(kind, it.title).then((hit) => {
-          if (!hit) return;
-          if (hit.poster) it.poster = hit.poster;
-          for (const g of Ratings.genreNames(kind, hit.genreIds)) {
-            const o = genre.get(g) || { name: g, sec: 0 };
-            o.sec += it.sec; genre.set(g, o);
-          }
-        }).catch(() => {}));
-      });
+    if (typeof Ratings !== 'undefined' && Ratings.tmdbReady?.()) {
+      const jobs = [];
+      for (const [kind, list] of [['series', s.series], ['movie', s.movies], ['movie', s.platformTitles]]) {
+        list.forEach((it) => {
+          jobs.push(Ratings.findTitle(kind, it.title).then((hit) => {
+            if (!hit) return;
+            if (hit.poster) it.poster = hit.poster;
+            if (hit.backdrop) it.backdrop = hit.backdrop;
+            for (const g of Ratings.genreNames(kind, hit.genreIds)) {
+              const o = genre.get(g) || { name: g, sec: 0, pics: [] };
+              o.sec += it.sec; if (hit.poster && o.pics.length < 6) o.pics.push(hit.poster); genre.set(g, o);
+            }
+          }).catch(() => {}));
+        });
+      }
+      await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 6000))]);
     }
-    await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 6000))]);
     s.genres = [...genre.values()].sort((a, b) => b.sec - a.sec).slice(0, 4);
+    // Every picture of the year, for the walls behind the first and last pages.
+    const seen = new Set();
+    s.wall = [];
+    for (const list of [s.series, s.movies, s.songs, s.videos, s.platformTitles, s.live]) {
+      for (const it of list) { const u = this.img(it); if (u && !seen.has(u)) { seen.add(u); s.wall.push(u); } }
+    }
+    this.preload([...s.wall, ...[s.series[0], s.movies[0]].map((it) => it?.backdrop).filter(Boolean)]);
   },
+
+  /** A thing's picture: its poster, cover, channel logo, or the YouTube thumbnail of a video or song. */
+  img(it) {
+    if (!it) return '';
+    const u = it.poster || it.img || it.art || it.pic;
+    if (u) return u;
+    if ((it.cat === 'youtube' || it.cat === 'music') && /^[\w-]{11}$/.test(it.key || '')) return `https://i.ytimg.com/vi/${it.key}/hqdefault.jpg`;
+    return '';
+  },
+  /** Warm the pictures up so each page opens with them already there. */
+  preload(urls) { this._pre = urls.slice(0, 40).map((u) => { const i = new Image(); i.decoding = 'async'; i.src = u; return i; }); },
+  bgUrl(u) { return `url("${String(u).replace(/["\\\n]/g, '')}")`; },
 
   build() {
     const s = this.stats;
@@ -203,10 +228,12 @@ const Wrapped = {
       el('span', { class: 'wrap-brand' }, icon('logo', 'wrap-logo'), t('wr.kicker', { y: s.year })),
       el('button', { class: 'wrap-ic', type: 'button', 'aria-label': t('wr.pause'), title: t('wr.pause'), onclick: (e) => { e.stopPropagation(); this.togglePause(); } }, icon(this.paused ? 'i-play' : 'i-pause')),
       el('button', { class: 'wrap-ic', type: 'button', 'aria-label': t('wr.close'), title: t('wr.close'), onclick: (e) => { e.stopPropagation(); this.close(); } }, icon('i-x')));
+    const scene = el('div', { class: 'wrap-scenes', 'aria-hidden': 'true' });
     const body = el('div', { class: 'wrap-body' });
     const near = el('button', { class: 'wrap-tap near', type: 'button', 'aria-label': t('wr.prev'), onclick: () => this.go(this.i - 1) });
     const far = el('button', { class: 'wrap-tap far', type: 'button', 'aria-label': t('wr.next'), onclick: () => this.go(this.i + 1) });
-    stage.append(bars, top, body, near, far);
+    stage.append(scene, bars, top, body, near, far);
+    this.scenes = scene;
     // Hold anywhere to pause, as in stories.
     let holdT = null;
     stage.addEventListener('pointerdown', (e) => { if (e.target.closest('button:not(.wrap-tap), a, .wrap-actions')) return; holdT = setTimeout(() => { holdT = 'held'; this.setPaused(true); }, 350); });
@@ -231,6 +258,11 @@ const Wrapped = {
     if (prev >= 0) page.classList.add(n > prev ? 'in-next' : 'in-prev');
     this.body.replaceChildren(page);
     this.ov.querySelector('.wrap-stage').dataset.theme = sl.theme;
+    // The picture behind the page fades in over the last one.
+    const sc = el('div', { class: `wrap-scene sc-${sl.theme}` });
+    try { const kids = sl.scene ? sl.scene() : null; if (kids) sc.append(...[].concat(kids).filter(Boolean)); } catch (e) { console.warn(e); }
+    for (const old of [...this.scenes.children]) { old.classList.add('out'); setTimeout(() => old.remove(), 700); }
+    this.scenes.append(sc);
     [...this.bars.children].forEach((b, k) => { b.classList.toggle('done', k < n); b.classList.toggle('now', k === n); b.style.setProperty('--p', k < n ? 1 : 0); });
     this.count(page);
     this.elapsed = 0; this.startAt = performance.now();
@@ -319,102 +351,200 @@ const Wrapped = {
   title(text) { return el('h2', { class: 'wrap-title' }, text); },
   sub(text) { return el('p', { class: 'wrap-sub' }, text); },
   poster(it, cls = '') {
-    const art = it.poster || it.art;
-    return el('span', { class: `wrap-poster ${cls}`, style: art ? { backgroundImage: `url("${String(art).replace(/"/g, '%22')}")` } : {} }, art ? null : el('i', {}, (it.title || '?').trim().slice(0, 1)));
+    const art = this.img(it);
+    return el('span', { class: `wrap-poster ${cls}`, style: art ? { backgroundImage: this.bgUrl(art) } : {} }, art ? null : el('i', {}, (it.title || '?').trim().slice(0, 1)));
   },
-  list(items, { art = false, sub, start = 1 } = {}) {
+  list(items, { art = false, sub, start = 1, wide = false } = {}) {
     return el('ol', { class: 'wrap-list' }, items.map((it, k) => el('li', { style: { '--d': `${0.35 + k * 0.12}s` } },
       el('span', { class: 'wl-n' }, String(k + start)),
-      art ? this.poster(it, 'sm') : null,
+      art ? this.poster(it, wide ? 'sm wide' : 'sm') : null,
       el('span', { class: 'wl-t' }, el('b', {}, it.title), el('small', {}, sub ? sub(it) : this.timeText(it.sec))))));
   },
+
+  /* ---------- What stands behind each page: pictures of what was watched, and a pattern that fits ---------- */
+  GLYPHS: {
+    film: '<rect x="3" y="9" width="18" height="11" rx="2"/><path d="M3 9l1.6-4.2 16.2-1.6L21 7.5 3 9zM8.2 4.4l1.9 4M13.6 3.8l1.9 4.1"/>',
+    tv: '<rect x="2.5" y="6" width="19" height="13" rx="2.5"/><path d="M8.5 22h7M8.5 2.5L12 6l3.5-3.5"/>',
+    live: '<circle cx="12" cy="12" r="2.2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
+    screen: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M10.2 7.8l4.6 2.7-4.6 2.7z"/>',
+    play: '<rect x="2" y="5" width="20" height="14" rx="4.5"/><path d="M10 9l5.2 3-5.2 3z" fill="currentColor"/>',
+    note: '<path d="M9 18V5.5l11-2.2v12.4"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="15.7" r="3"/>',
+    video: '<rect x="2" y="6" width="13" height="12" rx="2"/><path d="M15 10.2l5.5-3.2v10l-5.5-3.2z"/>',
+    popcorn: '<path d="M5.5 9.5L7.2 21h9.6l1.7-11.5z"/><path d="M5.5 9.5a2.6 2.6 0 0 1 2.8-4.3 3.4 3.4 0 0 1 6.6-.6 2.6 2.6 0 0 1 3.6 4.9M10 9.5l.5 11.5M14 9.5l-.5 11.5"/>',
+    spark: '<path d="M12 2.5l1.9 6.2 6.6 1.3-6.6 1.9L12 21.5l-1.9-9.6-6.6-1.9 6.6-1.3z" fill="currentColor" stroke="none"/>',
+    heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
+  },
+  CAT_GLYPH: { movie: 'film', series: 'tv', live: 'live', platform: 'screen', youtube: 'play', music: 'note', video: 'video' },
+  glyph(name, cls = '') {
+    const n = document.createElement('span');
+    n.className = `wg-ic ${cls}`;
+    n.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${this.GLYPHS[name] || this.GLYPHS.spark}</svg>`;
+    return n;
+  },
+  rnd(i) { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); },
+  shade(kind = '') { return el('div', { class: `sc-shade ${kind}` }); },
+  /** A tilted wall of pictures, its columns drifting up and down. */
+  wall(urls, { cols = 4, wide = false, faint = false } = {}) {
+    if (!urls || !urls.length) return null;
+    const per = wide ? 7 : 5;
+    const list = []; while (list.length < cols * per) list.push(...urls);
+    return el('div', { class: `sc-wall${wide ? ' wide' : ''}${faint ? ' faint' : ''}`, style: { '--cols': cols } },
+      Array.from({ length: cols }, (_, c) => el('div', { class: 'col', style: { '--i': c } },
+        // twice, so the drift loops without a seam
+        [...list.slice(c * per, c * per + per), ...list.slice(c * per, c * per + per)].map((u) => el('span', { style: { backgroundImage: this.bgUrl(u) } })))));
+  },
+  /** One big picture filling the page (a backdrop or a cover), slowly zooming. */
+  backdrop(url, { blur = false } = {}) {
+    if (!url) return null;
+    return el('div', { class: `sc-bd${blur ? ' blur' : ''}`, style: { backgroundImage: this.bgUrl(url) } });
+  },
+  floaters(names, n = 12) {
+    return el('div', { class: 'sc-float' }, Array.from({ length: n }, (_, i) => {
+      const g = this.glyph(names[i % names.length]);
+      g.style.setProperty('--x', `${Math.round(this.rnd(i + 1) * 92)}%`);
+      g.style.setProperty('--y', `${Math.round(this.rnd(i + 31) * 92)}%`);
+      g.style.setProperty('--r', `${Math.round(this.rnd(i + 61) * 70 - 35)}deg`);
+      g.style.setProperty('--s', (0.7 + this.rnd(i + 91) * 1.1).toFixed(2));
+      g.style.setProperty('--d', `${(-this.rnd(i + 7) * 9).toFixed(1)}s`);
+      return g;
+    }));
+  },
+  stars(n = 26) {
+    return el('div', { class: 'sc-stars' }, Array.from({ length: n }, (_, i) => el('i', { style: { left: `${(this.rnd(i + 3) * 100).toFixed(1)}%`, top: `${(this.rnd(i + 43) * 100).toFixed(1)}%`, '--s': `${(1 + this.rnd(i + 83) * 2.4).toFixed(1)}px`, '--d': `${(-this.rnd(i + 5) * 4).toFixed(1)}s` } })));
+  },
+  filmStrip() { return [el('div', { class: 'sc-film top' }), el('div', { class: 'sc-film bottom' })]; },
+  clock() {
+    const n = document.createElement('div');
+    n.className = 'sc-clock';
+    let ticks = '';
+    for (let k = 0; k < 60; k++) ticks += `<line x1="100" y1="${k % 5 ? 12 : 6}" x2="100" y2="${k % 5 ? 18 : 24}" transform="rotate(${k * 6} 100 100)"/>`;
+    n.innerHTML = `<svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="96"/>${ticks}<line class="h" x1="100" y1="100" x2="100" y2="48"/><line class="m" x1="100" y1="100" x2="100" y2="22"/><circle cx="100" cy="100" r="5" fill="currentColor"/></svg>`;
+    return n;
+  },
+  eq(n = 26) { return el('div', { class: 'sc-eq' }, Array.from({ length: n }, (_, i) => el('i', { style: { '--h': `${Math.round(25 + this.rnd(i + 11) * 75)}%`, '--d': `${(-this.rnd(i + 13) * 1.2).toFixed(2)}s` } }))); },
+  platformOf(name) {
+    const list = typeof PLATFORMS !== 'undefined' ? PLATFORMS : [];
+    const k = String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    return list.find((p) => p.id === k || p.name.toLowerCase().replace(/[^a-z0-9]/g, '') === k) || null;
+  },
+  platformLogo(p) { return p && typeof platformIcon === 'function' ? platformIcon(p) : ''; },
 
   makeSlides(s) {
     const S = [];
     const y = s.year;
     const now = new Date();
     const soFar = y === now.getFullYear();
-    S.push({ theme: 'intro', build: () => this.page(
+    const wall = s.wall || [];
+    S.push({ theme: 'intro', scene: () => [wall.length >= 3 ? this.wall(wall, { cols: 4 }) : this.floaters(['film', 'tv', 'note', 'play', 'live', 'popcorn'], 16), this.stars(20), this.shade('strong')], build: () => this.page(
       el('div', { class: 'wrap-year-big' }, String(y)),
       this.title(t('wr.introTitle')),
       this.sub(t('wr.introSub')),
       soFar ? el('p', { class: 'wrap-note' }, t('wr.introSoFar', { d: this.dayName(WrappedCore.dayOf(Date.now())) })) : null,
       this.years && this.years.length > 1 ? el('div', { class: 'wrap-years' }, this.years.map((yy) => el('button', { type: 'button', class: `chip${yy === y ? ' on' : ''}`, onclick: (e) => { e.stopPropagation(); if (yy !== y) this.open(yy); } }, String(yy)))) : null,
     ) });
-    S.push({ theme: 'total', build: () => {
+    S.push({ theme: 'total', scene: () => [this.clock(), this.floaters(['film', 'tv', 'note', 'play', 'live'], 10)], build: () => {
       const days = s.total / 86400;
       return this.page(this.kicker(t('wr.totalKicker')), this.big(s.total, 'huge'),
         this.sub(days >= 1 ? t('wr.totalDays', { d: days >= 10 ? Math.round(days) : Math.round(days * 10) / 10 }) : t('wr.totalSmall')),
         s.activeDays ? el('p', { class: 'wrap-note' }, t('wr.activeDays', { n: s.activeDays })) : null);
     } });
     const cats = WrappedCore.CONTENT.filter((c) => s.byCat[c] >= 60).sort((a, b) => s.byCat[b] - s.byCat[a]);
-    if (cats.length > 1) S.push({ theme: 'mix', build: () => {
+    if (cats.length > 1) S.push({ theme: 'mix', scene: () => this.floaters(cats.map((c) => this.CAT_GLYPH[c]), 18), build: () => {
       const max = s.byCat[cats[0]];
       return this.page(this.title(t('wr.mixTitle')), el('div', { class: 'wrap-mix' }, cats.map((c, k) => el('div', { class: `wm-row c-${c}`, style: { '--w': `${Math.max(6, Math.round((s.byCat[c] / max) * 100))}%`, '--d': `${0.2 + k * 0.12}s` } },
-        el('span', { class: 'wm-name' }, t(`cat.${c}`)), el('span', { class: 'wm-bar' }, el('i')), el('span', { class: 'wm-val' }, `${Math.round((s.byCat[c] / s.total) * 100)}%`, el('small', {}, this.timeText(s.byCat[c])))))));
+        el('span', { class: 'wm-name' }, this.glyph(this.CAT_GLYPH[c], 'wm-ic'), el('span', {}, t(`cat.${c}`))), el('span', { class: 'wm-bar' }, el('i')), el('span', { class: 'wm-val' }, `${Math.round((s.byCat[c] / s.total) * 100)}%`, el('small', {}, this.timeText(s.byCat[c])))))));
     } });
-    if (s.series.length && s.series[0].sec >= 300) S.push({ theme: 'series', build: () => this.page(
-      this.kicker(t('wr.seriesTitle')),
-      el('div', { class: 'wrap-hero' }, this.poster(s.series[0], 'lg'), el('div', {}, el('h2', { class: 'wrap-name' }, s.series[0].title), el('p', { class: 'wrap-stat' }, this.timeText(s.series[0].sec)))),
-      s.series.length > 1 ? this.list(s.series.slice(1), { art: true, start: 2 }) : null,
-      el('p', { class: 'wrap-note' }, t('wr.seriesN', { n: s.counts.series })),
-    ) });
-    if (s.movies.length && s.movies[0].sec >= 300) S.push({ theme: 'movies', build: () => this.page(
-      this.kicker(t('wr.moviesTitle')),
-      el('div', { class: 'wrap-hero' }, this.poster(s.movies[0], 'lg'), el('div', {}, el('h2', { class: 'wrap-name' }, s.movies[0].title), el('p', { class: 'wrap-stat' }, this.timeText(s.movies[0].sec)))),
-      s.movies.length > 1 ? this.list(s.movies.slice(1), { art: true, start: 2 }) : null,
-      el('p', { class: 'wrap-note' }, t('wr.moviesN', { n: s.counts.movie })),
-    ) });
-    if (s.live.length && s.live[0].sec >= 300) S.push({ theme: 'live', build: () => this.page(
-      this.kicker(t('wr.liveTitle')),
-      el('h2', { class: 'wrap-name xl' }, s.live[0].title), this.big(s.live[0].sec),
-      s.live.length > 1 ? this.list(s.live.slice(1), { start: 2 }) : null,
-      el('p', { class: 'wrap-note' }, t('wr.liveN', { n: s.counts.live })),
-    ) });
-    if (s.platforms.length && s.platforms[0].sec >= 300) S.push({ theme: 'platform', build: () => this.page(
-      this.kicker(t('wr.pfTitle')),
-      el('h2', { class: 'wrap-name xl' }, s.platforms[0].title), this.big(s.platforms[0].sec),
-      s.platformTitles[0] ? this.sub(t('wr.pfTop', { t: s.platformTitles[0].title })) : null,
-    ) });
-    if (s.byCat.youtube >= 300) S.push({ theme: 'youtube', build: () => this.page(
-      this.kicker(t('wr.ytTitle')), this.big(s.byCat.youtube),
-      s.ytChannels[0] ? el('div', { class: 'wrap-card' }, el('small', {}, t('wr.ytCh')), el('b', {}, s.ytChannels[0].title), el('span', {}, this.timeText(s.ytChannels[0].sec))) : null,
-      s.videos.length ? this.list(s.videos.slice(0, 3)) : null,
-      el('p', { class: 'wrap-note' }, t('wr.ytN', { n: s.counts.youtube })),
-    ) });
-    if (s.byCat.music >= 300) S.push({ theme: 'music', build: () => {
+    const heroPage = (theme, list, kicker, countKey, n) => ({ theme,
+      scene: () => [this.backdrop(list[0].backdrop || this.img(list[0]), { blur: !list[0].backdrop }), theme === 'movies' ? this.filmStrip() : this.floaters(['tv'], 0), this.shade('bottom')],
+      build: () => this.page(
+        this.kicker(kicker),
+        el('div', { class: 'wrap-hero' }, this.poster(list[0], 'lg'), el('div', {}, el('h2', { class: 'wrap-name' }, list[0].title), el('p', { class: 'wrap-stat' }, this.timeText(list[0].sec)), list[0].days > 1 ? el('p', { class: 'wrap-note' }, t('wr.onDays', { n: list[0].days })) : null)),
+        list.length > 1 ? this.list(list.slice(1), { art: true, start: 2 }) : null,
+        el('p', { class: 'wrap-note' }, t(countKey, { n })),
+      ) });
+    if (s.series.length && s.series[0].sec >= 300) S.push(heroPage('series', s.series, t('wr.seriesTitle'), 'wr.seriesN', s.counts.series));
+    if (s.movies.length && s.movies[0].sec >= 300) S.push(heroPage('movies', s.movies, t('wr.moviesTitle'), 'wr.moviesN', s.counts.movie));
+    if (s.live.length && s.live[0].sec >= 300) S.push({ theme: 'live',
+      scene: () => [this.img(s.live[0]) ? this.backdrop(this.img(s.live[0]), { blur: true }) : null, el('div', { class: 'sc-rings' }, el('i'), el('i'), el('i')), el('div', { class: 'sc-scan' }), this.shade()],
+      build: () => this.page(
+        el('span', { class: 'wrap-live' }, el('i'), t('wr.live')),
+        this.kicker(t('wr.liveTitle')),
+        this.img(s.live[0]) ? el('span', { class: 'wrap-logo-tile', style: { backgroundImage: this.bgUrl(this.img(s.live[0])) } }) : el('span', { class: 'wrap-logo-tile glyph' }, this.glyph('tv')),
+        el('h2', { class: 'wrap-name xl' }, s.live[0].title), this.big(s.live[0].sec),
+        s.live.length > 1 ? this.list(s.live.slice(1), { start: 2, art: true }) : null,
+        el('p', { class: 'wrap-note' }, t('wr.liveN', { n: s.counts.live })),
+      ) });
+    if (s.platforms.length && s.platforms[0].sec >= 300) {
+      const pf = this.platformOf(s.platforms[0].title);
+      const logo = this.platformLogo(pf);
+      const topT = s.platformTitles[0];
+      S.push({ theme: 'platform',
+        scene: () => [el('div', { class: 'sc-brand', style: pf ? { '--b1': pf.b1, '--b2': pf.b2 } : {} }),
+          logo ? el('div', { class: 'sc-tiles', style: { backgroundImage: this.bgUrl(logo) } }) : this.floaters(['screen'], 12),
+          topT && (topT.backdrop || this.img(topT)) ? this.backdrop(topT.backdrop || this.img(topT), { blur: !topT.backdrop }) : null, this.shade('bottom')],
+        build: () => this.page(
+          this.kicker(t('wr.pfTitle')),
+          el('div', { class: 'wrap-pf' }, logo ? el('span', { class: 'wrap-logo-tile', style: { backgroundImage: this.bgUrl(logo) } }) : el('span', { class: 'wrap-logo-tile glyph' }, this.glyph('screen')), el('h2', { class: 'wrap-name xl' }, pf ? pf.name : s.platforms[0].title)),
+          this.big(s.platforms[0].sec),
+          topT ? el('div', { class: 'wrap-card row' }, this.poster(topT, 'sm'), el('div', {}, el('small', {}, t('wr.pfTopK')), el('b', {}, topT.title), el('span', {}, this.timeText(topT.sec)))) : null,
+        ) });
+    }
+    if (s.byCat.youtube >= 300) {
+      const thumbs = s.videos.map((v) => this.img(v)).filter(Boolean);
+      S.push({ theme: 'youtube',
+        scene: () => [thumbs.length ? this.wall(thumbs, { cols: 3, wide: true, faint: true }) : null, this.floaters(['play'], 10), this.shade()],
+        build: () => this.page(
+          el('div', { class: 'wrap-yt-head' }, this.glyph('play', 'yt-mark'), this.kicker(t('wr.ytTitle'))), this.big(s.byCat.youtube),
+          s.ytChannels[0] ? el('div', { class: 'wrap-card' }, el('small', {}, t('wr.ytCh')), el('b', {}, s.ytChannels[0].title), el('span', {}, this.timeText(s.ytChannels[0].sec))) : null,
+          s.videos.length ? this.list(s.videos.slice(0, 3), { art: true, wide: true }) : null,
+          el('p', { class: 'wrap-note' }, t('wr.ytN', { n: s.counts.youtube })),
+        ) });
+    }
+    if (s.byCat.music >= 300) {
       const song = s.songs[0];
-      return this.page(this.kicker(t('wr.musicTitle')),
-        el('div', { class: 'wrap-big huge' }, el('b', { 'data-count': Math.round(s.byCat.music / 60) }, '0'), el('span', {}, t('wr.mins'))),
-        song ? el('div', { class: 'wrap-song' }, this.poster(song, 'sq'), el('div', {}, el('small', {}, t('wr.topSong')), el('b', {}, song.title), el('span', {}, [song.artist, song.plays ? t('wr.playsN', { n: song.plays }) : ''].filter(Boolean).join(' · ')))) : null,
-        s.artists.length ? el('div', { class: 'wrap-artists' }, el('small', {}, t('wr.topArtists')), el('div', {}, s.artists.map((a, k) => el('span', { class: 'chip', style: { '--d': `${0.5 + k * 0.1}s` } }, `${k + 1}. ${a.title}`)))) : null);
-    } });
-    if (s.genres && s.genres.length) S.push({ theme: 'genres', build: () => this.page(
-      this.title(t('wr.genresTitle')),
-      el('div', { class: 'wrap-genres' }, s.genres.map((g, k) => el('span', { class: `wg wg-${k}`, style: { '--d': `${0.2 + k * 0.15}s` } }, this.ar ? (this.GENRES_AR[g.name] || g.name) : g.name))),
-    ) });
-    if (s.roomSec >= 300) S.push({ theme: 'together', build: () => this.page(
-      this.kicker(t('wr.togetherTitle')), this.big(s.roomSec, 'huge'), this.sub(t('wr.togetherSub')),
-      s.rooms ? el('p', { class: 'wrap-note' }, t('wr.roomsN', { n: s.rooms })) : null,
-      s.people.length ? el('div', { class: 'wrap-people' }, el('small', {}, t('wr.with')), el('div', {}, s.people.slice(0, 3).map((p, k) => el('span', { class: 'wp', style: { '--d': `${0.5 + k * 0.12}s` } }, el('i', {}, (p.title || '?').slice(0, 1)), el('b', {}, p.title), el('small', {}, this.timeText(p.sec)))))) : null,
-    ) });
-    if (s.activeDays >= 3 || s.busiestMonth >= 0) S.push({ theme: 'rhythm', build: () => {
-      const max = Math.max(...s.months, 1);
-      return this.page(this.title(t('wr.rhythmTitle')),
-        el('div', { class: 'wrap-months', dir: 'ltr' }, s.months.map((m, k) => el('span', { class: k === s.busiestMonth ? 'top' : '', style: { '--h': `${Math.max(3, Math.round((m / max) * 100))}%`, '--d': `${0.1 + k * 0.05}s` }, title: this.monthName(k) }, el('i'), el('small', {}, this.monthName(k).slice(0, this.ar ? 3 : 1))))),
-        el('div', { class: 'wrap-facts' },
-          s.busiestMonth >= 0 ? el('div', {}, el('small', {}, t('wr.busiestMonth')), el('b', {}, this.monthName(s.busiestMonth))) : null,
-          s.streak >= 2 ? el('div', {}, el('small', {}, t('wr.streak')), el('b', {}, t('wr.streakN', { n: s.streak }))) : null,
-          s.peakHour >= 0 ? el('div', {}, el('small', {}, t('wr.peak')), el('b', {}, this.hourName(s.peakHour))) : null,
-          s.busiestDay ? el('div', {}, el('small', {}, t('wr.bigDay')), el('b', {}, `${this.dayName(s.busiestDay.day)} · ${this.timeText(s.busiestDay.sec)}`)) : null));
-    } });
-    S.push({ theme: 'persona', build: () => this.page(
+      S.push({ theme: 'music',
+        scene: () => [song && this.img(song) ? this.backdrop(this.img(song), { blur: true }) : this.floaters(['note'], 14), this.eq(), this.shade()],
+        build: () => this.page(this.kicker(t('wr.musicTitle')),
+          el('div', { class: 'wrap-big huge' }, el('b', { 'data-count': Math.round(s.byCat.music / 60) }, '0'), el('span', {}, t('wr.mins'))),
+          song ? el('div', { class: 'wrap-song' }, el('span', { class: 'wrap-vinyl' }, this.poster(song, 'sq')), el('div', {}, el('small', {}, t('wr.topSong')), el('b', {}, song.title), el('span', {}, [song.artist, song.plays ? t('wr.playsN', { n: song.plays }) : ''].filter(Boolean).join(' · ')))) : null,
+          s.artists.length ? el('div', { class: 'wrap-artists' }, el('small', {}, t('wr.topArtists')), el('div', {}, s.artists.slice(0, 4).map((a, k) => el('span', { class: 'wa', style: { '--d': `${0.5 + k * 0.1}s` } },
+            a.pic ? el('i', { style: { backgroundImage: this.bgUrl(a.pic) } }) : el('i', {}, (a.title || '?').slice(0, 1)), el('b', {}, a.title), el('small', {}, `#${k + 1}`))))) : null),
+      });
+    }
+    if (s.genres && s.genres.length) {
+      const pics = [...new Set(s.genres.flatMap((g) => g.pics || []))];
+      S.push({ theme: 'genres', scene: () => [pics.length ? this.wall(pics, { cols: 3 }) : this.floaters(['film', 'tv'], 12), this.shade('strong')], build: () => this.page(
+        this.title(t('wr.genresTitle')),
+        el('div', { class: 'wrap-genres' }, s.genres.map((g, k) => el('span', { class: `wg wg-${k}`, style: { '--d': `${0.2 + k * 0.15}s` } }, this.ar ? (this.GENRES_AR[g.name] || g.name) : g.name))),
+      ) });
+    }
+    if (s.roomSec >= 300) S.push({ theme: 'together',
+      scene: () => [el('div', { class: 'sc-orbit' }, el('i'), el('i'), el('i')), this.floaters(['popcorn', 'heart', 'tv'], 14)],
+      build: () => this.page(
+        this.kicker(t('wr.togetherTitle')), this.big(s.roomSec, 'huge'), this.sub(t('wr.togetherSub')),
+        s.rooms ? el('p', { class: 'wrap-note' }, t('wr.roomsN', { n: s.rooms })) : null,
+        s.people.length ? el('div', { class: 'wrap-people' }, el('small', {}, t('wr.with')), el('div', {}, s.people.slice(0, 3).map((p, k) => el('span', { class: 'wp', style: { '--d': `${0.5 + k * 0.12}s`, '--hue': `${Math.round(this.rnd(k + 5) * 360)}` } }, el('i', {}, (p.title || '?').slice(0, 1)), el('b', {}, p.title), el('small', {}, this.timeText(p.sec)))))) : null,
+      ) });
+    if (s.activeDays >= 3 || s.busiestMonth >= 0) {
+      const night = s.peakHour >= 0 && (s.peakHour >= 19 || s.peakHour < 5);
+      S.push({ theme: 'rhythm', scene: () => [this.stars(night ? 34 : 14), el('div', { class: `sc-sky ${night ? 'moon' : 'sun'}` })], build: () => {
+        const max = Math.max(...s.months, 1);
+        return this.page(this.title(t('wr.rhythmTitle')),
+          el('div', { class: 'wrap-months', dir: 'ltr' }, s.months.map((m, k) => el('span', { class: k === s.busiestMonth ? 'top' : '', style: { '--h': `${Math.max(3, Math.round((m / max) * 100))}%`, '--d': `${0.1 + k * 0.05}s` }, title: this.monthName(k) }, el('i'), el('small', {}, this.monthName(k).slice(0, this.ar ? 3 : 1))))),
+          el('div', { class: 'wrap-facts' },
+            s.busiestMonth >= 0 ? el('div', {}, el('small', {}, t('wr.busiestMonth')), el('b', {}, this.monthName(s.busiestMonth))) : null,
+            s.streak >= 2 ? el('div', {}, el('small', {}, t('wr.streak')), el('b', {}, t('wr.streakN', { n: s.streak }))) : null,
+            s.peakHour >= 0 ? el('div', {}, el('small', {}, t('wr.peak')), el('b', {}, this.hourName(s.peakHour))) : null,
+            s.busiestDay ? el('div', {}, el('small', {}, t('wr.bigDay')), el('b', {}, `${this.dayName(s.busiestDay.day)} · ${this.timeText(s.busiestDay.sec)}`)) : null));
+      } });
+    }
+    S.push({ theme: 'persona', scene: () => [el('div', { class: 'sc-rays' }), this.stars(s.persona === 'owl' ? 30 : 16), s.persona === 'owl' ? el('div', { class: 'sc-sky moon' }) : this.floaters(['spark'], 10)], build: () => this.page(
       this.kicker(t('wr.personaKicker')),
       el('div', { class: `wrap-persona p-${s.persona}` }, el('span', { class: 'wrap-badge' }, this.personaIcon(s.persona))),
       el('h2', { class: 'wrap-name xl' }, t(`wr.p.${s.persona}`)),
       this.sub(t(`wr.pd.${s.persona}`)),
     ) });
-    S.push({ theme: 'summary', build: () => this.summaryPage(s) });
+    S.push({ theme: 'summary', scene: () => [wall.length ? this.wall(wall, { cols: 5, faint: true }) : this.stars(30), this.shade('strong')], build: () => this.summaryPage(s) });
     return S;
   },
 
@@ -439,6 +569,7 @@ const Wrapped = {
     return this.page(
       el('div', { class: 'wrap-sum' },
         el('div', { class: 'ws-head' }, el('span', { class: 'ws-year' }, String(s.year)), el('b', {}, t('wr.sumTitle', { y: s.year }))),
+        (s.wall || []).length ? el('div', { class: 'ws-strip' }, s.wall.slice(0, 5).map((u, k) => el('span', { style: { backgroundImage: this.bgUrl(u), '--d': `${0.2 + k * 0.08}s` } }))) : null,
         el('dl', {}, this.summaryRows(s).map(([k, v], i) => el('div', { style: { '--d': `${0.15 + i * 0.1}s` } }, el('dt', {}, k), el('dd', {}, v))))),
       this.from === 'device' ? el('p', { class: 'wrap-note' }, t('wr.fromDevice')) : null,
       this.estimated ? el('p', { class: 'wrap-note' }, t('wr.estNote')) : null,

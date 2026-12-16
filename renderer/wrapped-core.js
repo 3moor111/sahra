@@ -26,6 +26,8 @@ const WrappedCore = (() => {
   const keyName = (s) => str(s, 200).toLowerCase();
 
   /** What a source playing in Sahra is, for the record. extra: { channel } (a YouTube video's channel). */
+  /** A picture's web address (http or https only), or ''. */
+  function pic(u) { const v = str(u, 400); return /^https?:\/\//i.test(v) ? v : ''; }
   function kindOf(source, extra = {}) {
     if (!source || typeof source !== 'object') return null;
     const title = str(source.title);
@@ -34,14 +36,15 @@ const WrappedCore = (() => {
       return { cat: 'music', item: str(source.videoId, 60), title, meta: clean({ a: str(source.artist, 120), art: str(source.art, 400) }) };
     }
     if (source.kind === 'iptv') {
-      if (source.live || source.streamType === 'live') return title ? { cat: 'live', item: keyName(title), title, meta: {} } : null;
+      const img = clean({ img: pic(source.image) });
+      if (source.live || source.streamType === 'live') return title ? { cat: 'live', item: keyName(title), title, meta: img } : null;
       if (source.streamType === 'episode' || source.seriesId) {
         const name = str(source.seriesName) || seriesName(title) || title;
-        return name ? { cat: 'series', item: keyName(name), title: name, meta: {} } : null;
+        return name ? { cat: 'series', item: keyName(name), title: name, meta: img } : null;
       }
       const sn = seriesName(title);
-      if (sn) return { cat: 'series', item: keyName(sn), title: sn, meta: {} };
-      return title ? { cat: 'movie', item: keyName(title), title, meta: {} } : null;
+      if (sn) return { cat: 'series', item: keyName(sn), title: sn, meta: img };
+      return title ? { cat: 'movie', item: keyName(title), title, meta: img } : null;
     }
     if (source.yt) {
       const id = typeof source.yt === 'string' ? source.yt : (source.yt.id || source.yt.videoId || '');
@@ -54,7 +57,8 @@ const WrappedCore = (() => {
       if (!name) return null;
       const pf = str(source.platform || page.platform, 40);
       const sn = seriesName(name);
-      return sn ? { cat: 'series', item: keyName(sn), title: sn, meta: clean({ pf }) } : { cat: 'platform', item: keyName(name), title: name, meta: clean({ pf }) };
+      const img = pic(page.image || source.image);
+      return sn ? { cat: 'series', item: keyName(sn), title: sn, meta: clean({ pf, img }) } : { cat: 'platform', item: keyName(name), title: name, meta: clean({ pf, img }) };
     }
     if (source.kind === 'media' || source.kind === 'web' || source.kind === 'file' || source.kind === 'local') {
       if (!title) return null;
@@ -189,6 +193,8 @@ const WrappedCore = (() => {
     if (r.m?.art && !o.art) o.art = r.m.art;
     if (r.m?.a && !o.artist) o.artist = r.m.a;
     if (r.m?.pf && !o.platform) o.platform = r.m.pf;
+    if (r.m?.img && !o.img) o.img = r.m.img;
+    if (r.m?.ch && !o.channel) o.channel = r.m.ch;
     if (r.m?.ch && !o.channel) o.channel = r.m.ch;
     map.set(key, o);
   }
