@@ -75,19 +75,19 @@ async function ytId(q, fallback) {
 }
 async function realSeed(seed) {
   const ids = {
-    song1aaaaaa: await ytId('أم كلثوم ظلمنا الحب', 'song1aaaaaa'),
-    okomr7aaaaa: await ytId('أم كلثوم انت عمري', 'okomr7aaaaa'),
-    okatl8aaaaa: await ytId('أم كلثوم الأطلال', 'okatl8aaaaa'),
-    okalf9aaaaa: await ytId('أم كلثوم ألف ليلة وليلة', 'okalf9aaaaa'),
-    song2bbbbbb: await ytId('The Weeknd Blinding Lights official video', 'song2bbbbbb'),
-    song3cccccc: await ytId('عمرو دياب تملي معاك', 'song3cccccc'),
-    song4dddddd: await ytId('The Weeknd Save Your Tears official video', 'song4dddddd'),
-    song5eeeeee: await ytId('محمد منير إزاي', 'song5eeeeee'),
-    song6ffffff: await ytId('Wegz official music video', 'song6ffffff'),
-    abc123def45: await ytId('الدحيح الذكاء الاصطناعي', 'abc123def45'),
-    dahih2bbbbb: await ytId('الدحيح الأهرامات', 'dahih2bbbbb'),
-    kurzgcccccc: await ytId('Kurzgesagt what is life', 'kurzgcccccc'),
-    mrbeastdddd: await ytId('MrBeast challenge', 'mrbeastdddd'),
+    song1aaaaaa: 'pV7FVUUozME', // found by a search on an earlier run
+    okomr7aaaaa: '6hmfOaZktVU', // found by a search on an earlier run
+    okatl8aaaaa: '2whmXHrAvs0', // found by a search on an earlier run
+    okalf9aaaaa: 'mSTM7V5xUVE', // found by a search on an earlier run
+    song2bbbbbb: '4NRXx6U8ABQ', // found by a search on an earlier run
+    song3cccccc: 'EgmXTmj62ic', // found by a search on an earlier run
+    song4dddddd: 'XXYlFuWEuKI', // found by a search on an earlier run
+    song5eeeeee: '4GETehyPo2Y', // found by a search on an earlier run
+    song6ffffff: 'le0iX0u2484', // found by a search on an earlier run
+    abc123def45: 'j02OZRjf2d8', // found by a search on an earlier run
+    dahih2bbbbb: 'Gi0D5vHzimE', // found by a search on an earlier run
+    kurzgcccccc: 'QOCaacO8wus', // found by a search on an earlier run
+    mrbeastdddd: 'N0-9q92udLE', // found by a search on an earlier run
     elzeroeeeee: await ytId('Elzero Web School learn javascript', 'elzeroeeeee'),
     tedfffffffg: await ytId('TED talk', 'tedfffffffg'),
   };
