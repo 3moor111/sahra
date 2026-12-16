@@ -12,6 +12,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Fetches a request natively and returns it with CORS headers (see SahraWebViewClient). */
 final class MediaProxy {
@@ -25,35 +27,14 @@ final class MediaProxy {
         try {
             String at = url;
             for (int hop = 0; hop < 6; hop++) {
-                c = (HttpURLConnection) new URL(at).openConnection();
-                c.setInstanceFollowRedirects(false); // followed by hand, also between http and https
-                c.setConnectTimeout(15000);
-                c.setReadTimeout(30000);
-                for (Map.Entry<String, String> h : reqHeaders.entrySet()) {
-                    String k = h.getKey();
-                    if (k == null) continue;
-                    String lk = k.toLowerCase();
-                    // Leave out what would make the server treat this as a cross-site browser request,
-                    // and cache checks (the answer must be a full response).
-                    if (lk.equals("origin") || lk.equals("referer") || lk.startsWith("sec-") || lk.equals("user-agent")
-                        || lk.equals("if-none-match") || lk.equals("if-modified-since") || lk.equals("cookie")
-                        || lk.equals("accept-encoding")) continue; // compressed answers are unpacked here instead
-                    c.setRequestProperty(k, h.getValue());
-                }
-                String ref = referers.get(new URL(at).getHost());
-                if (ref != null) {
-                    c.setRequestProperty("Referer", ref);
-                    c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36");
-                } else {
-                    c.setRequestProperty("User-Agent", "IPTVSmartersPlayer");
-                }
+                c = open(at, reqHeaders, null, 15000, 30000);
                 int code = c.getResponseCode();
                 if (code >= 300 && code < 400 && c.getHeaderField("Location") != null) {
                     at = new URL(new URL(at), c.getHeaderField("Location")).toString();
                     c.disconnect();
                     continue;
                 }
-                return toResponse(c, code);
+                return toResponse(c, code, at, reqHeaders);
             }
             return error(508, "Too many redirects");
         } catch (IOException e) {
@@ -65,7 +46,56 @@ final class MediaProxy {
         }
     }
 
-    private static WebResourceResponse toResponse(HttpURLConnection c, int code) throws IOException {
+
+    /** One request, with the page's headers minus what would make the server treat it as a cross-site browser
+     * request. range: a byte range to ask for in place of the page's own (a stream picked up again), or null. */
+    static HttpURLConnection open(String at, Map<String, String> reqHeaders, String range, int connectMs, int readMs) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(at).openConnection();
+        c.setInstanceFollowRedirects(false); // followed by hand, also between http and https
+        c.setConnectTimeout(connectMs);
+        c.setReadTimeout(readMs);
+        for (Map.Entry<String, String> h : reqHeaders.entrySet()) {
+            String k = h.getKey();
+            if (k == null) continue;
+            String lk = k.toLowerCase();
+            // Leave out what would make the server treat this as a cross-site browser request,
+            // and cache checks (the answer must be a full response).
+            if (lk.equals("origin") || lk.equals("referer") || lk.startsWith("sec-") || lk.equals("user-agent")
+                || lk.equals("if-none-match") || lk.equals("if-modified-since") || lk.equals("cookie")
+                || lk.equals("accept-encoding")) continue; // compressed answers are unpacked here instead
+            if (range != null && lk.equals("range")) continue;
+            c.setRequestProperty(k, h.getValue());
+        }
+        if (range != null) c.setRequestProperty("Range", range);
+        String ref = referers.get(new URL(at).getHost());
+        if (ref != null) {
+            c.setRequestProperty("Referer", ref);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36");
+        } else {
+            c.setRequestProperty("User-Agent", "IPTVSmartersPlayer");
+        }
+        return c;
+    }
+
+    /** "bytes=A-" or "bytes=A-B" from the page's Range header: {A, B or -1}, or null. */
+    static long[] askedRange(Map<String, String> reqHeaders) {
+        for (Map.Entry<String, String> h : reqHeaders.entrySet()) {
+            if (h.getKey() == null || !h.getKey().equalsIgnoreCase("range") || h.getValue() == null) continue;
+            Matcher m = Pattern.compile("^\\s*bytes=(\\d+)-(\\d*)\\s*$").matcher(h.getValue());
+            if (!m.find()) return null;
+            return new long[] { Long.parseLong(m.group(1)), m.group(2).isEmpty() ? -1 : Long.parseLong(m.group(2)) };
+        }
+        return null;
+    }
+
+    /** "bytes A-B/T" from a Content-Range header: {A, B}, or null. */
+    static long[] gotRange(String contentRange) {
+        if (contentRange == null) return null;
+        Matcher m = Pattern.compile("bytes\\s+(\\d+)-(\\d+)").matcher(contentRange);
+        return m.find() ? new long[] { Long.parseLong(m.group(1)), Long.parseLong(m.group(2)) } : null;
+    }
+
+    private static WebResourceResponse toResponse(HttpURLConnection c, int code, String at, Map<String, String> reqHeaders) throws IOException {
         Map<String, String> headers = new HashMap<>();
         boolean hasAcao = false;
         for (Map.Entry<String, List<String>> e : c.getHeaderFields().entrySet()) {
@@ -88,6 +118,7 @@ final class MediaProxy {
         InputStream body;
         try { body = c.getInputStream(); } catch (IOException e) { body = c.getErrorStream(); }
         if (body == null) body = new ByteArrayInputStream(new byte[0]);
+        else if (code == 200 || code == 206) body = ResumingStream.wrap(body, c, code, at, reqHeaders);
         String reason = c.getResponseMessage();
         if (reason == null || reason.trim().isEmpty()) reason = code < 400 ? "OK" : "Error";
         if (code < 100 || code > 599 || (code >= 300 && code < 400)) code = 502;

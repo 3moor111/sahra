@@ -783,7 +783,25 @@ const AudioStreams = {
   drop(videoId) { this.map.delete(this.key(videoId)); },
 };
 
+/** Android only: copy Sahra's problem log (why a song went quiet, what was tried), to paste in a message. */
+function soundLogItem() {
+  if (!window.sahra?.diagText) return null;
+  return {
+    icon: 'i-sliders', label: t('ml.copyLog'),
+    onclick: async () => {
+      const text = await window.sahra.diagText();
+      if (!text) return toast(t('ml.logEmpty'));
+      try { await navigator.clipboard.writeText(text); toast(t('ml.logCopied'), 3000); } catch { toast(t('ml.logEmpty')); }
+    },
+  };
+}
+
 class AudioEngine {
+  /** Waits before each new try at a song that went quiet (ms). */
+  static RETRIES = [0, 1500, 4000, 8000, 15000];
+  /** How long a song may wait for data before it is loaded again (ms). */
+  static STALL_MS = 10000;
+
   constructor(host, videoId, { eq = 'Flat', xfade = 0, nextSong = () => null } = {}) {
     this.listeners = {};
     this.videoId = videoId;
@@ -815,12 +833,14 @@ class AudioEngine {
     a.crossOrigin = 'anonymous';
     a.style.display = 'none';
     host.append(a);
-    a.addEventListener('timeupdate', () => { if (a === this.activeEl()) this.emit('state', this.readState(a)); if (a === this.cur) this.armNext(); });
+    a.addEventListener('timeupdate', () => { if (a === this.activeEl()) { this.emit('state', this.readState(a)); this.settle(a); } if (a === this.cur) this.armNext(); });
     a.addEventListener('play', () => this.onMediaEvent(a, 'play'));
     a.addEventListener('pause', () => this.onMediaEvent(a, 'pause'));
     a.addEventListener('seeked', () => this.onMediaEvent(a, 'seek'));
     a.addEventListener('ended', () => { if (a === this.activeEl() && !this.xfading) this.onEnded(); });
     a.addEventListener('error', () => this.onElError(a));
+    a.addEventListener('waiting', () => this.watchStall(a));
+    a.addEventListener('stalled', () => this.watchStall(a));
     return a;
   }
 
@@ -925,6 +945,8 @@ class AudioEngine {
         { icon: 'i-sliders', label: t('ml.eq') + ': ' + this.eqPreset, onclick: () => pick(t('ml.eq'), Object.keys(AUDIO_EQ_PRESETS), this.eqPreset, (p) => p, (p) => this.setEq(p)) },
         { icon: 'i-sliders', label: t('ml.xfade') + ': ' + xfName(this.xfade), onclick: () => pick(t('ml.xfade'), [0, 1, 2, 3, 4, 5], this.xfade, xfName, (n) => this.setXfade(n)) });
     }
+    const log = soundLogItem();
+    if (log) items.push(null, log);
     Sheet.open({ title: t('ml.sound'), items: items.filter((it, i, a) => it || (i > 0 && a[i - 1])) });
   }
 
@@ -947,13 +969,16 @@ class AudioEngine {
     this.loaded = false;
     this.stream = null;
     clearTimeout(this.watchdog);
-    this.watchdog = setTimeout(() => { if (!this.loaded && !this.failed) this.fail(); }, 15000);
+    clearTimeout(this.stallTimer); this.stallTimer = null;
+    this.watchdog = setTimeout(() => { if (!this.loaded && !this.failed) this.fail(at, 'slow'); }, 15000);
     let stream;
     try {
       stream = await AudioStreams.get(videoId);
     } catch (e) {
-      return this.fail();
+      if (this.videoId !== videoId) return; // another song started meanwhile
+      return this.fail(at, 'address');
     }
+    if (this.videoId !== videoId) return;
     if (!this.cur.isConnected) return; // destroyed while fetching
     this.stream = stream;
     this.ensureGraph();
@@ -970,6 +995,7 @@ class AudioEngine {
     a.load();
     a.addEventListener('loadedmetadata', () => {
       this.loaded = true;
+      this.playedId = this.videoId; // this song played once: a later cut is worth more tries
       clearTimeout(this.watchdog);
       // A room command that arrived before the stream loaded (a guest joining
       // mid-song): apply it now that seeking/playing can work.
@@ -1034,6 +1060,8 @@ class AudioEngine {
     this.loaded = true;
     this.stream = next; // its hlsUrl is the error fallback for this song
     this.triedHls = false;
+    this.playedId = next.song.videoId; // prefetched: it plays from here, so a later cut gets the full tries
+    clearTimeout(this.stallTimer); this.stallTimer = null; clearTimeout(this.retryTimer);
     if (this.xfade > 0 && this.ctx && this.gainA && this.gainB) {
       // Crossfade: both play, gains ramp over xfade seconds, then the old one stops.
       this.xfading = true;
@@ -1083,6 +1111,7 @@ class AudioEngine {
     // A refused stream (403) or a cut-off progressive URL: try the HLS audio
     // playlist first (hls.js is already bundled for IPTV), then give up.
     const at = a.currentTime || 0; // the song goes on from here, not from its start
+    window.sahra?.diag?.('music error', a.error?.code || '', this.videoId, 'at', Math.round(at));
     if (this.stream?.hlsUrl && !this.triedHls && window.Hls && Hls.isSupported()) {
       this.triedHls = true;
       const hls = new Hls();
@@ -1097,16 +1126,56 @@ class AudioEngine {
     this.fail(at);
   }
 
+  /** The song stopped to wait for data. Most waits end in a second; one that lasts while the song should be
+   * playing means the stream is stuck (no error comes when a connection just goes silent): load it again
+   * from the same second. */
+  watchStall(a) {
+    if (a !== this.activeEl() || this.xfading || !this.loaded || this.failed || this.stallTimer) return;
+    const t0 = a.currentTime || 0;
+    this.stallTimer = setTimeout(() => {
+      this.stallTimer = null;
+      if (a !== this.activeEl() || this.xfading || this.failed || a.paused || a.ended) return;
+      if ((a.currentTime || 0) > t0 + 0.5) return; // it went on
+      this.fail(a.currentTime || t0, 'stall');
+    }, AudioEngine.STALL_MS);
+  }
+
+  /** Playing well again for a while after a cut: the next cut gets its tries afresh. */
+  settle(a) {
+    if (this.retries && this.retryFor === this.videoId && (a.currentTime || 0) > (this.retryAt || 0) + 30) this.retries = 0;
+  }
+
   /** The stream cannot play: hand back to the embed player for this song. */
-  fail(at = 0) {
+  fail(at = 0, why = 'error') {
     if (this.failed) return;
-    // A kept address may have run out: ask YouTube once more before giving up on sound-only, and go on
-    // from the same second.
-    if (this.stream && this.retriedFor !== this.videoId) {
-      this.retriedFor = this.videoId;
-      AudioStreams.drop(this.videoId);
-      return this.load(this.videoId, at);
+    clearTimeout(this.stallTimer); this.stallTimer = null;
+    const id = this.videoId;
+    if (this.retryFor !== id) { this.retryFor = id; this.retries = 0; }
+    // A song that played and then went quiet (in a car the signal drops all the time): try again from the same
+    // second, a few times, waiting longer each time and for the network to come back. A song that never
+    // started gets one more try, as before, then the embed player takes over.
+    const max = this.playedId === id ? AudioEngine.RETRIES.length : 1;
+    if ((this.stream || this.playedId === id) && this.retries < max) {
+      const n = ++this.retries;
+      this.retryAt = at;
+      window.sahra?.diag?.('music retry', n, why, id, 'at', Math.round(at), navigator.onLine === false ? 'offline' : '');
+      // A stall keeps its address the first time (the network dropped); an error may mean it ran out.
+      if (why !== 'stall' || n > 1) AudioStreams.drop(id);
+      const go = () => { if (this.videoId === id && !this.failed && this.cur.isConnected) this.load(id, at); };
+      const wait = AudioEngine.RETRIES[n - 1];
+      if (navigator.onLine === false) {
+        // No network at all: start as soon as it is back (or after a while, in case the flag is wrong).
+        let done = false;
+        const once = () => { if (done) return; done = true; window.removeEventListener('online', once); clearTimeout(this.retryTimer); go(); };
+        window.addEventListener('online', once);
+        this.retryTimer = setTimeout(once, Math.max(wait, 20000));
+      } else if (wait) {
+        clearTimeout(this.retryTimer);
+        this.retryTimer = setTimeout(go, wait);
+      } else go();
+      return;
     }
+    window.sahra?.diag?.('music gave up', why, id, 'at', Math.round(at));
     this.failed = true;
     clearTimeout(this.watchdog);
     this.emit('video', { event: 'audio-failed', ...this.readState(this.cur) });
@@ -1127,7 +1196,7 @@ class AudioEngine {
   destroyHls() { try { this.hls?.destroy(); } catch {} this.hls = null; this.hlsEl = null; }
 
   destroy() {
-    clearTimeout(this.watchdog);
+    clearTimeout(this.watchdog); clearTimeout(this.stallTimer); clearTimeout(this.retryTimer);
     clearTimeout(this.xfadeTimer);
     this.destroyHls();
     for (const a of [this.elA, this.elB]) {
@@ -1364,6 +1433,8 @@ class MusicAdapter {
         { icon: 'i-sliders', label: t('ml.eq') + ': ' + this.eqPreset, onclick: () => pick(t('ml.eq'), Object.keys(AUDIO_EQ_PRESETS), this.eqPreset, (p) => p, (p) => this.setEq(p)) },
         { icon: 'i-sliders', label: t('ml.xfade') + ': ' + xfName(this.xfade), onclick: () => pick(t('ml.xfade'), [0, 1, 2, 3, 4, 5], this.xfade, xfName, (n) => this.setXfade(n)) });
     }
+    const log = soundLogItem();
+    if (log) items.push(null, log);
     Sheet.open({ title: t('ml.sound'), items: items.filter((it, i, a) => it || (i > 0 && a[i - 1])) });
   }
 

@@ -207,6 +207,9 @@
 
   window.sahra = {
     youtube,
+    // Sahra's problem log (Diag.java, files/diagnostics.log): why a song went quiet and what was tried.
+    diag: (...parts) => { try { P().SahraNative.diag({ line: parts.slice(0, 10).map((x) => String(x ?? '').slice(0, 200)).join(' ') }); } catch {} },
+    diagText: async () => { try { return (await P().SahraNative.diagText())?.text || ''; } catch { return ''; } },
     // The yearly recap's picture (wrapped.js): Android's share sheet (WhatsApp, Instagram, save to gallery...).
     saveImage: async (data, name) => { await P().SahraNative.shareImage({ data: String(data || '').replace(/^data:image\/png;base64,/, ''), name: name || 'Sahra.png' }); return { ok: true, shared: true }; },
     ytWeb: async (endpoint, body, hl, gl, opts) => {
