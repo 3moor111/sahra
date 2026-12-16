@@ -314,6 +314,8 @@ const App = {
   go(name, { replace, instant } = {}) {
     this.closeSavedPicker();
     if (name === this.screen) return;
+    // A YouTube video left for another page goes on in the corner (yt-watch.js); back on the player it fills it again.
+    if (typeof YTWatch !== 'undefined') { if (name === 'player') YTWatch.miniOff(); else if (this.screen === 'player') YTWatch.miniOn(); }
     if (!replace && this.screen && this.screen !== 'auth') this.stack.push(this.screen);
     if (name === 'menu') this.stack = [];
     const swap = () => {

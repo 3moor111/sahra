@@ -52,6 +52,8 @@ const YTWatch = {
     this.load(id);
   },
   close() {
+    this.miniOff();
+    $('#ytMiniBar')?.remove();
     this.closeDrawer(true);
     this.cancelCountdown();
     this.closeMenus();
@@ -60,6 +62,50 @@ const YTWatch = {
     const s = this.screen();
     s?.classList.remove('yt-watch', 'yt-theater');
     $('#ytWatch')?.remove();
+  },
+
+  // ---------- Mini player ----------
+  // Leaving the video's page for another page of Sahra (its channel, a search, another screen) while the video
+  // is on: it goes on in a small window in the corner, as on YouTube, instead of playing unseen. A tap on it
+  // brings the video's page back; X stops it. The video's own view is not moved (that would load it again),
+  // the player screen itself shrinks into the corner.
+  miniOn() {
+    if (!this.id || !Player.adapter || Player.kind !== 'web' || !this.screen()?.classList.contains('yt-watch')) return;
+    this.closeDrawer(true);
+    this.closeMenus();
+    let bar = $('#ytMiniBar');
+    if (!bar) {
+      bar = el('div', { id: 'ytMiniBar', class: 'ytw-mini-bar' },
+        el('button', { class: 'ytw-mini-txt', type: 'button', title: t('ytw.miniOpen'), onclick: () => App.go('player') }, el('b', {}), el('small', { class: 'muted' })),
+        el('button', { class: 'ytw-mini-btn ytw-mini-play', type: 'button', title: t('ytw.miniPlay'), 'aria-label': t('ytw.miniPlay'), onclick: () => this.miniToggle() }, icon('i-pause')),
+        el('button', { class: 'ytw-mini-btn', type: 'button', title: t('ytw.miniOpen'), 'aria-label': t('ytw.miniOpen'), onclick: () => App.go('player') }, icon('i-expand')),
+        el('button', { class: 'ytw-mini-btn', type: 'button', title: t('ytw.miniClose'), 'aria-label': t('ytw.miniClose'), onclick: () => App.stop() }, icon('i-x')));
+      $('#s-player .player').append(bar);
+    }
+    bar.querySelector('b').textContent = this.data?.title || $('#playerTitle').textContent || '';
+    bar.querySelector('small').textContent = this.data?.channel?.name || '';
+    $('#app').classList.add('yt-mini');
+    clearInterval(this.miniTimer);
+    this.miniTimer = setInterval(() => this.miniPaint(), 400);
+    this.miniPaint();
+  },
+  miniOff() {
+    clearInterval(this.miniTimer);
+    this.miniTimer = null;
+    $('#app')?.classList.remove('yt-mini');
+  },
+  get mini() { return !!$('#app')?.classList.contains('yt-mini'); },
+  miniToggle() {
+    const v = Player.adapter?.page;
+    if (!v) return;
+    if (v.paused) v.play(); else v.pause();
+    this.miniPaint();
+  },
+  miniPaint() {
+    if (!Player.adapter) return this.miniOff();
+    const b = $('#ytMiniBar .ytw-mini-play use');
+    const paused = !!Player.adapter.page?.paused;
+    if (b) b.setAttribute('href', paused ? '#i-play' : '#i-pause');
   },
 
   async load(id) {

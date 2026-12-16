@@ -51,6 +51,24 @@ app.whenReady().then(async () => {
   await sleep(4000);
   await step('h264', `(async () => { const w = document.querySelector('#s-player webview'); return JSON.stringify(await w.executeJavaScript("({ on: !!window.__sahraH264, vp9: MediaSource.isTypeSupported('video/webm; codecs=\\"vp9\\"'), av1: MediaSource.isTypeSupported('video/mp4; codecs=\\"av01.0.08M.08\\"'), avc: MediaSource.isTypeSupported('video/mp4; codecs=\\"avc1.640028\\"'), aac: MediaSource.isTypeSupported('audio/mp4; codecs=\\"mp4a.40.2\\"'), opus: MediaSource.isTypeSupported('audio/webm; codecs=\\"opus\\"'), cpt: document.createElement('video').canPlayType('video/webm; codecs=\\"vp9\\"'), ua: navigator.userAgent.slice(60) })")); })()`);
   await step('restart', `(async () => { const a = Player.adapter; a.recover({ why: 'test', time: 42 }); await new Promise((r) => setTimeout(r, 400)); const toast = [...document.querySelectorAll('.toast, #toast, [class*=toast]')].map((n) => n.innerText).join(' | ').slice(0, 120); await new Promise((r) => setTimeout(r, 4000)); return JSON.stringify({ ready: a.ready, resume: a.resume && a.resume.at, toast, n: a.recovered.length }); })()`);
+  if (process.env.YT_MINI) {
+    await sleep(6000);
+    const MINI = `JSON.stringify({ screen: App.screen, mini: document.getElementById('app').classList.contains('yt-mini'), kind: Player.kind, box: (() => { const r = document.getElementById('s-player').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); })(), stage: (() => { const r = document.getElementById('stage').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); })(), bar: document.getElementById('ytMiniBar') ? document.getElementById('ytMiniBar').innerText.replace(/\\s+/g, ' ') : null })`;
+    await step('open channel', `(async () => { for (let k = 0; k < 30 && !document.querySelector('.ytw-ch'); k++) await new Promise((r) => setTimeout(r, 500)); document.querySelector('.ytw-ch').click(); await new Promise((r) => setTimeout(r, 3500)); return ${MINI}; })()`);
+    await shot('mini');
+    await step('pause in mini', `(async () => { document.querySelector('.ytw-mini-play').click(); await new Promise((r) => setTimeout(r, 600)); return document.querySelector('.ytw-mini-play use').getAttribute('href'); })()`);
+    await step('back to video', `(async () => { document.querySelector('.ytw-mini-txt').click(); await new Promise((r) => setTimeout(r, 1500)); return ${MINI}; })()`);
+    await shot('back');
+    await step('other screen', `(async () => { App.go('menu'); await new Promise((r) => setTimeout(r, 1500)); return ${MINI}; })()`);
+    await shot('mini-menu');
+    W.setSize(420, 860); await sleep(1200);
+    await shot('mini-phone');
+    W.setSize(1400, 900); await sleep(800);
+    await step('close', `(async () => { document.querySelectorAll('#ytMiniBar .ytw-mini-btn')[2].click(); await new Promise((r) => setTimeout(r, 1000)); return ${MINI}; })()`);
+    await shot('closed');
+    log('done');
+    return app.exit(0);
+  }
   for (let s = 0; s <= (process.env.YT_LONG ? 130 : 20); s += 10) {
     log('at', s, await js(STATE));
     if (s === 20) await shot('watch-20s');

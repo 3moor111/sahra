@@ -2720,3 +2720,18 @@ html.touch .home-slide-arrow { display: none; }
 .sc-name span:nth-child(even) { animation-direction: reverse; }
 @keyframes sc-name-run { from { transform: translateX(-25%); } to { transform: translateX(25%); } }
 @media (prefers-reduced-motion: reduce) { .sc-name span { animation: none; } }
+
+/* YouTube mini player (yt-watch.js miniOn): the player screen itself, shrunk into the corner over other pages. */
+.ytw-mini-bar { display: none; }
+#app.yt-mini #s-player { display: block; position: fixed; inset: auto; inset-inline-end: 16px; bottom: 16px; --mini-w: min(400px, calc(100vw - 24px)); width: var(--mini-w); height: calc(var(--mini-w) * 0.5625 + 58px); z-index: 60; overflow: hidden; border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 14px 44px rgb(0 0 0 / 0.45); animation: mini-in 380ms var(--ease); }
+#app.yt-mini #s-player .player { background: var(--bg-2); }
+#app.yt-mini #s-player .player > :not(.stage):not(#ytMiniBar) { display: none !important; }
+#app.yt-mini #s-player.yt-watch:not(.site-full) .stage { top: 0; bottom: auto; inset-inline-start: 0; inset-inline-end: 0; width: 100%; height: calc(var(--mini-w) * 0.5625); border-radius: 0; transition: none; }
+#app.yt-mini .ytw-mini-bar { display: flex; position: absolute; inset-inline: 0; bottom: 0; height: 58px; align-items: center; gap: 2px; padding-inline: 12px 6px; }
+.ytw-mini-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: start; padding: 6px 0; }
+.ytw-mini-txt b, .ytw-mini-txt small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ytw-mini-txt b { font-size: 13.5px; font-weight: 600; }
+.ytw-mini-txt small { font-size: 12px; }
+.ytw-mini-btn { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: var(--fg); }
+.ytw-mini-btn:hover { background: rgb(var(--fg-rgb) / 0.09); }
+@media (max-width: 600px) { #app.yt-mini #s-player { inset-inline-end: 12px; bottom: 12px; } }
