@@ -344,6 +344,8 @@ const App = {
   back({ instant } = {}) {
     // In Music, Back steps through the music pages (a playlist, an album, search) before it leaves Music.
     if (this.screen === 'music' && typeof Music !== 'undefined' && Music.back()) return;
+    // In YouTube, Back steps back through its pages (a channel, search, Shorts) before it leaves YouTube.
+    if (this.screen === 'youtube' && YouTube.back()) return;
     // A video played from a page with "Play video only": Back returns to that page.
     if (this.screen === 'player' && this.isFoundPlayback()) return this.stop();
     // Leaving a film, an episode, a channel or a page with Back (Escape, the phone's Back) stops it, the same as the
@@ -360,7 +362,7 @@ const App = {
     if (name === 'iptv' && !this.tvRendered) this.setTab(this.tab);
     if (name === 'streaming') { this.renderStreaming(); this.loadStreamLogins(); }
     if (name === 'music') Music.enter();
-    if (name === 'youtube') YouTube.enter();
+    if (name === 'youtube') YouTube.enter(); else YouTube.leave?.();
     if (name === 'screen') this.loadScreenSources();
     if (name === 'playlists') this.renderAccounts();
     if (name === 'settings') this.renderSettings();
@@ -385,7 +387,7 @@ const App = {
     document.addEventListener('click', (e) => {
       const g = e.target.closest('[data-go]');
       if (g) this.go(g.dataset.go);
-      if (e.target.closest('[data-home]')) this.go('menu', { replace: true });
+      if (e.target.closest('[data-home]') && !(this.screen === 'youtube' && YouTube.back())) this.go('menu', { replace: true });
     });
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
@@ -618,15 +620,28 @@ const App = {
         items = ((await Ratings.fetchTrending(kind, tl).catch(() => null)) || []).filter((x) => x.backdrop);
       }
       if (!items.length) return null;
-      // A title that is in the playlist comes first, so the button plays it straight away.
-      let tm = items[0];
-      if (this.iptv) for (const x of items.slice(0, 8)) { if (await this.findInPlaylist(kind, x).catch(() => null)) { tm = x; break; } }
-      return {
-        id: kind, media: false, title: tm.title,
-        by: t(kind === 'series' ? 'home.pickSeries' : 'home.pickFilm'),
-        button: { label: t('home.watch'), run: () => go(() => this.openTrending({ kind: tm.kind, name: tm.title, tm })) },
-        pic: async () => (await Home.size(Home.tmdbBig(tm.backdrop)) ? { url: Home.tmdbBig(tm.backdrop), mode: 'wide' } : { url: tm.backdrop, mode: 'wide' }),
+      // The film and the series take turns, like the singer: each opening of the app starts on the next of the
+      // top trending titles, and the slide moves on when it comes round again once a while has passed. They
+      // used to be the first title every time, so the same film and series stayed on the banner for days.
+      // Titles that are in the playlist come first, so the button plays them straight away.
+      const top = items.slice(0, 8);
+      const inList = [];
+      if (this.iptv) for (const x of top) inList.push(!!(await this.findInPlaylist(kind, x).catch(() => null)));
+      const list = BannerTurns.choose(top, inList);
+      const slide = { id: kind, media: false, by: t(kind === 'series' ? 'home.pickSeries' : 'home.pickFilm'), turn: 0, changedAt: 0 };
+      const set = (k) => {
+        const tm = list[k % list.length];
+        slide.changedAt = Date.now();
+        Object.assign(slide, {
+          title: tm.title,
+          button: { label: t('home.watch'), run: () => go(() => this.openTrending({ kind: tm.kind, name: tm.title, tm })) },
+          pic: async () => (await Home.size(Home.tmdbBig(tm.backdrop)) ? { url: Home.tmdbBig(tm.backdrop), mode: 'wide' } : { url: tm.backdrop, mode: 'wide' }),
+        });
       };
+      slide.turn = BannerTurns.start(localStorage, 'sahra.trendTurn.' + kind, list.length);
+      set(slide.turn);
+      if (list.length > 1) slide.rotate = () => { if (BannerTurns.due(slide.changedAt, Date.now())) set(++slide.turn); };
+      return slide;
     };
     const ytmPicks = async () => {
       if (typeof YTM === 'undefined') return [];
@@ -738,7 +753,7 @@ const App = {
     }
     const n = ((i % list.length) + list.length) % list.length;
     const sl = list[n];
-    // A slide with turns (the trending singer) shows its next one each time it comes round again.
+    // A slide with turns (the trending singer, film and series) shows its next one when it comes round again.
     if (sl.rotate && sl.seen && this.slideAt !== n) sl.rotate();
     if (sl.rotate) sl.seen = true;
     this.slideAt = n;

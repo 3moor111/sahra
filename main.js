@@ -947,7 +947,10 @@ appHandle('app:recovered', () => { const r = recovered; recovered = false; retur
 // browser (OAuth for installed apps: loopback redirect + PKCE). Sahra keeps only the refresh token,
 // encrypted with the OS keychain, so the person signs in once and stays signed in.
 const YT_FILE = () => path.join(app.getPath('userData'), 'youtube.json');
-const YT_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+// Full YouTube scope: reading, plus liking songs and keeping playlists on the person's own account.
+// A sign-in from before 1.0.9 has the read-only scope; Sahra asks once to sign in again for the rest.
+const YT_SCOPE = 'https://www.googleapis.com/auth/youtube';
+const ytCanEdit = (scope) => String(scope || '').split(/\s+/).includes(YT_SCOPE);
 let ytAccess = null; // { token, expires }
 function ytLoad() {
   try {
@@ -972,6 +975,7 @@ async function ytAccessToken(client) {
   try {
     const j = await ytTokenRequest({ client_id: client.clientId, client_secret: client.clientSecret, refresh_token: saved.refresh_token, grant_type: 'refresh_token' });
     ytAccess = { token: j.access_token, expires: Date.now() + (j.expires_in || 3600) * 1000 };
+    if (j.scope && j.scope !== saved.scope) ytSave({ ...saved, scope: j.scope });
     return ytAccess.token;
   } catch (e) {
     // Revoked, or the sign-in ran out: forget it so the screen offers to sign in again.
@@ -979,19 +983,36 @@ async function ytAccessToken(client) {
     throw e;
   }
 }
-async function ytApi(resource, params, client) {
-  if (!/^[a-zA-Z]+$/.test(resource)) throw new Error('Bad YouTube request');
+async function ytApi(resource, params, client, method = 'GET', body = null) {
+  if (method === 'GET' ? !/^([a-zA-Z]+|videos\/getRating)$/.test(resource) : !YT_EDITS[resource]?.includes(method)) throw new Error('Bad YouTube request');
   const url = `https://www.googleapis.com/youtube/v3/${resource}?` + new URLSearchParams(params || {});
   for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await fetch(url, { headers: { Authorization: 'Bearer ' + (await ytAccessToken(client)) } });
+    const headers = { Authorization: 'Bearer ' + (await ytAccessToken(client)) };
+    if (body) headers['Content-Type'] = 'application/json';
+    const res = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
     if (res.status === 401 && attempt === 0) { ytAccess = null; continue; }
     const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(j.error?.message || `YouTube answered ${res.status}`);
+    if (!res.ok) throw ytError(res.status, j);
     return j;
   }
 }
-appHandle('yt:status', () => { const s = ytLoad(); return s?.refresh_token ? { signedIn: true, profile: s.profile || null } : { signedIn: false }; });
+// The changes Sahra makes on the person's YouTube account: like or dislike a song, and their own playlists.
+const YT_EDITS = { 'videos/rate': ['POST'], playlists: ['POST', 'PUT', 'DELETE'], playlistItems: ['POST', 'PUT', 'DELETE'], subscriptions: ['POST', 'DELETE'] };
+// e.code: 'scope' (the sign-in can only read), 'quota' (YouTube's daily limit), 'gone' (not there any more).
+function ytError(status, j) {
+  const reason = j.error?.errors?.[0]?.reason || j.error?.details?.[0]?.reason || '';
+  const e = new Error(j.error?.message || `YouTube answered ${status}`);
+  e.status = status;
+  if (/insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(reason) || (status === 403 && /insufficient.*scope/i.test(e.message))) e.code = 'scope';
+  else if (/quotaExceeded|dailyLimitExceeded|rateLimitExceeded/i.test(reason)) e.code = 'quota';
+  else if (status === 404) e.code = 'gone';
+  return e;
+}
+const ytCode = (e) => new Error((e.code ? `[${e.code}] ` : '') + e.message);
+appHandle('yt:status', () => { const s = ytLoad(); return s?.refresh_token ? { signedIn: true, profile: s.profile || null, canEdit: ytCanEdit(s.scope) } : { signedIn: false }; });
 appHandle('yt:api', (_e, { path: resource, params, client }) => ytApi(resource, params, client));
+// Errors cross to the page as text only, so the kind is put in front: "[scope] …", "[quota] …", "[gone] …".
+appHandle('yt:edit', (_e, { method, path: resource, params, body, client }) => ytApi(resource, params, client, method, body).catch((e) => { throw ytCode(e); }));
 appHandle('yt:signout', async () => {
   const s = ytLoad();
   ytAccess = null;
@@ -1025,15 +1046,15 @@ appHandle('yt:signin', (_e, { client }) => new Promise((resolve, reject) => {
       const j = await ytTokenRequest({ client_id: client.clientId, client_secret: client.clientSecret, code, code_verifier: verifier, redirect_uri: redirect, grant_type: 'authorization_code' });
       if (!j.refresh_token) throw new Error('Google did not allow staying signed in. Try again.');
       ytAccess = { token: j.access_token, expires: Date.now() + (j.expires_in || 3600) * 1000 };
-      ytSave({ refresh_token: j.refresh_token });
+      ytSave({ refresh_token: j.refresh_token, scope: j.scope || '' });
       let profile = null;
       try {
         const me = await ytApi('channels', { part: 'snippet', mine: 'true' }, client);
         const sn = me.items?.[0]?.snippet;
-        if (sn) profile = { name: sn.title, avatar: sn.thumbnails?.default?.url || '' };
+        if (sn) profile = { name: sn.title, avatar: sn.thumbnails?.default?.url || '', channelId: me.items[0].id || '' };
       } catch {}
-      ytSave({ refresh_token: j.refresh_token, profile });
-      resolve({ signedIn: true, profile });
+      ytSave({ refresh_token: j.refresh_token, scope: j.scope || '', profile });
+      resolve({ signedIn: true, profile, canEdit: ytCanEdit(j.scope) });
     } catch (e) { reject(e); }
   });
   server.on('error', (e) => { if (!done) { done = true; reject(e); } });
@@ -1044,9 +1065,23 @@ appHandle('yt:signin', (_e, { client }) => new Promise((resolve, reject) => {
   });
 }));
 
+// Search suggestions as you type (YouTube's own suggest service, no account): the plain answer, read by YTParse.
+appHandle('ytsuggest', async (_e, { q, hl, gl }) => {
+  const query = String(q || '').slice(0, 120);
+  if (!query.trim()) return '';
+  const u = `https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&oe=utf-8&hl=${encodeURIComponent(hl || 'en')}&gl=${encodeURIComponent((gl || 'US').toLowerCase())}&q=${encodeURIComponent(query)}`;
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch(u, { signal: ctrl.signal, headers: { 'User-Agent': chromeUA(), Referer: 'https://www.youtube.com/' } });
+    if (!res.ok) throw new Error(`YouTube answered ${res.status}`);
+    return await res.text();
+  } finally { clearTimeout(t); }
+});
+
 // YouTube search without an account: YouTube's own web API (metadata only; videos play in YouTube's player).
 appHandle('ytweb', async (_e, { endpoint, body, hl, gl }) => {
-  if (!/^(search|browse|next)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
+  if (!/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 20000);
   try {

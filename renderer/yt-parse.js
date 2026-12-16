@@ -1,0 +1,336 @@
+/* Reads YouTube's own web answers (youtubei search, browse, next, reel) into plain lists for Sahra's YouTube
+ * screens: videos, Shorts, playlists and channels in rows, a video's page (details, related videos, comments),
+ * a channel's page, Shorts in a row, and search suggestions. No DOM and no network: it runs in node tests
+ * (test/yt-parse.test.js). YouTube changes these shapes from time to time, so every reader takes the old
+ * shape and the new one, and returns empty lists rather than failing. */
+const YTParse = (() => {
+  const isObj = (o) => o && typeof o === 'object';
+
+  /** Text from any of YouTube's text shapes: "simpleText", "runs", "content" or a plain string. */
+  function text(t) {
+    return rawText(t).replace(/^[\u202a-\u202e\u200e\u200f]+|[\u202a-\u202e\u200e\u200f]+$/g, '');
+  }
+  function rawText(t) {
+    if (t == null) return '';
+    if (typeof t === 'string') return t;
+    if (typeof t.simpleText === 'string') return t.simpleText;
+    if (typeof t.content === 'string') return t.content;
+    if (Array.isArray(t.runs)) return t.runs.map((r) => r.text || '').join('');
+    return '';
+  }
+
+  /** The biggest picture from a list of thumbnails / image sources. */
+  function pic(list) {
+    const arr = Array.isArray(list) ? list : (list?.thumbnails || list?.sources || []);
+    let best = null;
+    for (const x of arr) if (x?.url && (!best || (x.width || 0) >= (best.width || 0))) best = x;
+    let url = best?.url || '';
+    if (url.startsWith('//')) url = 'https:' + url;
+    return url;
+  }
+
+  /** Every value under the key, anywhere inside o. */
+  function find(o, key, out = []) {
+    if (Array.isArray(o)) { for (const x of o) find(x, key, out); }
+    else if (isObj(o)) for (const k in o) { if (k === key) out.push(o[k]); find(o[k], key, out); }
+    return out;
+  }
+  const first = (o, key) => find(o, key)[0];
+
+  const channelOf = (runsHolder) => {
+    const run = (runsHolder?.runs || []).find((r) => r.navigationEndpoint?.browseEndpoint?.browseId);
+    return run?.navigationEndpoint?.browseEndpoint?.browseId || '';
+  };
+  const SHORT_DUR = /^(0?:)?[0-5]?\d$|^1:00$/; // up to a minute
+
+  /** One video from the old videoRenderer family (search, topic shelves, compact related). */
+  function fromVideoRenderer(v) {
+    if (!v?.videoId) return null;
+    const badges = JSON.stringify(v.badges || []) + JSON.stringify(v.thumbnailOverlays || []);
+    const live = /LIVE|BADGE_STYLE_TYPE_LIVE_NOW/.test(badges) && !v.lengthText;
+    const byline = v.ownerText || v.longBylineText || v.shortBylineText;
+    const avatar = v.channelThumbnailSupportedRenderers?.channelThumbnailWithLinkRenderer?.thumbnail || v.channelThumbnail || v.avatar?.decoratedAvatarViewModel?.avatar?.avatarViewModel?.image;
+    return {
+      kind: 'video', videoId: v.videoId, title: text(v.title) || text(v.headline),
+      channel: text(byline), channelId: channelOf(byline), channelThumb: avatar ? pic(avatar) : '',
+      thumb: pic(v.thumbnail), duration: text(v.lengthText), views: text(v.shortViewCountText) || text(v.viewCountText),
+      when: text(v.publishedTimeText), live,
+    };
+  }
+
+  /** One item from the new lockupViewModel (related, channel tabs, playlists, mixes). */
+  function fromLockup(l) {
+    const id = l?.contentId;
+    if (!id) return null;
+    const md = l.metadata?.lockupMetadataViewModel || {};
+    const rows = (md.metadata?.contentMetadataViewModel?.metadataRows || []).map((r) => (r.metadataParts || []).map((p) => text(p.text)).filter(Boolean));
+    const img = l.contentImage?.thumbnailViewModel || l.contentImage?.collectionThumbnailViewModel?.primaryThumbnail?.thumbnailViewModel;
+    const badges = find(img || {}, 'thumbnailBadgeViewModel');
+    const badge = badges.map((b) => b.text || '').find(Boolean) || '';
+    const liveBadge = badges.some((b) => /LIVE/.test(b.badgeStyle || '') || /^(مباشر|LIVE|بث مباشر)$/i.test(b.text || ''));
+    const channelId = find(md, 'browseEndpoint').map((b) => b.browseId).find((x) => /^UC/.test(x || '')) || '';
+    const avatar = md.image?.decoratedAvatarViewModel?.avatar?.avatarViewModel?.image;
+    const type = l.contentType || '';
+    const base = { title: text(md.title), thumb: pic(img?.image), channelId, channelThumb: avatar ? pic(avatar) : '' };
+    if (/PLAYLIST|PODCAST|ALBUM|STATION|MIX/.test(type)) {
+      const plId = find(l, 'watchEndpoint').map((w) => w.playlistId).find(Boolean) || id;
+      return { ...base, kind: 'playlist', playlistId: plId, videoId: find(l, 'watchEndpoint').map((w) => w.videoId).find(Boolean) || '', channel: rows[0]?.[0] && !/قائمة|playlist|mix|ميكس/i.test(rows[0][0]) ? rows[0][0] : '', count: badge, mix: /^RD/.test(plId) || /STATION|MIX/.test(type) };
+    }
+    if (/CHANNEL/.test(type)) return { ...base, kind: 'channel', channelId: id, channel: base.title };
+    // Rows: [channel], [views, when] for related; [views, when] alone on a channel's own tab.
+    const flat = rows.flat();
+    const views = flat.find((x) => /مشاهد|view|watching|يشاهد/i.test(x)) || '';
+    const when = flat.find((x) => x !== views && /قبل|ago|منذ|خلال|streamed|تم البث|^\d+\s?(min|hr|day)/i.test(x)) || '';
+    const channel = (flat.find((x) => x !== views && x !== when && !/^\d+:\d\d/.test(x)) || '').replace(/[\u202a-\u202e\u200f]/g, '').trim();
+    return { ...base, kind: 'video', videoId: id, channel, duration: liveBadge ? '' : badge, views, when, live: liveBadge };
+  }
+
+  /** One Short from shortsLockupViewModel or reelItemRenderer. */
+  function fromShort(s) {
+    const re = first(s, 'reelWatchEndpoint');
+    const videoId = re?.videoId || s.videoId || (s.entityId || '').replace(/^shorts-shelf-item-/, '');
+    if (!videoId) return null;
+    const title = text(s.overlayMetadata?.primaryText) || text(s.headline) || (s.accessibilityText || '').replace(/,\s*[^,]*(مشاهد|view)[\s\S]*$/i, '');
+    return {
+      kind: 'short', videoId, title, views: text(s.overlayMetadata?.secondaryText) || text(s.viewCountText),
+      thumb: pic(re?.thumbnail) || pic(s.thumbnail) || pic(s.onTap?.innertubeCommand?.reelWatchEndpoint?.thumbnail) || `https://i.ytimg.com/vi/${videoId}/frame0.jpg`,
+      seq: re?.sequenceParams || '',
+    };
+  }
+
+  function fromChannelRenderer(c) {
+    if (!c?.channelId) return null;
+    // YouTube puts the @handle where the subscriber count used to be, and the count in videoCountText.
+    const a = text(c.subscriberCountText), b = text(c.videoCountText);
+    const handle = [a, b].find((x) => x.startsWith('@')) || '';
+    const subs = [a, b].find((x) => x && !x.startsWith('@')) || '';
+    return { kind: 'channel', channelId: c.channelId, title: text(c.title), channel: text(c.title), thumb: pic(c.thumbnail), handle, subs, about: text(c.descriptionSnippet) };
+  }
+
+  function fromPlaylistRenderer(p) {
+    if (!p?.playlistId) return null;
+    return { kind: 'playlist', playlistId: p.playlistId, title: text(p.title), thumb: pic(p.thumbnails?.[0] || p.thumbnail), channel: text(p.shortBylineText || p.longBylineText), count: text(p.videoCountText) || (p.videoCount ? String(p.videoCount) : ''), videoId: p.navigationEndpoint?.watchEndpoint?.videoId || '' };
+  }
+
+  function fromPlaylistVideo(v) {
+    if (!v?.videoId || v.isPlayable === false) return null;
+    return { kind: 'video', videoId: v.videoId, title: text(v.title), channel: text(v.shortBylineText), channelId: channelOf(v.shortBylineText), thumb: pic(v.thumbnail), duration: text(v.lengthText), views: text(v.videoInfo?.runs?.[0]) || '', when: '' };
+  }
+
+  const READERS = {
+    videoRenderer: fromVideoRenderer, compactVideoRenderer: fromVideoRenderer, gridVideoRenderer: fromVideoRenderer,
+    lockupViewModel: fromLockup, shortsLockupViewModel: fromShort, reelItemRenderer: fromShort,
+    channelRenderer: fromChannelRenderer, playlistRenderer: fromPlaylistRenderer, gridPlaylistRenderer: fromPlaylistRenderer,
+    playlistVideoRenderer: fromPlaylistVideo, playlistPanelVideoRenderer: fromPlaylistVideo,
+  };
+
+  /** Every video, Short, playlist and channel inside o, in the order YouTube lists them, each once. Ads,
+   *  private or deleted videos and anything without an id are left out. */
+  function items(o, out = [], seen = new Set()) {
+    if (Array.isArray(o)) { for (const x of o) items(x, out, seen); return out; }
+    if (!isObj(o)) return out;
+    for (const k in o) {
+      if (/^(adSlotRenderer|promotedVideoRenderer|promotedSparklesWebRenderer|frameworkUpdates|engagementPanels|topbar|desktopTopbar|header)$/.test(k)) continue;
+      const read = READERS[k];
+      if (read) {
+        const it = read(o[k]);
+        const key = it && (it.kind + ':' + (it.videoId || it.playlistId || it.channelId));
+        if (it && !/^(Private|Deleted) video$|^(فيديو خاص|فيديو محذوف)$/.test(it.title) && !seen.has(key)) { seen.add(key); out.push(it); }
+        continue;
+      }
+      items(o[k], out, seen);
+    }
+    return out;
+  }
+
+  /** Rows with a title (topic pages, channel home, search shelves): [{ title, items }]. */
+  function shelves(o) {
+    const out = [];
+    const walk = (x) => {
+      if (Array.isArray(x)) { x.forEach(walk); return; }
+      if (!isObj(x)) return;
+      for (const k in x) {
+        if (/^(richShelfRenderer|shelfRenderer|reelShelfRenderer|gridShelfViewModel)$/.test(k)) {
+          const s = x[k];
+          const list = items(s.contents || s.content || s.items || s);
+          const title = text(s.title) || text(s.header?.sectionHeaderViewModel?.headline) || text(first(s, 'shelfHeaderRenderer')?.title) || '';
+          if (list.length) out.push({ title: title.replace(/^‫/, ''), items: list, shorts: k === 'reelShelfRenderer' || k === 'gridShelfViewModel' || list.every((i) => i.kind === 'short') });
+          continue;
+        }
+        if (k === 'frameworkUpdates' || k === 'engagementPanels') continue;
+        walk(x[k]);
+      }
+    };
+    walk(o);
+    return out;
+  }
+
+  /** The token that asks for more of a list, if YouTube offers one (the last one wins: it is the list's end). */
+  function more(o) {
+    const c = find(o, 'continuationItemRenderer').map((r) => r.continuationEndpoint?.continuationCommand?.token || r.button?.buttonRenderer?.command?.continuationCommand?.token).filter(Boolean);
+    return c[c.length - 1] || '';
+  }
+
+  /** A video's page from "next": details, channel, related videos and where its comments start. */
+  function watch(j) {
+    const pri = first(j, 'videoPrimaryInfoRenderer') || {};
+    const sec = first(j, 'videoSecondaryInfoRenderer') || {};
+    const owner = sec.owner?.videoOwnerRenderer || {};
+    const sub = sec.subscribeButton?.subscribeButtonRenderer || {};
+    const like = find(pri, 'likeButtonViewModel').map((x) => first(x, 'buttonViewModel')?.title).find(Boolean) || '';
+    const vc = pri.viewCount?.videoViewCountRenderer || {};
+    const results = first(j, 'secondaryResults');
+    const related = items(results || {}).filter((x) => x.kind !== 'channel');
+    const sections = find(j, 'itemSectionRenderer');
+    const commentSec = sections.find((s) => s.sectionIdentifier === 'comment-item-section');
+    const panelCount = find(j, 'engagementPanelTitleHeaderRenderer').find((h) => /تعليق|comment/i.test(text(h.title)));
+    const verified = JSON.stringify(owner.badges || []).includes('VERIFIED');
+    const desc = text(sec.attributedDescription) || text(sec.description);
+    const videoId = first(j, 'currentVideoEndpoint')?.watchEndpoint?.videoId || first(pri, 'videoId') || '';
+    return {
+      videoId,
+      title: text(pri.title), views: text(vc.viewCount), viewsShort: text(vc.extraShortViewCount) || text(vc.shortViewCount), live: !!vc.isLive,
+      date: text(pri.dateText), ago: text(pri.relativeDateText), description: desc, likes: like,
+      channel: { id: owner.navigationEndpoint?.browseEndpoint?.browseId || channelOf(owner.title) || sub.channelId || find(owner, 'browseId').find((b) => /^UC/.test(b)) || '', name: text(owner.title) || text(owner.attributedTitle) || (find(owner, 'title').map(text).find(Boolean) || ''), thumb: pic(owner.thumbnail), subs: text(owner.subscriberCountText), verified },
+      related, relatedMore: more(results || {}),
+      commentsToken: commentSec ? more(commentSec) : '', commentsCount: text(panelCount?.contextualInfo),
+    };
+  }
+
+  /** Comments from a "next" continuation: the new entity shape (commentViewModel + commentEntityPayload) and
+   *  the old commentRenderer. Replies come the same way from a reply token. */
+  function comments(j) {
+    const ents = {};
+    for (const m of find(j, 'mutations').flat()) { const p = m?.payload?.commentEntityPayload; if (p?.key) ents[p.key] = p; }
+    const out = [];
+    const add = (vm, thread) => {
+      const p = ents[vm.commentKey];
+      if (!p) return;
+      const pr = p.properties || {}, au = p.author || {}, tb = p.toolbar || {};
+      const repliesTok = thread ? more(thread.replies || {}) : '';
+      out.push({
+        id: pr.commentId || vm.commentId || '', text: text(pr.content), when: pr.publishedTime || '',
+        author: au.displayName || '', channelId: au.channelId || '', avatar: au.avatarThumbnailUrl || '', creator: !!au.isCreator, verified: !!au.isVerified,
+        likes: tb.likeCountNotliked && tb.likeCountNotliked !== '0' ? String(tb.likeCountNotliked).trim() : '',
+        replies: tb.replyCount && tb.replyCount !== '0' ? String(tb.replyCount) : '', repliesToken: repliesTok,
+        pinned: !!vm.pinnedText || !!thread?.commentViewModel?.commentViewModel?.pinnedText, hearted: !!tb.heartActiveTooltip,
+      });
+    };
+    const walk = (x) => {
+      if (Array.isArray(x)) { x.forEach(walk); return; }
+      if (!isObj(x)) return;
+      for (const k in x) {
+        if (k === 'commentThreadRenderer') {
+          const th = x[k];
+          const vm = th.commentViewModel?.commentViewModel;
+          if (vm) add(vm, th);
+          else if (th.comment?.commentRenderer) {
+            const c = th.comment.commentRenderer;
+            out.push({ id: c.commentId, text: text(c.contentText), when: text(c.publishedTimeText), author: text(c.authorText), channelId: c.authorEndpoint?.browseEndpoint?.browseId || '', avatar: pic(c.authorThumbnail), likes: text(c.voteCount), replies: c.replyCount ? String(c.replyCount) : '', repliesToken: more(th.replies || {}), creator: !!c.authorIsChannelOwner, pinned: !!c.pinnedCommentBadge, hearted: false });
+          }
+          continue;
+        }
+        if (k === 'commentViewModel' && x[k]?.commentKey) { add(x[k], null); continue; }
+        if (k === 'frameworkUpdates') continue;
+        walk(x[k]);
+      }
+    };
+    walk(j.onResponseReceivedEndpoints || j);
+    const header = first(j, 'commentsHeaderRenderer');
+    const sort = (first(j, 'sortFilterSubMenuRenderer')?.subMenuItems || []).map((s) => ({ title: s.title || '', selected: !!s.selected, token: s.serviceEndpoint?.continuationCommand?.token || '' }));
+    return { items: out, more: more(j.onResponseReceivedEndpoints || j), count: header ? text(header.countText) : '', sort };
+  }
+
+  /** A channel's page from "browse": who it is, its tabs, and what the open tab lists. */
+  function channel(j) {
+    const ph = first(j, 'pageHeaderViewModel');
+    const meta = first(j, 'channelMetadataRenderer') || {};
+    const c4 = first(j, 'c4TabbedHeaderRenderer');
+    let title = meta.title || '', avatar = pic(meta.avatar), banner = '', handle = '', subs = '', videos = '';
+    if (ph) {
+      title = text(ph.title?.dynamicTextViewModel?.text) || title;
+      avatar = pic(ph.image?.decoratedAvatarViewModel?.avatar?.avatarViewModel?.image) || avatar;
+      banner = pic(ph.banner?.imageBannerViewModel?.image);
+      const parts = (ph.metadata?.contentMetadataViewModel?.metadataRows || []).flatMap((r) => (r.metadataParts || []).map((p) => text(p.text)));
+      handle = parts.find((x) => x.startsWith('@')) || '';
+      subs = parts.find((x) => /مشترك|subscriber/i.test(x)) || '';
+      videos = parts.find((x) => /فيديو|video/i.test(x) && x !== subs) || '';
+    } else if (c4) {
+      title = text(c4.title) || title; avatar = pic(c4.avatar) || avatar; banner = pic(c4.banner);
+      handle = text(c4.channelHandleText); subs = text(c4.subscriberCountText); videos = text(c4.videosCountText);
+    }
+    const tabs = find(j, 'tabRenderer').map((t) => ({ title: t.title || '', params: t.endpoint?.browseEndpoint?.params || '', selected: !!t.selected, key: keyOfTab(t.endpoint?.commandMetadata?.webCommandMetadata?.url || '', t.endpoint?.browseEndpoint?.params || '') })).filter((t) => t.title);
+    const open = find(j, 'tabRenderer').find((t) => t.selected)?.content || first(j, 'onResponseReceivedActions') || j;
+    const list = items(open).filter((x) => x.channelId === meta.externalId || x.kind !== 'channel');
+    return {
+      id: meta.externalId || '', title, avatar, banner, handle, subs, videos,
+      about: meta.description || text(ph?.description?.descriptionPreviewViewModel?.description),
+      tabs, items: list, shelves: shelves(open), more: more(open),
+    };
+  }
+  function keyOfTab(url, params) {
+    const m = /\/(featured|videos|shorts|streams|playlists|podcasts|releases|community|posts|shows|about|search)$/.exec(url);
+    if (m) return m[1];
+    const p = String(params);
+    return p.startsWith('EghmZWF0dXJlZ') ? 'featured' : p.startsWith('EgZ2aWRlb3') ? 'videos' : p.startsWith('EgZzaG9ydH') ? 'shorts' : p.startsWith('EgdzdHJlYW1z') ? 'streams' : p.startsWith('EglwbGF5bGlzdH') ? 'playlists' : '';
+  }
+
+  /** A playlist's page from browse "VL…" or a mix from next with a playlistId. */
+  function playlist(j) {
+    const hdr = first(j, 'pageHeaderViewModel');
+    const panel = first(j, 'playlistPanelRenderer');
+    const title = text(hdr?.title?.dynamicTextViewModel?.text) || text(first(j, 'playlistHeaderRenderer')?.title) || text(panel?.title) || first(j, 'microformatDataRenderer')?.title || '';
+    const list = items(panel || first(j, 'twoColumnBrowseResultsRenderer') || j).filter((x) => x.kind === 'video');
+    return { title, items: list, more: more(j) };
+  }
+
+  /** Shorts that come after one: the list from reel/reel_watch_sequence and its token for more. */
+  function shortsSequence(j) {
+    const ids = [];
+    for (const e of j.entries || []) {
+      const re = first(e, 'reelWatchEndpoint');
+      if (re?.videoId && !ids.some((x) => x.videoId === re.videoId)) ids.push({ kind: 'short', videoId: re.videoId, title: '', thumb: pic(re.thumbnail) || `https://i.ytimg.com/vi/${re.videoId}/frame0.jpg`, seq: re.sequenceParams || '' });
+    }
+    return { items: ids, more: j.continuationEndpoint?.continuationCommand?.token || j.continuation || '' };
+  }
+
+  /** Search suggestions from YouTube's suggest answer: window.google.ac.h([...]) or plain JSON. */
+  function suggestions(body) {
+    const s = String(body || '');
+    const at = s.indexOf('[');
+    if (at < 0) return [];
+    let arr;
+    try { arr = JSON.parse(s.slice(at, s.lastIndexOf(']') + 1)); } catch { return []; }
+    return (Array.isArray(arr?.[1]) ? arr[1] : []).map((x) => (Array.isArray(x) ? x[0] : x)).filter((x) => typeof x === 'string' && x.trim()).slice(0, 10);
+  }
+
+  // ---------- Search filters: YouTube's "sp" parameter is a small protobuf, built here ----------
+  // { sort: 0 relevance | 1 rating | 2 upload date | 3 views, date: 1 hour | 2 today | 3 week | 4 month | 5 year,
+  //   type: 1 video | 2 channel | 3 playlist | 4 film | 9 Shorts, duration: 1 under 4 min | 2 over 20 min | 3 4-20 min, live: true }
+  const b64 = (bytes) => {
+    if (typeof btoa === 'function') return btoa(String.fromCharCode(...bytes));
+    return Buffer.from(bytes).toString('base64');
+  };
+  function searchParams({ sort = 0, date = 0, type = 0, duration = 0, live = false } = {}) {
+    const f = [];
+    if (date) f.push(0x08, date);
+    if (type) f.push(0x10, type);
+    if (duration) f.push(0x18, duration);
+    if (live) f.push(0x40, 1);
+    const out = [];
+    if (sort) out.push(0x08, sort);
+    if (f.length) out.push(0x12, f.length, ...f);
+    return out.length ? b64(out) : '';
+  }
+
+  /** "1:02:03" → seconds; "" when it isn't a length. */
+  function seconds(d) {
+    const m = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(String(d || '').trim());
+    if (!m) return 0;
+    return (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]);
+  }
+
+  return { text, pic, find, items, shelves, more, watch, comments, channel, playlist, shortsSequence, suggestions, searchParams, seconds, fromVideoRenderer, fromLockup, fromShort, SHORT_DUR };
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = YTParse;

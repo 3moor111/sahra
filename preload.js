@@ -5,10 +5,12 @@ contextBridge.exposeInMainWorld('sahra', {
   fetchText: (url) => ipcRenderer.invoke('fetch-text', url),
   ytm: (endpoint, body, hl, gl) => ipcRenderer.invoke('ytm', { endpoint, body, hl, gl }),
   ytWeb: (endpoint, body, hl, gl) => ipcRenderer.invoke('ytweb', { endpoint, body, hl, gl }),
+  ytSuggest: (q, hl, gl) => ipcRenderer.invoke('ytsuggest', { q, hl, gl }),
   youtube: {
     status: () => ipcRenderer.invoke('yt:status'),
     signIn: (client) => ipcRenderer.invoke('yt:signin', { client }),
     api: (path, params, client) => ipcRenderer.invoke('yt:api', { path, params, client }),
+    edit: (method, path, params, body, client) => ipcRenderer.invoke('yt:edit', { method, path, params, body, client }),
     signOut: (client) => ipcRenderer.invoke('yt:signout', { client }),
   },
   lyrics: (track) => ipcRenderer.invoke('lyrics', track),

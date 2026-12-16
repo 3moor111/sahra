@@ -180,6 +180,24 @@ const MusicUI = {
     this._pulled = { id, at: now };
     this.sync().pull().then((changed) => { if (changed) this.changed(); });
   },
+  /** The library kept on the YouTube account too (music-yt.js), when the YouTube sign-in may make changes. */
+  yt() {
+    return (this._yt ||= MusicYT.create({
+      store: this.lib,
+      api: YouTube.libraryApi(),
+      onChanged: () => this.changed(),
+      onStop: (kind) => this.ytStopped(kind),
+    }));
+  },
+  /** Likes and playlists are on the YouTube account now (the same account this library was tied to). */
+  ytActive() { const a = this.lib.load().yt; return !!a && YouTube.canEdit && a === YouTube.status.profile?.channelId; },
+  ytSync(force = false) { if (YouTube.canEdit) this.yt().sync({ force }).catch(() => {}); },
+  ytStopped(kind) {
+    const day = new Date().toDateString();
+    if (kind === 'quota' && this._ytQuotaToast !== day) { this._ytQuotaToast = day; toast(t('myt.quota'), 6000); }
+    if (kind === 'scope') { YouTube.status.canEdit = false; this.changed(); }
+  },
+
   bindAccount() {
     if (this._bound || typeof Account === 'undefined') return;
     this._bound = true;
@@ -202,6 +220,7 @@ const MusicUI = {
   toggleLike(song) {
     if (!song?.videoId) return;
     const on = this.lib.setLiked(song, !this.isLiked(song));
+    this.yt().liked(song, on);
     toast(t(on ? 'ml.liked' : 'ml.unliked'), 1800);
     this.changed();
     return on;
@@ -209,6 +228,7 @@ const MusicUI = {
   toggleDislike(song) {
     if (!song?.videoId) return;
     const on = this.lib.setDisliked(song, !this.isDisliked(song));
+    this.yt().disliked(song, on);
     if (on) toast(t('ml.disliked'), 2400);
     this.changed();
     // A song you don't like that is playing now is skipped.
@@ -220,6 +240,7 @@ const MusicUI = {
     const name = await Sheet.prompt(t('ml.newPl'));
     if (!name) return null;
     const p = this.lib.createPlaylist(name, songs);
+    if (p) this.yt().pushPlaylist(p.id);
     if (p) { toast(songs.length ? (songs.length > 1 ? t('ml.addedN', { n: p.songs.length, p: p.name }) : t('ml.added', { p: p.name })) : p.name, 2200); this.changed(); }
     return p;
   },
@@ -233,7 +254,8 @@ const MusicUI = {
       items: [
         { icon: 'i-plus', label: t('ml.newPl'), onclick: () => this.newPlaylist(songs) },
         ...lists.map((p) => ({ icon: 'i-list', label: `${p.name}  ·  ${p.songs.length}`, on: !!one && p.songs.some((s) => s.videoId === one.videoId), onclick: () => {
-          const n = this.lib.addToPlaylist(p.id, songs);
+          const n = this.lib.addToPlaylist(p.id, songs.map((x) => ({ ...x, item: '' })));
+          if (n) this.yt().pushPlaylist(p.id);
           toast(n ? (songs.length > 1 ? t('ml.addedN', { n, p: p.name }) : t('ml.added', { p: p.name })) : t('ml.already', { p: p.name }), 2200);
           this.changed();
         } })),
@@ -280,12 +302,14 @@ const MusicUI = {
   removeFromPlaylist(id, index) {
     const removed = this.lib.removeFromPlaylist(id, index);
     if (!removed) return;
+    this.yt().removedSong(removed);
     this.changed();
     toast(t('ml.removed'), 4000, { label: t('ml.undo'), onclick: () => {
       const p = this.lib.playlist(id);
       if (!p) return;
-      this.lib.addToPlaylist(id, [removed]);
+      this.lib.addToPlaylist(id, [{ ...removed, item: '' }]);
       this.lib.moveInPlaylist(id, this.lib.playlist(id).songs.length - 1, index);
+      this.yt().pushPlaylist(id); // back on YouTube (at the end there; Sahra keeps its place)
       this.changed();
     } });
   },

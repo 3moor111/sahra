@@ -79,7 +79,9 @@
 
   // ---------- YouTube account: Google's sign-in for TVs and phones (a code entered at google.com/device) ----------
   // Only the refresh token is kept (Sahra's private storage), so the person signs in once.
-  const YT_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+  // Full YouTube scope: reading, plus liking songs and keeping playlists on the person's own account (see main.js).
+  const YT_SCOPE = 'https://www.googleapis.com/auth/youtube';
+  const ytCanEdit = (scope) => String(scope || '').split(/\s+/).includes(YT_SCOPE);
   let ytAccess = null;
   const ytStore = {
     load: async () => { try { const { value } = await P().Preferences.get({ key: 'youtube' }); return value ? JSON.parse(value) : null; } catch { return null; } },
@@ -99,17 +101,33 @@
     const { status, j } = await ytPost('https://oauth2.googleapis.com/token', { client_id: client.clientId, client_secret: client.clientSecret, refresh_token: saved.refresh_token, grant_type: 'refresh_token' });
     if (status >= 400) { if (j.error === 'invalid_grant') { await ytStore.clear(); throw new Error('signed-out'); } throw new Error(j.error_description || j.error || 'Google answered ' + status); }
     ytAccess = { token: j.access_token, expires: Date.now() + (j.expires_in || 3600) * 1000 };
+    if (j.scope && j.scope !== saved.scope) await ytStore.save({ ...saved, scope: j.scope });
     return ytAccess.token;
   }
-  async function ytApi(resource, params, client) {
-    if (!/^[a-zA-Z]+$/.test(resource)) throw new Error('Bad YouTube request');
+  // The changes Sahra makes on the person's YouTube account: like or dislike a song, and their own playlists.
+  const YT_EDITS = { 'videos/rate': ['POST'], playlists: ['POST', 'PUT', 'DELETE'], playlistItems: ['POST', 'PUT', 'DELETE'], subscriptions: ['POST', 'DELETE'] };
+  // e.message starts with the kind, as on the desktop: "[scope] …" (the sign-in can only read), "[quota] …", "[gone] …".
+  function ytError(status, j) {
+    const reason = j?.error?.errors?.[0]?.reason || j?.error?.details?.[0]?.reason || '';
+    const msg = j?.error?.message || 'YouTube answered ' + status;
+    let code = '';
+    if (/insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(reason) || (status === 403 && /insufficient.*scope/i.test(msg))) code = 'scope';
+    else if (/quotaExceeded|dailyLimitExceeded|rateLimitExceeded/i.test(reason)) code = 'quota';
+    else if (status === 404) code = 'gone';
+    return new Error((code ? `[${code}] ` : '') + msg);
+  }
+  async function ytApi(resource, params, client, method = 'GET', body = null) {
+    if (method === 'GET' ? !/^([a-zA-Z]+|videos\/getRating)$/.test(resource) : !YT_EDITS[resource]?.includes(method)) throw new Error('Bad YouTube request');
     const url = `https://www.googleapis.com/youtube/v3/${resource}?` + new URLSearchParams(params || {});
     for (let attempt = 0; attempt < 2; attempt++) {
-      const r = await P().CapacitorHttp.request({ url, method: 'GET', headers: { Authorization: 'Bearer ' + (await ytAccessToken(client)) } });
+      const headers = { Authorization: 'Bearer ' + (await ytAccessToken(client)) };
+      if (body) headers['Content-Type'] = 'application/json';
+      const r = await P().CapacitorHttp.request({ url, method, headers, ...(body ? { data: body } : {}), connectTimeout: 20000, readTimeout: 20000 });
       if (r.status === 401 && attempt === 0) { ytAccess = null; continue; }
-      const j = typeof r.data === 'string' ? JSON.parse(r.data || '{}') : r.data;
-      if (r.status >= 400) throw new Error(j?.error?.message || 'YouTube answered ' + r.status);
-      return j;
+      let j = r.data;
+      if (typeof j === 'string') { try { j = JSON.parse(j || '{}'); } catch { j = {}; } }
+      if (r.status >= 400) throw ytError(r.status, j);
+      return j || {};
     }
   }
   let ytCancel = null;
@@ -124,9 +142,10 @@
   let ytWake = null;
   const ytSleep = (ms) => new Promise((r) => { const t = setTimeout(() => { ytWake = null; r(); }, ms); ytWake = () => { clearTimeout(t); ytWake = null; setTimeout(r, 600); }; });
   const youtube = {
-    status: async () => { const s = await ytStore.load(); return s?.refresh_token ? { signedIn: true, profile: s.profile || null } : { signedIn: false }; },
+    status: async () => { const s = await ytStore.load(); return s?.refresh_token ? { signedIn: true, profile: s.profile || null, canEdit: ytCanEdit(s.scope) } : { signedIn: false }; },
     pending: async () => !!(await ytPending.load()),
-    api: ytApi,
+    api: (resource, params, client) => ytApi(resource, params, client),
+    edit: (method, resource, params, body, client) => ytApi(resource, params, client, method, body),
     signOut: async () => {
       const s = await ytStore.load();
       ytAccess = null;
@@ -139,10 +158,10 @@
     signIn: async (client, onCode) => {
       if (!client?.clientId) throw new Error('YouTube sign-in is not set up yet.');
       let d = await ytPending.load();
-      if (!d || d.client !== client.clientId) {
+      if (!d || d.client !== client.clientId || d.scope !== YT_SCOPE) {
         const start = await ytPost('https://oauth2.googleapis.com/device/code', { client_id: client.clientId, scope: YT_SCOPE });
         if (start.status >= 400) throw new Error(start.j.error_description || start.j.error || 'Google answered ' + start.status);
-        d = { ...start.j, client: client.clientId, until: Date.now() + (start.j.expires_in || 1800) * 1000 };
+        d = { ...start.j, client: client.clientId, scope: YT_SCOPE, until: Date.now() + (start.j.expires_in || 1800) * 1000 };
         await ytPending.save(d);
       }
       onCode && onCode({ code: d.user_code, url: d.verification_url || 'https://www.google.com/device' });
@@ -160,12 +179,12 @@
         if (status < 400 && j.refresh_token) {
           ytPending.clear();
           ytAccess = { token: j.access_token, expires: Date.now() + (j.expires_in || 3600) * 1000 };
-          await ytStore.save({ refresh_token: j.refresh_token });
+          await ytStore.save({ refresh_token: j.refresh_token, scope: j.scope || '' });
           let profile = null;
-          try { const me = await ytApi('channels', { part: 'snippet', mine: 'true' }, client); const sn = me.items?.[0]?.snippet; if (sn) profile = { name: sn.title, avatar: sn.thumbnails?.default?.url || '' }; } catch {}
-          await ytStore.save({ refresh_token: j.refresh_token, profile });
+          try { const me = await ytApi('channels', { part: 'snippet', mine: 'true' }, client); const sn = me.items?.[0]?.snippet; if (sn) profile = { name: sn.title, avatar: sn.thumbnails?.default?.url || '', channelId: me.items[0].id || '' }; } catch {}
+          await ytStore.save({ refresh_token: j.refresh_token, scope: j.scope || '', profile });
           ytCancel = null;
-          return { signedIn: true, profile };
+          return { signedIn: true, profile, canEdit: ytCanEdit(j.scope) };
         }
         if (j.error === 'slow_down') interval += 5000;
         else if (j.error === 'access_denied') stop('Sign-in was cancelled.');
@@ -179,12 +198,19 @@
   window.sahra = {
     youtube,
     ytWeb: async (endpoint, body, hl, gl) => {
-      if (!/^(search|browse|next)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
+      if (!/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
       return nativeHttp({
         url: `https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/' },
         data: { context: { client: { clientName: 'WEB', clientVersion: '2.20251110.00.00', hl: hl || 'en', gl: gl || 'US' } }, ...body },
       });
+    },
+    ytSuggest: async (q, hl, gl) => {
+      const query = String(q || '').slice(0, 120);
+      if (!query.trim()) return '';
+      const r = await P().CapacitorHttp.request({ url: `https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&oe=utf-8&hl=${encodeURIComponent(hl || 'en')}&gl=${encodeURIComponent((gl || 'US').toLowerCase())}&q=${encodeURIComponent(query)}`, method: 'GET', responseType: 'text', connectTimeout: 8000, readTimeout: 8000 });
+      if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
+      return typeof r.data === 'string' ? r.data : JSON.stringify(r.data ?? '');
     },
     xtream: async ({ server, username, password, action, params }) => {
       const u = new URL(server.replace(/\/+$/, '') + '/player_api.php');

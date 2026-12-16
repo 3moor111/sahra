@@ -272,3 +272,4 @@ html.touch .player-top .btn { white-space: nowrap; flex-shrink: 0; }
   html.touch #playerBack { flex-shrink: 0; }
   html.touch #webUrl { display: none !important; } /* too narrow to read here; the title says where you are */
 }
+html.touch #s-player.yt-watch { --ytw-top: calc(60px + env(safe-area-inset-top)); }

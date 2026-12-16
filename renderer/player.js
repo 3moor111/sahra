@@ -267,6 +267,7 @@ class WebAdapter {
         }
       }
       if (e.channel === 'wt-tracks') { this.tracks = d; this.controls?.render(); }
+      if (e.channel === 'wt-yt' || e.channel === 'wt-swipe') { this.onYt?.(e.channel, d); return; }
       if (e.channel === 'wt-video') {
         if (d.event === 'attached') { this.attached = true; if (this.duckF < 1) this.doUser('duck', { f: this.duckF, sec: 0 }); }
         this.last = { ...this.last, ...d };
@@ -2000,9 +2001,10 @@ const CarLib = {
     // Liked: Sahra's own likes first, then the ones from YouTube Music (each song once, none you disliked).
     const likedAll = [...lib.liked];
     const seen = new Set(likedAll.map((x) => x.videoId));
-    for (const x of this.account.liked) if (x?.videoId && !seen.has(x.videoId) && !MusicUI.isDisliked(x)) { seen.add(x.videoId); likedAll.push(x); }
+    for (const x of MusicUI.ytActive() ? [] : this.account.liked) if (x?.videoId && !seen.has(x.videoId) && !MusicUI.isDisliked(x)) { seen.add(x.videoId); likedAll.push(x); }
     const liked = this.songs(likedAll, 300);
-    const playlists = [...lib.playlists.slice(0, 40), ...this.account.playlists].map((p) => ({ id: p.id, name: p.name, songs: this.songs(p.songs, 150) })).filter((p) => p.songs.length);
+    // When the library is kept on the YouTube account, its playlists are already Sahra's own (no second copy).
+    const playlists = [...lib.playlists.slice(0, 40), ...(MusicUI.ytActive() ? [] : this.account.playlists)].map((p) => ({ id: p.id, name: p.name, songs: this.songs(p.songs, 150) })).filter((p) => p.songs.length);
     const lists = { liked, recent: hist };
     home.forEach((g, k) => { lists['home:' + k] = g.songs; });
     playlists.forEach((p) => { lists['pl:' + p.id] = p.songs; });
@@ -2189,7 +2191,7 @@ const Player = {
     this.adapter = kind === 'preview' ? new LocalPreviewAdapter(stage, opts) : new map[kind](stage, opts);
     this.kind = kind;
     this.source = source;
-    this.adapter.onLocal = (ev, st) => this.onLocal(ev, st);
+    this.adapter.onLocal = (ev, st) => { this.onLocal(ev, st); if (this.source === source && source?.yt && typeof YTWatch !== 'undefined') YTWatch.onVideo(ev, st); };
     if (this.duckF < 1 || this.prayerMute) this.adapter.setDuck?.(this.prayerMute ? 0 : this.duckF, 0);
     if (kind === 'web') this.adapter.onNavigate = (url) => { $('#webUrl').value = url; this.onNavigate(url); };
     if (kind === 'web') this.adapter.onHistory = () => this.updateWebBack();
@@ -2209,6 +2211,8 @@ const Player = {
     np.classList.remove('hidden');
     // The next song while the player is small (mini player, lock screen, end of a song) stays small:
     // only a song picked from a list opens the full player.
+    // A YouTube video gets its page around it: details, comments, what to watch next (yt-watch.js).
+    if (typeof YTWatch !== 'undefined') { if (kind === 'web' && source?.yt) YTWatch.open(source, this.adapter); else YTWatch.close(); }
     const staySmall = kind === 'music' && wasMusic && App.screen !== 'player' && change !== 'open';
     if (!staySmall) App.go('player');
     else setTimeout(() => MusicMini.sync(true), 0);
@@ -2222,6 +2226,7 @@ const Player = {
   },
 
   stop(silent) {
+    if (!silent && typeof YTWatch !== 'undefined') YTWatch.close();
     this.adapter?.destroy();
     this.adapter = null;
     this.source = null;

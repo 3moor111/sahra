@@ -10,6 +10,14 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.0.9': {
+      items: [
+        { a: 'home', ar: ['يوتيوب حقيقي جوا سهرة', 'رئيسية بأقسام (موسيقى، ألعاب، أخبار، رياضة، مباشر)، وصفحة فيديو فيها التعليقات والمقترحات والسرعة والجودة والترجمة، وصفحات القنوات، وبحث باقتراحات وفلاتر.'], en: ['Real YouTube inside Sahra', 'A home page with categories (music, gaming, news, sports, live), a video page with comments, up next, speed, quality and captions, channel pages, and search with suggestions and filters.'] },
+        { a: 'eps', ar: ['شورتس واشتراكاتك', 'اسحب بين الشورتس زي التطبيق. وصفحة لاشتراكاتك وجديد قنواتك، ومكتبة فيها اللي بتكمله واللايكات وقوايمك.'], en: ['Shorts and your subscriptions', 'Swipe through Shorts like the app. A page for your subscriptions and their new videos, and a library with what to continue, your likes and your playlists.'] },
+        { a: 'music', ar: ['على حساب يوتيوب بتاعك', 'اللايك والاشتراك والحفظ في قايمة، وكمان لايكات وقوايم الموسيقى، بقوا على حساب يوتيوب نفسه. سجل دخول مرة واحدة ودوس "سماح".'], en: ['On your YouTube account', 'Like, subscribe and save to a playlist, plus your music likes and playlists, now live on your YouTube account itself. Sign in once and tap Allow.'] },
+        { a: 'trending', ar: ['البانر بيتغير', 'الفيلم والمسلسل الترند في البانر بقوا بيتبدلوا كل شوية بدل ما يفضلوا ثابتين.'], en: ['A changing banner', 'The trending film and series on the banner now take turns instead of staying the same.'] },
+      ],
+    },
     '1.0.8': {
       items: [
         { a: 'music', ar: ['اسمع من غير نت', 'تقدر تحمّل أي أغنية أو ألبوم أو قايمة أو الأغاني اللي عاملها لايك جوا سهرة، وتسمعهم لما النت يقطع.'], en: ['Listen with no internet', 'Download any song, album, playlist or your liked songs inside Sahra, and play them when the internet is off.'] },

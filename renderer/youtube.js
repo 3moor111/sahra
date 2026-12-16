@@ -152,18 +152,92 @@ const YouTube = {
     return this.playlists().then((list) => list.map((p) => ({ kind: 'card', title: p.title, subtitle: t('yt.videos', { n: p.count }), art: p.thumb, playlistId: p.id, mine: true })));
   },
 
-  /** Search through YouTube's own web API: no account and no quota needed. */
+  // ---------- Changes on your account (likes, your playlists): the music library in music-yt.js ----------
+  /** Signed in with a sign-in that may make changes (from 1.0.9; an older one can only read). */
+  get canEdit() { return !!(this.status?.signedIn && this.status.canEdit && window.sahra.youtube?.edit); },
+  edit(method, resource, params, body) {
+    // A change makes the lists read before old: they are read again next time.
+    for (const k of [...this.cache.keys()]) if (/^(liked|likedSongs|playlists|pl:)/.test(k)) this.cache.delete(k);
+    return window.sahra.youtube.edit(method, resource, params, body, this.client());
+  },
+  /** What music-yt.js needs from YouTube, all fresh (no cache). */
+  libraryApi() {
+    const self = this;
+    const pages = async (resource, params, max, take) => {
+      let page = '', complete = true;
+      for (let i = 0; ; i++) {
+        if (i >= max) { complete = false; break; }
+        const r = await self.api(resource, { ...params, maxResults: 50, ...(page ? { pageToken: page } : {}) });
+        take(r.items || []);
+        page = r.nextPageToken;
+        if (!page) break;
+      }
+      return complete;
+    };
+    const song = (it) => { const v = self.fromItem(it); return v ? self.songFrom(v) : null; };
+    return {
+      account: async () => {
+        if (!self.canEdit) return '';
+        if (!self.status.profile?.channelId) {
+          const me = await self.api('channels', { part: 'id', mine: 'true' }).catch(() => null);
+          if (!me?.items?.[0]?.id) return '';
+          self.status.profile = { ...(self.status.profile || {}), channelId: me.items[0].id };
+        }
+        return self.status.profile.channelId;
+      },
+      rate: (id, rating) => self.edit('POST', 'videos/rate', { id, rating }),
+      ratings: async (ids) => {
+        const out = {};
+        for (let i = 0; i < ids.length; i += 50) {
+          const r = await self.api('videos/getRating', { id: ids.slice(i, i + 50).join(',') });
+          for (const x of r.items || []) out[x.videoId] = x.rating;
+        }
+        return out;
+      },
+      liked: async () => {
+        const songs = [];
+        // Songs only (YouTube's Music category), as YouTube Music's Liked music shows them.
+        const complete = await pages('videos', { part: 'snippet,contentDetails', myRating: 'like' }, 20, (items) => { for (const it of items) if (it.snippet?.categoryId === '10') { const s = song(it); if (s) songs.push(s); } });
+        return { songs, complete };
+      },
+      playlists: async () => {
+        const lists = [];
+        const complete = await pages('playlists', { part: 'snippet', mine: 'true' }, 4, (items) => { for (const p of items) lists.push({ id: p.id, title: p.snippet?.title || '' }); });
+        return { lists, complete };
+      },
+      items: async (playlistId) => {
+        const raw = [];
+        const complete = await pages('playlistItems', { part: 'snippet,contentDetails', playlistId }, 10, (items) => raw.push(...items));
+        const items = [];
+        for (const it of raw) { const s = song(it); if (s && it.id) items.push({ item: it.id, song: s }); }
+        // Durations for the song rows (1 unit for 50 songs).
+        const withLen = await self.withDurations(items.map((x) => ({ videoId: x.song.videoId, duration: x.song.duration }))).catch(() => []);
+        withLen.forEach((v, i) => { if (v.duration && items[i]) items[i].song.duration = v.duration; });
+        return { items, complete };
+      },
+      createPlaylist: async (title) => (await self.edit('POST', 'playlists', { part: 'snippet,status' }, { snippet: { title: String(title).slice(0, 150), description: '' }, status: { privacyStatus: 'private' } })).id,
+      renamePlaylist: async (id, title) => {
+        // Changing the name sends the whole snippet: the description is kept as it is.
+        const cur = await self.api('playlists', { part: 'snippet', id }).catch(() => null);
+        const sn = cur?.items?.[0]?.snippet || {};
+        await self.edit('PUT', 'playlists', { part: 'snippet' }, { id, snippet: { title: String(title).slice(0, 150), description: sn.description || '' } });
+      },
+      deletePlaylist: (id) => self.edit('DELETE', 'playlists', { id }),
+      insert: async (playlistId, videoId) => (await self.edit('POST', 'playlistItems', { part: 'snippet' }, { snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId } } })).id,
+      deleteItem: (id) => self.edit('DELETE', 'playlistItems', { id }),
+      moveItem: (id, playlistId, videoId, position) => self.edit('PUT', 'playlistItems', { part: 'snippet' }, { id, snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId }, position } }),
+    };
+  },
+
+  /** Search through YouTube's own web API: no account and no quota needed (videos only; the vote box uses it). */
   async search(q) {
-    const data = await window.sahra.ytWeb('search', { query: q, params: 'EgIQAQ%3D%3D' }, this.lang());
-    return YTM.collect(data, 'videoRenderer').map((v) => ({
-      videoId: v.videoId,
-      title: YTM.text(v.title?.runs),
-      channel: YTM.text(v.ownerText?.runs) || YTM.text(v.longBylineText?.runs),
-      thumb: (v.thumbnail?.thumbnails || []).slice(-1)[0]?.url || '',
-      duration: v.lengthText?.simpleText || '',
-      when: v.publishedTimeText?.simpleText || '',
-      live: !v.lengthText && !!(v.badges || []).length,
-    })).filter((v) => v.videoId);
+    const data = await window.sahra.ytWeb('search', { query: q, params: 'EgIQAQ%3D%3D' }, this.lang(), this.gl());
+    return YTParse.items(data).filter((v) => v.kind === 'video');
+  },
+  /** The country YouTube's lists are for: the device's own region, or Egypt for Arabic and the US otherwise. */
+  gl() {
+    const m = /[-_]([A-Z]{2})\b/.exec(navigator.language || '');
+    return m ? m[1] : (this.lang() === 'ar' ? 'EG' : 'US');
   },
 
   // ---------- Account ----------
@@ -171,6 +245,7 @@ const YouTube = {
     try { this.status = (await window.sahra.youtube?.status()) || { signedIn: false }; } catch { this.status = { signedIn: false }; }
     if (this.accountSig === undefined) this.accountSig = JSON.stringify([!!this.status.signedIn, this.status.profile?.name || '', this.status.profile?.avatar || '']);
     this.renderAccount();
+    if (this.canEdit && typeof MusicUI !== 'undefined') MusicUI.ytSync(); // likes and playlists kept on the account
     // Android: Sahra was closed while the person was entering the code in the browser; show it again and keep waiting.
     if (!this.status.signedIn && this.ready && (await window.sahra.youtube?.pending?.().catch(() => false))) this.signIn();
     return this.status;
@@ -199,7 +274,7 @@ const YouTube = {
     this.accountSig = sig;
     this.renderAccount();
     if (typeof CarLib !== 'undefined') CarLib.loadAccount(true); // the car's Liked and Playlists follow the account
-    this.renderHome();
+    this.redraw?.();
     if (typeof Music !== 'undefined') { Music.rendered = false; if (App.screen === 'music') Music.renderView('home'); }
   },
   async signIn() {
@@ -224,6 +299,8 @@ const YouTube = {
       localStorage.removeItem('sahra.ytSignFrom');
       panel.close();
       this.accountChanged();
+      // A new sign-in that may make changes: the library goes to (and comes from) YouTube at once.
+      if (this.canEdit && typeof MusicUI !== 'undefined') { MusicUI.yt().reset(); MusicUI.ytSync(true); MusicUI.changed(); }
     }
   },
   async signOut({ quiet } = {}) {
@@ -289,122 +366,15 @@ const YouTube = {
     };
   },
 
-  // ---------- Screen ----------
-  bind() {
-    let timer;
-    $('#ytSearch').addEventListener('input', (e) => {
-      clearTimeout(timer);
-      const q = e.target.value.trim();
-      timer = setTimeout(() => (q.length >= 2 ? this.renderSearch(q) : this.renderHome()), 400);
-    });
-    $('#ytAccount').addEventListener('click', () => this.accountClick());
-    $('#ytWebsite').addEventListener('click', () => App.openLink('https://www.youtube.com'));
-  },
-  async enter() {
-    await this.loadStatus();
-    if (!this.rendered) this.renderHome();
-  },
-  body() { return $('#ytBody'); },
-  skeleton() { return el('div', { class: 'skel-row' }, Array.from({ length: 6 }, () => el('div', { class: 'skel', style: 'width:300px;height:220px' }))); },
+  // The screens (home, search, channels, playlists, subscriptions, library, Shorts) are in yt-screens.js.
 
-  async renderHome() {
-    this.rendered = true;
-    this.view = 'home';
-    const body = this.body();
-    if ($('#ytSearch').value.trim().length >= 2) return;
-    body.innerHTML = '';
-    if (!this.status.signedIn) return body.append(this.welcome());
-    body.append(this.skeleton());
-    const rows = el('div', { class: 'rows', style: 'margin-top:0' });
-    const [feed, liked, lists] = await Promise.all([this.feed().catch((e) => e), this.liked().catch((e) => e), this.playlists().catch((e) => e)]);
-    if (this.view !== 'home' || $('#ytSearch').value.trim().length >= 2) return;
-    // One call saying "signed out" is checked against the saved sign-in first, so a passing error does not
-    // put the screens back to their signed-out look.
-    if ([feed, liked, lists].some((x) => x instanceof Error && /signed-out/.test(x.message))) {
-      const st = await this.loadStatus();
-      if (!st.signedIn) { this.accountChanged(); return; }
-    }
-    body.innerHTML = '';
-    if (Array.isArray(feed) && feed.length) rows.append(this.shelf(t('yt.subs'), feed.map((v, i) => this.card(v, i))));
-    if (Array.isArray(liked) && liked.length) rows.append(this.shelf(t('yt.liked'), liked.map((v, i) => this.card(v, i))));
-    if (Array.isArray(lists) && lists.length) rows.append(this.shelf(t('yt.playlists'), lists.map((p, i) => this.playlistCard(p, i))));
-    if (!rows.children.length) {
-      const err = [feed, liked, lists].find((x) => x instanceof Error);
-      return body.append(el('div', { class: 'empty' }, err ? t('yt.loadError') : t('yt.nothing')));
-    }
-    body.append(rows);
-  },
-  welcome() {
-    return el('div', { class: 'yt-welcome' },
-      el('span', { class: 'stage-art', style: '--c1:#FF5A36;--c2:#D81F3C' }, icon('o-youtube', '')),
-      el('h2', {}, t('yt.welcomeTitle')),
-      el('p', { class: 'muted' }, this.ready ? t(this.android ? 'yt.welcomeSubCode' : 'yt.welcomeSub') : t('yt.notSetUp')),
-      el('div', { class: 'yt-welcome-actions' },
-        this.ready ? el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => this.signIn() }, $('#authGoogle .g-mark')?.cloneNode(true), t('yt.signinGoogle')) : null,
-        el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: () => $('#ytSearch').focus() }, icon('i-search'), t('yt.searchOnly'))));
-  },
-  async renderSearch(q) {
-    this.view = 'search';
-    const body = this.body();
-    body.innerHTML = '';
-    body.append(this.skeleton());
-    let list = [];
-    try { list = await this.search(q); } catch { list = null; }
-    if ($('#ytSearch').value.trim() !== q) return;
-    body.innerHTML = '';
-    if (!list) return body.append(el('div', { class: 'empty' }, t('yt.loadError')));
-    if (!list.length) return body.append(el('div', { class: 'empty' }, t('yt.noResults', { q })));
-    body.append(el('div', { class: 'browse-head' }, el('h2', {}, `“${q}”`)), el('div', { class: 'yt-grid' }, list.map((v, i) => this.card(v, i, list))));
-  },
-  async openPlaylist(p) {
-    this.view = 'playlist';
-    const body = this.body();
-    body.innerHTML = '';
-    body.append(this.skeleton());
-    let list = [];
-    try { list = await this.playlistVideos(p.id); } catch { list = null; }
-    if (this.view !== 'playlist') return;
-    body.innerHTML = '';
-    body.append(el('div', { class: 'browse-head' },
-      el('button', { class: 'back', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.renderHome() }, icon('i-back')),
-      el('h2', {}, p.title)));
-    if (!list || !list.length) return body.append(el('div', { class: 'empty' }, list ? t('yt.nothing') : t('yt.loadError')));
-    body.append(el('div', { class: 'yt-grid' }, list.map((v, i) => this.card(v, i, list))));
-  },
-
-  shelf(title, cards) {
-    const strip = el('div', { class: 'strip' }, cards);
-    const scroll = (d) => strip.scrollBy({ left: (document.dir === 'rtl' ? -d : d) * strip.clientWidth * 0.85, behavior: 'smooth' });
-    return el('section', { class: 'row' },
-      el('div', { class: 'row-head' }, el('h3', {}, title),
-        el('div', { class: 'row-nav' },
-          el('button', { type: 'button', 'aria-label': 'Scroll back', onclick: () => scroll(-1) }, icon('i-back')),
-          el('button', { type: 'button', 'aria-label': 'Scroll forward', onclick: () => scroll(1) }, icon('i-chevron')))),
-      strip);
-  },
-  card(v, i) {
-    const img = (v.thumb || '').replace(/"/g, '%22');
-    const meta = [v.channel, v.when || (v.published ? this.ago(v.published) : '')].filter(Boolean).join(' · ');
-    return el('button', { class: 'yt-card', type: 'button', title: v.title, style: `--i:${Math.min(i, 12)}`, onclick: () => this.play(v) },
-      el('span', { class: 'yt-thumb', style: img ? `background-image:url("${img}")` : '' },
-        v.duration ? el('span', { class: 'yt-dur num' }, v.duration) : v.live ? el('span', { class: 'badge badge-live' }, 'LIVE') : null,
-        el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
-      el('span', { class: 'yt-title' }, v.title),
-      el('span', { class: 'yt-meta' }, meta));
-  },
-  playlistCard(p, i) {
-    const img = (p.thumb || '').replace(/"/g, '%22');
-    return el('button', { class: 'yt-card yt-pl', type: 'button', title: p.title, style: `--i:${Math.min(i, 12)}`, onclick: () => this.openPlaylist(p) },
-      el('span', { class: 'yt-thumb', style: img ? `background-image:url("${img}")` : '' },
-        el('span', { class: 'yt-count' }, icon('i-list'), String(p.count))),
-      el('span', { class: 'yt-title' }, p.title),
-      el('span', { class: 'yt-meta' }, t('yt.videos', { n: p.count })));
-  },
-
-  /** Play in YouTube's own embedded player; the room plays the same video in sync. */
-  play(v) {
+  /** Play in YouTube's own embedded player, with the video's page around it (yt-watch.js); the room plays
+   *  the same video in sync. at: start there (Continue watching). queue: a playlist playing in order. */
+  play(v, { at, queue } = {}) {
     if (!App.canStart()) return;
-    const url = `https://www.youtube.com/embed/${encodeURIComponent(v.videoId)}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=${encodeURIComponent(EMBED_REFERRER.replace(/\/$/, ''))}`;
+    const start = at > 5 ? `&start=${Math.floor(at)}` : '';
+    const url = `https://www.youtube.com/embed/${encodeURIComponent(v.videoId)}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1${start}&origin=${encodeURIComponent(EMBED_REFERRER.replace(/\/$/, ''))}`;
+    if (typeof YTWatch !== 'undefined') YTWatch.queue = queue && queue.items.some((x) => x.videoId === v.videoId) ? queue : (YTWatch.queue?.items.some((x) => x.videoId === v.videoId) ? YTWatch.queue : null);
     App.startPlayback('web', { kind: 'web', url, title: v.title, image: v.thumb, yt: v.videoId }, { url });
   },
 };
