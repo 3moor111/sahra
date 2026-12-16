@@ -4,7 +4,7 @@ contextBridge.exposeInMainWorld('sahra', {
   xtream: (args) => ipcRenderer.invoke('xtream', args),
   fetchText: (url) => ipcRenderer.invoke('fetch-text', url),
   ytm: (endpoint, body, hl, gl) => ipcRenderer.invoke('ytm', { endpoint, body, hl, gl }),
-  ytWeb: (endpoint, body, hl, gl) => ipcRenderer.invoke('ytweb', { endpoint, body, hl, gl }),
+  ytWeb: (endpoint, body, hl, gl, opts) => ipcRenderer.invoke('ytweb', { endpoint, body, hl, gl, auth: !!(opts && opts.auth) }),
   ytSuggest: (q, hl, gl) => ipcRenderer.invoke('ytsuggest', { q, hl, gl }),
   youtube: {
     status: () => ipcRenderer.invoke('yt:status'),

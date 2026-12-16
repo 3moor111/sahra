@@ -125,27 +125,80 @@ Object.assign(YouTube, {
     rows.replaceChildren(...parts.filter(Boolean));
     if (!rows.children.length) rows.append(this.errorBox(() => this.show({ view: 'home' }, { root: true })));
   },
-  /** All: what you were watching, your subscriptions, more like your last video, Shorts, and what's popular now. */
+  /** All: as YouTube's own home. What you were watching, then the suggestions in a grid (Shorts and your
+   *  subscriptions between the first rows), more suggestions as you scroll. Without suggestions, the rows
+   *  that were here before: more like your last video and what's popular now. */
   async homeAll() {
     const cw = this.continueRow();
     const last = this.ytHistory()[0];
     const tasks = [
+      this.forYou().catch(() => null),
       this.status.signedIn ? this.feed().then((v) => v.length && this.shelf(t('yt.subs'), v.slice(0, 20).map((x, i) => this.card(x, i)), () => this.show({ view: 'subs' }, { root: true }))).catch(() => null) : null,
+      this.shortsShelf(),
+    ];
+    const [fy, subs, shorts] = await Promise.all(tasks.map((p) => Promise.resolve(p).catch(() => null)));
+    if (fy && fy.list.length >= 8) {
+      const top = this.gridSection(t('ytw.forYou'), fy.list.slice(0, 12));
+      const rest = this.grid(fy.list.slice(12));
+      const out = [cw, top, shorts, subs, el('section', { class: 'row' }, rest)];
+      if (!fy.personal) out.splice(1, 0, this.webSignInNote());
+      else if (fy.more) setTimeout(() => this.infinite(rest, fy.more, async (tok) => {
+        const r = await this.web('browse', { continuation: tok });
+        const seen = new Set([...rest.querySelectorAll('[data-vid]')].map((n) => n.dataset.vid));
+        const add = YTParse.items(r).filter((v) => v.kind === 'video' && !seen.has(v.videoId));
+        const n = rest.children.length;
+        rest.append(...add.map((v, i) => this.card(v, n + i)));
+        return YTParse.more(r);
+      }), 0);
+      return out;
+    }
+    const more = await Promise.all([
       last ? this.webCached('next:' + last.source.yt, 30 * 60000, 'next', { videoId: last.source.yt }).then((j) => {
         const rel = YTParse.watch(j).related.filter((v) => v.kind === 'video').slice(0, 16);
         return rel.length ? this.shelf(t('ytw.becauseYou', { s: (last.title || '').slice(0, 48) }), rel.map((x, i) => this.card(x, i))) : null;
       }).catch(() => null) : null,
-      this.shortsShelf(),
-      this.topicShelves('live', 1),
-      this.topicShelves('music', 2),
-      this.topicShelves('news', 1),
-      this.topicShelves('sports', 1),
-    ];
-    const got = await Promise.all(tasks.map((p) => Promise.resolve(p).catch(() => null)));
-    const [subs, because, shorts, live, music, news, sports] = got;
+      this.topicShelves('live', 1).catch(() => null),
+      this.topicShelves('music', 2).catch(() => null),
+      this.topicShelves('news', 1).catch(() => null),
+      this.topicShelves('sports', 1).catch(() => null),
+    ]);
+    const [because, live, music, news, sports] = more;
     const out = [cw, subs, because, shorts, ...(live || []), ...(music || []), ...(news || []), ...(sports || [])];
     if (!this.status.signedIn && this.ready) out.splice(1, 0, this.signInNote());
     return out;
+  },
+  /** The suggestions on YouTube's home. Signed in to youtube.com inside Sahra, YouTube's own home for that
+   *  account (the same videos as on youtube.com), with more as you scroll. Otherwise a mix made from what you
+   *  watched in Sahra and liked: the videos YouTube suggests next to each, then YouTube's home for everyone. */
+  async forYou() {
+    const j = await this.cached('w:home', 20 * 60000, () => window.sahra.ytWeb('browse', { browseId: 'FEwhat_to_watch' }, this.lang(), this.gl(), { auth: true })).catch(() => null);
+    const home = j ? YTParse.items(j).filter((v) => v.kind === 'video') : [];
+    if (j?.sahraSignedIn && home.length >= 8) return { list: home, more: YTParse.more(j), personal: true };
+    const hist = this.ytHistory();
+    const watched = new Set(hist.map((h) => h.source.yt));
+    const liked = this.status.signedIn ? await this.liked().catch(() => []) : [];
+    const seeds = [...hist.slice(0, 4).map((h) => h.source.yt), ...liked.slice(0, 3).map((v) => v.videoId)].filter((id, i, a) => id && a.indexOf(id) === i).slice(0, 6);
+    const rel = await Promise.all(seeds.map((id) => this.webCached('next:' + id, 30 * 60000, 'next', { videoId: id }).then((x) => YTParse.watch(x).related.filter((v) => v.kind === 'video')).catch(() => [])));
+    const seen = new Set();
+    const list = [];
+    for (let k = 0; k < 20; k++) for (const r of rel) { const v = r[k]; if (v && !seen.has(v.videoId) && !watched.has(v.videoId)) { seen.add(v.videoId); list.push(v); } }
+    for (const v of home) if (!seen.has(v.videoId)) { seen.add(v.videoId); list.push(v); }
+    return { list: list.slice(0, 48), more: '', personal: false };
+  },
+  /** Under the suggestions when they are not the person's own: one sign-in to youtube.com inside Sahra makes
+   *  them the same as on YouTube. */
+  webSignInNote() {
+    if (localStorage.getItem('sahra.ytHomeNote') === 'no') return null;
+    const box = el('div', { class: 'yt-note glass' }, icon('o-youtube'), el('span', {}, t('ytw.forYouSignIn')),
+      el('button', { class: 'btn btn-white btn-sm', type: 'button', onclick: () => this.webSignIn() }, t('ytw.forYouSignInBtn')),
+      el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => { localStorage.setItem('sahra.ytHomeNote', 'no'); box.remove(); } }, t('ytw.notNow')));
+    return box;
+  },
+  /** youtube.com's own sign-in, in Sahra's website view; YouTube's home is read again when it closes. */
+  webSignIn() {
+    this.cache.delete('w:home');
+    const url = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=' + encodeURIComponent('https://www.youtube.com/');
+    App.startPlayback('web', { kind: 'web', url, title: 'YouTube' }, { url });
   },
   async homeTopic(chip) {
     const shelves = await this.topicShelves(chip, 12).catch(() => null);
@@ -319,7 +372,7 @@ Object.assign(YouTube, {
       try {
         if (subId) { await this.edit('DELETE', 'subscriptions', { id: subId }); subId = ''; toast(t('ytw.unsubscribedFrom', { n: c.title })); }
         else { const r = await this.edit('POST', 'subscriptions', { part: 'snippet' }, { snippet: { resourceId: { kind: 'youtube#channel', channelId: page.id } } }); subId = r?.id || 'yes'; toast(t('ytw.subscribedTo', { n: c.title })); }
-        this.cache.delete('feed'); this.cache.delete('subsList');
+        this.dropFeeds();
       } catch (e) { this.editError(e); }
       sub.disabled = false;
       paint(!!subId);
@@ -397,15 +450,35 @@ Object.assign(YouTube, {
         el('button', { class: 'yt-unsub', type: 'button', onclick: (e) => this.unsubscribe(s, e.currentTarget) }, t('ytw.unsubscribe')))));
       box.append(el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, t('ytw.yourSubs'), el('span', { class: 'muted' }, ' ' + subs.length))), strip));
     }
-    if (feed?.length) box.append(this.gridSection(t('ytw.latest'), feed));
-    if (!box.children.length) box.append(subs || feed ? el('div', { class: 'empty' }, t('ytw.noSubs')) : this.errorBox(() => this.show({ view: 'subs' }, { root: true })));
+    if (!subs?.length && !feed?.length) return box.append(subs || feed ? el('div', { class: 'empty' }, t('ytw.noSubs')) : this.errorBox(() => this.show({ view: 'subs' }, { root: true })));
+    // What to see from your channels: everything, videos only, or Shorts only (kept for next time).
+    const kinds = [['all', t('ytw.all')], ['videos', t('ytw.videos')], ['shorts', t('ytw.shorts')]];
+    let kind = kinds.some(([k]) => k === localStorage.getItem('sahra.ytSubsKind')) ? localStorage.getItem('sahra.ytSubsKind') : 'all';
+    const body = el('div');
+    const chips = el('div', { class: 'yt-chips yt-subs-kind', role: 'tablist' });
+    const paint = () => chips.replaceChildren(...kinds.map(([k, label]) => el('button', { class: 'ytw-chip' + (k === kind ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(k === kind),
+      onclick: () => { if (k === kind) return; kind = k; localStorage.setItem('sahra.ytSubsKind', k); paint(); load(); } }, label)));
+    const load = async () => {
+      const want = kind;
+      body.replaceChildren(this.skeleton());
+      const list = want === 'all' ? feed : await this.feed(want).catch(() => null);
+      if (!this.mine(my) || want !== kind) return;
+      if (!list) return body.replaceChildren(this.errorBox(() => load()));
+      if (!list.length) return body.replaceChildren(el('div', { class: 'empty' }, want === 'shorts' ? t('ytw.noSubShorts') : t('ytw.noSubs')));
+      body.replaceChildren(want === 'shorts'
+        ? el('div', { class: 'yt-shorts-grid' }, list.map((x, i) => this.shortCard(x, i, list)))
+        : this.grid(list));
+    };
+    paint();
+    box.append(el('section', { class: 'row' }, el('div', { class: 'row-head yt-subs-head' }, el('h3', {}, t('ytw.latest')), chips), body));
+    load();
   },
   async unsubscribe(s, btn) {
     if (!YTWatch.needEdit()) return;
     btn.disabled = true;
     try {
       await this.edit('DELETE', 'subscriptions', { id: s.subId });
-      this.cache.delete('subsList'); this.cache.delete('feed');
+      this.dropFeeds();
       btn.closest('.yt-sub').remove();
       toast(t('ytw.unsubscribedFrom', { n: s.title }));
     } catch (e) { btn.disabled = false; this.editError(e); }
@@ -681,7 +754,7 @@ Object.assign(YouTube, {
   card(v, i) {
     const img = (v.thumb || '').replace(/"/g, '%22');
     const meta = [v.channel, v.views, v.when || (v.published ? this.ago(v.published) : '')].filter(Boolean).join(' · ');
-    const c = el('div', { class: 'yt-card', style: `--i:${Math.min(i, 12)}` },
+    const c = el('div', { class: 'yt-card', style: `--i:${Math.min(i, 12)}`, 'data-vid': v.videoId || '' },
       el('button', { class: 'yt-card-hit', type: 'button', title: v.title, onclick: () => this.play(v, { at: v.at }) },
         el('span', { class: 'yt-thumb', style: img ? `background-image:url("${img}")` : '' },
           v.duration ? el('span', { class: 'yt-dur num' }, v.duration) : v.live ? el('span', { class: 'badge badge-live' }, t('ytw.live')) : null,

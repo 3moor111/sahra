@@ -73,13 +73,14 @@ test('comments: new entity shape, replies token, pinned, hearted, sort and count
         { commentsHeaderRenderer: { countText: runs('1,234 Comments'), sortMenu: { sortFilterSubMenuRenderer: { subMenuItems: [{ title: 'Top', selected: true, serviceEndpoint: { continuationCommand: { token: 'T' } } }, { title: 'Newest', selected: false, serviceEndpoint: { continuationCommand: { token: 'N' } } }] } } } },
       ] } },
       { reloadContinuationItemsCommand: { continuationItems: [
-        { commentThreadRenderer: { commentViewModel: { commentViewModel: { commentKey: 'k1', pinnedText: 'Pinned' } }, replies: { commentRepliesRenderer: { contents: [cont('REP')] } } } },
+        { commentThreadRenderer: { commentViewModel: { commentViewModel: { commentKey: 'k1', toolbarStateKey: 'ts1', pinnedText: 'Pinned' } }, replies: { commentRepliesRenderer: { contents: [cont('REP')] } } } },
         { commentThreadRenderer: { commentViewModel: { commentViewModel: { commentKey: 'k2' } } } },
         cont('NEXT'),
       ] } },
     ],
     frameworkUpdates: { entityBatchUpdate: { mutations: [
       { payload: { commentEntityPayload: { key: 'k1', properties: { commentId: 'c1', content: { content: 'first!' }, publishedTime: '1 day ago' }, author: { displayName: '@a', channelId: 'UCa', avatarThumbnailUrl: 'https://a', isCreator: true }, toolbar: { likeCountNotliked: '12 ', replyCount: '3', heartActiveTooltip: 'loved' } } } },
+      { payload: { engagementToolbarStateEntityPayload: { key: 'ts1', heartState: 'TOOLBAR_HEART_STATE_HEARTED' } } },
       { payload: { commentEntityPayload: { key: 'k2', properties: { commentId: 'c2', content: { content: 'second' } }, author: { displayName: '@b' }, toolbar: { likeCountNotliked: '0', replyCount: '0' } } } },
     ] } },
   };
@@ -88,7 +89,7 @@ test('comments: new entity shape, replies token, pinned, hearted, sort and count
   assert.deepEqual(c.sort.map((s) => [s.title, s.selected, s.token]), [['Top', true, 'T'], ['Newest', false, 'N']]);
   assert.equal(c.items.length, 2);
   assert.deepEqual({ ...c.items[0] }, { id: 'c1', text: 'first!', when: '1 day ago', author: '@a', channelId: 'UCa', avatar: 'https://a', creator: true, verified: false, likes: '12', replies: '3', repliesToken: 'REP', pinned: true, hearted: true });
-  assert.equal(c.items[1].likes, ''); assert.equal(c.items[1].replies, '');
+  assert.equal(c.items[1].likes, ''); assert.equal(c.items[1].replies, ''); assert.equal(c.items[1].hearted, false);
   assert.equal(c.more, 'NEXT');
 });
 

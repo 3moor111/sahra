@@ -110,6 +110,34 @@ public class SahraWeb extends Plugin {
         call.resolve(r);
     }
 
+    /** For the YouTube home's suggestions: the headers YouTube's own site sends when someone is signed in to
+     *  youtube.com in Sahra's website views (their cookies and the SAPISIDHASH made from them). Empty when no
+     *  one is signed in there. */
+    @PluginMethod
+    public void ytAuth(PluginCall call) {
+        JSObject r = new JSObject();
+        try {
+            String all = CookieManager.getInstance().getCookie("https://www.youtube.com");
+            String sid = null, sid3 = null;
+            if (all != null) for (String c : all.split(";")) {
+                int i = c.indexOf('='); if (i < 0) continue;
+                String n = c.substring(0, i).trim(), v = c.substring(i + 1).trim();
+                if (n.equals("SAPISID")) sid = v; else if (n.equals("__Secure-3PAPISID")) sid3 = v;
+            }
+            if (sid == null) sid = sid3;
+            if (sid != null && !sid.isEmpty()) {
+                long ts = System.currentTimeMillis() / 1000;
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
+                byte[] d = md.digest((ts + " " + sid + " https://www.youtube.com").getBytes("UTF-8"));
+                StringBuilder hex = new StringBuilder();
+                for (byte b : d) hex.append(String.format("%02x", b));
+                r.put("cookie", all);
+                r.put("authorization", "SAPISIDHASH " + ts + "_" + hex);
+            }
+        } catch (Exception e) { /* signed out */ }
+        call.resolve(r);
+    }
+
     private FrameLayout layer() {
         if (layer == null) {
             ViewGroup root = getActivity().findViewById(android.R.id.content);

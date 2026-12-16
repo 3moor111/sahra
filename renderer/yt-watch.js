@@ -299,7 +299,7 @@ const YTWatch = {
         this.subscribed = r?.id || 'yes';
         toast(t('ytw.subscribedTo', { n: this.data.channel.name }));
       }
-      YouTube.cache.delete('feed'); YouTube.cache.delete('subsList');
+      YouTube.dropFeeds();
     } catch (e) { YouTube.editError(e); }
     btn.disabled = false;
     this.paintSubscribe();
@@ -316,13 +316,15 @@ const YTWatch = {
     if (!d.commentsToken) return el('section', { class: 'ytw-c-card off' }, el('b', {}, t('ytw.comments')), el('span', { class: 'muted' }, t('ytw.commentsOff')));
     const cm = this.cm;
     const top = cm?.items?.[0];
-    const count = cm?.count || d.commentsCount || '';
+    const count = this.countOnly(cm?.count || d.commentsCount || '');
     const card = el('button', { class: 'ytw-c-card', type: 'button', 'aria-haspopup': 'dialog', onclick: () => this.openDrawer() },
       el('div', { class: 'ytw-c-card-h' }, el('b', {}, t('ytw.comments')), count ? el('span', { class: 'muted num' }, count) : null, icon('i-chevron-down', 'ic sm ytw-c-open')),
       top ? el('div', { class: 'ytw-c-card-b' }, this.avatar(top, 'xs'), el('span', { class: 'ytw-c-card-t' }, top.text))
         : cm ? el('div', { class: 'ytw-c-card-b muted' }, t('ytw.noComments')) : el('div', { class: 'ytw-c-card-b' }, el('span', { class: 'skel ytw-c-skel' })));
     return card;
   },
+  /** "1,234 Comments" or "72 تعليقًا": the number alone, as YouTube's app shows it beside the title. */
+  countOnly(c) { const m = /[\d٠-٩][\d٠-٩.,\s]*(?:[KMBkmb]\b|ألف|مليون)?/.exec(String(c || '')); return m ? m[0].trim() : ''; },
   avatar(x, size = 'sm') {
     return x.avatar ? el('img', { class: 'ytw-avatar ' + size, src: x.avatar, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' }) : el('span', { class: 'ytw-avatar yt-initial ' + size }, (x.author || '?').replace('@', '').slice(0, 1));
   },
@@ -362,7 +364,7 @@ const YTWatch = {
     const cm = this.cm;
     const list = el('div', { class: 'ytw-dr-list', role: 'list' });
     const scroller = el('div', { class: 'ytw-dr-scroll' }, list);
-    const title = el('h3', {}, t('ytw.comments'), cm?.count ? el('span', { class: 'muted num' }, ' ' + cm.count) : null);
+    const title = el('h3', {}, t('ytw.comments'), this.countOnly(cm?.count) ? el('span', { class: 'muted num' }, ' ' + this.countOnly(cm.count)) : null);
     const sort = el('div', { class: 'ytw-sort' });
     const back = el('button', { class: 'ytw-dr-x ytw-dr-back hidden', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.drawerMain() }, icon('i-arrow-back'));
     const head = el('div', { class: 'ytw-dr-head' }, el('span', { class: 'ytw-dr-grip', 'aria-hidden': 'true' }),
@@ -427,7 +429,7 @@ const YTWatch = {
     if (!v) return;
     const cm = this.cm;
     v.back.classList.add('hidden');
-    v.title.replaceChildren(t('ytw.comments'), cm?.count ? el('span', { class: 'muted num' }, ' ' + cm.count) : null);
+    v.title.replaceChildren(t('ytw.comments'), this.countOnly(cm?.count) ? el('span', { class: 'muted num' }, ' ' + this.countOnly(cm.count)) : null);
     v.sort.classList.remove('hidden');
     v.sort.replaceChildren(...(cm?.sort?.length > 1 ? cm.sort.map((s, i) => el('button', { class: 'ytw-chip' + ((this.cmSort || 0) === i ? ' on' : ''), type: 'button', onclick: async () => {
       if ((this.cmSort || 0) === i) return;

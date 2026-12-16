@@ -34,10 +34,15 @@ app.whenReady().then(async () => {
   if (W.webContents.isLoading()) await new Promise((r) => W.webContents.once('did-finish-load', r));
   await sleep(6000);
   await step('setup', `(() => { settings.set({ lang: 'ar', name: 'Omar' }); applyI18n(); return typeof YTWatch + ' ' + typeof YouTube; })()`, 1000);
+  // YouTube's home: the suggestions grid (signed out here, so the mix and YouTube's home for everyone).
+  await step('home', `(async () => { App.go('youtube'); YouTube.show({ view: 'home' }, { root: true }); for (let k = 0; k < 60 && !document.querySelector('#ytBody .yt-grid:not(.yt-skel) .yt-card'); k++) await new Promise((r) => setTimeout(r, 500)); const fy = await YouTube.forYou().catch((e) => ({ err: e.message })); return JSON.stringify({ personal: fy.personal, n: fy.list && fy.list.length, first: fy.list && fy.list.slice(0, 3).map((v) => v.title), heads: [...document.querySelectorAll('#ytBody .row-head h3')].map((h) => h.textContent).slice(0, 8) }); })()`, 1500);
+  await shot('home');
+  await step('home scroll', `(async () => { const b = document.querySelector('#ytBody'); b.scrollTop = 900; await new Promise((r) => setTimeout(r, 1500)); return b.querySelectorAll('.yt-card').length; })()`);
+  await shot('home-2');
   await step('play', `(() => { YouTube.play({ videoId: '${VID}', title: 'test', thumb: '' }); return Player.kind; })()`, 4000);
   // Muted so nothing needs a sound card; autoplay then always starts.
   await step('mute', `(async () => { const w = document.querySelector('#s-player webview'); for (let k = 0; k < 40 && !w.getWebContentsId; k++) await new Promise((r) => setTimeout(r, 250)); try { w.setAudioMuted(true); } catch (e) {} return 'ok'; })()`);
-  for (let s = 0; s <= 130; s += 10) {
+  for (let s = 0; s <= (process.env.YT_LONG ? 130 : 20); s += 10) {
     log('at', s, await js(STATE));
     if (s === 20) await shot('watch-20s');
     if (s === 80) await shot('watch-80s');

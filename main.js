@@ -1097,17 +1097,33 @@ appHandle('ytsuggest', async (_e, { q, hl, gl }) => {
 });
 
 // YouTube search without an account: YouTube's own web API (metadata only; videos play in YouTube's player).
-appHandle('ytweb', async (_e, { endpoint, body, hl, gl }) => {
+// auth: the YouTube home's suggestions ask as the person signed in to youtube.com inside Sahra (the website
+// profile), the way YouTube's own site asks, so the suggestions are theirs. Signed out, the answer is YouTube's
+// home for everyone. The answer carries sahraSignedIn.
+async function ytWebAuth() {
+  try {
+    const jar = await session.fromPartition(WEB_PARTITION).cookies.get({ url: 'https://www.youtube.com' });
+    const sid = jar.find((c) => c.name === 'SAPISID') || jar.find((c) => c.name === '__Secure-3PAPISID');
+    if (!sid) return null;
+    const ts = Math.floor(Date.now() / 1000);
+    const hash = require('crypto').createHash('sha1').update(`${ts} ${sid.value} https://www.youtube.com`).digest('hex');
+    return { Cookie: jar.map((c) => `${c.name}=${c.value}`).join('; '), Authorization: `SAPISIDHASH ${ts}_${hash}`, 'X-Origin': 'https://www.youtube.com', 'X-Goog-AuthUser': '0' };
+  } catch { return null; }
+}
+appHandle('ytweb', async (_e, { endpoint, body, hl, gl, auth }) => {
   if (!/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 20000);
   try {
+    const signed = auth ? await ytWebAuth() : null;
     const res = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
       method: 'POST', signal: ctrl.signal,
-      headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', 'User-Agent': chromeUA() },
+      headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', 'User-Agent': chromeUA(), ...(signed || {}) },
       body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20251110.00.00', hl: hl || 'en', gl: gl || 'US' } }, ...body }),
     });
     if (!res.ok) throw new Error(`YouTube answered ${res.status}`);
-    return await res.json();
+    const j = await res.json();
+    if (auth) j.sahraSignedIn = !!signed && j.responseContext?.mainAppWebResponseContext?.loggedOut === false;
+    return j;
   } finally { clearTimeout(t); }
 });

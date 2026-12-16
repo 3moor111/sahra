@@ -199,13 +199,20 @@
     youtube,
     // The yearly recap's picture (wrapped.js): Android's share sheet (WhatsApp, Instagram, save to gallery...).
     saveImage: async (data, name) => { await P().SahraNative.shareImage({ data: String(data || '').replace(/^data:image\/png;base64,/, ''), name: name || 'Sahra.png' }); return { ok: true, shared: true }; },
-    ytWeb: async (endpoint, body, hl, gl) => {
+    ytWeb: async (endpoint, body, hl, gl, opts) => {
       if (!/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
-      return nativeHttp({
+      // auth (the YouTube home's suggestions): as the person signed in to youtube.com in Sahra's website views.
+      let signed = null;
+      if (opts && opts.auth && P().SahraWeb && P().SahraWeb.ytAuth) {
+        try { const a = await P().SahraWeb.ytAuth(); if (a && a.authorization) signed = { Cookie: a.cookie, Authorization: a.authorization, 'X-Origin': 'https://www.youtube.com', 'X-Goog-AuthUser': '0' }; } catch {}
+      }
+      const j = await nativeHttp({
         url: `https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, method: 'POST',
-        headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/' },
+        headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', ...(signed || {}) },
         data: { context: { client: { clientName: 'WEB', clientVersion: '2.20251110.00.00', hl: hl || 'en', gl: gl || 'US' } }, ...body },
       });
+      if (opts && opts.auth && j && typeof j === 'object') j.sahraSignedIn = !!signed && j.responseContext?.mainAppWebResponseContext?.loggedOut === false;
+      return j;
     },
     ytSuggest: async (q, hl, gl) => {
       const query = String(q || '').slice(0, 120);
