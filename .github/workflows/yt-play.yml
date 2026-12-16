@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [macos-latest, macos-13]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -23,6 +23,6 @@ jobs:
           YT_PLAY_ONLY: '1'
         run: |
           node node_modules/electron/install.js || true
-          timeout 600 node node_modules/electron/cli.js .github/ui-check/yt-ui.js > /dev/null 2>&1 || echo "exit $?"
+          perl -e 'alarm 600; exec @ARGV' node node_modules/electron/cli.js .github/ui-check/yt-ui.js > /dev/null 2>&1 || echo "exit $?"
           grep -v '^IMG' yt-out.txt | cut -c1-700 || true
           grep '^IMG yt-watch-80s' yt-out.txt | cut -c1-3100 || true
