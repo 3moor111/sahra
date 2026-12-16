@@ -10,6 +10,15 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.0.10': {
+      items: [
+        { a: 'smooth', ar: ['فيديوهات يوتيوب مبقتش بتقف', 'الفيديو مبقاش بيقلب شاشة سودة ويقف بعد دقيقة، ولو وقف لوحده سهرة بتشغله تاني من نفس الدقيقة.'], en: ['YouTube videos keep playing', 'Videos no longer turn black and stop after a minute, and if one stops by itself Sahra starts it again from the same minute.'] },
+        { a: 'resume', ar: ['الفيديو في الركن', 'لما تفتح القناة أو أي صفحة تانية، الفيديو بيكمل في شباك صغير في الركن. دوس عليه ترجعله.'], en: ['Video in the corner', 'Open the channel or any other page and the video goes on in a small window in the corner. Tap it to go back.'] },
+        { a: 'suggest', ar: ['مقترحات وتعليقات زي يوتيوب', 'الرئيسية فيها مقترحات لك، والتعليقات بقت درج بيطلع من تحت، وفي الاشتراكات تختار فيديوهات أو شورتس.'], en: ['Suggestions and comments like YouTube', 'Home has picks for you, comments open in a drawer from the bottom, and Subscriptions lets you pick Videos or Shorts.'] },
+        { a: 'account', ar: ['سهرتك', 'ملخص سنتك في سهرة: أكتر اللي اتفرجت عليه وسمعته وقنواتك على يوتيوب، في صفحات تقدر تشاركها.'], en: ['Your Sahra year', 'A recap of your year in Sahra: what you watched and heard most and your YouTube channels, in pages you can share.'] },
+        { a: 'trending', ar: ['فيديو البانر بيتغير', 'فيديو التريند في البانر بقى بيتبدل زي الفيلم والمسلسل.'], en: ['A changing banner video', 'The trending video on the banner now takes turns like the film and series.'] },
+      ],
+    },
     '1.0.9': {
       items: [
         { a: 'home', ar: ['يوتيوب حقيقي جوا سهرة', 'رئيسية بأقسام (موسيقى، ألعاب، أخبار، رياضة، مباشر)، وصفحة فيديو فيها التعليقات والمقترحات والسرعة والجودة والترجمة، وصفحات القنوات، وبحث باقتراحات وفلاتر.'], en: ['Real YouTube inside Sahra', 'A home page with categories (music, gaming, news, sports, live), a video page with comments, up next, speed, quality and captions, channel pages, and search with suggestions and filters.'] },
