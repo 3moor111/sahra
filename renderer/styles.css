@@ -2667,3 +2667,9 @@ html.touch .home-slide-arrow { display: none; }
 .wrap-artist1 small { font-size: 3.4cqw; opacity: .8; }
 .wrap-months.sm { height: 14cqh; }
 .wm-row.c-part { grid-template-columns: 24cqw 1fr auto; }
+.wrap-facts small.fs { font-size: 3.1cqw; opacity: .75; }
+.wrap-poster.none { color: rgba(255, 255, 255, .75); }
+.wrap-poster.none .wg-ic { width: 55%; height: 55%; }
+.wrap-ov[dir="rtl"] [dir="auto"] { text-align: right; }
+.wrap-ov[dir="ltr"] [dir="auto"] { text-align: left; }
+.wrap-ov .wa b[dir="auto"] { text-align: center; }

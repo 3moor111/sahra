@@ -10,12 +10,12 @@ Object.assign(I18N.ar, {
   'wr.start': 'يلا بينا', 'wr.loading': 'بنجهز سهرتك...',
   'wr.totalKicker': 'السنة دي قضيت مع سهرة', 'wr.hours': 'ساعة', 'wr.mins': 'دقيقة',
   'wr.totalDays': 'يعني حوالي {d} يوم كامل من غير ما تقوم.', 'wr.totalSmall': 'ودي لسه البداية.',
-  'wr.activeDays': 'شغلت حاجة في {n} يوم مختلف.',
+  'wr.activeDays': 'شغلت حاجة في {n} يوم من السنة.',
   'wr.mixTitle': 'وقتك راح فين',
   'cat.movie': 'أفلام', 'cat.series': 'مسلسلات', 'cat.live': 'قنوات مباشرة', 'cat.platform': 'منصات', 'cat.youtube': 'يوتيوب', 'cat.music': 'أغاني', 'cat.video': 'فيديوهات تانية',
   'wr.seriesTitle': 'المسلسل اللي مسبتهوش', 'wr.seriesN': 'اتفرجت على {n} مسلسل السنة دي.',
   'wr.moviesTitle': 'أكتر فيلم شدّك', 'wr.moviesN': '{n} فيلم السنة دي.',
-  'wr.liveTitle': 'قناتك المفضلة', 'wr.live': 'مباشر', 'wr.pfTopK': 'أكتر حاجة اتفرجت عليها هناك', 'wr.onDays': 'في {n} يوم مختلف', 'wr.liveN': 'من {n} قناة اتفرجت عليها.',
+  'wr.liveTitle': 'قناتك المفضلة', 'wr.live': 'مباشر', 'wr.pfTopK': 'أكتر حاجة اتفرجت عليها هناك', 'wr.onDays': 'على مدار {n} يوم', 'wr.liveN': 'من {n} قناة اتفرجت عليها.',
   'wr.pfTitle': 'منصتك الأولى', 'wr.pfTop': 'وأكتر حاجة اتفرجت عليها فيها: {t}',
   'wr.ytTitle': 'يوتيوب بتاعك', 'wr.ytCh': 'أكتر قناة اتفرجت عليها', 'wr.ytN': '{n} فيديو السنة دي.',
   'wr.musicTitle': 'دقايق الأغاني', 'wr.topSong': 'أغنيتك رقم 1', 'wr.playsN': 'اتشغلت {n} مرة', 'wr.topArtists': 'أكتر فنانين سمعتهم',
@@ -23,7 +23,7 @@ Object.assign(I18N.ar, {
   'wr.seriesCount': 'عدد المسلسلات', 'wr.episodes': 'حلقات اتفرجت عليها', 'wr.binge': 'أطول قعدة على أول مسلسل',
   'wr.filmCount': 'عدد الأفلام', 'wr.rewatched': 'أفلام اتفرجت عليها تاني', 'wr.rewatchedN': '{n} فيلم', 'wr.longNight': 'أطول سهرة أفلام',
   'wr.channelsCount': 'عدد القنوات', 'wr.liveDays': 'أيام فتحت فيها قنوات', 'wr.daysN': '{n} يوم', 'wr.when': 'أكتر وقت بتتفرج فيه',
-  'wr.pfTitlesN': 'اتفرجت على {n} حاجة مختلفة هناك.', 'wr.pfOthers': 'ومنصات تانية',
+  'wr.pfTitlesN': 'اتفرجت هناك على {n} حاجة.', 'wr.pfOthers': 'ومنصات تانية',
   'wr.ytVideos': 'فيديوهات', 'wr.ytChannels': 'قنوات', 'wr.ytChTitle': 'أكتر قنوات اتفرجت عليها', 'wr.videosN': '{n} فيديو', 'wr.ytChN': 'من {n} قناة اتفرجت منها السنة دي.', 'wr.ytVidTitle': 'أكتر فيديوهات اتفرجت عليها',
   'wr.songsCount': 'أغاني مختلفة', 'wr.artistsCount': 'فنانين', 'wr.musicMonth': 'أكتر شهر سمعت فيه', 'wr.musicDays': 'أيام شغلت فيها أغاني',
   'wr.onRepeat': 'على الريبيت', 'wr.repeatN': 'سمعتها {n} مرات في يوم واحد ({d})',
@@ -108,6 +108,28 @@ const Wrapped = {
   ov: null, slides: [], i: 0, timer: null, startAt: 0, elapsed: 0, paused: false, stats: null, from: 'account',
 
   get ar() { return settings.get().lang === 'ar'; },
+  /** t() with counted nouns said the way people say them: "أغنيتين", "6 أغاني", "1 video". */
+  tt(key, params) { return this.plur(t(key, params)); },
+  AR_N: {
+    'ساعة': ['ساعة واحدة', 'ساعتين', 'ساعات', 'ساعة'], 'دقيقة': ['دقيقة واحدة', 'دقيقتين', 'دقايق', 'دقيقة'],
+    'يوم': ['يوم واحد', 'يومين', 'أيام', 'يوم'], 'مرة': ['مرة واحدة', 'مرتين', 'مرات', 'مرة'], 'مرات': ['مرة واحدة', 'مرتين', 'مرات', 'مرة'],
+    'أغنية': ['أغنية واحدة', 'أغنيتين', 'أغاني', 'أغنية'], 'فيديو': ['فيديو واحد', 'فيديوهين', 'فيديوهات', 'فيديو'],
+    'قناة': ['قناة واحدة', 'قناتين', 'قنوات', 'قناة'], 'فيلم': ['فيلم واحد', 'فيلمين', 'أفلام', 'فيلم'], 'مسلسل': ['مسلسل واحد', 'مسلسلين', 'مسلسلات', 'مسلسل'],
+    'غرفة': ['غرفة واحدة', 'غرفتين', 'غرف', 'غرفة'], 'حاجة': ['حاجة واحدة', 'حاجتين', 'حاجات', 'حاجة'], 'فنان': ['فنان واحد', 'فنانين', 'فنانين', 'فنان'],
+  },
+  EN_ONE: { hours: 'hour', minutes: 'minute', days: 'day', videos: 'video', songs: 'song', films: 'film', channels: 'channel', times: 'time', rooms: 'room', things: 'thing', 'different days': 'different day', 'different things': 'different thing' },
+  plur(text) {
+    const s = String(text);
+    if (this.ar) {
+      return s.replace(/(^|[^\d.,])(\d[\d,]*) (ساعة|دقيقة|يوم|مرة|مرات|أغنية|فيديو|قناة|فيلم|مسلسل|غرفة|حاجة|فنان)(?=$|[\s.,·)،])/g, (m, pre, num, w) => {
+        const n = Number(num.replace(/,/g, '')), f = this.AR_N[w];
+        if (n === 1) return pre + f[0];
+        if (n === 2) return pre + f[1];
+        return `${pre}${num} ${n >= 3 && n <= 10 ? f[2] : f[3]}`;
+      });
+    }
+    return s.replace(/(^|[^\d.,])1 (different days|different things|hours|minutes|days|videos|songs|films|channels|times|rooms|things)\b/g, (m, pre, w) => `${pre}1 ${this.EN_ONE[w]}`);
+  },
   num(n) { return Math.round(n).toLocaleString('en-US'); },
   hoursOf(sec) { return sec / 3600; },
   monthName(m) { return (this.ar ? this.MONTHS_AR : this.MONTHS_EN)[m] || ''; },
@@ -126,10 +148,10 @@ const Wrapped = {
   /** "12.5" hours or "40" minutes, with its unit. */
   timeParts(sec) {
     const h = sec / 3600;
-    if (h >= 1) return { n: h >= 10 ? Math.round(h) : Math.round(h * 10) / 10, unit: t('wr.hours') };
-    return { n: Math.max(1, Math.round(sec / 60)), unit: t('wr.mins') };
+    if (h >= 1) return { n: h >= 10 ? Math.round(h) : Math.round(h * 10) / 10, unit: this.tt('wr.hours') };
+    return { n: Math.max(1, Math.round(sec / 60)), unit: this.tt('wr.mins') };
   },
-  timeText(sec) { const p = this.timeParts(sec); return `${p.n.toLocaleString('en-US')} ${p.unit}`; },
+  timeText(sec) { const p = this.timeParts(sec); return this.plur(`${p.n.toLocaleString('en-US')} ${p.unit}`); },
 
   /* ---------- Entry points ---------- */
   mount() {
@@ -141,7 +163,7 @@ const Wrapped = {
       sw.checked = Activity.on;
       sw.addEventListener('change', () => Activity.setOn(sw.checked));
       $('#wrapForget').addEventListener('click', async () => {
-        if (!confirm(t('wr.forgetQ'))) return;
+        if (!confirm(this.tt('wr.forgetQ'))) return;
         const ok = await Activity.forget().catch(() => false);
         toast(t(ok ? 'wr.forgotten' : 'wr.forgetFail'));
       });
@@ -162,8 +184,8 @@ const Wrapped = {
     slot.replaceChildren(
       el('span', { class: 'wb-glow', 'aria-hidden': 'true' }),
       el('span', { class: 'wb-year' }, String(y)),
-      el('span', { class: 'wb-text' }, el('b', {}, t('wr.bannerT', { y })), el('small', {}, t('wr.bannerS'))),
-      el('span', { class: 'btn btn-sm wb-btn' }, t('wr.open')),
+      el('span', { class: 'wb-text' }, el('b', {}, this.tt('wr.bannerT', { y })), el('small', {}, this.tt('wr.bannerS'))),
+      el('span', { class: 'btn btn-sm wb-btn' }, this.tt('wr.open')),
     );
     slot.onclick = () => this.open(y);
     slot.classList.remove('hidden');
@@ -174,8 +196,8 @@ const Wrapped = {
     if (this.ov) this.close();
     this.paused = false; this.slides = []; this.i = -1;
     const y = year || new Date().getFullYear();
-    this.ov = el('div', { class: 'wrap-ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('wr.kicker', { y }), dir: this.ar ? 'rtl' : 'ltr', tabindex: '-1' },
-      el('div', { class: 'wrap-stage' }, el('div', { class: 'wrap-loading' }, el('span', { class: 'wrap-spin' }), t('wr.loading'))));
+    this.ov = el('div', { class: 'wrap-ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': this.tt('wr.kicker', { y }), dir: this.ar ? 'rtl' : 'ltr', tabindex: '-1' },
+      el('div', { class: 'wrap-stage' }, el('div', { class: 'wrap-loading' }, el('span', { class: 'wrap-spin' }), this.tt('wr.loading'))));
     document.body.append(this.ov);
     this.ov.focus();
     this.keyFn = (e) => this.onKey(e);
@@ -194,8 +216,7 @@ const Wrapped = {
 
   /** Posters and genres for the top films and series, from TMDB (a few seconds at most; skipped without it). */
   async enrich(s) {
-    s.videos.forEach((it) => { it.cat = 'youtube'; });
-    s.songs.forEach((it) => { it.cat = 'music'; });
+    for (const [cat, list] of [['youtube', s.videos], ['music', s.songs], ['series', s.series], ['movie', s.movies], ['platform', s.platformTitles], ['live', s.live]]) list.forEach((it) => { it.cat = cat; });
     // An artist's picture: the cover of their most played song.
     s.artists.forEach((a) => { const song = s.songs.find((x) => x.artist && x.artist.toLowerCase() === a.title.toLowerCase()); a.pic = this.img(a.top ? { ...a.top, cat: 'music' } : null) || (song ? this.img(song) : ''); });
     const genre = new Map();
@@ -245,13 +266,13 @@ const Wrapped = {
     this.slides = s.total >= 60 ? this.makeSlides(s) : [this.emptySlide(s)];
     const bars = el('div', { class: 'wrap-bars' }, this.slides.map(() => el('i', {}, el('b'))));
     const top = el('div', { class: 'wrap-top' },
-      el('span', { class: 'wrap-brand' }, icon('logo', 'wrap-logo'), t('wr.kicker', { y: s.year })),
-      el('button', { class: 'wrap-ic', type: 'button', 'aria-label': t('wr.pause'), title: t('wr.pause'), onclick: (e) => { e.stopPropagation(); this.togglePause(); } }, icon(this.paused ? 'i-play' : 'i-pause')),
-      el('button', { class: 'wrap-ic', type: 'button', 'aria-label': t('wr.close'), title: t('wr.close'), onclick: (e) => { e.stopPropagation(); this.close(); } }, icon('i-x')));
+      el('span', { class: 'wrap-brand' }, icon('logo', 'wrap-logo'), this.tt('wr.kicker', { y: s.year })),
+      el('button', { class: 'wrap-ic', type: 'button', 'aria-label': this.tt('wr.pause'), title: this.tt('wr.pause'), onclick: (e) => { e.stopPropagation(); this.togglePause(); } }, icon(this.paused ? 'i-play' : 'i-pause')),
+      el('button', { class: 'wrap-ic', type: 'button', 'aria-label': this.tt('wr.close'), title: this.tt('wr.close'), onclick: (e) => { e.stopPropagation(); this.close(); } }, icon('i-x')));
     const scene = el('div', { class: 'wrap-scenes', 'aria-hidden': 'true' });
     const body = el('div', { class: 'wrap-body' });
-    const near = el('button', { class: 'wrap-tap near', type: 'button', 'aria-label': t('wr.prev'), onclick: () => this.go(this.i - 1) });
-    const far = el('button', { class: 'wrap-tap far', type: 'button', 'aria-label': t('wr.next'), onclick: () => this.go(this.i + 1) });
+    const near = el('button', { class: 'wrap-tap near', type: 'button', 'aria-label': this.tt('wr.prev'), onclick: () => this.go(this.i - 1) });
+    const far = el('button', { class: 'wrap-tap far', type: 'button', 'aria-label': this.tt('wr.next'), onclick: () => this.go(this.i + 1) });
     stage.append(scene, bars, top, body, near, far);
     this.scenes = scene;
     // Hold anywhere to pause, as in stories.
@@ -372,19 +393,19 @@ const Wrapped = {
   sub(text) { return el('p', { class: 'wrap-sub' }, text); },
   poster(it, cls = '') {
     const art = this.img(it);
-    return el('span', { class: `wrap-poster ${cls}`, style: art ? { backgroundImage: this.bgUrl(art) } : {} }, art ? null : el('i', {}, (it.title || '?').trim().slice(0, 1)));
+    return el('span', { class: `wrap-poster ${cls}${art ? '' : ' none'}`, style: art ? { backgroundImage: this.bgUrl(art) } : {} }, art ? null : this.glyph(this.CAT_GLYPH[it.cat] || 'film'));
   },
   list(items, { art = false, sub, start = 1, wide = false, dense = false, round = false, sq = false, pic = null } = {}) {
     return el('ol', { class: `wrap-list${dense ? ' dense' : ''}` }, items.map((it, k) => el('li', { style: { '--d': `${0.35 + k * 0.12}s` } },
       el('span', { class: 'wl-n' }, String(k + start)),
       art ? this.poster(pic ? { title: it.title, poster: pic(it) } : it, `sm${wide ? ' wide' : ''}${round ? ' round' : ''}${sq ? ' sq' : ''}`) : null,
-      el('span', { class: 'wl-t' }, el('b', {}, it.title), el('small', {}, sub ? sub(it) : this.timeText(it.sec))))));
+      el('span', { class: 'wl-t' }, el('b', { dir: 'auto' }, it.title), el('small', {}, sub ? sub(it) : this.timeText(it.sec))))));
   },
 
   /** Two to four small facts in a grid; rows that are null are left out. */
   facts(rows) {
     const list = (rows || []).filter(Boolean);
-    return list.length ? el('div', { class: 'wrap-facts' }, list.map(([k, v], i) => el('div', { style: { '--d': `${0.5 + i * 0.1}s` } }, el('small', {}, k), el('b', {}, v)))) : null;
+    return list.length ? el('div', { class: 'wrap-facts' }, list.map(([k, v, more], i) => el('div', { style: { '--d': `${0.5 + i * 0.1}s` } }, el('small', {}, k), el('b', {}, v), more ? el('small', { class: 'fs' }, more) : null))) : null;
   },
   /** The part of the day with the most time: morning, afternoon, evening or late night. */
   partName(parts) {
@@ -469,21 +490,21 @@ const Wrapped = {
     const wall = s.wall || [];
     S.push({ theme: 'intro', scene: () => [wall.length >= 3 ? this.wall(wall, { cols: 4 }) : this.floaters(['film', 'tv', 'note', 'play', 'live', 'popcorn'], 16), this.stars(20), this.shade('strong')], build: () => this.page(
       el('div', { class: 'wrap-year-big' }, String(y)),
-      this.title(t('wr.introTitle')),
-      this.sub(t('wr.introSub')),
-      soFar ? el('p', { class: 'wrap-note' }, t('wr.introSoFar', { d: this.dayName(WrappedCore.dayOf(Date.now())) })) : null,
+      this.title(this.tt('wr.introTitle')),
+      this.sub(this.tt('wr.introSub')),
+      soFar ? el('p', { class: 'wrap-note' }, this.tt('wr.introSoFar', { d: this.dayName(WrappedCore.dayOf(Date.now())) })) : null,
       this.years && this.years.length > 1 ? el('div', { class: 'wrap-years' }, this.years.map((yy) => el('button', { type: 'button', class: `chip${yy === y ? ' on' : ''}`, onclick: (e) => { e.stopPropagation(); if (yy !== y) this.open(yy); } }, String(yy)))) : null,
     ) });
     S.push({ theme: 'total', scene: () => [this.clock(), this.floaters(['film', 'tv', 'note', 'play', 'live'], 10)], build: () => {
       const days = s.total / 86400;
-      return this.page(this.kicker(t('wr.totalKicker')), this.big(s.total, 'huge'),
-        this.sub(days >= 1 ? t('wr.totalDays', { d: days >= 10 ? Math.round(days) : Math.round(days * 10) / 10 }) : t('wr.totalSmall')),
-        s.activeDays ? el('p', { class: 'wrap-note' }, t('wr.activeDays', { n: s.activeDays })) : null);
+      return this.page(this.kicker(this.tt('wr.totalKicker')), this.big(s.total, 'huge'),
+        this.sub(days >= 1 ? this.tt('wr.totalDays', { d: days >= 10 ? Math.round(days) : Math.round(days * 10) / 10 }) : this.tt('wr.totalSmall')),
+        s.activeDays ? el('p', { class: 'wrap-note' }, this.tt('wr.activeDays', { n: s.activeDays })) : null);
     } });
     const cats = WrappedCore.CONTENT.filter((c) => s.byCat[c] >= 60).sort((a, b) => s.byCat[b] - s.byCat[a]);
     if (cats.length > 1) S.push({ theme: 'mix', scene: () => this.floaters(cats.map((c) => this.CAT_GLYPH[c]), 18), build: () => {
       const max = s.byCat[cats[0]];
-      return this.page(this.title(t('wr.mixTitle')), el('div', { class: 'wrap-mix' }, cats.map((c, k) => el('div', { class: `wm-row c-${c}`, style: { '--w': `${Math.max(6, Math.round((s.byCat[c] / max) * 100))}%`, '--d': `${0.2 + k * 0.12}s` } },
+      return this.page(this.title(this.tt('wr.mixTitle')), el('div', { class: 'wrap-mix' }, cats.map((c, k) => el('div', { class: `wm-row c-${c}`, style: { '--w': `${Math.max(6, Math.round((s.byCat[c] / max) * 100))}%`, '--d': `${0.2 + k * 0.12}s` } },
         el('span', { class: 'wm-name' }, this.glyph(this.CAT_GLYPH[c], 'wm-ic'), el('span', {}, t(`cat.${c}`))), el('span', { class: 'wm-bar' }, el('i')), el('span', { class: 'wm-val' }, `${Math.round((s.byCat[c] / s.total) * 100)}%`, el('small', {}, this.timeText(s.byCat[c])))))));
     } });
     const by = s.by || {};
@@ -491,38 +512,38 @@ const Wrapped = {
       scene: () => [this.backdrop(list[0].backdrop || this.img(list[0]), { blur: !list[0].backdrop }), theme === 'movies' ? this.filmStrip() : null, this.shade('bottom')],
       build: () => this.page(
         this.kicker(kicker),
-        el('div', { class: 'wrap-hero' }, this.poster(list[0], 'lg'), el('div', {}, el('h2', { class: 'wrap-name' }, list[0].title), el('p', { class: 'wrap-stat' }, this.timeText(list[0].sec)), list[0].days > 1 ? el('p', { class: 'wrap-note' }, t('wr.onDays', { n: list[0].days })) : null)),
+        el('div', { class: 'wrap-hero' }, this.poster(list[0], 'lg'), el('div', {}, el('h2', { class: 'wrap-name', dir: 'auto' }, list[0].title), el('p', { class: 'wrap-stat' }, this.timeText(list[0].sec)), list[0].days > 1 ? el('p', { class: 'wrap-note' }, this.tt('wr.onDays', { n: list[0].days })) : null)),
         list.length > 1 ? this.list(list.slice(1, 5), { art: true, start: 2, dense: true }) : null,
         this.facts(facts),
       ) });
     if (s.series.length && s.series[0].sec >= 300) {
       const b0 = s.series[0].best;
-      S.push(heroPage('series', s.series, t('wr.seriesTitle'), [
-        [t('wr.seriesCount'), this.num(s.counts.series)],
-        by.series?.plays ? [t('wr.episodes'), this.num(by.series.plays)] : null,
-        b0 && b0.sec >= 1800 ? [t('wr.binge'), `${this.timeText(b0.sec)} · ${this.dayName(b0.day)}`] : null,
+      S.push(heroPage('series', s.series, this.tt('wr.seriesTitle'), [
+        [this.tt('wr.seriesCount'), this.num(s.counts.series)],
+        by.series?.plays ? [this.tt('wr.episodes'), this.num(by.series.plays)] : null,
+        b0 && b0.sec >= 1800 ? [this.tt('wr.binge'), this.timeText(b0.sec), this.dayName(b0.day)] : null,
       ]));
     }
     if (s.movies.length && s.movies[0].sec >= 300) {
       const long = s.movies.map((m) => m.best).filter(Boolean).sort((x, z) => z.sec - x.sec)[0];
-      S.push(heroPage('movies', s.movies, t('wr.moviesTitle'), [
-        [t('wr.filmCount'), this.num(s.counts.movie)],
-        s.rewatched ? [t('wr.rewatched'), t('wr.rewatchedN', { n: s.rewatched })] : null,
-        long ? [t('wr.longNight'), `${this.timeText(long.sec)} · ${this.dayName(long.day)}`] : null,
+      S.push(heroPage('movies', s.movies, this.tt('wr.moviesTitle'), [
+        [this.tt('wr.filmCount'), this.num(s.counts.movie)],
+        s.rewatched ? [this.tt('wr.rewatched'), this.tt('wr.rewatchedN', { n: s.rewatched })] : null,
+        long ? [this.tt('wr.longNight'), this.timeText(long.sec), this.dayName(long.day)] : null,
       ]));
     }
     if (s.live.length && s.live[0].sec >= 300) S.push({ theme: 'live',
       scene: () => [this.img(s.live[0]) ? this.backdrop(this.img(s.live[0]), { blur: true }) : null, el('div', { class: 'sc-rings' }, el('i'), el('i'), el('i')), el('div', { class: 'sc-scan' }), this.shade()],
       build: () => this.page(
-        el('span', { class: 'wrap-live' }, el('i'), t('wr.live')),
-        this.kicker(t('wr.liveTitle')),
+        el('span', { class: 'wrap-live' }, el('i'), this.tt('wr.live')),
+        this.kicker(this.tt('wr.liveTitle')),
         el('div', { class: 'wrap-pf' }, this.img(s.live[0]) ? el('span', { class: 'wrap-logo-tile', style: { backgroundImage: this.bgUrl(this.img(s.live[0])) } }) : el('span', { class: 'wrap-logo-tile glyph' }, this.glyph('tv')),
-          el('div', {}, el('h2', { class: 'wrap-name' }, s.live[0].title), el('p', { class: 'wrap-stat' }, this.timeText(s.live[0].sec)))),
+          el('div', {}, el('h2', { class: 'wrap-name', dir: 'auto' }, s.live[0].title), el('p', { class: 'wrap-stat' }, this.timeText(s.live[0].sec)))),
         s.live.length > 1 ? this.list(s.live.slice(1, 5), { start: 2, art: true, dense: true }) : null,
         this.facts([
-          [t('wr.channelsCount'), this.num(s.counts.live)],
-          by.live?.days ? [t('wr.liveDays'), t('wr.daysN', { n: by.live.days })] : null,
-          this.partName(by.live?.parts) ? [t('wr.when'), this.partName(by.live.parts)] : null,
+          [this.tt('wr.channelsCount'), this.num(s.counts.live)],
+          by.live?.days ? [this.tt('wr.liveDays'), this.tt('wr.daysN', { n: by.live.days })] : null,
+          this.partName(by.live?.parts) ? [this.tt('wr.when'), this.partName(by.live.parts)] : null,
         ]),
       ) });
     if (s.platforms.length && s.platforms[0].sec >= 300) {
@@ -535,12 +556,12 @@ const Wrapped = {
           logo ? el('div', { class: 'sc-tiles', style: { backgroundImage: this.bgUrl(logo) } }) : this.floaters(['screen'], 12),
           topT && (topT.backdrop || this.img(topT)) ? this.backdrop(topT.backdrop || this.img(topT), { blur: !topT.backdrop }) : null, this.shade('bottom')],
         build: () => this.page(
-          this.kicker(t('wr.pfTitle')),
+          this.kicker(this.tt('wr.pfTitle')),
           el('div', { class: 'wrap-pf' }, logo ? el('span', { class: 'wrap-logo-tile', style: { backgroundImage: this.bgUrl(logo) } }) : el('span', { class: 'wrap-logo-tile glyph' }, this.glyph('screen')),
             el('div', {}, el('h2', { class: 'wrap-name' }, pf ? pf.name : s.platforms[0].title), el('p', { class: 'wrap-stat' }, this.timeText(s.platforms[0].sec)))),
-          topT ? el('div', { class: 'wrap-card row' }, this.poster(topT, 'sm'), el('div', {}, el('small', {}, t('wr.pfTopK')), el('b', {}, topT.title), el('span', {}, this.timeText(topT.sec)))) : null,
-          s.platforms[0].n > 1 ? el('p', { class: 'wrap-note' }, t('wr.pfTitlesN', { n: s.platforms[0].n })) : null,
-          others.length ? el('div', { class: 'wrap-others' }, el('small', {}, t('wr.pfOthers')), el('div', {}, others.map((o, k) => {
+          topT ? el('div', { class: 'wrap-card row' }, this.poster(topT, 'sm'), el('div', {}, el('small', {}, this.tt('wr.pfTopK')), el('b', { dir: 'auto' }, topT.title), el('span', {}, this.timeText(topT.sec)))) : null,
+          s.platforms[0].n > 1 ? el('p', { class: 'wrap-note' }, this.tt('wr.pfTitlesN', { n: s.platforms[0].n })) : null,
+          others.length ? el('div', { class: 'wrap-others' }, el('small', {}, this.tt('wr.pfOthers')), el('div', {}, others.map((o, k) => {
             const op = this.platformOf(o.title);
             return el('span', { class: 'wo', style: { '--d': `${0.5 + k * 0.1}s` } }, op ? el('i', { style: { backgroundImage: this.bgUrl(this.platformLogo(op)) } }) : el('i', {}, (o.title || '?').slice(0, 1)), el('b', {}, op ? op.name : o.title), el('small', {}, this.timeText(o.sec)));
           }))) : null,
@@ -548,28 +569,28 @@ const Wrapped = {
     }
     if (s.byCat.youtube >= 300) {
       const thumbs = s.videos.map((v) => this.img(v)).filter(Boolean);
-      const ytScene = (faint = true) => [thumbs.length ? this.wall(thumbs, { cols: 3, wide: true, faint }) : null, this.floaters(['play'], 10), this.shade(faint ? '' : 'strong')];
+      const ytScene = (faint = true) => [thumbs.length ? this.wall(thumbs, { cols: 3, wide: true, faint }) : null, this.floaters(['play'], 10), this.shade(faint ? 'strong' : '')];
       const yb = by.youtube || {};
       const topMonth = yb.months && yb.months.some((x) => x > 0) ? yb.months.indexOf(Math.max(...yb.months)) : -1;
       S.push({ theme: 'youtube', id: 'yt', scene: () => ytScene(false),
         build: () => this.page(
-          el('div', { class: 'wrap-yt-head' }, this.glyph('play', 'yt-mark'), this.kicker(t('wr.ytTitle'))), this.big(s.byCat.youtube, 'huge'),
+          el('div', { class: 'wrap-yt-head' }, this.glyph('play', 'yt-mark'), this.kicker(this.tt('wr.ytTitle'))), this.big(s.byCat.youtube, 'huge'),
           this.facts([
-            [t('wr.ytVideos'), this.num(s.counts.youtube)],
-            s.ytChannelsN ? [t('wr.ytChannels'), this.num(s.ytChannelsN)] : null,
-            topMonth >= 0 ? [t('wr.busiestMonth'), this.monthName(topMonth)] : null,
-            this.partName(yb.parts) ? [t('wr.when'), this.partName(yb.parts)] : null,
+            [this.tt('wr.ytVideos'), this.num(s.counts.youtube)],
+            s.ytChannelsN ? [this.tt('wr.ytChannels'), this.num(s.ytChannelsN)] : null,
+            topMonth >= 0 ? [this.tt('wr.busiestMonth'), this.monthName(topMonth)] : null,
+            this.partName(yb.parts) ? [this.tt('wr.when'), this.partName(yb.parts)] : null,
           ]),
         ) });
       if (s.ytChannels.length) S.push({ theme: 'youtube', id: 'ytChannels', scene: () => ytScene(),
         build: () => this.page(
-          el('div', { class: 'wrap-yt-head' }, this.glyph('play', 'yt-mark'), this.kicker(t('wr.ytChTitle'))),
-          this.list(s.ytChannels, { art: true, round: true, pic: (c) => this.img({ ...(c.top || {}), cat: 'youtube' }), sub: (c) => [this.timeText(c.sec), c.n ? t('wr.videosN', { n: c.n }) : ''].filter(Boolean).join(' · ') }),
-          s.ytChannelsN > s.ytChannels.length ? el('p', { class: 'wrap-note' }, t('wr.ytChN', { n: s.ytChannelsN })) : null,
+          el('div', { class: 'wrap-yt-head' }, this.glyph('play', 'yt-mark'), this.kicker(this.tt('wr.ytChTitle'))),
+          this.list(s.ytChannels, { art: true, round: true, pic: (c) => this.img({ ...(c.top || {}), cat: 'youtube' }), sub: (c) => [this.timeText(c.sec), c.n ? this.tt('wr.videosN', { n: c.n }) : ''].filter(Boolean).join(' · ') }),
+          s.ytChannelsN > s.ytChannels.length ? el('p', { class: 'wrap-note' }, this.tt('wr.ytChN', { n: s.ytChannelsN })) : null,
         ) });
       if (s.videos.length) S.push({ theme: 'youtube', id: 'ytVideos', scene: () => ytScene(),
         build: () => this.page(
-          el('div', { class: 'wrap-yt-head' }, this.glyph('play', 'yt-mark'), this.kicker(t('wr.ytVidTitle'))),
+          el('div', { class: 'wrap-yt-head' }, this.glyph('play', 'yt-mark'), this.kicker(this.tt('wr.ytVidTitle'))),
           this.list(s.videos, { art: true, wide: true, sub: (v) => [v.channel, this.timeText(v.sec)].filter(Boolean).join(' · ') }),
         ) });
     }
@@ -580,31 +601,31 @@ const Wrapped = {
       const topMonth = mb.months && mb.months.some((x) => x > 0) ? mb.months.indexOf(Math.max(...mb.months)) : -1;
       const rep = s.songs.filter((x) => x.repeat && x.repeat.n >= 3).sort((x, z) => z.repeat.n - x.repeat.n)[0];
       S.push({ theme: 'music', id: 'music', scene: () => musicScene(song),
-        build: () => this.page(this.kicker(t('wr.musicTitle')),
-          el('div', { class: 'wrap-big huge' }, el('b', { 'data-count': Math.round(s.byCat.music / 60) }, '0'), el('span', {}, t('wr.mins'))),
+        build: () => this.page(this.kicker(this.tt('wr.musicTitle')),
+          el('div', { class: 'wrap-big huge' }, el('b', { 'data-count': Math.round(s.byCat.music / 60) }, '0'), el('span', {}, this.tt('wr.mins'))),
           this.facts([
-            [t('wr.songsCount'), this.num(s.counts.music)],
-            s.artistsN ? [t('wr.artistsCount'), this.num(s.artistsN)] : null,
-            topMonth >= 0 ? [t('wr.musicMonth'), this.monthName(topMonth)] : null,
-            mb.days ? [t('wr.musicDays'), t('wr.daysN', { n: mb.days })] : null,
+            [this.tt('wr.songsCount'), this.num(s.counts.music)],
+            s.artistsN ? [this.tt('wr.artistsCount'), this.num(s.artistsN)] : null,
+            topMonth >= 0 ? [this.tt('wr.musicMonth'), this.monthName(topMonth)] : null,
+            mb.days ? [this.tt('wr.musicDays'), this.tt('wr.daysN', { n: mb.days })] : null,
           ]),
-          rep ? el('div', { class: 'wrap-card row' }, this.poster(rep, 'sq sm'), el('div', {}, el('small', {}, t('wr.onRepeat')), el('b', {}, rep.title), el('span', {}, t('wr.repeatN', { n: rep.repeat.n, d: this.dayName(rep.repeat.day) })))) : null,
+          rep ? el('div', { class: 'wrap-card row' }, this.poster(rep, 'sq sm'), el('div', {}, el('small', {}, this.tt('wr.onRepeat')), el('b', { dir: 'auto' }, rep.title), el('span', {}, this.tt('wr.repeatN', { n: rep.repeat.n, d: this.dayName(rep.repeat.day) })))) : null,
         ) });
       if (song) S.push({ theme: 'music', id: 'songs', scene: () => musicScene(song),
-        build: () => this.page(this.kicker(t('wr.topSongs')),
-          el('div', { class: 'wrap-song' }, el('span', { class: 'wrap-vinyl' }, this.poster(song, 'sq')), el('div', {}, el('small', {}, t('wr.topSong')), el('b', {}, song.title), el('span', {}, [song.artist, song.plays ? t('wr.playsN', { n: song.plays }) : ''].filter(Boolean).join(' · ')))),
-          s.songs.length > 1 ? this.list(s.songs.slice(1, 5), { art: true, start: 2, dense: true, sq: true, sub: (x) => [x.artist, x.plays ? t('wr.playsN', { n: x.plays }) : this.timeText(x.sec)].filter(Boolean).join(' · ') }) : null,
+        build: () => this.page(this.kicker(this.tt('wr.topSongs')),
+          el('div', { class: 'wrap-song' }, el('span', { class: 'wrap-vinyl' }, this.poster(song, 'sq')), el('div', {}, el('small', {}, this.tt('wr.topSong')), el('b', { dir: 'auto' }, song.title), el('span', {}, [song.artist, song.plays ? this.tt('wr.playsN', { n: song.plays }) : ''].filter(Boolean).join(' · ')))),
+          s.songs.length > 1 ? this.list(s.songs.slice(1, 5), { art: true, start: 2, dense: true, sq: true, sub: (x) => [x.artist, x.plays ? this.tt('wr.playsN', { n: x.plays }) : this.timeText(x.sec)].filter(Boolean).join(' · ') }) : null,
         ) });
       if (s.artists.length) {
         const a0 = s.artists[0];
         S.push({ theme: 'music', id: 'artists', scene: () => musicScene(a0.top ? { ...a0.top, cat: 'music' } : song),
-          build: () => this.page(this.kicker(t('wr.topArtists')),
+          build: () => this.page(this.kicker(this.tt('wr.topArtists')),
             el('div', { class: 'wrap-artist1' }, a0.pic ? el('i', { style: { backgroundImage: this.bgUrl(a0.pic) } }) : el('i', {}, (a0.title || '?').slice(0, 1)),
-              el('div', {}, el('small', {}, t('wr.artist1')), el('h2', { class: 'wrap-name' }, a0.title),
+              el('div', {}, el('small', {}, this.tt('wr.artist1')), el('h2', { class: 'wrap-name', dir: 'auto' }, a0.title),
                 el('p', { class: 'wrap-stat' }, `${this.timeText(a0.sec)} · ${Math.round((a0.sec / Math.max(1, s.byCat.music)) * 100)}%`),
-                el('p', { class: 'wrap-note' }, [a0.n ? t('wr.songsN', { n: a0.n }) : '', a0.top ? t('wr.mostTheirs', { t: a0.top.title }) : ''].filter(Boolean).join(' · ')))),
+                el('p', { class: 'wrap-note' }, [a0.n ? this.tt('wr.songsN', { n: a0.n }) : '', a0.top ? this.tt('wr.mostTheirs', { t: a0.top.title }) : ''].filter(Boolean).join(' · ')))),
             s.artists.length > 1 ? el('div', { class: 'wrap-artists' }, el('div', {}, s.artists.slice(1, 5).map((a, k) => el('span', { class: 'wa', style: { '--d': `${0.5 + k * 0.1}s` } },
-              a.pic ? el('i', { style: { backgroundImage: this.bgUrl(a.pic) } }) : el('i', {}, (a.title || '?').slice(0, 1)), el('b', {}, a.title), el('small', {}, `#${k + 2} · ${this.timeText(a.sec)}`))))) : null,
+              a.pic ? el('i', { style: { backgroundImage: this.bgUrl(a.pic) } }) : el('i', {}, (a.title || '?').slice(0, 1)), el('b', { dir: 'auto' }, a.title), el('small', {}, `#${k + 2} · ${this.timeText(a.sec)}`))))) : null,
           ) });
       }
       const partsSum = mb.parts ? Object.values(mb.parts).reduce((x, z) => x + z, 0) : 0;
@@ -615,45 +636,45 @@ const Wrapped = {
         const fmax = Math.max(...(s.found || [0]), 1);
         const fTop = foundN ? s.found.indexOf(Math.max(...s.found)) : -1;
         S.push({ theme: 'music', id: 'clock', scene: () => [this.stars(night ? 30 : 12), el('div', { class: `sc-sky ${night ? 'moon' : 'sun'}` }), this.eq(), this.shade()],
-          build: () => this.page(this.kicker(t('wr.clockTitle')),
+          build: () => this.page(this.kicker(this.tt('wr.clockTitle')),
             partsSum >= 300 ? el('div', { class: 'wrap-mix' }, ['morning', 'afternoon', 'evening', 'night'].map((k, i) => el('div', { class: 'wm-row c-part', style: { '--w': `${Math.max(4, Math.round((mb.parts[k] / Math.max(...Object.values(mb.parts), 1)) * 100))}%`, '--d': `${0.2 + i * 0.12}s` } },
               el('span', { class: 'wm-name' }, el('span', {}, t(`wr.part.${k}`))), el('span', { class: 'wm-bar' }, el('i')), el('span', { class: 'wm-val' }, `${Math.round((mb.parts[k] / partsSum) * 100)}%`)))) : null,
-            peak >= 0 ? el('p', { class: 'wrap-sub' }, t('wr.musicPeak', { h: this.hourName(peak) })) : null,
-            foundN >= 3 ? el('div', { class: 'wrap-found' }, el('small', {}, t('wr.found', { n: foundN })),
+            peak >= 0 ? el('p', { class: 'wrap-sub' }, this.tt('wr.musicPeak', { h: this.hourName(peak) })) : null,
+            foundN >= 3 ? el('div', { class: 'wrap-found' }, el('small', {}, this.tt('wr.found', { n: foundN })),
               el('div', { class: 'wrap-months sm', dir: 'ltr' }, s.found.map((m, k) => el('span', { class: k === fTop ? 'top' : '', style: { '--h': `${Math.max(3, Math.round((m / fmax) * 100))}%`, '--d': `${0.3 + k * 0.05}s` } }, el('i'), el('small', {}, this.monthName(k).slice(0, this.ar ? 3 : 1))))),
-              fTop >= 0 ? el('p', { class: 'wrap-note' }, t('wr.foundTop', { m: this.monthName(fTop), n: s.found[fTop] })) : null) : null,
+              fTop >= 0 ? el('p', { class: 'wrap-note' }, this.tt('wr.foundTop', { m: this.monthName(fTop), n: s.found[fTop] })) : null) : null,
           ) });
       }
     }
     if (s.genres && s.genres.length) {
       const pics = [...new Set(s.genres.flatMap((g) => g.pics || []))];
       S.push({ theme: 'genres', scene: () => [pics.length ? this.wall(pics, { cols: 3 }) : this.floaters(['film', 'tv'], 12), this.shade('strong')], build: () => this.page(
-        this.title(t('wr.genresTitle')),
+        this.title(this.tt('wr.genresTitle')),
         el('div', { class: 'wrap-genres' }, s.genres.map((g, k) => el('span', { class: `wg wg-${k}`, style: { '--d': `${0.2 + k * 0.15}s` } }, this.ar ? (this.GENRES_AR[g.name] || g.name) : g.name))),
       ) });
     }
     if (s.roomSec >= 300) S.push({ theme: 'together',
       scene: () => [el('div', { class: 'sc-orbit' }, el('i'), el('i'), el('i')), this.floaters(['popcorn', 'heart', 'tv'], 14)],
       build: () => this.page(
-        this.kicker(t('wr.togetherTitle')), this.big(s.roomSec, 'huge'), this.sub(t('wr.togetherSub')),
-        s.rooms ? el('p', { class: 'wrap-note' }, t('wr.roomsN', { n: s.rooms })) : null,
-        s.people.length ? el('div', { class: 'wrap-people' }, el('small', {}, t('wr.with')), el('div', {}, s.people.slice(0, 3).map((p, k) => el('span', { class: 'wp', style: { '--d': `${0.5 + k * 0.12}s`, '--hue': `${Math.round(this.rnd(k + 5) * 360)}` } }, el('i', {}, (p.title || '?').slice(0, 1)), el('b', {}, p.title), el('small', {}, this.timeText(p.sec)))))) : null,
+        this.kicker(this.tt('wr.togetherTitle')), this.big(s.roomSec, 'huge'), this.sub(this.tt('wr.togetherSub')),
+        s.rooms ? el('p', { class: 'wrap-note' }, this.tt('wr.roomsN', { n: s.rooms })) : null,
+        s.people.length ? el('div', { class: 'wrap-people' }, el('small', {}, this.tt('wr.with')), el('div', {}, s.people.slice(0, 3).map((p, k) => el('span', { class: 'wp', style: { '--d': `${0.5 + k * 0.12}s`, '--hue': `${Math.round(this.rnd(k + 5) * 360)}` } }, el('i', {}, (p.title || '?').slice(0, 1)), el('b', {}, p.title), el('small', {}, this.timeText(p.sec)))))) : null,
       ) });
     if (s.activeDays >= 3 || s.busiestMonth >= 0) {
       const night = s.peakHour >= 0 && (s.peakHour >= 19 || s.peakHour < 5);
       S.push({ theme: 'rhythm', scene: () => [this.stars(night ? 34 : 14), el('div', { class: `sc-sky ${night ? 'moon' : 'sun'}` })], build: () => {
         const max = Math.max(...s.months, 1);
-        return this.page(this.title(t('wr.rhythmTitle')),
+        return this.page(this.title(this.tt('wr.rhythmTitle')),
           el('div', { class: 'wrap-months', dir: 'ltr' }, s.months.map((m, k) => el('span', { class: k === s.busiestMonth ? 'top' : '', style: { '--h': `${Math.max(3, Math.round((m / max) * 100))}%`, '--d': `${0.1 + k * 0.05}s` }, title: this.monthName(k) }, el('i'), el('small', {}, this.monthName(k).slice(0, this.ar ? 3 : 1))))),
           el('div', { class: 'wrap-facts' },
-            s.busiestMonth >= 0 ? el('div', {}, el('small', {}, t('wr.busiestMonth')), el('b', {}, this.monthName(s.busiestMonth))) : null,
-            s.streak >= 2 ? el('div', {}, el('small', {}, t('wr.streak')), el('b', {}, t('wr.streakN', { n: s.streak }))) : null,
-            s.peakHour >= 0 ? el('div', {}, el('small', {}, t('wr.peak')), el('b', {}, this.hourName(s.peakHour))) : null,
-            s.busiestDay ? el('div', {}, el('small', {}, t('wr.bigDay')), el('b', {}, `${this.dayName(s.busiestDay.day)} · ${this.timeText(s.busiestDay.sec)}`)) : null));
+            s.busiestMonth >= 0 ? el('div', {}, el('small', {}, this.tt('wr.busiestMonth')), el('b', {}, this.monthName(s.busiestMonth))) : null,
+            s.streak >= 2 ? el('div', {}, el('small', {}, this.tt('wr.streak')), el('b', {}, this.tt('wr.streakN', { n: s.streak }))) : null,
+            s.peakHour >= 0 ? el('div', {}, el('small', {}, this.tt('wr.peak')), el('b', {}, this.hourName(s.peakHour))) : null,
+            s.busiestDay ? el('div', {}, el('small', {}, this.tt('wr.bigDay')), el('b', {}, this.dayName(s.busiestDay.day)), el('small', { class: 'fs' }, this.timeText(s.busiestDay.sec))) : null));
       } });
     }
     S.push({ theme: 'persona', scene: () => [el('div', { class: 'sc-rays' }), this.stars(s.persona === 'owl' ? 30 : 16), s.persona === 'owl' ? el('div', { class: 'sc-sky moon' }) : this.floaters(['spark'], 10)], build: () => this.page(
-      this.kicker(t('wr.personaKicker')),
+      this.kicker(this.tt('wr.personaKicker')),
       el('div', { class: `wrap-persona p-${s.persona}` }, el('span', { class: 'wrap-badge' }, this.personaIcon(s.persona))),
       el('h2', { class: 'wrap-name xl' }, t(`wr.p.${s.persona}`)),
       this.sub(t(`wr.pd.${s.persona}`)),
@@ -668,13 +689,13 @@ const Wrapped = {
 
   /** The summary rows, for the last page and the picture. */
   summaryRows(s) {
-    const rows = [[t('wr.sumTime'), this.timeText(s.total)]];
-    if (s.series[0]) rows.push([t('wr.sumSeries'), s.series[0].title]);
-    if (s.movies[0]) rows.push([t('wr.sumMovie'), s.movies[0].title]);
-    if (s.songs[0]) rows.push([t('wr.sumSong'), s.songs[0].title]);
-    if (rows.length < 5 && s.ytChannels[0]) rows.push([t('wr.sumYt'), s.ytChannels[0].title]);
-    if (rows.length < 5 && s.live[0]) rows.push([t('wr.sumLive'), s.live[0].title]);
-    rows.push([t('wr.sumPersona'), t(`wr.p.${s.persona}`)]);
+    const rows = [[this.tt('wr.sumTime'), this.timeText(s.total)]];
+    if (s.series[0]) rows.push([this.tt('wr.sumSeries'), s.series[0].title]);
+    if (s.movies[0]) rows.push([this.tt('wr.sumMovie'), s.movies[0].title]);
+    if (s.songs[0]) rows.push([this.tt('wr.sumSong'), s.songs[0].title]);
+    if (rows.length < 5 && s.ytChannels[0]) rows.push([this.tt('wr.sumYt'), s.ytChannels[0].title]);
+    if (rows.length < 5 && s.live[0]) rows.push([this.tt('wr.sumLive'), s.live[0].title]);
+    rows.push([this.tt('wr.sumPersona'), t(`wr.p.${s.persona}`)]);
     return rows.slice(0, 6);
   },
 
@@ -682,21 +703,21 @@ const Wrapped = {
     const busy = (b) => { b.disabled = true; setTimeout(() => { b.disabled = false; }, 1500); };
     return this.page(
       el('div', { class: 'wrap-sum' },
-        el('div', { class: 'ws-head' }, el('span', { class: 'ws-year' }, String(s.year)), el('b', {}, t('wr.sumTitle', { y: s.year }))),
+        el('div', { class: 'ws-head' }, el('span', { class: 'ws-year' }, String(s.year)), el('b', {}, this.tt('wr.sumTitle', { y: s.year }))),
         (s.wall || []).length ? el('div', { class: 'ws-strip' }, s.wall.slice(0, 5).map((u, k) => el('span', { style: { backgroundImage: this.bgUrl(u), '--d': `${0.2 + k * 0.08}s` } }))) : null,
-        el('dl', {}, this.summaryRows(s).map(([k, v], i) => el('div', { style: { '--d': `${0.15 + i * 0.1}s` } }, el('dt', {}, k), el('dd', {}, v))))),
-      this.from === 'device' ? el('p', { class: 'wrap-note' }, t('wr.fromDevice')) : null,
-      this.estimated ? el('p', { class: 'wrap-note' }, t('wr.estNote')) : null,
+        el('dl', {}, this.summaryRows(s).map(([k, v], i) => el('div', { style: { '--d': `${0.15 + i * 0.1}s` } }, el('dt', {}, k), el('dd', { dir: 'auto' }, v))))),
+      this.from === 'device' ? el('p', { class: 'wrap-note' }, this.tt('wr.fromDevice')) : null,
+      this.estimated ? el('p', { class: 'wrap-note' }, this.tt('wr.estNote')) : null,
       el('div', { class: 'wrap-actions' },
         el('button', { class: 'btn btn-primary', type: 'button', onclick: (e) => { e.stopPropagation(); busy(e.currentTarget); this.sharePicture(s); } }, icon('i-share'), el('span', {}, t(document.documentElement.classList.contains('android') ? 'wr.share' : 'wr.save'))),
-        el('button', { class: 'btn', type: 'button', onclick: (e) => { e.stopPropagation(); this.go(0); } }, icon('i-repeat'), el('span', {}, t('wr.again'))),
-        el('button', { class: 'btn btn-ghost', type: 'button', onclick: (e) => { e.stopPropagation(); this.close(); } }, t('wr.close'))),
+        el('button', { class: 'btn', type: 'button', onclick: (e) => { e.stopPropagation(); this.go(0); } }, icon('i-repeat'), el('span', {}, this.tt('wr.again'))),
+        el('button', { class: 'btn btn-ghost', type: 'button', onclick: (e) => { e.stopPropagation(); this.close(); } }, this.tt('wr.close'))),
     );
   },
 
   emptySlide(s) {
-    return { theme: 'intro', build: () => this.page(el('div', { class: 'wrap-year-big' }, String(s.year)), this.sub(t('wr.empty', { y: s.year })),
-      el('div', { class: 'wrap-actions' }, el('button', { class: 'btn', type: 'button', onclick: (e) => { e.stopPropagation(); this.close(); } }, t('wr.close')))) };
+    return { theme: 'intro', build: () => this.page(el('div', { class: 'wrap-year-big' }, String(s.year)), this.sub(this.tt('wr.empty', { y: s.year })),
+      el('div', { class: 'wrap-actions' }, el('button', { class: 'btn', type: 'button', onclick: (e) => { e.stopPropagation(); this.close(); } }, this.tt('wr.close')))) };
   },
 
   /* ---------- The picture to share ---------- */
@@ -722,25 +743,25 @@ const Wrapped = {
     const fit = (text, w, px, max) => { let p = px; g.font = font(w, p); while (g.measureText(text).width > max && p > 26) { p -= 2; g.font = font(w, p); } return text; };
     g.fillStyle = 'rgba(255,255,255,.85)'; g.font = font(600, 46); g.fillText(rtl ? 'سهرة' : 'Sahra', X, 170);
     g.fillStyle = '#fff'; g.font = font(800, 220); g.fillText(String(s.year), X, 420);
-    g.font = font(700, 70); fit(t('wr.sumTitle', { y: s.year }), 700, 70, W - 192); g.fillText(t('wr.sumTitle', { y: s.year }), X, 530);
+    g.font = font(700, 70); fit(this.tt('wr.sumTitle', { y: s.year }), 700, 70, W - 192); g.fillText(this.tt('wr.sumTitle', { y: s.year }), X, 530);
     let yy = 700;
     for (const [k, v] of this.summaryRows(s)) {
       g.fillStyle = 'rgba(255,255,255,.62)'; g.font = font(500, 38); g.fillText(k, X, yy);
       g.fillStyle = '#fff'; fit(v, 700, 62, W - 192); g.fillText(v, X, yy + 74);
       yy += 182;
     }
-    g.fillStyle = 'rgba(255,255,255,.7)'; g.font = font(500, 36); g.fillText(t('wr.cardFoot'), X, H - 110);
+    g.fillStyle = 'rgba(255,255,255,.7)'; g.font = font(500, 36); g.fillText(this.tt('wr.cardFoot'), X, H - 110);
     return c.toDataURL('image/png');
   },
 
   async sharePicture(s) {
     let data;
-    try { data = await this.picture(s); } catch { return toast(t('wr.forgetFail')); }
+    try { data = await this.picture(s); } catch { return toast(this.tt('wr.forgetFail')); }
     const name = `Sahra-${s.year}.png`;
     try {
       if (window.sahra?.saveImage) {
         const r = await window.sahra.saveImage(data, name);
-        if (r?.ok && !r.shared) toast(t('wr.saved'));
+        if (r?.ok && !r.shared) toast(this.tt('wr.saved'));
         return;
       }
     } catch { /* fall through to a download */ }
