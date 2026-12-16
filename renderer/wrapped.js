@@ -569,7 +569,7 @@ const Wrapped = {
     }
     if (s.byCat.youtube >= 300) {
       const thumbs = s.videos.map((v) => this.img(v)).filter(Boolean);
-      const ytScene = (faint = true) => [thumbs.length ? this.wall(thumbs, { cols: 3, wide: true, faint }) : null, this.floaters(['play'], 10), this.shade(faint ? 'strong' : '')];
+      const ytScene = (faint = true) => [thumbs.length ? this.wall(thumbs, { cols: 3, wide: true, faint }) : null, this.floaters(['play'], 10), this.shade('strong')];
       const yb = by.youtube || {};
       const topMonth = yb.months && yb.months.some((x) => x > 0) ? yb.months.indexOf(Math.max(...yb.months)) : -1;
       S.push({ theme: 'youtube', id: 'yt', scene: () => ytScene(false),
