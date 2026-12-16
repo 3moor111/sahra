@@ -251,9 +251,13 @@ const Wrapped = {
   img(it) {
     if (!it) return '';
     const u = it.poster || it.img || it.art || it.pic;
-    if (u) return u;
-    if ((it.cat === 'youtube' || it.cat === 'music') && /^[\w-]{11}$/.test(it.key || '')) return `https://i.ytimg.com/vi/${it.key}/hqdefault.jpg`;
+    if (u) return this.noBars(u);
+    if ((it.cat === 'youtube' || it.cat === 'music') && /^[\w-]{11}$/.test(it.key || '')) return `https://i.ytimg.com/vi/${it.key}/mqdefault.jpg`;
     return '';
+  },
+  /** YouTube's 4:3 thumbnails carry black bars above and below the picture; its 16:9 one has none. */
+  noBars(u) {
+    return String(u).replace(/^(https?:\/\/i\d?\.ytimg\.com\/vi(?:_webp)?\/[\w-]{11}\/)(?:hq|sd)?(?:default|0)\.(?:jpg|webp)(\?.*)?$/, '$1mqdefault.jpg');
   },
   /** Warm the pictures up so each page opens with them already there. */
   preload(urls) { this._pre = urls.slice(0, 40).map((u) => { const i = new Image(); i.decoding = 'async'; i.src = u; return i; }); },
