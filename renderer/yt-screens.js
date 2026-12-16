@@ -616,7 +616,7 @@ Object.assign(YouTube, {
     if (!stage) return;
     let w = stage.querySelector('webview, sahra-webview');
     if (!w) {
-      w = el('webview', { src: this.embedUrl(s.videoId), partition: 'persist:web', httpreferrer: EMBED_REFERRER, allowpopups: true });
+      w = el('webview', { src: this.embedUrl(s.videoId), partition: 'persist:web', httpreferrer: EMBED_REFERRER, useragent: navigator.userAgent, allowpopups: true }); // YouTube's player with Electron's real user agent (main.js YT_EMBED_PAGE)
       w.addEventListener('ipc-message', (e) => { if (e.channel === 'wt-swipe') this.stepShort((e.args[0] || {}).dir > 0 ? 1 : -1); });
       stage.replaceChildren(w);
     } else {

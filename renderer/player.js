@@ -237,7 +237,7 @@ class WebAdapter {
     // YouTube's embedded player needs a site to be on (as for Music); if a video may not be embedded,
     // the YouTube watch page opens instead.
     this.embed = /youtube\.com\/embed\//.test(url);
-    const w = (this.view = el('webview', { src: url, allowpopups: true, partition: 'persist:web', httpreferrer: this.embed ? EMBED_REFERRER : undefined }));
+    const w = (this.view = el('webview', { src: url, allowpopups: true, partition: 'persist:web', httpreferrer: this.embed ? EMBED_REFERRER : undefined, useragent: this.embed ? navigator.userAgent : undefined }));
     stage.append(w);
     if (this.embed) this.watchdog = setTimeout(() => {
       if (this.attached || !this.view.isConnected) return;
@@ -714,7 +714,7 @@ class WebviewEngine {
     this.wantPlay = true;
     const q = new URLSearchParams({ autoplay: '1', playsinline: '1', rel: '0', modestbranding: '1', enablejsapi: '1', origin: EMBED_REFERRER.replace(/\/$/, '') });
     // The embed needs to know which site it is on; a desktop app has none, so name Sahra's own page.
-    this.view = el('webview', { class: 'np-web', partition: 'persist:web', src: `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${q}`, httpreferrer: EMBED_REFERRER });
+    this.view = el('webview', { class: 'np-web', partition: 'persist:web', src: `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${q}`, httpreferrer: EMBED_REFERRER, useragent: navigator.userAgent });
     host.append(this.view);
     this.view.addEventListener('dom-ready', () => (this.ready = true));
     this.view.addEventListener('ipc-message', (e) => {

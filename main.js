@@ -164,6 +164,7 @@ function createWindow() {
 // Streaming platforms and sign-in pages keep the Chrome one.
 const CF_CHECK_FRAME = /^https:\/\/challenges\.cloudflare\.com\/cdn-cgi\/challenge-platform\//;
 const NEEDS_CHROME_UA = /(^|\.)(google\.[a-z.]+|youtube\.com|youtube-nocookie\.com|googlevideo\.com|live\.com|microsoftonline\.com|microsoft\.com)$/;
+const YT_EMBED_PAGE = /^https:\/\/(www\.)?youtube(-nocookie)?\.com\/embed\//;
 const needsChromeUA = (host) => !!STREAM_SITES[siteOf(host)] || NEEDS_CHROME_UA.test(host);
 function honestForChecks(wc) {
   let committed = ''; // the user agent the page on screen was loaded with
@@ -171,6 +172,10 @@ function honestForChecks(wc) {
   wc.on('did-start-navigation', (d) => {
     // Back to Chrome's user agent before a streaming platform or a sign-in page in the same view.
     if (!d.isMainFrame || d.isSameDocument) return;
+    // YouTube's embedded player keeps Electron's real user agent (the webview is made with it). Under the
+    // Chrome one, YouTube's own check sees a "Chrome" without Chrome's parts and stops serving the video after
+    // about a minute (a black picture, no sound).
+    if (YT_EMBED_PAGE.test(d.url)) { if (wc.getUserAgent() !== app.userAgentFallback) wc.setUserAgent(app.userAgentFallback); return; }
     if (needsChromeUA(hostOf(d.url)) && wc.getUserAgent() !== chromeUA()) wc.setUserAgent(chromeUA());
   });
   wc.on('did-navigate', () => { committed = wc.getUserAgent(); });
