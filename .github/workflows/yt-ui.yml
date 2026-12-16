@@ -1,0 +1,33 @@
+name: YouTube check (temporary)
+on:
+  push:
+    branches: ['claude/sahra-youtube-more']
+jobs:
+  ytui:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        which: [new, before-fix]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the app from before the fix
+        if: matrix.which == 'before-fix'
+        run: |
+          git fetch --depth 5 origin ${{ github.ref }}
+          git checkout c138474 -- main.js webview-preload.js renderer/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check
+        env:
+          YT_PLAY_ONLY: ${{ matrix.which == 'before-fix' && '1' || '' }}
+        run: |
+          node node_modules/electron/install.js
+          sudo chown root node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+          timeout 600 xvfb-run -a -s "-screen 0 1400x900x24" node node_modules/electron/cli.js .github/ui-check/yt-ui.js > /dev/null 2>&1 || echo "exit $?"
+          grep -v '^IMG' yt-out.txt | cut -c1-600
+          grep '^IMG' yt-out.txt > /dev/null && echo "images: $(grep -c '^IMG' yt-out.txt)"
+          grep '^IMG' yt-out.txt | cut -c1-3100 || true

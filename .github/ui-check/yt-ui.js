@@ -1,0 +1,71 @@
+// Temporary (removed before merge): YouTube in the real Sahra app on GitHub's machines.
+// 1. Plays a video for about two minutes and notes where it is every 10 seconds (the "stops after a minute" bug).
+// 2. The comments card and drawer, beside the video and as a bottom sheet on a phone-sized window.
+// Run: xvfb-run electron .github/ui-check/yt-ui.js
+const fs = require('fs');
+const { app, BrowserWindow } = require('electron');
+const out = (line) => { try { fs.appendFileSync('yt-out.txt', line + '\n'); } catch {} };
+const log = (...a) => out(['YT', ...a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))].join(' '));
+process.on('uncaughtException', (e) => log('crash', String(e.stack || e)));
+app.on('web-contents-created', (_e, wc) => wc.on('console-message', (...args) => {
+  const d = args[0] && args[0].message !== undefined ? args[0] : { message: args[2], level: args[1] };
+  if (/error|uncaught/i.test(String(d.message)) || String(d.level) === '3' || d.level === 'error') log('console', String(d.message).slice(0, 200));
+}));
+require('../../main.js');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let W;
+const shot = async (name) => {
+  try {
+    const cap = await W.webContents.capturePage();
+    const img = cap.resize({ width: Math.min(900, cap.getSize().width) }).toJPEG(55).toString('base64');
+    for (let i = 0; i < img.length; i += 3000) out(`IMG yt-${name} ${String(i / 3000).padStart(4, '0')} ${img.slice(i, i + 3000)}`);
+  } catch (e) { log('shot failed', name, String(e)); }
+};
+const js = (code) => W.webContents.executeJavaScript(code).catch((e) => 'ERR ' + String(e && e.message || e));
+const step = async (name, code, wait = 0) => { const r = await js(code); log(name, r); if (wait) await sleep(wait); return r; };
+const VID = process.env.YT_VIDEO || 'mSTM7V5xUVE';
+const STATE = `(async () => { const w = document.querySelector('#s-player webview'); if (!w) return 'no webview'; try { return JSON.stringify(await w.executeJavaScript("(() => { const p = document.getElementById('movie_player'); const v = document.querySelector('video'); const e = document.querySelector('.ytp-error, .ytp-error-content-wrap'); return { url: location.href.slice(0, 60), t: v ? Math.round(v.currentTime) : null, dur: v ? Math.round(v.duration) : null, paused: v ? v.paused : null, rs: v ? v.readyState : null, ad: !!(p && p.classList.contains('ad-showing')), state: p && p.getPlayerState ? p.getPlayerState() : null, err: e ? e.innerText.replace(/\\\\s+/g, ' ').slice(0, 160) : '' }; })()")); } catch (e) { return 'ERR ' + e.message; } })()`;
+
+app.whenReady().then(async () => {
+  for (let i = 0; i < 60 && !(W = BrowserWindow.getAllWindows()[0]); i++) await sleep(500);
+  if (!W) { log('no window'); return app.exit(1); }
+  W.setMinimumSize(320, 480); W.setSize(1400, 900);
+  if (W.webContents.isLoading()) await new Promise((r) => W.webContents.once('did-finish-load', r));
+  await sleep(6000);
+  await step('setup', `(() => { settings.set({ lang: 'ar', name: 'Omar' }); applyI18n(); return typeof YTWatch + ' ' + typeof YouTube; })()`, 1000);
+  await step('play', `(() => { YouTube.play({ videoId: '${VID}', title: 'test', thumb: '' }); return Player.kind; })()`, 4000);
+  // Muted so nothing needs a sound card; autoplay then always starts.
+  await step('mute', `(async () => { const w = document.querySelector('#s-player webview'); for (let k = 0; k < 40 && !w.getWebContentsId; k++) await new Promise((r) => setTimeout(r, 250)); try { w.setAudioMuted(true); } catch (e) {} return 'ok'; })()`);
+  for (let s = 0; s <= 130; s += 10) {
+    log('at', s, await js(STATE));
+    if (s === 20) await shot('watch-20s');
+    if (s === 80) await shot('watch-80s');
+    if (s === 20) await js(`(async () => { const w = document.querySelector('#s-player webview'); try { await w.executeJavaScript("(() => { const v = document.querySelector('video'); if (v && v.paused) v.play(); })()"); } catch (e) {} })()`);
+    await sleep(10000);
+  }
+  await shot('watch-130s');
+  if (process.env.YT_PLAY_ONLY) { log('done'); return app.exit(0); }
+
+  // Comments: card, drawer, replies, then a phone-sized window.
+  await step('card', `(async () => { for (let k = 0; k < 40 && !YTWatch.cm; k++) await new Promise((r) => setTimeout(r, 500)); const c = document.querySelector('#ytWatch .ytw-c-card'); if (c) c.scrollIntoView({ block: 'center' }); return JSON.stringify({ items: YTWatch.cm && YTWatch.cm.items.length, count: YTWatch.cm && YTWatch.cm.count, card: c ? c.innerText.replace(/\\s+/g, ' ').slice(0, 160) : null }); })()`, 800);
+  await shot('card');
+  await step('drawer', `(async () => { YTWatch.openDrawer(); await new Promise((r) => setTimeout(r, 1200)); const d = document.querySelector('.ytw-drawer'); return JSON.stringify({ side: d && d.classList.contains('side'), rect: d && d.getBoundingClientRect().toJSON(), n: document.querySelectorAll('.ytw-drawer .ytw-cm').length, folded: document.querySelectorAll('.ytw-drawer .fold').length }); })()`);
+  await shot('drawer');
+  await step('scroll more', `(async () => { const s = document.querySelector('.ytw-dr-scroll'); s.scrollTop = s.scrollHeight; await new Promise((r) => setTimeout(r, 3000)); return document.querySelectorAll('.ytw-drawer .ytw-cm').length; })()`);
+  await step('replies', `(async () => { const b = document.querySelector('.ytw-drawer .ytw-rep-btn'); if (!b) return 'no replies button'; b.click(); await new Promise((r) => setTimeout(r, 2500)); return document.querySelectorAll('.ytw-dr-replies .ytw-cm').length; })()`);
+  await shot('replies');
+  await step('back', `(async () => { document.querySelector('.ytw-dr-back').click(); await new Promise((r) => setTimeout(r, 600)); return document.querySelectorAll('.ytw-drawer .ytw-cm').length; })()`);
+  await step('read more', `(async () => { const b = document.querySelector('.ytw-drawer .ytw-cm-more'); if (!b) return 'none long'; b.click(); await new Promise((r) => setTimeout(r, 300)); return b.textContent; })()`);
+  await step('close', `(async () => { document.querySelector('.ytw-dr-x:not(.ytw-dr-back)').click(); await new Promise((r) => setTimeout(r, 500)); return !!document.querySelector('.ytw-drawer'); })()`);
+  W.setSize(420, 860); await sleep(1200);
+  await step('phone drawer', `(async () => { YTWatch.openDrawer(); await new Promise((r) => setTimeout(r, 1200)); const d = document.querySelector('.ytw-drawer'); return JSON.stringify({ side: d && d.classList.contains('side'), rect: d && d.getBoundingClientRect().toJSON() }); })()`);
+  await shot('phone-drawer');
+  await js(`YTWatch.closeDrawer(true)`);
+  await step('english', `(async () => { settings.set({ lang: 'en' }); applyI18n(); return 'ok'; })()`);
+  W.setSize(1400, 900); await sleep(1000);
+  await step('en drawer', `(async () => { YTWatch.render && YTWatch.render(); await new Promise((r) => setTimeout(r, 800)); YTWatch.openDrawer(); await new Promise((r) => setTimeout(r, 1500)); return document.querySelectorAll('.ytw-drawer .ytw-cm').length; })()`);
+  await shot('en-drawer');
+  log('done');
+  app.exit(0);
+});
