@@ -815,7 +815,7 @@ class AudioEngine {
     a.crossOrigin = 'anonymous';
     a.style.display = 'none';
     host.append(a);
-    a.addEventListener('timeupdate', () => { if (a === this.activeEl()) this.emit('state', this.readState(a)); });
+    a.addEventListener('timeupdate', () => { if (a === this.activeEl()) this.emit('state', this.readState(a)); if (a === this.cur) this.armNext(); });
     a.addEventListener('play', () => this.onMediaEvent(a, 'play'));
     a.addEventListener('pause', () => this.onMediaEvent(a, 'pause'));
     a.addEventListener('seeked', () => this.onMediaEvent(a, 'seek'));
@@ -938,8 +938,10 @@ class AudioEngine {
 
   setXfade(sec) { this.xfade = Math.max(0, Math.min(5, Number(sec) || 0)); }
 
-  async load(videoId) {
+  /** at: where to start (seconds), for a song whose address ran out mid-song and is asked again. */
+  async load(videoId, at = 0) {
     this.videoId = videoId;
+    if (at > 1) this.pending = { ...this.pending, time: at, paused: false };
     this.failed = false;
     this.triedHls = false;
     this.loaded = false;
@@ -995,9 +997,19 @@ class AudioEngine {
       const stream = await AudioStreams.get(song.videoId);
       if (!this.idle.isConnected || this.idle.src || this.nextStream) return; // song already changed
       this.nextStream = { song, ...stream };
-      this.idle.src = stream.url;
-      this.idle.load();
+      this.armNext();
     } catch { /* on-demand fetch at next() covers it */ }
+  }
+
+  /** The next song starts loading only near the end of this one. Loaded at the start and left waiting for
+   * minutes, YouTube cut it off a second after it began: it went quiet and started over. */
+  armNext() {
+    const n = this.nextStream, a = this.cur;
+    if (!n || this.xfading || this.idle.getAttribute('src')) return;
+    const left = Number.isFinite(a.duration) && a.duration > 0 ? a.duration - (a.currentTime || 0) : Infinity;
+    if (left > 45) return;
+    this.idle.src = n.url;
+    this.idle.load();
   }
 
   onEnded() {
@@ -1016,6 +1028,7 @@ class AudioEngine {
     if (!next) return false;
     this.nextStream = null;
     const oldEl = this.cur, newEl = this.idle;
+    if (!newEl.getAttribute('src')) { newEl.src = next.url; newEl.load(); } // a jump to the very end: load it now
     this.applyLoudness(next.loudnessDb);
     this.videoId = next.song.videoId;
     this.loaded = true;
@@ -1069,6 +1082,7 @@ class AudioEngine {
     if (a !== this.activeEl() || this.failed) return;
     // A refused stream (403) or a cut-off progressive URL: try the HLS audio
     // playlist first (hls.js is already bundled for IPTV), then give up.
+    const at = a.currentTime || 0; // the song goes on from here, not from its start
     if (this.stream?.hlsUrl && !this.triedHls && window.Hls && Hls.isSupported()) {
       this.triedHls = true;
       const hls = new Hls();
@@ -1076,21 +1090,22 @@ class AudioEngine {
       this.hlsEl = a;
       hls.loadSource(this.stream.hlsUrl);
       hls.attachMedia(a);
-      hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) this.fail(); });
-      hls.on(Hls.Events.MANIFEST_PARSED, () => this.playEl(a));
+      hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) this.fail(a.currentTime || at); });
+      hls.on(Hls.Events.MANIFEST_PARSED, () => { if (at > 1) { this.suppressUntil = Date.now() + 1500; try { a.currentTime = at; } catch {} } this.playEl(a); });
       return;
     }
-    this.fail();
+    this.fail(at);
   }
 
   /** The stream cannot play: hand back to the embed player for this song. */
-  fail() {
+  fail(at = 0) {
     if (this.failed) return;
-    // A kept address may have run out: ask YouTube once more before giving up on sound-only.
+    // A kept address may have run out: ask YouTube once more before giving up on sound-only, and go on
+    // from the same second.
     if (this.stream && this.retriedFor !== this.videoId) {
       this.retriedFor = this.videoId;
       AudioStreams.drop(this.videoId);
-      return this.load(this.videoId);
+      return this.load(this.videoId, at);
     }
     this.failed = true;
     clearTimeout(this.watchdog);

@@ -33,7 +33,7 @@ function fakeYouTube(channel = 'UC1') {
     createPlaylist: async (title) => { call('createPlaylist', title); const id = 'PL' + ++n; yt.lists.set(id, { title, items: [] }); return id; },
     renamePlaylist: async (id, title) => { call('renamePlaylist', id, title); yt.lists.get(id).title = title; },
     deletePlaylist: async (id) => { call('deletePlaylist', id); if (!yt.lists.delete(id)) throw new Error('[gone] no'); },
-    insert: async (id, videoId) => { call('insert', id, videoId); const item = 'IT' + ++n; yt.lists.get(id).items.push({ item, videoId }); return item; },
+    insert: async (id, videoId, position) => { call('insert', id, videoId); const item = 'IT' + ++n; const items = yt.lists.get(id).items; if (Number.isInteger(position)) items.splice(position, 0, { item, videoId }); else items.push({ item, videoId }); return item; },
     deleteItem: async (item) => { call('deleteItem', item); for (const p of yt.lists.values()) p.items = p.items.filter((x) => x.item !== item); },
     moveItem: async (item, id, videoId, pos) => { call('moveItem', item, id, videoId, pos); const p = yt.lists.get(id); const i = p.items.findIndex((x) => x.item === item); const [x] = p.items.splice(i, 1); p.items.splice(pos, 0, x); },
   };
@@ -116,13 +116,13 @@ test('playlist changes in Sahra are made on YouTube: add, remove, move, rename, 
   assert.deepEqual(yt.lists.get(id).items.map((x) => x.videoId), ['a', 'b', 'c']);
   store.addToPlaylist(p.id, [song('d')]); sync.pushPlaylist(p.id);
   await sync.flush();
-  assert.deepEqual(yt.lists.get(id).items.map((x) => x.videoId), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(yt.lists.get(id).items.map((x) => x.videoId), ['d', 'a', 'b', 'c']);
   const gone = store.removeFromPlaylist(p.id, 1); sync.removedSong(gone);
   await sync.flush();
-  assert.deepEqual(yt.lists.get(id).items.map((x) => x.videoId), ['a', 'c', 'd']);
-  store.moveInPlaylist(p.id, 2, 0); sync.moved(p.id, 'd');
+  assert.deepEqual(yt.lists.get(id).items.map((x) => x.videoId), ['d', 'b', 'c']);
+  store.moveInPlaylist(p.id, 2, 0); sync.moved(p.id, 'c');
   await sync.flush();
-  assert.deepEqual(yt.lists.get(id).items.map((x) => x.videoId), ['d', 'a', 'c']);
+  assert.deepEqual(yt.lists.get(id).items.map((x) => x.videoId), ['c', 'd', 'b']);
   store.renamePlaylist(p.id, 'Late night'); sync.renamed(p.id);
   await sync.flush();
   assert.equal(yt.lists.get(id).title, 'Late night');

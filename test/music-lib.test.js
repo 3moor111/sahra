@@ -34,10 +34,13 @@ test('playlists: create, add (no doubles), move, remove, rename, delete', () => 
   const p = store.createPlaylist('  Gym  ', [song('a')]);
   assert.equal(p.name, 'Gym');
   assert.equal(store.addToPlaylist(p.id, [song('a'), song('b'), song('c')]), 2);
-  assert.deepEqual(store.playlist(p.id).songs.map((s) => s.videoId), ['a', 'b', 'c']);
-  store.moveInPlaylist(p.id, 2, 0);
-  assert.deepEqual(store.playlist(p.id).songs.map((s) => s.videoId), ['c', 'a', 'b']);
-  assert.equal(store.removeFromPlaylist(p.id, 1).videoId, 'a');
+  // New songs go on top, newest first, in the order they were added together.
+  assert.deepEqual(store.playlist(p.id).songs.map((s) => s.videoId), ['b', 'c', 'a']);
+  store.addToPlaylist(p.id, [song('d')]);
+  assert.deepEqual(store.playlist(p.id).songs.map((s) => s.videoId), ['d', 'b', 'c', 'a']);
+  store.moveInPlaylist(p.id, 3, 0);
+  assert.deepEqual(store.playlist(p.id).songs.map((s) => s.videoId), ['a', 'd', 'b', 'c']);
+  assert.equal(store.removeFromPlaylist(p.id, 1).videoId, 'd');
   store.renamePlaylist(p.id, 'Run');
   assert.equal(store.playlist(p.id).name, 'Run');
   assert.equal(store.createPlaylist('   '), null);

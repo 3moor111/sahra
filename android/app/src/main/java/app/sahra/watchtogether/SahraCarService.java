@@ -107,7 +107,7 @@ public class SahraCarService extends MediaBrowserServiceCompat {
             case "liked": {
                 JSONArray songs = l.optJSONArray("liked");
                 if (songs != null && songs.length() > 1)
-                    out.add(item("liked|shuffle", label(this, "shuffleAll", "Shuffle all"), songs.length() + " " + label(this, "songs", "songs"), null, false, null, R.drawable.ic_car_shuffle_on));
+                    out.add(item("liked|shuffle", label(this, "shuffleAll", "Shuffle all"), songs.length() + " " + label(this, "songs", "songs"), null, false, null, R.drawable.ic_car_shuffle));
                 for (int i = 0; songs != null && i < songs.length(); i++) out.add(song("liked|" + i, songs.optJSONObject(i), null));
                 break;
             }
@@ -133,7 +133,7 @@ public class SahraCarService extends MediaBrowserServiceCompat {
                     JSONObject pl = playlist(l, parent);
                     JSONArray songs = pl != null ? pl.optJSONArray("songs") : null;
                     if (songs != null && songs.length() > 1)
-                        out.add(item(parent + "|shuffle", label(this, "shuffleAll", "Shuffle all"), songs.length() + " " + label(this, "songs", "songs"), null, false, null, R.drawable.ic_car_shuffle_on));
+                        out.add(item(parent + "|shuffle", label(this, "shuffleAll", "Shuffle all"), songs.length() + " " + label(this, "songs", "songs"), null, false, null, R.drawable.ic_car_shuffle));
                     for (int i = 0; songs != null && i < songs.length(); i++) out.add(song(parent + "|" + i, songs.optJSONObject(i), null));
                 }
         }

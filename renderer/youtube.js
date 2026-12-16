@@ -234,7 +234,7 @@ const YouTube = {
         await self.edit('PUT', 'playlists', { part: 'snippet' }, { id, snippet: { title: String(title).slice(0, 150), description: sn.description || '' } });
       },
       deletePlaylist: (id) => self.edit('DELETE', 'playlists', { id }),
-      insert: async (playlistId, videoId) => (await self.edit('POST', 'playlistItems', { part: 'snippet' }, { snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId } } })).id,
+      insert: async (playlistId, videoId, position) => (await self.edit('POST', 'playlistItems', { part: 'snippet' }, { snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId }, ...(Number.isInteger(position) && position >= 0 ? { position } : {}) } })).id,
       deleteItem: (id) => self.edit('DELETE', 'playlistItems', { id }),
       moveItem: (id, playlistId, videoId, position) => self.edit('PUT', 'playlistItems', { part: 'snippet' }, { id, snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId }, position } }),
     };
