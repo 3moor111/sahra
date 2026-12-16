@@ -66,6 +66,7 @@ app.whenReady().then(async () => {
     W.setSize(1400, 900); await sleep(800);
     await step('close', `(async () => { document.querySelectorAll('#ytMiniBar .ytw-mini-btn')[2].click(); await new Promise((r) => setTimeout(r, 1000)); return ${MINI}; })()`);
     await shot('closed');
+    await step('banner video', `(async () => { App.go('menu'); for (let k = 0; k < 40 && !(App.picks || []).some((x) => x.id === 'video'); k++) await new Promise((r) => setTimeout(r, 500)); const sl = (App.picks || []).find((x) => x.id === 'video'); if (!sl) return 'no video slide: ' + (App.picks || []).map((x) => x.id).join(','); const a = sl.title; sl.changedAt = 0; sl.rotate && sl.rotate(); const b = sl.title; sl.changedAt = 0; sl.rotate && sl.rotate(); return JSON.stringify({ a, b, c: sl.title, turn: localStorage.getItem('sahra.trendTurn.video') }); })()`);
     log('done');
     return app.exit(0);
   }
