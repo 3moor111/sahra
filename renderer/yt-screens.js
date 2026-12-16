@@ -165,6 +165,7 @@ Object.assign(YouTube, {
     const [because, live, music, news, sports] = more;
     const out = [cw, subs, because, shorts, ...(live || []), ...(music || []), ...(news || []), ...(sports || [])];
     if (!this.status.signedIn && this.ready) out.splice(1, 0, this.signInNote());
+    else out.splice(1, 0, this.webSignInNote());
     return out;
   },
   /** The suggestions on YouTube's home. Signed in to youtube.com inside Sahra, YouTube's own home for that

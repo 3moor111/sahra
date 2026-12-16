@@ -39,6 +39,12 @@ app.whenReady().then(async () => {
   await shot('home');
   await step('home scroll', `(async () => { const b = document.querySelector('#ytBody'); b.scrollTop = 900; await new Promise((r) => setTimeout(r, 1500)); return b.querySelectorAll('.yt-card').length; })()`);
   await shot('home-2');
+  // Someone who watched a few videos in Sahra: the suggestions grid made from them.
+  await step('home with history', `(async () => { Account.history = ['mSTM7V5xUVE', 'j02OZRjf2d8', 'QOCaacO8wus'].map((id, i) => ({ title: 'v' + i, source: { yt: id, kind: 'web' }, position: 30, duration: 600, at: Date.now() - i * 1000 })); YouTube.cache.delete('w:home'); YouTube.show({ view: 'home' }, { root: true }); for (let k = 0; k < 60 && !document.querySelector('#ytBody .row-head h3'); k++) await new Promise((r) => setTimeout(r, 500)); await new Promise((r) => setTimeout(r, 1500)); document.querySelector('#ytBody').scrollTop = 0; const fy = await YouTube.forYou(); return JSON.stringify({ personal: fy.personal, n: fy.list.length, first: fy.list.slice(0, 4).map((v) => v.title), heads: [...document.querySelectorAll('#ytBody .row-head h3')].map((h) => h.textContent).slice(0, 6) }); })()`, 1500);
+  await shot('home-mix');
+  await step('mix scroll', `(async () => { const b = document.querySelector('#ytBody'); b.scrollTop = 1400; await new Promise((r) => setTimeout(r, 1200)); return b.querySelectorAll('.yt-card').length; })()`);
+  await shot('home-mix-2');
+  await step('subs (signed out here)', `(async () => { YouTube.show({ view: 'subs' }, { root: true }); await new Promise((r) => setTimeout(r, 1500)); return document.querySelector('#ytBody').innerText.replace(/\\s+/g, ' ').slice(0, 160); })()`);
   await step('play', `(() => { YouTube.play({ videoId: '${VID}', title: 'test', thumb: '' }); return Player.kind; })()`, 4000);
   // Muted so nothing needs a sound card; autoplay then always starts.
   await step('mute', `(async () => { const w = document.querySelector('#s-player webview'); for (let k = 0; k < 40 && !w.getWebContentsId; k++) await new Promise((r) => setTimeout(r, 250)); try { w.setAudioMuted(true); } catch (e) {} return 'ok'; })()`);
