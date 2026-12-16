@@ -20,13 +20,27 @@ else if (!app.isPackaged) app.setPath('userData', app.getPath('userData') + ' De
 if (!app.requestSingleInstanceLock()) {
   app.exit(0);
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_e, argv) => {
+    const link = roomLinkIn(argv);
+    if (link) sendRoomLink(link);
     if (!win || win.isDestroyed()) return;
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();
   });
 }
+
+// ---------- Room links: sahra://room/<CODE> opens Sahra and joins the room ----------
+// The browser page for https://<server>/r/<CODE> offers "Open in the Sahra app", which opens this link.
+function roomLinkIn(argv) { return (argv || []).find((a) => /^sahra:\/\/room\//i.test(String(a))) || null; }
+let pendingRoomLink = roomLinkIn(process.argv); // Windows passes it on the command line when Sahra starts from it
+function sendRoomLink(link) {
+  pendingRoomLink = link;
+  if (win && !win.isDestroyed() && !win.webContents.isLoading()) { win.webContents.send('room:link', link); pendingRoomLink = null; }
+}
+app.on('open-url', (e, url) => { if (/^sahra:\/\/room\//i.test(url)) { e.preventDefault(); sendRoomLink(url); } }); // macOS
+if (app.isPackaged) app.setAsDefaultProtocolClient('sahra');
+else if (process.defaultApp && process.argv[1]) app.setAsDefaultProtocolClient('sahra', process.execPath, [path.resolve(process.argv[1])]);
 
 const WEB_PARTITION = 'persist:web'; // YouTube / Netflix / websites keep their own logins here
 const ACCOUNTS_FILE = () => path.join(app.getPath('userData'), 'accounts.json');
@@ -95,6 +109,7 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.on('did-finish-load', () => { if (pendingRoomLink) setTimeout(() => sendRoomLink(pendingRoomLink), 500); });
   // Become fullscreen only once the window is showing and focused: a window that goes fullscreen
   // while another app has focus leaves the Windows taskbar drawn on top of it.
   win.once('ready-to-show', () => { win.show(); win.focus(); win.setFullScreen(true); });

@@ -96,6 +96,14 @@
         "repo": "sahra",
         "releaseType": "release"
       }
+    ],
+    "protocols": [
+      {
+        "name": "Sahra room",
+        "schemes": [
+          "sahra"
+        ]
+      }
     ]
   },
   "dependencies": {

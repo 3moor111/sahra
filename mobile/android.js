@@ -68,7 +68,17 @@
 
   // ---------- Google sign-in: the person's browser, then back to Sahra through a link ----------
   let authWait = null;
+  // A room link (sahra://room/CODE or https://<room server>/r/CODE) that opened Sahra: join that room.
+  let lastRoomLink = '';
+  function roomLink(url) {
+    if (!url || url === lastRoomLink || !/^(sahra:\/\/room\/|https:\/\/[^/]+\/r\/)/i.test(url)) return false;
+    lastRoomLink = url;
+    const go = () => (typeof App !== 'undefined' && App.openRoomLink ? App.openRoomLink(url) : setTimeout(go, 500)); // App: app.js, a script of the same page
+    go();
+    return true;
+  }
   function onAppUrl({ url }) {
+    if (roomLink(url)) return;
     if (!url || !url.startsWith(AUTH_REDIRECT) || !authWait) return;
     const u = new URL(url.replace(/^[^:]+:\/\//, 'https://x/'));
     const code = u.searchParams.get('code'), err = u.searchParams.get('error_description') || u.searchParams.get('error');
@@ -549,6 +559,7 @@
       else if (s.state === 'error') setUpd({ state: 'error', error: s.error });
     });
     p.App?.addListener('appUrlOpen', onAppUrl);
+    p.App?.getLaunchUrl?.().then((r) => roomLink(r?.url)).catch(() => {}); // Sahra was started by a room link
     p.App?.addListener('resume', () => { if (ytWake) ytWake(); });
     // Back (phone gesture or the remote's Back): the same as Escape in the desktop app; on the start screen, leave.
     p.App?.addListener('backButton', async () => {

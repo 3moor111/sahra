@@ -2521,23 +2521,63 @@ const App = {
   },
 
   // ---------- Rooms ----------
-  async joinRoom(code) {
+  async joinRoom(code, password = '') {
     RoomUI.error('');
+    code = String(code || '').trim().toUpperCase();
+    if (Room.inRoom && Room.code === code) return this.toggleDrawer(true); // the link of the room we are in
     if (Room.inRoom) Room.leave();
     try {
-      await Room.join(code);
+      await Room.join(code, password);
       $('#togetherToggle').checked = true;
       settings.set({ together: true });
       this.toggleDrawer(true);
     } catch (e) {
+      // A password room: ask for it here (again, after a wrong one) and try once more with it.
+      if (e.code === 'password' || e.code === 'wrong-password') {
+        if (e.code === 'wrong-password') toast(t('room.wrongPassword'));
+        const pw = await this.askRoomPassword(code);
+        if (pw) return this.joinRoom(code, pw);
+        return;
+      }
       const msg = e.message === 'Room not found' ? t('room.notFound') : e.message; // older room.js gave the raw text
       RoomUI.error(msg); toast(msg);
     }
   },
+  askRoomPassword(code) {
+    return new Promise((resolve) => {
+      const input = el('input', { class: 'input', maxlength: '32', autocomplete: 'off', spellcheck: 'false' });
+      const done = (v) => { box.remove(); resolve(v); };
+      const box = el('div', { class: 'yt-modal room-pw-modal' }, el('form', { class: 'yt-modal-card glass', onsubmit: (e) => { e.preventDefault(); done(input.value.trim()); } },
+        el('h3', {}, t('room.pwAsk', { code })), input,
+        el('div', { class: 'yt-modal-actions' }, el('button', { class: 'btn btn-ghost', type: 'button', onclick: () => done('') }, t('common.cancel')), el('button', { class: 'btn btn-primary', type: 'submit' }, t('room.pwAskBtn')))));
+      document.body.append(box);
+      input.focus();
+    });
+  },
+  /** A room link opened from outside (sahra://room/CODE, https://<server>/r/CODE): join once signed in. */
+  openRoomLink(url) {
+    const r = Room.parseLink(url);
+    if (!r) return;
+    const go = () => { toast(t('room.linkJoining', { code: r.code }), 2500); this.joinRoom(r.code, r.password); };
+    if (Account.me && this.screen && this.screen !== 'auth') return go();
+    clearInterval(this.linkWait);
+    let tries = 0; // still starting or signing in: wait for it (up to 10 minutes)
+    this.linkWait = setInterval(() => { if (Account.me && this.screen && this.screen !== 'auth') { clearInterval(this.linkWait); go(); } else if (++tries > 600) clearInterval(this.linkWait); }, 1000);
+  },
 
   bindTogether() {
     $('#btnCreate').addEventListener('click', async () => { $('#btnCreate').disabled = true; if (await this.ensureRoom()) { $('#togetherToggle').checked = true; settings.set({ together: true }); this.go('menu'); } $('#btnCreate').disabled = false; });
-    $('#joinForm').addEventListener('submit', (e) => { e.preventDefault(); const c = $('#joinCode').value.trim(); if (c.length < 4) return RoomUI.error(t('room.enterCode')); this.joinRoom(c); });
+    $('#joinForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const c = $('#joinCode').value.trim();
+      if (c.length < 4) return RoomUI.error(t('room.enterCode'));
+      const r = Room.parseLink(c); // a code, or a whole invite link pasted in
+      if (!r) return RoomUI.error(t('room.badLink'));
+      this.joinRoom(r.code, r.password);
+    });
+    $('#pwRow').addEventListener('submit', (e) => { e.preventDefault(); if (!Room.isHost) return; Room.setPassword($('#roomPw').value); $('#roomPw').blur(); });
+    // Links opened from outside: the desktop app gets them from the system (main.js), the phone app from android.js.
+    window.sahra?.onRoomLink?.((url) => this.openRoomLink(url));
     $('#btnLeave').addEventListener('click', () => { Room.leave(); $('#chatLog').innerHTML = ''; });
     $('#copyCode').addEventListener('click', () => navigator.clipboard.writeText(Room.code).then(() => toast(t('room.codeCopied')), () => toast(t('room.code') + ': ' + Room.code)));
     // A link friends open in any browser (WhatsApp, phone or PC) to join with no install; the room server serves the page.

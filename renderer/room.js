@@ -40,7 +40,7 @@ const Room = {
 
   /** The server's refusal in the person's language (older servers send only an English message). */
   errorText(msg) {
-    const key = { 'not-found': 'room.notFound', locked: 'room.locked', full: 'room.full', rate: 'room.rate', kicked: 'room.kickedErr', busy: 'room.busy' }[msg.code];
+    const key = { 'not-found': 'room.notFound', password: 'room.needPassword', 'wrong-password': 'room.wrongPassword', locked: 'room.locked', full: 'room.full', rate: 'room.rate', kicked: 'room.kickedErr', busy: 'room.busy' }[msg.code];
     if (key) return t(key);
     return msg.message === 'Room not found' ? t('room.notFound') : msg.message || t('room.noAnswer');
   },
@@ -56,8 +56,19 @@ const Room = {
   get inviteLink() {
     if (!this.code || !this.has('web')) return null;
     const base = String(settings.get().server || '').trim().replace(/^ws(s?):\/\//i, 'http$1://').replace(/\/+$/, '');
-    return /^https?:\/\/[^/]+$/i.test(base) ? `${base}/r/${this.code}` : null;
+    // The password rides after # so it opens the room straight away; the part after # never reaches a server.
+    return /^https?:\/\/[^/]+$/i.test(base) ? `${base}/r/${this.code}` + (this.password ? '#p=' + encodeURIComponent(this.password) : '') : null;
   },
+  /** A room link (https://<server>/r/CODE#p=…, sahra://room/CODE?p=…) or a bare code: its code and password. */
+  parseLink(text) {
+    const s = String(text || '').trim();
+    if (/^[A-Za-z0-9]{4,16}$/.test(s)) return { code: s.toUpperCase(), password: '' };
+    const m = s.match(/(?:^sahra:\/\/room\/|^https?:\/\/[^/\s]+\/r\/)([A-Za-z0-9]{4,16})\/?(?:\?([^#\s]*))?(?:#(\S*))?$/i);
+    if (!m) return null;
+    const pw = new URLSearchParams(m[3] || '').get('p') || new URLSearchParams(m[2] || '').get('p') || '';
+    return { code: m[1].toUpperCase(), password: pw.slice(0, 32) };
+  },
+  setPassword(password) { this.send({ type: 'password', password: String(password || '').trim().slice(0, 32) }); },
 
   connect() {
     return new Promise((resolve, reject) => {
@@ -157,14 +168,15 @@ const Room = {
   },
 
   async create() { await this.connect(); this.send({ type: 'create', name: Account.me.name, color: Account.me.color, device: this.device }); },
+  password: '',
   /** Resolves when the server has put us in the room; rejects with its message (e.g. 'Room not found'). */
-  async join(code) {
+  async join(code, password = '') {
     await this.connect();
     const answer = new Promise((resolve, reject) => {
       this.firstJoin = { resolve, reject };
       setTimeout(() => reject(new Error(t('room.noAnswer'))), 8000);
     });
-    this.send({ type: 'join', code: code.trim().toUpperCase(), name: Account.me.name, color: Account.me.color, device: this.device });
+    this.send({ type: 'join', code: code.trim().toUpperCase(), name: Account.me.name, color: Account.me.color, device: this.device, ...(password ? { password } : {}) });
     try { await answer; } finally { this.firstJoin = null; }
   },
   leave() { this.reconnecting = false; this.send({ type: 'leave' }); this.dropSocket(); this.reset(); },
@@ -274,6 +286,7 @@ const Room = {
     this.source = null;
     this.members = [];
     this.locked = false;
+    this.password = '';
     this.lastState = null;
     ChatAlert.clear();
     this.turn = []; this.iceReady = false; // fresh credentials for the next room
@@ -286,7 +299,7 @@ const Room = {
     switch (msg.type) {
       case 'error':
         if (this.joinWait) { this.joinWait('error'); break; }
-        if (this.firstJoin) { this.firstJoin.reject(new Error(this.errorText(msg))); this.dropSocket(); break; }
+        if (this.firstJoin) { this.firstJoin.reject(Object.assign(new Error(this.errorText(msg)), { code: msg.code })); this.dropSocket(); break; }
         RoomUI.error(this.errorText(msg));
         this.ws?.close();
         break;
@@ -314,6 +327,7 @@ const Room = {
         this.members = msg.members;
         this.guestControl = msg.guestControl;
         this.locked = !!msg.locked;
+        this.password = typeof msg.password === 'string' ? msg.password : '';
         Prayer.onJoined(msg);
         Vote.round = msg.vote || null;
         clearInterval(this.hb);
@@ -397,7 +411,10 @@ const Room = {
         const was = this.locked;
         this.guestControl = msg.guestControl;
         if ('locked' in msg) this.locked = !!msg.locked;
+        const hadPw = this.password;
+        if (typeof msg.password === 'string') this.password = msg.password;
         Prayer.onSettings(msg);
+        if (hadPw !== this.password) RoomUI.system(t(this.password ? 'room.pwOn' : 'room.pwOff'));
         if (was !== this.locked) RoomUI.system(t(this.locked ? 'room.nowLocked' : 'room.nowOpen'));
         RoomUI.render();
         break;
@@ -683,7 +700,7 @@ const RoomUI = {
     }
     const n = Room.members.length;
     $('#roomPillText').textContent = t('room.inRoom', { code: Room.code, n });
-    $('#partyStatus').textContent = t('party.status', { n }) + (Room.locked ? ' · ' + t('room.lockedTag') : '');
+    $('#partyStatus').textContent = t('party.status', { n }) + (Room.locked ? ' · ' + t('room.lockedTag') : '') + (Room.password ? ' · ' + t('room.pwTag') : '');
     $('#drawerCode').textContent = Room.code;
     $('#roomCode').textContent = Room.code;
     $('#copyLink').classList.toggle('hidden', !Room.inviteLink);
@@ -692,6 +709,11 @@ const RoomUI = {
     $('#guestCtl').checked = Room.guestControl;
     $('#lockRow').classList.toggle('hidden', !Room.isHost || !Room.has('lock'));
     $('#lockRoom').checked = Room.locked;
+    // Password: the host sets it; everyone in the room sees it (to pass on), and the invite link carries it.
+    $('#pwRow').classList.toggle('hidden', !Room.has('password') || (!Room.isHost && !Room.password));
+    if (document.activeElement !== $('#roomPw')) $('#roomPw').value = Room.password;
+    $('#roomPw').readOnly = !Room.isHost;
+    $('#roomPwSave').classList.toggle('hidden', !Room.isHost);
     // Prayer breaks: the host's switch (its city sets the times), or a line telling guests they are on.
     $('#prayerRow').classList.toggle('hidden', !Room.isHost);
     $('#prayerOn').checked = Prayer.on;

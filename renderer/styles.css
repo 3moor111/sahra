@@ -2354,3 +2354,10 @@ html.touch .home-slide-arrow { display: none; }
   .yt-short-comments { inset: auto 0 0 0; width: auto; top: 30%; border-radius: 18px 18px 0 0; }
   .yt-suggest { inset-inline: -10px; min-width: 0; width: calc(100vw - 32px); }
 }
+
+/* Room password (the room panel) */
+.pw-row { display: flex; flex-direction: column; gap: 6px; }
+.pw-row .pw-line { display: flex; gap: 8px; }
+.pw-row .input { flex: 1; min-width: 0; height: 34px; }
+.pw-row .input[readonly] { opacity: .85; }
+.room-pw-modal .input { direction: ltr; }

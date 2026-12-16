@@ -179,3 +179,7 @@ input { caret-color: var(--gold); }
 .vote-dots { display: inline-flex; gap: 2px; }
 .vote-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .vote-n { min-width: 18px; text-align: center; font-weight: 700; }
+
+/* "Open in the Sahra app" on the join card */
+.open-app { margin-top: 10px; gap: 8px; background: rgba(244, 238, 228, .08); }
+.open-app .ic { width: 20px; height: 20px; }

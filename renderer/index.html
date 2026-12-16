@@ -369,7 +369,7 @@
             <h2 class="stage-h" data-i18n="room.lobbyTitle">Watch together</h2>
             <p class="muted" data-i18n="room.lobby">Start a room and send the code, or join one.</p>
             <button id="btnCreate" class="btn btn-primary btn-lg btn-block" type="button"><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="room.create">Start a room</span></button>
-            <form class="join-row" id="joinForm"><input id="joinCode" class="input code-input" placeholder="K7M2QX" maxlength="6" autocomplete="off" aria-label="Room code" /><button id="btnJoin" class="btn btn-lg" type="submit" data-i18n="room.join">Join</button></form>
+            <form class="join-row" id="joinForm"><input id="joinCode" class="input code-input" placeholder="K7M2QX" maxlength="300" autocomplete="off" aria-label="Room code" /><button id="btnJoin" class="btn btn-lg" type="submit" data-i18n="room.join">Join</button></form>
             <p id="roomErr" class="err" role="alert"></p>
           </div>
           <div id="tgLive" class="hidden"></div>
@@ -605,6 +605,8 @@
       <label id="prayerRow" class="switch hidden"><input type="checkbox" id="prayerOn" /><span class="track"><i></i></span><span id="prayerRowText">Pause at prayer times</span></label>
       <p id="prayerInfo" class="prayer-info muted small hidden"></p>
       <label id="lockRow" class="switch hidden"><input type="checkbox" id="lockRoom" /><span class="track"><i></i></span><span data-i18n="room.lock">Lock the room (no one new can join)</span></label>
+      <form id="pwRow" class="pw-row hidden"><label class="micro" for="roomPw" data-i18n="room.pwLabel">Room password</label>
+        <div class="pw-line"><input id="roomPw" class="input input-sm" maxlength="32" autocomplete="off" spellcheck="false" data-i18n-ph="room.pwPh" placeholder="No password" /><button id="roomPwSave" class="btn btn-sm" type="submit" data-i18n="room.pwSave">Save</button></div></form>
       <section id="voteBox" class="vote-box hidden" aria-labelledby="voteTitle">
         <div class="vote-head"><b id="voteTitle">What do we watch?</b><span class="spacer"></span>
           <button id="voteStart" class="btn btn-primary btn-sm" type="button" data-i18n="vote.start">Start a vote</button></div>
