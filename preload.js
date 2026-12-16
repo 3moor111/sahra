@@ -4,7 +4,9 @@ contextBridge.exposeInMainWorld('sahra', {
   xtream: (args) => ipcRenderer.invoke('xtream', args),
   fetchText: (url) => ipcRenderer.invoke('fetch-text', url),
   ytm: (endpoint, body, hl, gl) => ipcRenderer.invoke('ytm', { endpoint, body, hl, gl }),
-  ytWeb: (endpoint, body, hl, gl) => ipcRenderer.invoke('ytweb', { endpoint, body, hl, gl }),
+  // A line for Sahra's diagnostics log (userData/diagnostics.log), to trace a playback stop afterwards.
+  diag: (...parts) => ipcRenderer.send('diag', parts.slice(0, 10).map((x) => String(x ?? '').slice(0, 200))),
+  ytWeb: (endpoint, body, hl, gl, opts) => ipcRenderer.invoke('ytweb', { endpoint, body, hl, gl, auth: !!(opts && opts.auth) }),
   ytSuggest: (q, hl, gl) => ipcRenderer.invoke('ytsuggest', { q, hl, gl }),
   youtube: {
     status: () => ipcRenderer.invoke('yt:status'),
@@ -14,6 +16,7 @@ contextBridge.exposeInMainWorld('sahra', {
     signOut: (client) => ipcRenderer.invoke('yt:signout', { client }),
   },
   lyrics: (track) => ipcRenderer.invoke('lyrics', track),
+  saveImage: (data, name) => ipcRenderer.invoke('image:save', { data, name }), // the yearly recap's picture
   // Opt-in audio-only music: Innertube /player as visionOS (see main.js). Returns
   // { url, itag, mimeType, bitrate, duration, loudnessDb, opus, hlsUrl, client }.
   audio: (videoId, want) => ipcRenderer.invoke('ytm:audio', { videoId, want }),

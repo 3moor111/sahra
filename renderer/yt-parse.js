@@ -201,7 +201,11 @@ const YTParse = (() => {
    *  the old commentRenderer. Replies come the same way from a reply token. */
   function comments(j) {
     const ents = {};
-    for (const m of find(j, 'mutations').flat()) { const p = m?.payload?.commentEntityPayload; if (p?.key) ents[p.key] = p; }
+    const states = {}; // the toolbar's state: whether the channel hearted the comment (heartActiveTooltip is on every one)
+    for (const m of find(j, 'mutations').flat()) {
+      const p = m?.payload?.commentEntityPayload; if (p?.key) ents[p.key] = p;
+      const st = m?.payload?.engagementToolbarStateEntityPayload; if (st?.key) states[st.key] = st;
+    }
     const out = [];
     const add = (vm, thread) => {
       const p = ents[vm.commentKey];
@@ -213,7 +217,7 @@ const YTParse = (() => {
         author: au.displayName || '', channelId: au.channelId || '', avatar: au.avatarThumbnailUrl || '', creator: !!au.isCreator, verified: !!au.isVerified,
         likes: tb.likeCountNotliked && tb.likeCountNotliked !== '0' ? String(tb.likeCountNotliked).trim() : '',
         replies: tb.replyCount && tb.replyCount !== '0' ? String(tb.replyCount) : '', repliesToken: repliesTok,
-        pinned: !!vm.pinnedText || !!thread?.commentViewModel?.commentViewModel?.pinnedText, hearted: !!tb.heartActiveTooltip,
+        pinned: !!vm.pinnedText || !!thread?.commentViewModel?.commentViewModel?.pinnedText, hearted: states[vm.toolbarStateKey]?.heartState === 'TOOLBAR_HEART_STATE_HEARTED',
       });
     };
     const walk = (x) => {

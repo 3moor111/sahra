@@ -237,7 +237,7 @@ class WebAdapter {
     // YouTube's embedded player needs a site to be on (as for Music); if a video may not be embedded,
     // the YouTube watch page opens instead.
     this.embed = /youtube\.com\/embed\//.test(url);
-    const w = (this.view = el('webview', { src: url, allowpopups: true, partition: 'persist:web', httpreferrer: this.embed ? EMBED_REFERRER : undefined }));
+    const w = (this.view = el('webview', { src: url, allowpopups: true, partition: 'persist:web', httpreferrer: this.embed ? EMBED_REFERRER : undefined, useragent: this.embed ? navigator.userAgent : undefined }));
     stage.append(w);
     if (this.embed) this.watchdog = setTimeout(() => {
       if (this.attached || !this.view.isConnected) return;
@@ -268,6 +268,9 @@ class WebAdapter {
       }
       if (e.channel === 'wt-tracks') { this.tracks = d; this.controls?.render(); }
       if (e.channel === 'wt-yt' || e.channel === 'wt-swipe') { this.onYt?.(e.channel, d); return; }
+      // YouTube's player: each change goes to the log; a video that stopped by itself starts again where it was.
+      if (e.channel === 'wt-ylog') { window.sahra?.diag?.('yt', d.mode, d.time, d.err || '', d.ad ? 'ad' : '', d.shown || ''); return; }
+      if (e.channel === 'wt-stuck') { this.recover(d); return; }
       if (e.channel === 'wt-video') {
         if (d.event === 'attached') { this.attached = true; if (this.duckF < 1) this.doUser('duck', { f: this.duckF, sec: 0 }); }
         this.last = { ...this.last, ...d };
@@ -307,6 +310,27 @@ class WebAdapter {
     w.addEventListener('did-navigate', nav);
     w.addEventListener('did-navigate', () => { this.vf = null; }); // a new page: find its video again
     w.addEventListener('did-navigate-in-page', (e) => e.isMainFrame && nav(e));
+  }
+
+  /** YouTube's video stopped by itself (a black picture, no sound): load the page again and go back to the
+   *  same minute, three times in ten minutes at most, so a video that cannot play does not keep reloading. */
+  recover(d = {}) {
+    window.sahra?.diag?.('yt stuck', d.why, 'at', d.time, d.codec || '', d.res || '', `${d.vw || 0}x${d.vh || 0}`, d.err || '');
+    if (!this.view.isConnected || Player.adapter !== this) return;
+    const now = Date.now();
+    this.recovered = (this.recovered || []).filter((at) => now - at < 600000);
+    if (this.recovered.length >= 3) { toast(t('yt.stuckGiveUp'), 7000); return; }
+    this.recovered.push(now);
+    const at = d.time > 5 ? d.time : this.last.time, dur = this.last.duration;
+    toast(t('yt.stuckRetry'), 5000);
+    this.ready = false;
+    if (at > 5) this.resume = { at, dur, until: now + 120000 };
+    setTimeout(() => {
+      try {
+        if (typeof this.view.reload === 'function') this.view.reload(); // the Android view has no reload: load the page again
+        else this.view.loadURL(this.view.getURL(), this.embed ? { httpReferrer: EMBED_REFERRER } : undefined);
+      } catch {}
+    }, 300);
   }
 
   /** Seek once to the saved position, only on a video of the right length (not a trailer or an advert that
@@ -690,7 +714,7 @@ class WebviewEngine {
     this.wantPlay = true;
     const q = new URLSearchParams({ autoplay: '1', playsinline: '1', rel: '0', modestbranding: '1', enablejsapi: '1', origin: EMBED_REFERRER.replace(/\/$/, '') });
     // The embed needs to know which site it is on; a desktop app has none, so name Sahra's own page.
-    this.view = el('webview', { class: 'np-web', partition: 'persist:web', src: `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${q}`, httpreferrer: EMBED_REFERRER });
+    this.view = el('webview', { class: 'np-web', partition: 'persist:web', src: `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${q}`, httpreferrer: EMBED_REFERRER, useragent: navigator.userAgent });
     host.append(this.view);
     this.view.addEventListener('dom-ready', () => (this.ready = true));
     this.view.addEventListener('ipc-message', (e) => {
@@ -1428,6 +1452,7 @@ class MusicAdapter {
 
   flushListened() {
     if (this.listened > 0) MusicUI.stats.listen(this.src, this.listened);
+    if (this.listened > 0 && typeof Activity !== 'undefined') Activity.music(this.src, this.listened); // the yearly recap (activity.js)
     this.listened = 0;
   }
 

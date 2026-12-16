@@ -55,6 +55,34 @@ public class SahraNative extends Plugin {
     }
 
     /** Keep the screen on while something plays. */
+    /** The yearly recap's picture: written to the app's cache and offered to the share sheet. */
+    @PluginMethod
+    public void shareImage(PluginCall call) {
+        String data = call.getString("data", "");
+        String name = call.getString("name", "Sahra.png").replaceAll("[^A-Za-z0-9 ._-]", "");
+        if (name.isEmpty()) name = "Sahra.png";
+        if (!name.endsWith(".png")) name = name + ".png";
+        if (data == null || data.isEmpty() || data.length() > 20 * 1024 * 1024) { call.reject("No picture"); return; }
+        try {
+            byte[] png = android.util.Base64.decode(data, android.util.Base64.DEFAULT);
+            File dir = new File(getContext().getCacheDir(), "share");
+            dir.mkdirs();
+            File f = new File(dir, name);
+            try (OutputStream o = new FileOutputStream(f)) { o.write(png); }
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("image/png");
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent chooser = Intent.createChooser(send, null);
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            getActivity().startActivity(chooser);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not share the picture");
+        }
+    }
+
     @PluginMethod
     public void keepAwake(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));

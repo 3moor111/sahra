@@ -59,9 +59,10 @@ const YouTube = {
     return { videoId, title: sn.title || '', channel: sn.videoOwnerChannelTitle || sn.channelTitle || '', thumb: this.thumb(sn), published: it.contentDetails?.videoPublishedAt || sn.publishedAt || '', duration: it.contentDetails?.duration ? this.isoDuration(it.contentDetails.duration) : '' };
   },
 
-  /** Newest videos from the channels you subscribe to. */
-  feed() {
-    return this.cached('feed', 20 * 60000, async () => {
+  /** Newest from the channels you subscribe to. kind: 'all', 'videos' (no Shorts) or 'shorts'. Each channel's
+   *  uploads list has two sister lists on YouTube: UULF… holds its videos only and UUSH… its Shorts only. */
+  uploadLists() {
+    return this.cached('uploads', 60 * 60000, async () => {
       const subs = [];
       let page = '';
       for (let i = 0; i < 2; i++) {
@@ -76,12 +77,22 @@ const YouTube = {
         const r = await this.api('channels', { part: 'contentDetails', id: ids.slice(i, i + 50).join(','), maxResults: 50 });
         for (const c of r.items || []) if (c.contentDetails?.relatedPlaylists?.uploads) uploads.push(c.contentDetails.relatedPlaylists.uploads);
       }
+      return uploads;
+    });
+  },
+  /** After a subscribe or unsubscribe: every subscriptions list is read again. */
+  dropFeeds() { for (const k of ['feed', 'feed:videos', 'feed:shorts', 'uploads', 'subsList']) this.cache.delete(k); },
+  feed(kind = 'all') {
+    return this.cached(kind === 'all' ? 'feed' : 'feed:' + kind, 20 * 60000, async () => {
+      const uploads = (await this.uploadLists()).map((pl) => (kind === 'all' || !/^UU/.test(pl) ? pl : (kind === 'shorts' ? 'UUSH' : 'UULF') + pl.slice(2)));
+      const per = kind === 'shorts' ? 6 : 4;
       const lists = [];
       for (let i = 0; i < uploads.length; i += 8) {
-        lists.push(...(await Promise.all(uploads.slice(i, i + 8).map((pl) => this.api('playlistItems', { part: 'snippet,contentDetails', playlistId: pl, maxResults: 4 }).catch(() => null)))));
+        lists.push(...(await Promise.all(uploads.slice(i, i + 8).map((pl) => this.api('playlistItems', { part: 'snippet,contentDetails', playlistId: pl, maxResults: per }).catch(() => null)))));
       }
       const videos = lists.flatMap((r) => (r?.items || []).map((x) => this.fromItem(x))).filter(Boolean);
       videos.sort((a, b) => String(b.published).localeCompare(String(a.published)));
+      if (kind === 'shorts') return videos.slice(0, 60).map((v) => ({ ...v, kind: 'short' }));
       return this.withDurations(videos.slice(0, 40));
     });
   },

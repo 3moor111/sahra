@@ -62,6 +62,7 @@ public class SahraWeb extends Plugin {
         + "sharethrough\\.com|teads\\.tv|33across\\.com|adcash\\.com|admaven\\.com|realsrv\\.com|tsyndicate\\.com|whos\\.amung\\.us)$");
     // "Play video only": plain video streams a page loads (not YouTube or the DRM services, which cannot play outside
     // their page), like the desktop app's sniffer in main.js.
+    private static final Pattern YT = Pattern.compile("(^|[.])(youtube[.]com|youtube-nocookie[.]com)$");
     private static final Pattern NO_SNIFF = Pattern.compile("(^|[.])(googlevideo[.]com|youtube[.]com|ytimg[.]com|nflxvideo[.]net|netflix[.]com|primevideo[.]com|aiv-cdn[.]net|media-amazon[.]com|disneyplus[.]com|bamgrid[.]com|dssott[.]com|shahid[.]net|mbc[.]net)$");
     // The streaming platforms of the Streaming tab (and the sign-in site Prime Video uses).
     private static final Pattern STREAM = Pattern.compile("(^|[.])(netflix[.]com|mbc[.]net|shahid[.]net|osnplus[.]com|disneyplus[.]com|primevideo[.]com|amazon[.]com|watchit[.]com|yango[.]com|apple[.]com)$");
@@ -106,6 +107,34 @@ public class SahraWeb extends Plugin {
         } catch (Exception e) { /* no cookies yet */ }
         JSObject r = new JSObject();
         r.put("names", names);
+        call.resolve(r);
+    }
+
+    /** For the YouTube home's suggestions: the headers YouTube's own site sends when someone is signed in to
+     *  youtube.com in Sahra's website views (their cookies and the SAPISIDHASH made from them). Empty when no
+     *  one is signed in there. */
+    @PluginMethod
+    public void ytAuth(PluginCall call) {
+        JSObject r = new JSObject();
+        try {
+            String all = CookieManager.getInstance().getCookie("https://www.youtube.com");
+            String sid = null, sid3 = null;
+            if (all != null) for (String c : all.split(";")) {
+                int i = c.indexOf('='); if (i < 0) continue;
+                String n = c.substring(0, i).trim(), v = c.substring(i + 1).trim();
+                if (n.equals("SAPISID")) sid = v; else if (n.equals("__Secure-3PAPISID")) sid3 = v;
+            }
+            if (sid == null) sid = sid3;
+            if (sid != null && !sid.isEmpty()) {
+                long ts = System.currentTimeMillis() / 1000;
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
+                byte[] d = md.digest((ts + " " + sid + " https://www.youtube.com").getBytes("UTF-8"));
+                StringBuilder hex = new StringBuilder();
+                for (byte b : d) hex.append(String.format("%02x", b));
+                r.put("cookie", all);
+                r.put("authorization", "SAPISIDHASH " + ts + "_" + hex);
+            }
+        } catch (Exception e) { /* signed out */ }
         call.resolve(r);
     }
 
@@ -252,7 +281,11 @@ public class SahraWeb extends Plugin {
                 }
                 @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                     String h = r.getUrl().getHost();
-                    boolean blocked = h != null && (r.isForMainFrame() ? ADS.matcher(h).find() : isAd(h) || (isAdult(h) && !isAdult(Uri.parse(w.url == null ? "" : w.url).getHost())));
+                    String pageHost = Uri.parse(w.url == null ? "" : w.url).getHost();
+                    // YouTube's pages keep all their requests: with its ad requests blocked, YouTube's player
+                    // plays about a minute and then stops for good. The page script mutes and skips its ads.
+                    boolean onYouTube = pageHost != null && YT.matcher(pageHost).find();
+                    boolean blocked = h != null && !onYouTube && (r.isForMainFrame() ? ADS.matcher(h).find() : isAd(h) || (isAdult(h) && !isAdult(pageHost)));
                     if (blocked) return new WebResourceResponse("text/plain", "utf-8", 204, "No Content", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
                     String path = r.getUrl().getPath() == null ? "" : r.getUrl().getPath().toLowerCase();
                     if (h != null && !r.isForMainFrame() && !NO_SNIFF.matcher(h).find()) {

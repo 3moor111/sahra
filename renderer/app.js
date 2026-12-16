@@ -294,6 +294,8 @@ const App = {
       state = await Promise.race([accountInit, new Promise((r) => setTimeout(() => r('slow'), 12000))]);
       if (state === 'slow') accountInit.then((s) => { if (s === 'signed-out' && this.screen === 'menu') this.go('auth', { replace: true }); }, () => {});
     } catch (e) { console.warn('Accounts unavailable', e); }
+    // The record behind the yearly recap, and the recap's places on the home screen and in Settings.
+    try { Activity.init(); Wrapped.mount(); } catch (e) { console.warn('Recap unavailable', e); }
     await introDone;
     this.go(state === 'signed-out' ? 'auth' : 'menu', { replace: true });
     // Back after a crash of the interface: carry on with what was playing a moment ago.
@@ -312,6 +314,8 @@ const App = {
   go(name, { replace, instant } = {}) {
     this.closeSavedPicker();
     if (name === this.screen) return;
+    // A YouTube video left for another page goes on in the corner (yt-watch.js); back on the player it fills it again.
+    if (typeof YTWatch !== 'undefined') { if (name === 'player') YTWatch.miniOff(); else if (this.screen === 'player') YTWatch.miniOn(); }
     if (!replace && this.screen && this.screen !== 'auth') this.stack.push(this.screen);
     if (name === 'menu') this.stack = [];
     const swap = () => {
@@ -690,20 +694,32 @@ const App = {
         }
       }
       const singer = (out[0]?.title || '').toLowerCase();
-      const v = (charts?.top || []).find((x) => x.videoId && !(x.artist || '').toLowerCase().includes(singer || '\u0000'));
-      if (v) {
-        out.push({
-          id: 'video', media: true, title: v.title, by: t('home.pickVideo') + (v.artist ? ' · ' + v.artist : ''),
-          button: { label: t('home.play'), run: () => YouTube.play({ videoId: v.videoId, title: v.title, thumb: v.art }) },
-          pic: async () => {
-            for (const q of ['maxresdefault', 'sddefault', 'hqdefault']) {
-              const url = `https://i.ytimg.com/vi/${encodeURIComponent(v.videoId)}/${q}.jpg`;
-              const sz = await Home.size(url);
-              if (sz && sz.w > 130) return { url, mode: 'wide' };
-            }
-            return null;
-          },
-        });
+      // The trending video takes turns like the film and the series: each opening starts on the next of the
+      // top videos, and the slide moves on when it comes round again once a while has passed. It used to be the
+      // first chart video every time, so the same video stayed on the banner.
+      const vids = (charts?.top || []).filter((x) => x.videoId && !(x.artist || '').toLowerCase().includes(singer || '\u0000')).slice(0, BannerTurns.MAX);
+      if (vids.length) {
+        const slide = { id: 'video', media: true, turn: 0, changedAt: 0 };
+        const set = (k) => {
+          const v = vids[k % vids.length];
+          slide.changedAt = Date.now();
+          Object.assign(slide, {
+            title: v.title, by: t('home.pickVideo') + (v.artist ? ' · ' + v.artist : ''),
+            button: { label: t('home.play'), run: () => YouTube.play({ videoId: v.videoId, title: v.title, thumb: v.art }) },
+            pic: async () => {
+              for (const q of ['maxresdefault', 'sddefault', 'hqdefault']) {
+                const url = `https://i.ytimg.com/vi/${encodeURIComponent(v.videoId)}/${q}.jpg`;
+                const sz = await Home.size(url);
+                if (sz && sz.w > 130) return { url, mode: 'wide' };
+              }
+              return null;
+            },
+          });
+        };
+        slide.turn = BannerTurns.start(localStorage, 'sahra.trendTurn.video', vids.length);
+        set(slide.turn);
+        if (vids.length > 1) slide.rotate = () => { if (BannerTurns.due(slide.changedAt, Date.now())) set(++slide.turn); };
+        out.push(slide);
       }
       return out;
     };

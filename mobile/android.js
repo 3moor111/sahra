@@ -197,13 +197,22 @@
 
   window.sahra = {
     youtube,
-    ytWeb: async (endpoint, body, hl, gl) => {
+    // The yearly recap's picture (wrapped.js): Android's share sheet (WhatsApp, Instagram, save to gallery...).
+    saveImage: async (data, name) => { await P().SahraNative.shareImage({ data: String(data || '').replace(/^data:image\/png;base64,/, ''), name: name || 'Sahra.png' }); return { ok: true, shared: true }; },
+    ytWeb: async (endpoint, body, hl, gl, opts) => {
       if (!/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
-      return nativeHttp({
+      // auth (the YouTube home's suggestions): as the person signed in to youtube.com in Sahra's website views.
+      let signed = null;
+      if (opts && opts.auth && P().SahraWeb && P().SahraWeb.ytAuth) {
+        try { const a = await P().SahraWeb.ytAuth(); if (a && a.authorization) signed = { Cookie: a.cookie, Authorization: a.authorization, 'X-Origin': 'https://www.youtube.com', 'X-Goog-AuthUser': '0' }; } catch {}
+      }
+      const j = await nativeHttp({
         url: `https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, method: 'POST',
-        headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/' },
+        headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', ...(signed || {}) },
         data: { context: { client: { clientName: 'WEB', clientVersion: '2.20251110.00.00', hl: hl || 'en', gl: gl || 'US' } }, ...body },
       });
+      if (opts && opts.auth && j && typeof j === 'object') j.sahraSignedIn = !!signed && j.responseContext?.mainAppWebResponseContext?.loggedOut === false;
+      return j;
     },
     ytSuggest: async (q, hl, gl) => {
       const query = String(q || '').slice(0, 120);
@@ -559,6 +568,7 @@
       const drawerOpen = !document.getElementById('roomDrawer')?.classList.contains('hidden');
       const openMenu = document.querySelector('.vp-pop:not(.hidden)');
       if (openMenu) return openMenu.classList.add('hidden');
+      if (document.querySelector('.wrap-ov') && typeof Wrapped !== 'undefined') return Wrapped.close(); // the yearly recap
       if (!drawerOpen && (screenName === 'menu' || screenName === 'auth')) return p.SahraNative.minimize();
       const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
       esc.sahraBack = true; // the phone's Back, not a key: on a website it goes to the previous page first
@@ -718,6 +728,7 @@
     const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
     addEventListener('focusout', (e) => { const n = e.target; if (isText(n) && n.dataset.tvLocked) { n.readOnly = false; delete n.dataset.tvLocked; } }, true);
     addEventListener('keydown', (e) => {
+      if (document.querySelector('.wrap-ov')) return; // the yearly recap turns its own pages with the remote
       const screenName = document.getElementById('app')?.dataset.screen;
       const ae = document.activeElement;
       const typing = ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit)$/.test(ae.type)));

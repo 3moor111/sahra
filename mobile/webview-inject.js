@@ -40,6 +40,10 @@
   // YouTube's embedded player (Sahra's YouTube video page and Shorts): speed, quality, captions, and swipes.
   const YT_EMBED = /(^|\.)youtube(-nocookie)?\.com$/i.test(location.hostname) && /^\/embed\//.test(location.pathname);
   if (YT_EMBED) sahraSwipes((dir) => sendToHost('wt-swipe', { dir }));
+  if (YT_EMBED) {
+    sahraH264(); // runs at the page's start: only H.264 video (see sahraH264)
+    sahraYtWatch(sendToHost, () => sahraYtOp('stats'), () => adNow);
+  }
 
   let video = null;
   let suppressUntil = 0;
@@ -55,8 +59,31 @@
     return vids.sort((a, b) => b.offsetWidth * b.offsetHeight - a.offsetWidth * a.offsetHeight)[0];
   }
 
+  // YouTube's embed plays its ads in the same video element: muted, fast-forwarded and skipped as soon as
+  // YouTube offers Skip (as in webview-preload.js), and nothing is reported while one shows.
+  let adNow = false;
+  if (YT_EMBED) {
+    let was = null;
+    setInterval(() => {
+      const p = document.getElementById('movie_player');
+      const on = !!p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'));
+      const v = p && p.querySelector('video');
+      if (on && v) {
+        if (!adNow) { adNow = true; was = { muted: v.muted, rate: v.playbackRate }; }
+        if (!v.muted) v.muted = true;
+        try { if (v.playbackRate < 16) v.playbackRate = 16; } catch (e) {}
+        for (const b of p.querySelectorAll('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, button[class*="skip-ad"], .ytp-ad-overlay-close-button')) b.click();
+      } else if (adNow) {
+        adNow = false;
+        if (v) { if (was && !was.muted) v.muted = false; v.playbackRate = was && was.rate <= 4 ? was.rate : 1; }
+        was = null;
+        if (video) sendToHost('wt-video', { event: video.paused ? 'pause' : 'play', time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration });
+      }
+    }, 250);
+  }
+
   function report(event) {
-    if (!video || Date.now() < suppressUntil) return;
+    if (!video || Date.now() < suppressUntil || adNow) return;
     sendToHost('wt-video', { event, time: video.currentTime, paused: video.paused, rate: video.playbackRate, live: !Number.isFinite(video.duration), duration: video.duration });
   }
 
@@ -102,7 +129,7 @@
     metaNow = () => sendMeta(true);
   }
   setInterval(() => {
-    if (video) sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration, protected: !!video.mediaKeys });
+    if (video && !adNow) sendToHost('wt-state', { time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration, protected: !!video.mediaKeys });
   }, 500);
 
   // Voice ducking (as in webview-preload.js): the video plays at the person's level × factor; a change the
@@ -202,6 +229,7 @@
 function sahraYtOp(op, val) {
   const p = document.getElementById('movie_player');
   if (!p || typeof p.getPlayerState !== 'function') return null;
+  if (op === 'stats') { try { const st = p.getStatsForNerds(); return { codecs: st.codecs || '', res: st.resolution || '' }; } catch (e) { return null; } }
   try {
     if (op === 'rate') p.setPlaybackRate(Number(val) || 1);
     if (op === 'quality' && val) { p.setPlaybackQualityRange(val, val); try { p.setPlaybackQuality(val); } catch (e) {} }
@@ -239,4 +267,71 @@ function sahraSwipes(send) {
     acc += e.deltaY;
     if (Math.abs(acc) > 60 && now - wheelAt > 700) { wheelAt = now; send(acc > 0 ? 1 : -1); acc = 0; }
   }, { capture: true, passive: true });
+}
+/** YouTube is told that only H.264 video plays here. On some PCs the graphics card fails on YouTube's AV1 or
+ *  VP9 video once it moves to a sharper picture (often within the first minute), and the video goes black
+ *  and stops. H.264 plays on every card; YouTube still offers it up to 1080p. Runs in the page's own world. */
+function sahraH264() {
+  if (window.__sahraH264) return;
+  window.__sahraH264 = true;
+  const bad = /av01|av1|vp0?9|vp8/i;
+  for (const MS of [window.MediaSource, window.ManagedMediaSource, window.WebKitMediaSource]) {
+    if (!MS || !MS.isTypeSupported) continue;
+    const ok = MS.isTypeSupported.bind(MS);
+    try { MS.isTypeSupported = (t) => (bad.test(String(t)) ? false : ok(t)); } catch (e) {}
+  }
+  const cpt = HTMLMediaElement.prototype.canPlayType;
+  HTMLMediaElement.prototype.canPlayType = function (t) { return bad.test(String(t)) ? '' : cpt.call(this, t); };
+  const mc = navigator.mediaCapabilities;
+  if (mc && mc.decodingInfo) {
+    const di = mc.decodingInfo.bind(mc);
+    try { mc.decodingInfo = (c) => (bad.test(String((c && c.video && c.video.contentType) || '')) ? Promise.resolve({ supported: false, smooth: false, powerEfficient: false }) : di(c)); } catch (e) {}
+  }
+}
+/** Watches YouTube's player in the embed. Each change of its state goes to the app's log ('wt-ylog'), and a
+ *  video that stopped by itself (an error, a black frozen picture, no progress, a player that reset) is
+ *  reported once ('wt-stuck') so the app can start it again at the same minute. isAd() tells while an ad shows. */
+function sahraYtWatch(send, stats, isAd) {
+  const modeOf = (p) => (String(p.className).match(/\b(playing|paused|buffering|unstarted|ended|cued)-mode\b/) || [])[1] || '';
+  const m = { mode: '', err: '', played: false, t: 0, good: 0, still: 0, frames: -1, same: 0, bad: '', badN: 0, sent: 0 };
+  setInterval(() => {
+    const p = document.getElementById('movie_player');
+    if (!p) return;
+    const v = p.querySelector('video');
+    const mode = modeOf(p);
+    const e = p.querySelector('.ytp-error');
+    const err = e && e.offsetWidth > 0 && e.offsetHeight > 0 ? (e.innerText || 'error').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+    if (mode !== m.mode || err !== m.err) {
+      m.mode = mode; m.err = err;
+      send('wt-ylog', { mode, err, time: v ? Math.round(v.currentTime) : -1, ad: isAd(), shown: document.visibilityState });
+    }
+    if (!v || isAd()) { m.badN = 0; return; }
+    if (!v.paused && v.currentTime > 1) m.played = true;
+    let bad = '';
+    if (m.played) {
+      if (v.error) bad = 'error ' + v.error.code;
+      else if (err) bad = 'yt-error';
+      else if (mode === 'unstarted') bad = 'reset';
+      else if (!v.paused && !v.ended) {
+        m.still = Math.abs(v.currentTime - m.t) < 0.05 ? m.still + 1 : 0;
+        if (m.still >= 15) bad = 'stall';
+        const q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality().totalVideoFrames : -1;
+        if (document.visibilityState === 'visible' && q >= 0 && q === m.frames && v.currentTime - m.t > 0.5) m.same++; else m.same = 0;
+        m.frames = q;
+        if (m.same >= 5) bad = 'frozen';
+      }
+    }
+    if (!v.paused && Math.abs(v.currentTime - m.t) >= 0.05) m.good = v.currentTime;
+    m.t = v.currentTime;
+    m.badN = bad && bad === m.bad ? m.badN + 1 : (bad ? 1 : 0);
+    m.bad = bad;
+    // A short hiccup is YouTube's own to fix; three seconds of the same trouble (fifteen of no progress) is not.
+    if (bad && m.badN >= 3 && Date.now() - m.sent > 30000) {
+      m.sent = Date.now(); m.played = false; m.badN = 0; m.still = 0; m.same = 0;
+      Promise.resolve(stats()).catch(() => null).then((s) => send('wt-stuck', {
+        why: bad, time: Math.round(m.good), err, mode,
+        codec: (s && s.codecs) || '', res: (s && s.res) || '', vw: v.videoWidth, vh: v.videoHeight,
+      }));
+    }
+  }, 1000);
 }

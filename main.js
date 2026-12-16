@@ -164,6 +164,7 @@ function createWindow() {
 // Streaming platforms and sign-in pages keep the Chrome one.
 const CF_CHECK_FRAME = /^https:\/\/challenges\.cloudflare\.com\/cdn-cgi\/challenge-platform\//;
 const NEEDS_CHROME_UA = /(^|\.)(google\.[a-z.]+|youtube\.com|youtube-nocookie\.com|googlevideo\.com|live\.com|microsoftonline\.com|microsoft\.com)$/;
+const YT_EMBED_PAGE = /^https:\/\/(www\.)?youtube(-nocookie)?\.com\/embed\//;
 const needsChromeUA = (host) => !!STREAM_SITES[siteOf(host)] || NEEDS_CHROME_UA.test(host);
 function honestForChecks(wc) {
   let committed = ''; // the user agent the page on screen was loaded with
@@ -171,6 +172,10 @@ function honestForChecks(wc) {
   wc.on('did-start-navigation', (d) => {
     // Back to Chrome's user agent before a streaming platform or a sign-in page in the same view.
     if (!d.isMainFrame || d.isSameDocument) return;
+    // YouTube's embedded player keeps Electron's real user agent (the webview is made with it). Under the
+    // Chrome one, YouTube's own check sees a "Chrome" without Chrome's parts and stops serving the video after
+    // about a minute (a black picture, no sound).
+    if (YT_EMBED_PAGE.test(d.url)) { if (wc.getUserAgent() !== app.userAgentFallback) wc.setUserAgent(app.userAgentFallback); return; }
     if (needsChromeUA(hostOf(d.url)) && wc.getUserAgent() !== chromeUA()) wc.setUserAgent(chromeUA());
   });
   wc.on('did-navigate', () => { committed = wc.getUserAgent(); });
@@ -249,6 +254,8 @@ app.whenReady().then(widevineReady).then(() => {
   diag('start', app.getVersion(), 'electron', process.versions.electron, 'widevine', require('electron').components ? 'yes' : 'no');
   app.on('render-process-gone', (_e, wc, d) => { if (wc.getType() !== 'window') diag(wc.getType(), 'page gone', d.reason, 'exit', d.exitCode, siteOf(hostOf(wc.getURL()))); });
   app.on('child-process-gone', (_e, d) => diag('process gone', d.type, d.reason, d.name || '', 'exit', d.exitCode));
+  try { diag('gpu', app.getGPUFeatureStatus()); } catch {}
+  appOn('diag', (_e, parts) => { if (Array.isArray(parts)) diag('app', ...parts.slice(0, 10).map((x) => String(x).slice(0, 200))); });
   const ua = chromeUA();
   session.fromPartition(WEB_PARTITION).setUserAgent(ua);
 
@@ -420,6 +427,17 @@ appHandle('xtream', async (_e, { server, username, password, action, params }) =
 });
 
 appHandle('fetch-text', (_e, url) => fetchText(url, 60000));
+// The yearly recap's picture (wrapped.js): saved where the person picks, as a PNG.
+appHandle('image:save', async (_e, { data, name } = {}) => {
+  const b64 = String(data || '').replace(/^data:image\/png;base64,/, '');
+  if (!b64 || b64.length > 20 * 1024 * 1024 || /[^A-Za-z0-9+/=]/.test(b64)) return { ok: false };
+  const safe = String(name || 'Sahra.png').replace(/[^\w\u0600-\u06FF .-]/g, '').slice(0, 80) || 'Sahra.png';
+  const { dialog } = require('electron');
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('pictures'), safe.endsWith('.png') ? safe : safe + '.png'), filters: [{ name: 'PNG', extensions: ['png'] }] });
+  if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+  fs.writeFileSync(r.filePath, Buffer.from(b64, 'base64'));
+  return { ok: true };
+});
 
 // YouTube Music catalogue (home shelves, search, queues) through the web client's API.
 // Only metadata comes from here; songs play in the real YouTube Music player (a webview),
@@ -878,12 +896,18 @@ async function setupAdblock(ses) {
     // Paid streaming platforms are left exactly as they are too: their apps break when their own
     // analytics or player scripts are blocked (Shahid shows "page not found"), and they carry no ad pop-ups.
     const isStream = (h) => !!STREAM_SITES[siteOf(h)];
+    // YouTube is left alone too. With its requests or its player script changed by the lists, YouTube's
+    // player plays about a minute and then stops for good (its answer to ad blockers). Sahra mutes and
+    // skips the embed's ads itself (webview-preload.js) instead.
+    const YT = /(^|\.)(youtube\.com|youtube-nocookie\.com|googlevideo\.com|ytimg\.com|youtubei\.googleapis\.com)$/;
+    const isYouTube = (h) => YT.test(h);
     const onSignIn = (d) => {
       const page = d.webContentsId ? pageHost(d.webContentsId) : '';
       // "I'm not a robot" checks too: their scripts and frames load untouched, or the check fails.
       let frameUrl = ''; try { frameUrl = d.frame?.url || ''; } catch {}
       if (PopupPolicy.isCaptcha(d.url) || PopupPolicy.isCaptcha(frameUrl)) return true;
-      return SIGN_IN.test(hostOf(d.url)) || SIGN_IN.test(page) || SIGN_IN.test(hostOf(d.referrer || '')) || isStream(page) || isStream(hostOf(d.referrer || ''));
+      return SIGN_IN.test(hostOf(d.url)) || SIGN_IN.test(page) || SIGN_IN.test(hostOf(d.referrer || '')) || isStream(page) || isStream(hostOf(d.referrer || ''))
+        || isYouTube(page) || isYouTube(hostOf(frameUrl)) || isYouTube(hostOf(d.url));
     };
     const { onBeforeRequest, onHeadersReceived, onInjectCosmeticFilters } = blocker;
     // Known ad networks (adult ones included) and adult sites loaded inside another site's page are
@@ -897,7 +921,7 @@ async function setupAdblock(ses) {
     };
     blocker.onBeforeRequest = (d, cb) => (onSignIn(d) ? cb({}) : hardBlock(d) ? cb({ cancel: true }) : onBeforeRequest(d, cb));
     blocker.onHeadersReceived = (d, cb) => (onSignIn(d) ? cb({}) : onHeadersReceived(d, cb));
-    blocker.onInjectCosmeticFilters = (e, url, msg) => (SIGN_IN.test(hostOf(url)) || isStream(hostOf(url)) || PopupPolicy.isCaptcha(url) ? undefined : onInjectCosmeticFilters(e, url, msg));
+    blocker.onInjectCosmeticFilters = (e, url, msg) => (SIGN_IN.test(hostOf(url)) || isStream(hostOf(url)) || isYouTube(hostOf(url)) || PopupPolicy.isCaptcha(url) ? undefined : onInjectCosmeticFilters(e, url, msg));
     blocker.enableBlockingInSession(ses);
   } catch (e) { console.warn('Ad blocking unavailable:', e.message); }
 }
@@ -1080,17 +1104,33 @@ appHandle('ytsuggest', async (_e, { q, hl, gl }) => {
 });
 
 // YouTube search without an account: YouTube's own web API (metadata only; videos play in YouTube's player).
-appHandle('ytweb', async (_e, { endpoint, body, hl, gl }) => {
+// auth: the YouTube home's suggestions ask as the person signed in to youtube.com inside Sahra (the website
+// profile), the way YouTube's own site asks, so the suggestions are theirs. Signed out, the answer is YouTube's
+// home for everyone. The answer carries sahraSignedIn.
+async function ytWebAuth() {
+  try {
+    const jar = await session.fromPartition(WEB_PARTITION).cookies.get({ url: 'https://www.youtube.com' });
+    const sid = jar.find((c) => c.name === 'SAPISID') || jar.find((c) => c.name === '__Secure-3PAPISID');
+    if (!sid) return null;
+    const ts = Math.floor(Date.now() / 1000);
+    const hash = require('crypto').createHash('sha1').update(`${ts} ${sid.value} https://www.youtube.com`).digest('hex');
+    return { Cookie: jar.map((c) => `${c.name}=${c.value}`).join('; '), Authorization: `SAPISIDHASH ${ts}_${hash}`, 'X-Origin': 'https://www.youtube.com', 'X-Goog-AuthUser': '0' };
+  } catch { return null; }
+}
+appHandle('ytweb', async (_e, { endpoint, body, hl, gl, auth }) => {
   if (!/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 20000);
   try {
+    const signed = auth ? await ytWebAuth() : null;
     const res = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
       method: 'POST', signal: ctrl.signal,
-      headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', 'User-Agent': chromeUA() },
+      headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', 'User-Agent': chromeUA(), ...(signed || {}) },
       body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20251110.00.00', hl: hl || 'en', gl: gl || 'US' } }, ...body }),
     });
     if (!res.ok) throw new Error(`YouTube answered ${res.status}`);
-    return await res.json();
+    const j = await res.json();
+    if (auth) j.sahraSignedIn = !!signed && j.responseContext?.mainAppWebResponseContext?.loggedOut === false;
+    return j;
   } finally { clearTimeout(t); }
 });
