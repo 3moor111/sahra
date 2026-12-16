@@ -40,10 +40,10 @@ const WrappedCore = (() => {
       if (source.live || source.streamType === 'live') return title ? { cat: 'live', item: keyName(title), title, meta: img } : null;
       if (source.streamType === 'episode' || source.seriesId) {
         const name = str(source.seriesName) || seriesName(title) || title;
-        return name ? { cat: 'series', item: keyName(name), title: name, meta: img } : null;
+        return name ? { cat: 'series', item: keyName(name), title: name, meta: img, part: keyName(title) } : null;
       }
       const sn = seriesName(title);
-      if (sn) return { cat: 'series', item: keyName(sn), title: sn, meta: img };
+      if (sn) return { cat: 'series', item: keyName(sn), title: sn, meta: img, part: keyName(title) };
       return title ? { cat: 'movie', item: keyName(title), title, meta: img } : null;
     }
     if (source.yt) {
@@ -58,12 +58,12 @@ const WrappedCore = (() => {
       const pf = str(source.platform || page.platform, 40);
       const sn = seriesName(name);
       const img = pic(page.image || source.image);
-      return sn ? { cat: 'series', item: keyName(sn), title: sn, meta: clean({ pf, img }) } : { cat: 'platform', item: keyName(name), title: name, meta: clean({ pf, img }) };
+      return sn ? { cat: 'series', item: keyName(sn), title: sn, meta: clean({ pf, img }), part: keyName(name) } : { cat: 'platform', item: keyName(name), title: name, meta: clean({ pf, img }) };
     }
     if (source.kind === 'media' || source.kind === 'web' || source.kind === 'file' || source.kind === 'local') {
       if (!title) return null;
       const sn = seriesName(title);
-      return sn ? { cat: 'series', item: keyName(sn), title: sn, meta: {} } : { cat: 'video', item: keyName(title), title, meta: {} };
+      return sn ? { cat: 'series', item: keyName(sn), title: sn, meta: {}, part: keyName(title) } : { cat: 'video', item: keyName(title), title, meta: {} };
     }
     return null;
   }

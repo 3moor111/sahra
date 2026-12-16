@@ -21,7 +21,7 @@ Object.assign(I18N.ar, {
   'wr.musicTitle': 'دقايق الأغاني', 'wr.topSong': 'أغنيتك رقم 1', 'wr.playsN': 'اتشغلت {n} مرة', 'wr.topArtists': 'أكتر فنانين سمعتهم',
   'wr.genresTitle': 'الأنواع اللي بتحبها',
   'wr.seriesCount': 'عدد المسلسلات', 'wr.episodes': 'حلقات اتفرجت عليها', 'wr.binge': 'أطول قعدة على أول مسلسل',
-  'wr.filmCount': 'عدد الأفلام', 'wr.rewatched': 'أفلام اتفرجت عليها تاني', 'wr.rewatchedN': '{n} فيلم', 'wr.longNight': 'أطول سهرة أفلام',
+  'wr.filmCount': 'عدد الأفلام', 'wr.filmHours': 'وقت الأفلام كله', 'wr.rewatched': 'أفلام اتفرجت عليها تاني', 'wr.rewatchedN': '{n} فيلم', 'wr.longNight': 'أطول سهرة أفلام',
   'wr.channelsCount': 'عدد القنوات', 'wr.liveDays': 'أيام فتحت فيها قنوات', 'wr.daysN': '{n} يوم', 'wr.when': 'أكتر وقت بتتفرج فيه',
   'wr.pfTitlesN': 'اتفرجت هناك على {n} حاجة.', 'wr.pfOthers': 'ومنصات تانية',
   'wr.ytVideos': 'فيديوهات', 'wr.ytChannels': 'قنوات', 'wr.ytChTitle': 'أكتر قنوات اتفرجت عليها', 'wr.videosN': '{n} فيديو', 'wr.ytChN': 'من {n} قناة اتفرجت منها السنة دي.', 'wr.ytVidTitle': 'أكتر فيديوهات اتفرجت عليها',
@@ -68,7 +68,7 @@ Object.assign(I18N.en, {
   'wr.musicTitle': 'Minutes of music', 'wr.topSong': 'Your number one song', 'wr.playsN': 'Played {n} times', 'wr.topArtists': 'Your top artists',
   'wr.genresTitle': 'What you love to watch',
   'wr.seriesCount': 'Series', 'wr.episodes': 'Episodes watched', 'wr.binge': 'Longest sitting with your top series',
-  'wr.filmCount': 'Films', 'wr.rewatched': 'Watched again', 'wr.rewatchedN': '{n} films', 'wr.longNight': 'Longest film night',
+  'wr.filmCount': 'Films', 'wr.filmHours': 'All your film time', 'wr.rewatched': 'Watched again', 'wr.rewatchedN': '{n} films', 'wr.longNight': 'Longest film night',
   'wr.channelsCount': 'Channels', 'wr.liveDays': 'Days with live TV', 'wr.daysN': '{n} days', 'wr.when': 'When you watch most',
   'wr.pfTitlesN': 'You watched {n} different things there.', 'wr.pfOthers': 'And other platforms',
   'wr.ytVideos': 'Videos', 'wr.ytChannels': 'Channels', 'wr.ytChTitle': 'The channels you watched most', 'wr.videosN': '{n} videos', 'wr.ytChN': 'Out of {n} channels you watched this year.', 'wr.ytVidTitle': 'The videos you watched most',
@@ -528,7 +528,7 @@ const Wrapped = {
       const long = s.movies.map((m) => m.best).filter(Boolean).sort((x, z) => z.sec - x.sec)[0];
       S.push(heroPage('movies', s.movies, this.tt('wr.moviesTitle'), [
         [this.tt('wr.filmCount'), this.num(s.counts.movie)],
-        s.rewatched ? [this.tt('wr.rewatched'), this.tt('wr.rewatchedN', { n: s.rewatched })] : null,
+        [this.tt('wr.filmHours'), this.timeText(s.byCat.movie)],
         long ? [this.tt('wr.longNight'), this.timeText(long.sec), this.dayName(long.day)] : null,
       ]));
     }

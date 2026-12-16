@@ -71,7 +71,7 @@ const Activity = {
   add(k, sec, now) {
     if (!this.on) return;
     const d = WrappedCore.dayOf(now);
-    const id = `${k.cat}|${k.item}`;
+    const id = `${k.cat}|${k.item}|${k.part || ''}`; // each episode of a series counts as one play
     if (!this.cur || this.cur.k !== id) this.cur = { k: id, acc: 0, counted: false };
     this.cur.acc += sec;
     let play = 0;
