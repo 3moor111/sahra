@@ -10,7 +10,7 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
-    '1.0.10': {
+    '1.1.0': {
       items: [
         { a: 'smooth', ar: ['فيديوهات يوتيوب مبقتش بتقف', 'الفيديو مبقاش بيقلب شاشة سودة ويقف بعد دقيقة، ولو وقف لوحده سهرة بتشغله تاني من نفس الدقيقة.'], en: ['YouTube videos keep playing', 'Videos no longer turn black and stop after a minute, and if one stops by itself Sahra starts it again from the same minute.'] },
         { a: 'resume', ar: ['الفيديو في الركن', 'لما تفتح القناة أو أي صفحة تانية، الفيديو بيكمل في شباك صغير في الركن. دوس عليه ترجعله.'], en: ['Video in the corner', 'Open the channel or any other page and the video goes on in a small window in the corner. Tap it to go back.'] },
