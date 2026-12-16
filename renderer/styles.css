@@ -2735,3 +2735,10 @@ html.touch .home-slide-arrow { display: none; }
 .ytw-mini-btn { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: var(--fg); }
 .ytw-mini-btn:hover { background: rgb(var(--fg-rgb) / 0.09); }
 @media (max-width: 600px) { #app.yt-mini #s-player { inset-inline-end: 12px; bottom: 12px; --mini-w: min(290px, calc(100vw - 24px)); } }
+
+/* Room password (the room panel) */
+.pw-row { display: flex; flex-direction: column; gap: 6px; }
+.pw-row .pw-line { display: flex; gap: 8px; }
+.pw-row .input { flex: 1; min-width: 0; height: 34px; }
+.pw-row .input[readonly] { opacity: .85; }
+.room-pw-modal .input { direction: ltr; }

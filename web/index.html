@@ -49,9 +49,13 @@
         <label class="field"><span data-i18n="join.nameLabel">Your name</span>
           <input id="nameInput" class="input" maxlength="32" autocomplete="nickname" enterkeyhint="go" data-i18n-ph="join.namePh" placeholder="What should friends call you?" />
         </label>
+        <label id="pwField" class="field hidden"><span data-i18n="join.pwLabel">Room password</span>
+          <input id="pwInput" class="input" maxlength="32" autocomplete="off" spellcheck="false" />
+        </label>
         <button id="joinBtn" class="btn btn-primary btn-lg btn-block" type="submit"><span data-i18n="join.go">Join the room</span></button>
         <p id="joinErr" class="err" role="alert"></p>
       </form>
+      <a id="openApp" class="btn btn-block open-app hidden" href="#"><svg class="ic" aria-hidden="true"><use href="#logo"/></svg><span data-i18n="app.open">Open in the Sahra app</span></a>
       <p class="muted small join-note" data-i18n="join.note">Plays right here in your browser. No install, no account.</p>
       <a class="get-app get-app-big" href="https://github.com/3moor111/sahra/releases/latest" target="_blank" rel="noopener">
         <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>

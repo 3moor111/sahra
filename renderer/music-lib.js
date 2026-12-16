@@ -145,15 +145,16 @@ const MusicLib = (() => {
         return edit((s) => { const p = pl(s, id); if (p) p.name = n; return p || null; });
       },
       deletePlaylist(id) { return edit((s) => { const p = pl(s, id); s.playlists = s.playlists.filter((x) => x.id !== id); return p || null; }); },
-      /** Add songs (a song already there is skipped). Returns how many were added. */
+      /** Add songs at the top, newest first, in the order given (a song already there is skipped). Returns how many were added. */
       addToPlaylist(id, songs) {
         return edit((s) => {
           const p = pl(s, id);
           if (!p) return 0;
           const ids = new Set(p.songs.map((x) => x.videoId));
-          let n = 0;
-          for (const song of songs) { const o = fresh(song); if (o && !ids.has(o.videoId)) { ids.add(o.videoId); p.songs.push(o); n++; } }
-          return n;
+          const added = [];
+          for (const song of songs) { const o = fresh(song); if (o && !ids.has(o.videoId)) { ids.add(o.videoId); added.push(o); } }
+          p.songs.unshift(...added);
+          return added.length;
         });
       },
       removeFromPlaylist(id, index) {

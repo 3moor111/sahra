@@ -617,30 +617,71 @@ if (TOP && /(^|\.)youtube(-nocookie)?\.com$/i.test(location.hostname) && /^\/emb
   // YouTube's own ads in the embed: muted, fast-forwarded and skipped as soon as YouTube offers Skip. Sahra
   // does not block YouTube's requests (that makes YouTube stop the video after about a minute), so this is
   // how ads stay out of the way.
+  // YouTube often starts the video for a moment and only then shows the ad before it, and after the ad the
+  // video starts over: a song is heard for a second, goes quiet and starts again. So the sound waits at the
+  // start until YouTube's own answer says no ad comes first (or the ad is over); a moment that played
+  // quietly meanwhile is played again.
+  const hold = sahraAdHold((op) => ytOp(op), () => { suppressUntil = Date.now() + 1000; });
   let was = null;
   setInterval(() => {
     const p = document.getElementById('movie_player');
     const on = !!p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'));
     const v = p && p.querySelector('video');
+    if (!on) hold.tick(v);
     if (on && v) {
-      if (!adNow) { adNow = true; was = { muted: v.muted, rate: v.playbackRate }; }
+      if (!adNow) { adNow = true; was = { muted: v.muted && !hold.on, rate: v.playbackRate }; }
       if (!v.muted) v.muted = true;
       try { if (v.playbackRate < 16) v.playbackRate = 16; } catch {}
       for (const b of p.querySelectorAll('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, button[class*="skip-ad"], .ytp-ad-overlay-close-button')) b.click();
     } else if (adNow) {
       adNow = false;
       if (v) { if (was && !was.muted) v.muted = false; v.playbackRate = was && was.rate <= 4 ? was.rate : 1; }
+      hold.done(); // the ad was the one before the video: the video starts from its beginning now
       was = null;
       if (video) ipcRenderer.sendToHost('wt-video', { event: video.paused ? 'pause' : 'play', time: video.currentTime, paused: video.paused, rate: video.playbackRate, duration: video.duration, ...where() });
     }
   }, 250);
 }
 } // not a robot-check frame
+/** The sound at the start of a YouTube embed waits until it is known that no ad plays first.
+ *  ask('preroll') answers true (an ad comes first), false (none) or null (not known yet). tick(v) runs four
+ *  times a second while no ad shows; done() is called when an ad ends; quiet() before a seek of its own,
+ *  so the app is not told the person moved the video. */
+function sahraAdHold(ask, quiet = () => {}) {
+  const h = { on: true, t0: Date.now(), start: -1, asking: false, v: null };
+  const release = (back) => {
+    if (!h.on) return;
+    h.on = false;
+    const v = h.v;
+    if (!v) return;
+    // What played quietly is played again, unless the app moved the video on its own (Continue watching).
+    if (back && h.start >= 0 && v.currentTime - h.start > 0.3 && v.currentTime - h.start < 6) { quiet(); try { v.currentTime = h.start; } catch (e) {} }
+    v.muted = false;
+  };
+  return {
+    get on() { return h.on; },
+    tick(v) {
+      if (!h.on || !v) return;
+      h.v = v;
+      if (h.start < 0 && v.readyState > 0) h.start = v.currentTime;
+      if (!v.muted) v.muted = true;
+      if (Date.now() - h.t0 > 4000) return release(true);
+      if (h.asking) return;
+      h.asking = true;
+      Promise.resolve(ask('preroll')).catch(() => null).then((r) => { h.asking = false; if (r === false) release(true); });
+    },
+    done() { if (h.on) { h.start = -1; release(false); } },
+  };
+}
 /** Runs in the embed page itself (its own world): reads and sets the player's speed, quality and captions. */
 function sahraYtOp(op, val) {
   const p = document.getElementById('movie_player');
   if (!p || typeof p.getPlayerState !== 'function') return null;
   if (op === 'stats') { try { const st = p.getStatsForNerds(); return { codecs: st.codecs || '', res: st.resolution || '' }; } catch (e) { return null; } }
+  if (op === 'preroll') {
+    // true: YouTube plans an ad before the video; false: none; null: the video's details are not in yet.
+    try { const r = p.getPlayerResponse && p.getPlayerResponse(); if (!r || !r.videoDetails) return null; return JSON.stringify(r.adPlacements || []).includes('AD_PLACEMENT_KIND_START'); } catch (e) { return null; }
+  }
   try {
     if (op === 'rate') p.setPlaybackRate(Number(val) || 1);
     if (op === 'quality' && val) { p.setPlaybackQualityRange(val, val); try { p.setPlaybackQuality(val); } catch (e) {} }

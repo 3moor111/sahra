@@ -197,6 +197,37 @@ describe('host room controls', () => {
     for (const x of [a, b, b2, c, d]) x.close();
   });
 
+  test('password: needed for new people, wrong one refused, resume needs none, host can change or remove it', async () => {
+    const a = await create(srv.port, 'A', { password: 'ful 1' });
+    const b = await join(srv.port, a.code, 'B');
+    assert.equal(b.result.code, 'password');
+    const c = await join(srv.port, a.code, 'C', { password: 'nope' });
+    assert.equal(c.result.code, 'wrong-password');
+    const d = await join(srv.port, a.code, 'D', { password: 'ful 1' });
+    assert.equal(d.result.type, 'joined'); assert.equal(d.result.password, 'ful 1');
+    d.send({ type: 'password', password: 'x' }); // guest cannot change it
+    assert.ok(await a.none('settings'));
+    const d2 = await join(srv.port, a.code, 'D', { resume: { id: d.id, token: d.token } });
+    assert.equal(d2.result.type, 'joined');
+    a.send({ type: 'password', password: 'new' });
+    assert.equal((await d2.next('settings')).password, 'new');
+    const e = await join(srv.port, a.code, 'E', { password: 'ful 1' });
+    assert.equal(e.result.code, 'wrong-password');
+    a.send({ type: 'password', password: '' });
+    assert.equal((await d2.next('settings')).password, '');
+    const f = await join(srv.port, a.code, 'F');
+    assert.equal(f.result.type, 'joined');
+    for (const x of [a, b, c, d, d2, e, f]) x.close();
+  });
+
+  test('Android app links: the room server lists the Sahra app', async () => {
+    const r = await fetch(`http://127.0.0.1:${srv.port}/.well-known/assetlinks.json`);
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j[0].target.package_name, 'app.sahra.watchtogether');
+    assert.match(j[0].target.sha256_cert_fingerprints[0], /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+  });
+
   test('room cap: refused when full', async () => {
     const a = await create(srv.port, 'A');
     const b = await join(srv.port, a.code, 'B');

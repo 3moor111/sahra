@@ -33,7 +33,7 @@ const MusicYT = (() => {
    *   liked() → { songs, complete }, playlists() → { lists: [{ id, title }], complete },
    *   items(playlistId) → { items: [{ item, song }], complete },
    *   createPlaylist(title) → id, renamePlaylist(id, title), deletePlaylist(id),
-   *   insert(playlistId, videoId) → item id, deleteItem(item), moveItem(item, playlistId, videoId, position) }
+   *   insert(playlistId, videoId, position) → item id, deleteItem(item), moveItem(item, playlistId, videoId, position) }
    * storage: this device's storage for the waiting changes. onChanged(): the library changed from YouTube.
    */
   function create({ store, api, storage, now = () => Date.now(), uid, onChanged, onStop }) {
@@ -106,7 +106,7 @@ const MusicYT = (() => {
           if (at < 0) return;
           const song = q.songs[at];
           let item = '';
-          try { item = await api.insert(yt, song.videoId); } catch (e) {
+          try { item = await api.insert(yt, song.videoId, at); } catch (e) {
             if (kindOf(e) !== 'gone') throw e;
             // The playlist itself was removed on YouTube: it becomes Sahra's own again and is made anew.
             if (/playlist/i.test(String(e?.message || ''))) { edit((s) => { const r = s.playlists.find((x) => x.id === p.id); if (r) { delete r.yt; r.songs.forEach((x) => { delete x.item; }); } }); return doOp(op, acct); }

@@ -12,7 +12,7 @@ const PORT = process.env.PORT || 8787;
 const rooms = new Map(); // code -> { code, hostId, members: Map(id -> {ws,name,color,voice}), source, state }
 // Clients only use what the server announces: voice UI, keep-alive pings, and resuming a room after a dropped connection.
 // 'web': this server serves the browser guest page at /r/<CODE>, so the app can share an invite link.
-const FEATURES = ['voice', 'voice-msg', 'ping', 'resume', 'clock', 'ice', 'kick', 'lock', 'grant', 'promote', 'web', 'prayer', 'vote', ...(process.env.TMDB_API_KEY ? ['tmdb'] : [])];
+const FEATURES = ['voice', 'voice-msg', 'ping', 'resume', 'clock', 'ice', 'kick', 'lock', 'grant', 'promote', 'web', 'prayer', 'vote', 'password', ...(process.env.TMDB_API_KEY ? ['tmdb'] : [])];
 const PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const VOICE_MSG_MAX = 700 * 1024; // base64 audio (~60 s of Opus at 24 kbps is ~240 KB)
 // Limits on what one connection may send (a client can be anything, not only the Sahra app).
@@ -154,6 +154,9 @@ function guestPage(req, code) {
   return html.toString('utf8').replaceAll('__CODE__', escAttr(code)).replaceAll('__ORIGIN__', escAttr(`${proto}://${host}`));
 }
 
+// Sahra's Android app and the fingerprint of the key its releases are signed with.
+const ASSET_LINKS = JSON.stringify([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: 'app.sahra.watchtogether',
+  sha256_cert_fingerprints: ['F8:45:75:9A:1A:E0:5B:DB:B3:E1:6D:35:DA:A9:54:1C:6F:60:28:F4:FA:59:3E:C7:39:21:02:04:8E:04:FB:E9'] } }]);
 const tmdb = TmdbProxy.create(); // TMDB_API_KEY from the environment; without it /tmdb/ answers 503
 const server = http.createServer((req, res) => {
   const path = (req.url || '/').split('?')[0];
@@ -161,6 +164,11 @@ const server = http.createServer((req, res) => {
   if (path === '/' || path === '/privacy') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(path === '/' ? HOME : PRIVACY);
+  }
+  // Android opens https://<server>/r/<CODE> links straight in the Sahra app, once it sees the app listed here.
+  if (path === '/.well-known/assetlinks.json') {
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' });
+    return res.end(ASSET_LINKS);
   }
   const room = path.match(/^\/r(?:\/([A-Za-z0-9]{0,16}))?\/?$/);
   if (room) {
@@ -213,7 +221,9 @@ setInterval(() => { // forget quiet addresses
 }, 60000).unref();
 
 // web: joined from the browser guest page (older apps ignore the field).
-const settingsMsg = (room) => ({ type: 'settings', guestControl: room.guestControl, locked: room.locked, prayerMode: room.prayerMode || null });
+const settingsMsg = (room) => ({ type: 'settings', guestControl: room.guestControl, locked: room.locked, prayerMode: room.prayerMode || null, password: room.password || '' });
+// A room's password, compared in constant time so its length and letters cannot be timed.
+const samePassword = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && require('crypto').timingSafeEqual(x, y); };
 const memberList = (room) => [...room.members].map(([id, m]) => ({ id, name: m.name, color: m.color, host: id === room.hostId, voice: m.voice || null, control: !!m.control, ...(m.web ? { web: true } : {}), ...(room.sourceControl === id ? { leader: true } : {}) }));
 const voiceState = (msg) => ({ muted: !!msg.muted, deafened: !!msg.deafened });
 
@@ -258,10 +268,10 @@ wss.on('connection', (ws, req) => {
       case 'create': {
         if (room) return;
         const code = newCode();
-        room = { code, hostId: id, members: new Map(), source: null, state: null, guestControl: false, locked: false, banned: new Set(), prayerMode: null, prayer: null, vote: null, pendingPlay: null, sourceControl: null, gone: new Map(), finds: new Map() };
+        room = { code, hostId: id, members: new Map(), source: null, state: null, guestControl: false, locked: false, password: str(msg.password, 32).trim(), banned: new Set(), prayerMode: null, prayer: null, vote: null, pendingPlay: null, sourceControl: null, gone: new Map(), finds: new Map() };
         rooms.set(code, room);
         room.members.set(id, { ws, name, color, token, device, kick });
-        send(ws, { type: 'joined', code, you: id, hostId: id, members: memberList(room), source: null, state: null, guestControl: false, locked: false, prayerMode: null, prayer: null, vote: null });
+        send(ws, { type: 'joined', code, you: id, hostId: id, members: memberList(room), source: null, state: null, guestControl: false, locked: false, password: room.password, prayerMode: null, prayer: null, vote: null });
         break;
       }
       case 'join': {
@@ -292,6 +302,12 @@ wss.on('connection', (ws, req) => {
           const same = [...r.members].find(([, m]) => m.device === device);
           if (same) { [oldId, old] = same; resumed = true; }
         }
+        // A password room: a fresh join needs it (a dropped connection coming back does not). Wrong tries count
+        // toward the same per-address limit as wrong codes.
+        if (!resumed && r.password && !samePassword(str(msg.password, 32).trim(), r.password)) {
+          knock.fails.push(now);
+          return msg.password ? refuse('wrong-password', 'Wrong room password.') : refuse('password', 'This room needs a password.');
+        }
         if (!resumed && r.locked) return refuse('locked', 'This room is locked.');
         if (!resumed && r.members.size >= ROOM_MAX) return refuse('full', `This room is full (${ROOM_MAX} people).`);
         room = r;
@@ -310,7 +326,7 @@ wss.on('connection', (ws, req) => {
         // Back after a dropped connection that closed (so no resume): their suggestions, vote and pending start follow them.
         let cameBack = false;
         if (!resumed && device && room.gone.has(device)) { const g = room.gone.get(device); clearTimeout(g.timer); room.gone.delete(device); remapVote(room, g.id, id); cameBack = true; }
-        send(ws, { type: 'joined', code: room.code, you: id, hostId: room.hostId, members: memberList(room), source: room.source, state: room.state, guestControl: room.guestControl, locked: room.locked, prayerMode: room.prayerMode || null, prayer: room.prayer || null, vote: voteView(room), resumed });
+        send(ws, { type: 'joined', code: room.code, you: id, hostId: room.hostId, members: memberList(room), source: room.source, state: room.state, guestControl: room.guestControl, locked: room.locked, password: room.password || '', prayerMode: room.prayerMode || null, prayer: room.prayer || null, vote: voteView(room), resumed });
         broadcast(room, resumed
           ? { type: 'members', members: memberList(room), hostId: room.hostId, resumed: { from: oldId, to: id } }
           : { type: 'members', members: memberList(room), joined: { id, name, color } }, id);
@@ -377,6 +393,11 @@ wss.on('connection', (ws, req) => {
         broadcast(room, { type: 'prayer', ...p, from: id }, id);
         break;
       }
+      case 'password': // host: a password for new people ('' takes it off); those in the room see it to share it
+        if (!room || id !== room.hostId) return;
+        room.password = str(msg.password, 32).trim();
+        broadcast(room, settingsMsg(room));
+        break;
       case 'lock': // host: no new people (those in the room can still come back after a dropped connection)
         if (!room || id !== room.hostId) return;
         room.locked = !!msg.locked;

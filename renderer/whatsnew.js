@@ -10,6 +10,14 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.1.1': {
+      items: [
+        { a: 'account', ar: ['رابط للغرفة', 'شارك رابط الغرفة بدل الكود: بيفتح سهرة على طول على ويندوز وماك وأندرويد. وتقدر تحط للغرفة كلمة سر.'], en: ['A link for your room', 'Share the room link instead of the code: it opens Sahra straight away on Windows, Mac and Android. You can also give the room a password.'] },
+        { a: 'music', ar: ['البلايليست من فوق', 'الأغنية اللي بتضيفها لقايمة بتظهر في أولها، مش في آخرها.'], en: ['Newest on top', 'A song you add to a playlist now shows at the top, not the bottom.'] },
+        { a: 'smooth', ar: ['الأغنية الجاية من غير قطع', 'الأغنية اللي بعدها مبقتش بتشتغل ثانية وتقف وتبدأ من الأول.'], en: ['The next song plays smoothly', 'The next song no longer plays a second, goes quiet and starts over.'] },
+        { a: 'tiles', ar: ['زراير أوضح في العربية', 'في Android Auto زرار العشوائي والتكرار بقوا زي أي مشغل: نقطة تحتهم لما يكونوا شغالين.'], en: ['Clearer buttons in the car', 'In Android Auto, shuffle and repeat now look like any player: a dot under them when on.'] },
+      ],
+    },
     '1.1.0': {
       items: [
         { a: 'smooth', ar: ['فيديوهات يوتيوب مبقتش بتقف', 'الفيديو مبقاش بيقلب شاشة سودة ويقف بعد دقيقة، ولو وقف لوحده سهرة بتشغله تاني من نفس الدقيقة.'], en: ['YouTube videos keep playing', 'Videos no longer turn black and stop after a minute, and if one stops by itself Sahra starts it again from the same minute.'] },
