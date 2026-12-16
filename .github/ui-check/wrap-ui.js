@@ -25,6 +25,27 @@ const step = async (name, code, wait = 0) => { const r = await js(code); log(nam
 const PAGE = `JSON.stringify({ i: Wrapped.i, n: Wrapped.slides.length, theme: (document.querySelector('.wrap-stage') || {}).dataset?.theme, paused: Wrapped.paused, open: !!document.querySelector('.wrap-ov'), text: ((document.querySelector('.wrap-slide') || {}).innerText || '').replace(/\\s+/g, ' ').slice(0, 260) })`;
 
 // A made-up year: series, films, live channels, a platform, YouTube, songs, rooms with friends, late nights.
+
+// Real YouTube ids for the made-up songs and videos, so covers and thumbnails show (YouTube is reachable on GitHub's machines).
+async function ytId(q, fallback) {
+  try {
+    const r = await fetch('https://www.youtube.com/results?search_query=' + encodeURIComponent(q), { headers: { 'accept-language': 'en' } });
+    const m = /"videoId":"([\w-]{11})"/.exec(await r.text());
+    return m ? m[1] : fallback;
+  } catch { return fallback; }
+}
+async function realSeed(seed) {
+  const ids = {
+    song1aaaaaa: await ytId('عمرو دياب ظلمنا الحب', 'song1aaaaaa'),
+    song2bbbbbb: await ytId('The Weeknd Blinding Lights official video', 'song2bbbbbb'),
+    song3cccccc: await ytId('عمرو دياب تملي معاك', 'song3cccccc'),
+    abc123def45: await ytId('الدحيح الذكاء الاصطناعي', 'abc123def45'),
+  };
+  let s = seed;
+  for (const [k, v] of Object.entries(ids)) s = s.split(k).join(v);
+  return s.replace("'beIN Sports 1', {}", "'beIN Sports 1', { img: 'https://www.google.com/s2/favicons?domain=beinsports.com&sz=256' }");
+}
+
 const SEED = `(() => {
   const y = new Date().getFullYear(); const rows = [];
   const day = (m, d) => y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
@@ -73,7 +94,7 @@ app.whenReady().then(async () => {
   await step('record off', `(() => { Activity.setOn(false); const before = Activity.ledger.rows(null, false).length; Activity.music({ videoId: 'offoffoff00', title: 'x', artist: 'y' }, 90); const after = Activity.ledger.rows(null, false).length; Activity.setOn(true); return JSON.stringify({ before, after, on: Activity.on }); })()`);
 
   // 2. A full year, the home banner and the settings panel.
-  log('seeded rows', await js(SEED));
+  log('seeded rows', await js(await realSeed(SEED)));
   await step('summary', `JSON.stringify((() => { const s = WrappedCore.summarize(Activity.ledger.rows(new Date().getFullYear(), false), new Date().getFullYear()); return { total: Math.round(s.total / 3600) + 'h', days: s.activeDays, streak: s.streak, persona: s.persona, peak: s.peakHour, top: s.series[0] && s.series[0].title, artist: s.artists[0] && s.artists[0].title, people: s.people.map((p) => p.title) }; })())`);
   await step('banner', `(async () => { await Wrapped.homeBanner(); const b = document.querySelector('#wrapBanner'); return JSON.stringify({ hidden: b.classList.contains('hidden'), text: b.innerText.replace(/\\s+/g, ' ') }); })()`, 800);
   await shot('home-banner');

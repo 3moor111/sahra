@@ -37,6 +37,27 @@ const SEED = `(() => {
 
 
 
+
+// Real YouTube ids for the made-up songs and videos, so covers and thumbnails show (YouTube is reachable on GitHub's machines).
+async function ytId(q, fallback) {
+  try {
+    const r = await fetch('https://www.youtube.com/results?search_query=' + encodeURIComponent(q), { headers: { 'accept-language': 'en' } });
+    const m = /"videoId":"([\w-]{11})"/.exec(await r.text());
+    return m ? m[1] : fallback;
+  } catch { return fallback; }
+}
+async function realSeed(seed) {
+  const ids = {
+    song1aaaaaa: await ytId('عمرو دياب ظلمنا الحب', 'song1aaaaaa'),
+    song2bbbbbb: await ytId('The Weeknd Blinding Lights official video', 'song2bbbbbb'),
+    song3cccccc: await ytId('عمرو دياب تملي معاك', 'song3cccccc'),
+    abc123def45: await ytId('الدحيح الذكاء الاصطناعي', 'abc123def45'),
+  };
+  let s = seed;
+  for (const [k, v] of Object.entries(ids)) s = s.split(k).join(v);
+  return s.replace("'beIN Sports 1', {}", "'beIN Sports 1', { img: 'https://www.google.com/s2/favicons?domain=beinsports.com&sz=256' }");
+}
+
 // Captions (desktop only) and a dot where a finger would tap.
 const HELP = `(() => {
   if (window.__demo) return 1;
@@ -71,7 +92,7 @@ app.whenReady().then(async () => {
   if (W.webContents.isLoading()) await new Promise((r) => W.webContents.once('did-finish-load', r));
   await sleep(5000);
   log('setup', await js(`(() => { settings.set({ lang: 'ar', name: 'Omar' }); applyI18n(); App.go('menu', { instant: true }); return 1; })()`));
-  log('seed', await js(SEED));
+  log('seed', await js(await realSeed(SEED)));
   await js(`Wrapped.homeBanner()`);
   log('help', await js(HELP));
   await js(`(() => { const b = document.querySelector('#wrapBanner'); b.scrollIntoView({ block: 'center' }); __demo.title('الدخول', 'بانر في الرئيسية'); __demo.hint('بيظهر من 1 ديسمبر لآخر يناير، لو عندك ساعة فرجة أو أكتر. ومن الإعدادات في أي وقت.'); return 1; })()`);
