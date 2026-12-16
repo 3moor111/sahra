@@ -63,9 +63,14 @@ const SEED = `(() => {
 // Real YouTube ids for the made-up songs and videos, so covers and thumbnails show (YouTube is reachable on GitHub's machines).
 async function ytId(q, fallback) {
   try {
-    const r = await fetch('https://www.youtube.com/results?search_query=' + encodeURIComponent(q), { headers: { 'accept-language': 'en' } });
-    const m = /"videoId":"([\w-]{11})"/.exec(await r.text());
-    return m ? m[1] : fallback;
+    // YouTube stops answering quick searches after about ten, so space them out and try twice.
+    for (let k = 0; k < 3; k++) {
+      await new Promise((ok) => setTimeout(ok, 900 + k * 2500));
+      const r = await fetch('https://www.youtube.com/results?search_query=' + encodeURIComponent(q), { headers: { 'accept-language': 'en', 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36' } });
+      const m = /"videoId":"([\w-]{11})"/.exec(await r.text());
+      if (m) return m[1];
+    }
+    return fallback;
   } catch { return fallback; }
 }
 async function realSeed(seed) {
