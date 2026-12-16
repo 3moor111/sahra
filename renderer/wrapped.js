@@ -622,7 +622,13 @@ const Wrapped = {
         ) });
       if (s.artists.length) {
         const a0 = s.artists[0];
-        S.push({ theme: 'music', id: 'artists', scene: () => musicScene(a0.top ? { ...a0.top, cat: 'music' } : song),
+        // The background is all about artist #1: their songs' covers drifting, their picture, their name.
+        const a0pics = [...new Set([a0.pic, ...(a0.items || []).map((x) => this.img({ ...x, cat: 'music' })),
+          ...s.songs.filter((x) => x.artist && x.artist.toLowerCase() === a0.title.toLowerCase()).map((x) => this.img(x))].filter(Boolean))];
+        S.push({ theme: 'music', id: 'artists', scene: () => [
+          a0pics.length >= 2 ? this.wall(a0pics, { cols: 3, wide: true }) : a0.pic ? this.backdrop(a0.pic, { blur: true }) : this.floaters(['note'], 14),
+          el('div', { class: 'sc-name', dir: 'auto' }, Array.from({ length: 6 }, (_, k) => el('span', { style: { '--i': k } }, `${a0.title} · ${a0.title} · ${a0.title} · `))),
+          this.eq(), this.shade('strong')],
           build: () => this.page(this.kicker(this.tt('wr.topArtists')),
             el('div', { class: 'wrap-artist1' }, a0.pic ? el('i', { style: { backgroundImage: this.bgUrl(a0.pic) } }) : el('i', {}, (a0.title || '?').slice(0, 1)),
               el('div', {}, el('small', {}, this.tt('wr.artist1')), el('h2', { class: 'wrap-name', dir: 'auto' }, a0.title),

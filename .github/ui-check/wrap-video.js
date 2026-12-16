@@ -41,6 +41,9 @@ const SEED = `(() => {
     if (d % 6 === 2) add(dd, 'youtube', 'elzeroeeeee', 'Learn JavaScript', { ch: 'Elzero Web School' }, 500, 1);
     if (d % 7 === 3) add(dd, 'youtube', 'tedfffffffg', 'TED talk', { ch: 'TED' }, 450, 1);
     add(dd, 'music', 'song1aaaaaa', 'ظلمنا الحب', { a: 'أم كلثوم', art: '' }, 700, m === 9 && d === 10 ? 9 : 3); hr(1, 'music', 700);
+    if (d % 3 === 0) add(dd, 'music', 'okomr7aaaaa', 'انت عمري', { a: 'أم كلثوم', art: '' }, 160, 1);
+    if (d % 4 === 0) add(dd, 'music', 'okatl8aaaaa', 'الأطلال', { a: 'أم كلثوم', art: '' }, 150, 1);
+    if (d % 5 === 0) add(dd, 'music', 'okalf9aaaaa', 'ألف ليلة وليلة', { a: 'أم كلثوم', art: '' }, 140, 1);
     add(dd, 'music', 'song2bbbbbb', 'Blinding Lights', { a: 'The Weeknd', art: '' }, 500, 2); hr(9, 'music', 300); hr(14, 'music', 200);
     if (d % 2) add(dd, 'music', 'song3cccccc', 'تملي معاك', { a: 'عمرو دياب', art: '' }, 400, 2);
     if (m >= 3 && d % 3 === 0) add(dd, 'music', 'song4dddddd', 'Save Your Tears', { a: 'The Weeknd', art: '' }, 380, 2);
@@ -68,6 +71,9 @@ async function ytId(q, fallback) {
 async function realSeed(seed) {
   const ids = {
     song1aaaaaa: await ytId('أم كلثوم ظلمنا الحب', 'song1aaaaaa'),
+    okomr7aaaaa: await ytId('أم كلثوم انت عمري', 'okomr7aaaaa'),
+    okatl8aaaaa: await ytId('أم كلثوم الأطلال', 'okatl8aaaaa'),
+    okalf9aaaaa: await ytId('أم كلثوم ألف ليلة وليلة', 'okalf9aaaaa'),
     song2bbbbbb: await ytId('The Weeknd Blinding Lights official video', 'song2bbbbbb'),
     song3cccccc: await ytId('عمرو دياب تملي معاك', 'song3cccccc'),
     song4dddddd: await ytId('The Weeknd Save Your Tears official video', 'song4dddddd'),

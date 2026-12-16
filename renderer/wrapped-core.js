@@ -219,7 +219,9 @@ const WrappedCore = (() => {
     const out = { ...rest, days: o.days ? o.days.size : 0 };
     if (subs) {
       out.n = subs.size;
-      out.top = [...subs.values()].sort((a, b) => (b.sec - a.sec) || (b.plays - a.plays))[0] || null;
+      const ranked = [...subs.values()].sort((a, b) => (b.sec - a.sec) || (b.plays - a.plays));
+      out.top = ranked[0] || null;
+      out.items = ranked.slice(0, 8);
     }
     return out;
   });
