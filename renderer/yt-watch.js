@@ -39,6 +39,8 @@ const YTWatch = {
     s.classList.toggle('yt-theater', this.theater);
     this.root();
     if (same) return;
+    this.closeDrawer(true);
+    this.cm = null; this.cmSort = 0; this.cmView = null;
     this.data = { videoId: id, title: source.title || '', related: [] };
     this.rating = '';
     this.subscribed = null;
@@ -50,6 +52,7 @@ const YTWatch = {
     this.load(id);
   },
   close() {
+    this.closeDrawer(true);
     this.cancelCountdown();
     this.closeMenus();
     this.id = '';
@@ -87,7 +90,7 @@ const YTWatch = {
       this.head(d),
       this.ownerRow(d),
       this.description(d),
-      el('section', { class: 'ytw-comments' }, el('div', { class: 'ytw-c-head' }, el('h3', {}, t('ytw.comments'), d.commentsCount ? el('span', { class: 'muted' }, ' ' + d.commentsCount) : null)), el('div', { class: 'ytw-c-list' }, d.commentsToken ? App.spinner() : el('p', { class: 'muted' }, t('ytw.commentsOff')))),
+      this.commentsCard(),
     );
     this.side().replaceChildren(this.sideHead(), el('div', { class: 'ytw-list' }, d.related.map((v, i) => this.relRow(v, i))), d.relatedMore ? this.moreBtn(() => this.moreRelated()) : null);
   },
@@ -306,49 +309,207 @@ const YTWatch = {
     YouTube.saveTo({ videoId: this.id, title: this.data?.title }, anchor);
   },
 
-  // ---------- Comments ----------
-  async loadComments(token, { append } = {}) {
-    const list = $('#ytWatch .ytw-c-list');
-    if (!list || !token) return;
-    const id = this.id;
-    let c;
-    try { c = YTParse.comments(await window.sahra.ytWeb('next', { continuation: token }, YouTube.lang(), YouTube.gl())); } catch { c = null; }
-    if (this.id !== id || !list.isConnected) return;
-    list.querySelector('.spinner, .ytw-more')?.remove();
-    if (!append) list.replaceChildren();
-    if (!c) return list.append(el('p', { class: 'muted' }, t('yt.loadError')));
-    if (!append && c.count) { const h = $('#ytWatch .ytw-c-head h3'); h.replaceChildren(t('ytw.comments'), el('span', { class: 'muted' }, ' ' + c.count)); }
-    if (!append && c.sort.length > 1 && !$('#ytWatch .ytw-sort')) {
-      $('#ytWatch .ytw-c-head').append(el('div', { class: 'ytw-sort' }, c.sort.map((s, i) => el('button', { class: 'ytw-chip' + (s.selected ? ' on' : ''), type: 'button', onclick: (e) => {
-        $$('#ytWatch .ytw-sort .ytw-chip').forEach((b) => b.classList.toggle('on', b === e.currentTarget));
-        list.replaceChildren(App.spinner());
-        this.loadComments(s.token);
-      } }, i === 0 ? t('ytw.top') : t('ytw.newest')))));
-    }
-    if (!c.items.length && !append) list.append(el('p', { class: 'muted' }, t('ytw.noComments')));
-    list.append(...c.items.map((x) => this.comment(x)));
-    if (c.more) list.append(this.moreBtn(() => this.loadComments(c.more, { append: true }), 'ytw.moreComments'));
+  // ---------- Comments: a card under the video, and a drawer like the YouTube app's ----------
+  /** The card under the description: how many comments, and the top one. A press opens the drawer. */
+  commentsCard() {
+    const d = this.data || {};
+    if (!d.commentsToken) return el('section', { class: 'ytw-c-card off' }, el('b', {}, t('ytw.comments')), el('span', { class: 'muted' }, t('ytw.commentsOff')));
+    const cm = this.cm;
+    const top = cm?.items?.[0];
+    const count = cm?.count || d.commentsCount || '';
+    const card = el('button', { class: 'ytw-c-card', type: 'button', 'aria-haspopup': 'dialog', onclick: () => this.openDrawer() },
+      el('div', { class: 'ytw-c-card-h' }, el('b', {}, t('ytw.comments')), count ? el('span', { class: 'muted num' }, count) : null, icon('i-chevron-down', 'ic sm ytw-c-open')),
+      top ? el('div', { class: 'ytw-c-card-b' }, this.avatar(top, 'xs'), el('span', { class: 'ytw-c-card-t' }, top.text))
+        : cm ? el('div', { class: 'ytw-c-card-b muted' }, t('ytw.noComments')) : el('div', { class: 'ytw-c-card-b' }, el('span', { class: 'skel ytw-c-skel' })));
+    return card;
   },
-  comment(x, reply) {
-    const box = el('div', { class: 'ytw-cm' + (reply ? ' reply' : '') },
-      x.avatar ? el('img', { class: 'ytw-avatar sm', src: x.avatar, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' }) : el('span', { class: 'ytw-avatar sm yt-initial' }, (x.author || '?').replace('@', '').slice(0, 1)),
-      el('div', { class: 'ytw-cm-body' },
-        el('div', { class: 'ytw-cm-top' }, el('b', { class: x.creator ? 'creator' : '' }, x.author), x.verified ? icon('i-check', 'ic ytw-v') : null, el('small', { class: 'muted' }, x.when), x.pinned ? el('small', { class: 'muted' }, ' · ' + t('ytw.pinned')) : null),
-        el('div', { class: 'ytw-cm-txt' }, this.linkify(x.text)),
-        el('div', { class: 'ytw-cm-meta muted' }, icon('i-like', 'ic sm'), el('span', {}, x.likes || ''), x.hearted ? el('span', { class: 'ytw-heart', title: t('ytw.hearted') }, icon('i-heart-fill', 'ic sm')) : null)));
-    if (x.repliesToken && x.replies) {
-      const holder = el('div', { class: 'ytw-replies' });
-      const btn = el('button', { class: 'ytw-rep-btn', type: 'button', onclick: async () => {
-        if (holder.childElementCount) { holder.replaceChildren(); btn.lastChild.textContent = t('ytw.replies', { n: x.replies }); return; }
-        holder.append(App.spinner());
-        let r;
-        try { r = YTParse.comments(await window.sahra.ytWeb('next', { continuation: x.repliesToken }, YouTube.lang(), YouTube.gl())); } catch { r = null; }
-        holder.replaceChildren(...(r?.items || []).map((y) => this.comment(y, true)));
-        btn.lastChild.textContent = t('ytw.hideReplies');
-      } }, icon('i-chevron-down'), el('span', {}, t('ytw.replies', { n: x.replies })));
-      box.querySelector('.ytw-cm-body').append(btn, holder);
+  avatar(x, size = 'sm') {
+    return x.avatar ? el('img', { class: 'ytw-avatar ' + size, src: x.avatar, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' }) : el('span', { class: 'ytw-avatar yt-initial ' + size }, (x.author || '?').replace('@', '').slice(0, 1));
+  },
+  async fetchComments(token) {
+    try { return YTParse.comments(await window.sahra.ytWeb('next', { continuation: token }, YouTube.lang(), YouTube.gl())); } catch { return null; }
+  },
+  /** The first page of comments, for the card; the drawer shows them and loads the rest as you scroll. */
+  async loadComments(token) {
+    if (!token) return;
+    const id = this.id;
+    const c = await this.fetchComments(token);
+    if (this.id !== id) return;
+    this.cm = c ? { ...c, token } : { items: [], more: '', sort: [], failed: true, token };
+    $('#ytWatch .ytw-c-card')?.replaceWith(this.commentsCard());
+  },
+
+  /** Where the drawer sits: over Up next beside the video, or under the video on narrow screens and in theater. */
+  placeDrawer() {
+    const dr = this.drawer;
+    if (!dr) return;
+    const player = $('#s-player .player');
+    const pr = player.getBoundingClientRect();
+    const side = this.side();
+    const sr = side && side.getBoundingClientRect();
+    const wide = side && getComputedStyle(side).position === 'absolute' && sr.width > 200;
+    dr.classList.toggle('side', !!wide);
+    if (wide) {
+      Object.assign(dr.style, { top: (sr.top - pr.top) + 'px', bottom: '12px', width: sr.width + 'px', insetInlineEnd: getComputedStyle(side).insetInlineEnd, insetInlineStart: 'auto' });
+    } else {
+      const st = $('#s-player .stage')?.getBoundingClientRect();
+      const top = st && st.height > 40 ? st.bottom - pr.top : pr.height * 0.35;
+      Object.assign(dr.style, { top: Math.max(60, top) + 'px', bottom: '0', width: '', insetInlineEnd: '0', insetInlineStart: '0' });
     }
-    return box;
+  },
+  openDrawer() {
+    if (this.drawer) return;
+    const cm = this.cm;
+    const list = el('div', { class: 'ytw-dr-list', role: 'list' });
+    const scroller = el('div', { class: 'ytw-dr-scroll' }, list);
+    const title = el('h3', {}, t('ytw.comments'), cm?.count ? el('span', { class: 'muted num' }, ' ' + cm.count) : null);
+    const sort = el('div', { class: 'ytw-sort' });
+    const back = el('button', { class: 'ytw-dr-x ytw-dr-back hidden', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.drawerMain() }, icon('i-arrow-back'));
+    const head = el('div', { class: 'ytw-dr-head' }, el('span', { class: 'ytw-dr-grip', 'aria-hidden': 'true' }),
+      el('div', { class: 'ytw-dr-bar' }, back, title, el('button', { class: 'ytw-dr-x', type: 'button', 'aria-label': t('common.cancel'), onclick: () => this.closeDrawer() }, icon('i-x'))), sort);
+    const dr = el('div', { class: 'ytw-drawer glass', role: 'dialog', 'aria-label': t('ytw.comments') }, head, scroller);
+    this.drawer = dr;
+    this.dv = { list, scroller, title, sort, back, head };
+    $('#s-player .player').append(dr);
+    this.placeDrawer();
+    requestAnimationFrame(() => dr.classList.add('open'));
+    this.onDrKey = (e) => { if (e.key === 'Escape' && this.drawer) { e.stopPropagation(); if (!this.dv.back.classList.contains('hidden')) this.drawerMain(); else this.closeDrawer(); } };
+    this.onDrResize = () => this.placeDrawer();
+    document.addEventListener('keydown', this.onDrKey, true);
+    window.addEventListener('resize', this.onDrResize);
+    this.dragToClose(head, dr);
+    this.drawerMain();
+    dr.querySelector('.ytw-dr-x:not(.ytw-dr-back)')?.focus({ preventScroll: true });
+  },
+  closeDrawer(now) {
+    const dr = this.drawer;
+    if (!dr) return;
+    this.drawer = null;
+    this.keepView();
+    this.dv?.io?.disconnect();
+    document.removeEventListener('keydown', this.onDrKey, true);
+    window.removeEventListener('resize', this.onDrResize);
+    if (now) return dr.remove();
+    dr.classList.remove('open');
+    setTimeout(() => dr.remove(), 260);
+    $('#ytWatch .ytw-c-card')?.focus({ preventScroll: true });
+  },
+  /** On a phone, pull the drawer down by its top to close it. */
+  dragToClose(handle, dr) {
+    let y0 = null, dy = 0;
+    handle.addEventListener('pointerdown', (e) => { if (dr.classList.contains('side') || e.target.closest('button')) return; y0 = e.clientY; dy = 0; dr.classList.add('drag'); handle.setPointerCapture(e.pointerId); });
+    handle.addEventListener('pointermove', (e) => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); dr.style.transform = `translateY(${dy}px)`; });
+    const end = () => { if (y0 == null) return; y0 = null; dr.classList.remove('drag'); dr.style.transform = ''; if (dy > 90) this.closeDrawer(); };
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  },
+  /** Keep loading as the end of the list comes into view. */
+  onEnd(list, load) {
+    this.dv.io?.disconnect();
+    const mark = el('div', { class: 'ytw-dr-end' });
+    list.append(mark);
+    let busy = false;
+    const io = new IntersectionObserver(async (es) => {
+      if (busy || !es.some((x) => x.isIntersecting)) return;
+      busy = true;
+      mark.replaceChildren(App.spinner());
+      const more = await load();
+      mark.remove();
+      io.disconnect();
+      if (more) this.onEnd(list, more);
+    }, { root: this.dv.scroller, rootMargin: '400px' });
+    io.observe(mark);
+    this.dv.io = io;
+  },
+  /** The drawer's main view: the sort choice and every comment. */
+  drawerMain() {
+    const v = this.dv;
+    if (!v) return;
+    const cm = this.cm;
+    v.back.classList.add('hidden');
+    v.title.replaceChildren(t('ytw.comments'), cm?.count ? el('span', { class: 'muted num' }, ' ' + cm.count) : null);
+    v.sort.classList.remove('hidden');
+    v.sort.replaceChildren(...(cm?.sort?.length > 1 ? cm.sort.map((s, i) => el('button', { class: 'ytw-chip' + ((this.cmSort || 0) === i ? ' on' : ''), type: 'button', onclick: async () => {
+      if ((this.cmSort || 0) === i) return;
+      this.cmSort = i;
+      v.sort.querySelectorAll('.ytw-chip').forEach((b, k) => b.classList.toggle('on', k === i));
+      v.list.replaceChildren(App.spinner());
+      const id = this.id;
+      const c = await this.fetchComments(s.token);
+      if (this.id !== id || !this.drawer) return;
+      this.showComments(c);
+    } }, i === 0 ? t('ytw.top') : t('ytw.newest'))) : []));
+    v.scroller.scrollTop = 0;
+    if (!cm) { v.list.replaceChildren(App.spinner()); this.loadComments(this.data?.commentsToken).then(() => this.drawer && this.drawerMain()); return; }
+    if (this.cmView && this.cmView.sort === (this.cmSort || 0) && this.cmView.nodes.length) { v.list.replaceChildren(...this.cmView.nodes); if (this.cmView.more) this.onEnd(v.list, this.cmView.loader); v.scroller.scrollTop = this.cmView.scroll || 0; return; }
+    this.showComments(cm);
+  },
+  showComments(c) {
+    const v = this.dv;
+    if (!c || c.failed) return v.list.replaceChildren(el('p', { class: 'muted ytw-dr-note' }, t('yt.loadError')));
+    if (!c.items.length) return v.list.replaceChildren(el('p', { class: 'muted ytw-dr-note' }, t('ytw.noComments')));
+    v.list.replaceChildren(...c.items.map((x) => this.comment(x)));
+    const id = this.id;
+    const view = { sort: this.cmSort || 0, more: c.more, nodes: [] };
+    const loader = async () => {
+      const r = view.more ? await this.fetchComments(view.more) : null;
+      if (this.id !== id || !this.drawer) return null;
+      view.more = r?.more || '';
+      if (r?.items?.length) this.dv.list.append(...r.items.map((x) => this.comment(x)));
+      return view.more ? loader : null;
+    };
+    view.loader = loader;
+    this.cmView = view;
+    if (c.more) this.onEnd(v.list, loader);
+  },
+  /** One comment: long ones fold to a few lines with Read more; replies open in the drawer. */
+  comment(x, reply) {
+    const txt = el('div', { class: 'ytw-cm-txt', dir: 'auto' }, this.linkify(x.text));
+    const long = (x.text || '').length > 260 || (x.text || '').split('\n').length > 5;
+    if (long) txt.classList.add('fold');
+    const readMore = long ? el('button', { class: 'ytw-cm-more', type: 'button', onclick: (e) => { const open = txt.classList.toggle('fold'); e.currentTarget.textContent = t(open ? 'ytw.readMore' : 'ytw.showLess'); } }, t('ytw.readMore')) : null;
+    return el('div', { class: 'ytw-cm' + (reply ? ' reply' : ''), role: 'listitem' },
+      this.avatar(x, reply ? 'xs' : 'sm'),
+      el('div', { class: 'ytw-cm-body' },
+        el('div', { class: 'ytw-cm-top' }, el('b', { class: x.creator ? 'creator' : '', dir: 'auto' }, x.author), x.verified ? icon('i-check', 'ic ytw-v') : null, el('small', { class: 'muted' }, x.when), x.pinned ? el('small', { class: 'muted ytw-pin' }, t('ytw.pinned')) : null),
+        txt, readMore,
+        el('div', { class: 'ytw-cm-meta muted' }, icon('i-like', 'ic sm'), el('span', { class: 'num' }, x.likes || ''), x.hearted ? el('span', { class: 'ytw-heart', title: t('ytw.hearted') }, icon('i-heart-fill', 'ic sm')) : null),
+        !reply && x.repliesToken && x.replies ? el('button', { class: 'ytw-rep-btn', type: 'button', onclick: () => this.drawerReplies(x) }, el('span', {}, t('ytw.replies', { n: x.replies })), icon('i-chevron-down', 'ic sm')) : null));
+  },
+  /** Remember the comments list as it stands, to show it again after replies or when the drawer reopens. */
+  keepView() {
+    const v = this.dv;
+    if (!v || !this.cmView || !v.back.classList.contains('hidden')) return;
+    this.cmView.nodes = [...v.list.children].filter((n) => !n.classList.contains('ytw-dr-end'));
+    this.cmView.scroll = v.scroller.scrollTop;
+  },
+  /** A comment's replies, in the drawer under the comment itself, with a back arrow, as YouTube does. */
+  async drawerReplies(x) {
+    const v = this.dv;
+    if (!v) return;
+    this.keepView();
+    v.io?.disconnect();
+    v.back.classList.remove('hidden');
+    v.sort.classList.add('hidden');
+    v.title.replaceChildren(t('ytw.repliesTitle'));
+    const parent = this.comment({ ...x, repliesToken: '' });
+    parent.classList.add('parent');
+    const list = el('div', { class: 'ytw-dr-replies' }, App.spinner());
+    v.list.replaceChildren(parent, list);
+    v.scroller.scrollTop = 0;
+    const id = this.id;
+    let tok = x.repliesToken;
+    const loader = async () => {
+      const r = tok ? await this.fetchComments(tok) : null;
+      if (this.id !== id || !this.drawer || v.back.classList.contains('hidden')) return null;
+      tok = r?.more || '';
+      list.querySelector('.spinner')?.remove();
+      if (r?.items?.length) list.append(...r.items.map((y) => this.comment(y, true)));
+      else if (!list.children.length) list.append(el('p', { class: 'muted ytw-dr-note' }, t('yt.loadError')));
+      return tok ? loader : null;
+    };
+    const next = await loader();
+    if (next) this.onEnd(list, next);
   },
 
   // ---------- Up next ----------
