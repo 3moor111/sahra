@@ -294,6 +294,8 @@ const App = {
       state = await Promise.race([accountInit, new Promise((r) => setTimeout(() => r('slow'), 12000))]);
       if (state === 'slow') accountInit.then((s) => { if (s === 'signed-out' && this.screen === 'menu') this.go('auth', { replace: true }); }, () => {});
     } catch (e) { console.warn('Accounts unavailable', e); }
+    // The record behind the yearly recap, and the recap's places on the home screen and in Settings.
+    try { Activity.init(); Wrapped.mount(); } catch (e) { console.warn('Recap unavailable', e); }
     await introDone;
     this.go(state === 'signed-out' ? 'auth' : 'menu', { replace: true });
     // Back after a crash of the interface: carry on with what was playing a moment ago.

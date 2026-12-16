@@ -1428,6 +1428,7 @@ class MusicAdapter {
 
   flushListened() {
     if (this.listened > 0) MusicUI.stats.listen(this.src, this.listened);
+    if (this.listened > 0 && typeof Activity !== 'undefined') Activity.music(this.src, this.listened); // the yearly recap (activity.js)
     this.listened = 0;
   }
 

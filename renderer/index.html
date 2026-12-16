@@ -216,6 +216,8 @@
             </div>
           </div>
 
+          <button class="wrap-banner hidden" id="wrapBanner" type="button"></button>
+
           <div class="cards" role="list">
             <button class="card" data-pick="iptv" style="--c1:#E0322A;--c2:#7B1240" type="button" role="listitem">
               <span class="card-art"><svg><use href="#o-iptv"/></svg></span>
@@ -467,6 +469,15 @@
                     <button class="acc-row" id="accSignOutAll" type="button"><svg class="ic"><use href="#i-logout"/></svg><span><b data-i18n="acc.signOutAll">Sign out of all devices</b><small class="muted" data-i18n="acc.signOutAllSub">Every device signed in to this account, this one included, signs out.</small></span></button>
                   </div>
                 </section>
+                <section class="panel glass form" id="wrapPanel">
+                  <div class="side-head"><h3 data-i18n="wr.panel">Year in review</h3></div>
+                  <div class="acc-rows">
+                    <button class="acc-row" id="wrapOpen" type="button"><svg class="ic"><use href="#i-chart"/></svg><span><b data-i18n="wr.row">Your Sahra: year in review</b><small class="muted" data-i18n="wr.rowSub">Everything you watched and heard this year, up to today.</small></span></button>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="setWrapRecord" /><span class="track"><i></i></span><span data-i18n="wr.record">Record what I watch and hear for the yearly recap</span></label>
+                  <small class="muted" data-i18n="wr.recordSub">Kept on your account. Only you can see it.</small>
+                  <button class="btn btn-ghost btn-danger btn-sm wrap-forget" id="wrapForget" type="button"><svg class="ic"><use href="#i-trash"/></svg><span data-i18n="wr.forget">Delete the recap record</span></button>
+                </section>
                 <section class="panel glass">
                 <div class="side-head"><h3 data-i18n="friends.title">Friends</h3></div>
                 <form id="addFriendForm" class="add-friend"><input id="addFriendInput" class="input input-sm" placeholder="Add by username" data-i18n-ph="friends.addPh" autocomplete="off" /><button class="icon-btn icon-btn-solid" aria-label="Add friend"><svg class="ic"><use href="#i-user-plus"/></svg></button></form>
@@ -682,6 +693,9 @@
   <script src="youtube.js"></script>
   <script src="yt-watch.js"></script>
   <script src="yt-screens.js"></script>
+  <script src="wrapped-core.js"></script>
+  <script src="activity.js"></script>
+  <script src="wrapped.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

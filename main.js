@@ -420,6 +420,17 @@ appHandle('xtream', async (_e, { server, username, password, action, params }) =
 });
 
 appHandle('fetch-text', (_e, url) => fetchText(url, 60000));
+// The yearly recap's picture (wrapped.js): saved where the person picks, as a PNG.
+appHandle('image:save', async (_e, { data, name } = {}) => {
+  const b64 = String(data || '').replace(/^data:image\/png;base64,/, '');
+  if (!b64 || b64.length > 20 * 1024 * 1024 || /[^A-Za-z0-9+/=]/.test(b64)) return { ok: false };
+  const safe = String(name || 'Sahra.png').replace(/[^\w\u0600-\u06FF .-]/g, '').slice(0, 80) || 'Sahra.png';
+  const { dialog } = require('electron');
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('pictures'), safe.endsWith('.png') ? safe : safe + '.png'), filters: [{ name: 'PNG', extensions: ['png'] }] });
+  if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+  fs.writeFileSync(r.filePath, Buffer.from(b64, 'base64'));
+  return { ok: true };
+});
 
 // YouTube Music catalogue (home shelves, search, queues) through the web client's API.
 // Only metadata comes from here; songs play in the real YouTube Music player (a webview),

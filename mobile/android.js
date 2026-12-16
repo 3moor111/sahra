@@ -197,6 +197,8 @@
 
   window.sahra = {
     youtube,
+    // The yearly recap's picture (wrapped.js): Android's share sheet (WhatsApp, Instagram, save to gallery...).
+    saveImage: async (data, name) => { await P().SahraNative.shareImage({ data: String(data || '').replace(/^data:image\/png;base64,/, ''), name: name || 'Sahra.png' }); return { ok: true, shared: true }; },
     ytWeb: async (endpoint, body, hl, gl) => {
       if (!/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
       return nativeHttp({
@@ -559,6 +561,7 @@
       const drawerOpen = !document.getElementById('roomDrawer')?.classList.contains('hidden');
       const openMenu = document.querySelector('.vp-pop:not(.hidden)');
       if (openMenu) return openMenu.classList.add('hidden');
+      if (document.querySelector('.wrap-ov') && typeof Wrapped !== 'undefined') return Wrapped.close(); // the yearly recap
       if (!drawerOpen && (screenName === 'menu' || screenName === 'auth')) return p.SahraNative.minimize();
       const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
       esc.sahraBack = true; // the phone's Back, not a key: on a website it goes to the previous page first
@@ -718,6 +721,7 @@
     const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
     addEventListener('focusout', (e) => { const n = e.target; if (isText(n) && n.dataset.tvLocked) { n.readOnly = false; delete n.dataset.tvLocked; } }, true);
     addEventListener('keydown', (e) => {
+      if (document.querySelector('.wrap-ov')) return; // the yearly recap turns its own pages with the remote
       const screenName = document.getElementById('app')?.dataset.screen;
       const ae = document.activeElement;
       const typing = ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit)$/.test(ae.type)));
