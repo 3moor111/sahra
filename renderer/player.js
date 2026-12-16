@@ -268,6 +268,9 @@ class WebAdapter {
       }
       if (e.channel === 'wt-tracks') { this.tracks = d; this.controls?.render(); }
       if (e.channel === 'wt-yt' || e.channel === 'wt-swipe') { this.onYt?.(e.channel, d); return; }
+      // YouTube's player: each change goes to the log; a video that stopped by itself starts again where it was.
+      if (e.channel === 'wt-ylog') { window.sahra?.diag?.('yt', d.mode, d.time, d.err || '', d.ad ? 'ad' : '', d.shown || ''); return; }
+      if (e.channel === 'wt-stuck') { this.recover(d); return; }
       if (e.channel === 'wt-video') {
         if (d.event === 'attached') { this.attached = true; if (this.duckF < 1) this.doUser('duck', { f: this.duckF, sec: 0 }); }
         this.last = { ...this.last, ...d };
@@ -307,6 +310,27 @@ class WebAdapter {
     w.addEventListener('did-navigate', nav);
     w.addEventListener('did-navigate', () => { this.vf = null; }); // a new page: find its video again
     w.addEventListener('did-navigate-in-page', (e) => e.isMainFrame && nav(e));
+  }
+
+  /** YouTube's video stopped by itself (a black picture, no sound): load the page again and go back to the
+   *  same minute, three times in ten minutes at most, so a video that cannot play does not keep reloading. */
+  recover(d = {}) {
+    window.sahra?.diag?.('yt stuck', d.why, 'at', d.time, d.codec || '', d.res || '', `${d.vw || 0}x${d.vh || 0}`, d.err || '');
+    if (!this.view.isConnected || Player.adapter !== this) return;
+    const now = Date.now();
+    this.recovered = (this.recovered || []).filter((at) => now - at < 600000);
+    if (this.recovered.length >= 3) { toast(t('yt.stuckGiveUp'), 7000); return; }
+    this.recovered.push(now);
+    const at = d.time > 5 ? d.time : this.last.time, dur = this.last.duration;
+    toast(t('yt.stuckRetry'), 5000);
+    this.ready = false;
+    if (at > 5) this.resume = { at, dur, until: now + 120000 };
+    setTimeout(() => {
+      try {
+        if (typeof this.view.reload === 'function') this.view.reload(); // the Android view has no reload: load the page again
+        else this.view.loadURL(this.view.getURL(), this.embed ? { httpReferrer: EMBED_REFERRER } : undefined);
+      } catch {}
+    }, 300);
   }
 
   /** Seek once to the saved position, only on a video of the right length (not a trailer or an advert that

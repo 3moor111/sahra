@@ -249,6 +249,8 @@ app.whenReady().then(widevineReady).then(() => {
   diag('start', app.getVersion(), 'electron', process.versions.electron, 'widevine', require('electron').components ? 'yes' : 'no');
   app.on('render-process-gone', (_e, wc, d) => { if (wc.getType() !== 'window') diag(wc.getType(), 'page gone', d.reason, 'exit', d.exitCode, siteOf(hostOf(wc.getURL()))); });
   app.on('child-process-gone', (_e, d) => diag('process gone', d.type, d.reason, d.name || '', 'exit', d.exitCode));
+  try { diag('gpu', app.getGPUFeatureStatus()); } catch {}
+  appOn('diag', (_e, parts) => { if (Array.isArray(parts)) diag('app', ...parts.slice(0, 10).map((x) => String(x).slice(0, 200))); });
   const ua = chromeUA();
   session.fromPartition(WEB_PARTITION).setUserAgent(ua);
 

@@ -48,6 +48,9 @@ app.whenReady().then(async () => {
   await step('play', `(() => { YouTube.play({ videoId: '${VID}', title: 'test', thumb: '' }); return Player.kind; })()`, 4000);
   // Muted so nothing needs a sound card; autoplay then always starts.
   await step('mute', `(async () => { const w = document.querySelector('#s-player webview'); for (let k = 0; k < 40 && !w.getWebContentsId; k++) await new Promise((r) => setTimeout(r, 250)); try { w.setAudioMuted(true); } catch (e) {} return 'ok'; })()`);
+  await sleep(4000);
+  await step('h264', `(async () => { const w = document.querySelector('#s-player webview'); return JSON.stringify(await w.executeJavaScript("({ on: !!window.__sahraH264, vp9: MediaSource.isTypeSupported('video/webm; codecs=\\"vp9\\"'), av1: MediaSource.isTypeSupported('video/mp4; codecs=\\"av01.0.08M.08\\"'), avc: MediaSource.isTypeSupported('video/mp4; codecs=\\"avc1.640028\\"'), aac: MediaSource.isTypeSupported('audio/mp4; codecs=\\"mp4a.40.2\\"'), opus: MediaSource.isTypeSupported('audio/webm; codecs=\\"opus\\"'), cpt: document.createElement('video').canPlayType('video/webm; codecs=\\"vp9\\"') })")); })()`);
+  await step('restart', `(async () => { const a = Player.adapter; a.recover({ why: 'test', time: 42 }); await new Promise((r) => setTimeout(r, 400)); const toast = [...document.querySelectorAll('.toast, #toast, [class*=toast]')].map((n) => n.innerText).join(' | ').slice(0, 120); await new Promise((r) => setTimeout(r, 4000)); return JSON.stringify({ ready: a.ready, resume: a.resume && a.resume.at, toast, n: a.recovered.length }); })()`);
   for (let s = 0; s <= (process.env.YT_LONG ? 130 : 20); s += 10) {
     log('at', s, await js(STATE));
     if (s === 20) await shot('watch-20s');
@@ -56,6 +59,7 @@ app.whenReady().then(async () => {
     await sleep(10000);
   }
   await shot('watch-130s');
+  try { log('diag', fs.readFileSync(require('path').join(app.getPath('userData'), 'diagnostics.log'), 'utf8').split('\n').filter((l) => / (app|gpu|process gone|webview)/.test(l)).slice(-25).join(' || ').slice(0, 3000)); } catch (e) { log('diag none', String(e)); }
   if (process.env.YT_PLAY_ONLY) { log('done'); return app.exit(0); }
 
   // Comments: card, drawer, replies, then a phone-sized window.
