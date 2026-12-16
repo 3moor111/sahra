@@ -152,6 +152,7 @@ const Wrapped = {
   /* ---------- The story ---------- */
   async open(year) {
     if (this.ov) this.close();
+    this.paused = false; this.slides = []; this.i = -1;
     const y = year || new Date().getFullYear();
     this.ov = el('div', { class: 'wrap-ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('wr.kicker', { y }), dir: this.ar ? 'rtl' : 'ltr', tabindex: '-1' },
       el('div', { class: 'wrap-stage' }, el('div', { class: 'wrap-loading' }, el('span', { class: 'wrap-spin' }), t('wr.loading'))));
@@ -200,7 +201,7 @@ const Wrapped = {
     const bars = el('div', { class: 'wrap-bars' }, this.slides.map(() => el('i', {}, el('b'))));
     const top = el('div', { class: 'wrap-top' },
       el('span', { class: 'wrap-brand' }, icon('logo', 'wrap-logo'), t('wr.kicker', { y: s.year })),
-      el('button', { class: 'wrap-ic', type: 'button', 'aria-label': t('wr.pause'), title: t('wr.pause'), onclick: (e) => { e.stopPropagation(); this.togglePause(); } }, icon('i-pause')),
+      el('button', { class: 'wrap-ic', type: 'button', 'aria-label': t('wr.pause'), title: t('wr.pause'), onclick: (e) => { e.stopPropagation(); this.togglePause(); } }, icon(this.paused ? 'i-play' : 'i-pause')),
       el('button', { class: 'wrap-ic', type: 'button', 'aria-label': t('wr.close'), title: t('wr.close'), onclick: (e) => { e.stopPropagation(); this.close(); } }, icon('i-x')));
     const body = el('div', { class: 'wrap-body' });
     const near = el('button', { class: 'wrap-tap near', type: 'button', 'aria-label': t('wr.prev'), onclick: () => this.go(this.i - 1) });
@@ -321,9 +322,9 @@ const Wrapped = {
     const art = it.poster || it.art;
     return el('span', { class: `wrap-poster ${cls}`, style: art ? { backgroundImage: `url("${String(art).replace(/"/g, '%22')}")` } : {} }, art ? null : el('i', {}, (it.title || '?').trim().slice(0, 1)));
   },
-  list(items, { art = false, sub } = {}) {
+  list(items, { art = false, sub, start = 1 } = {}) {
     return el('ol', { class: 'wrap-list' }, items.map((it, k) => el('li', { style: { '--d': `${0.35 + k * 0.12}s` } },
-      el('span', { class: 'wl-n' }, String(k + 1)),
+      el('span', { class: 'wl-n' }, String(k + start)),
       art ? this.poster(it, 'sm') : null,
       el('span', { class: 'wl-t' }, el('b', {}, it.title), el('small', {}, sub ? sub(it) : this.timeText(it.sec))))));
   },
@@ -355,19 +356,19 @@ const Wrapped = {
     if (s.series.length && s.series[0].sec >= 300) S.push({ theme: 'series', build: () => this.page(
       this.kicker(t('wr.seriesTitle')),
       el('div', { class: 'wrap-hero' }, this.poster(s.series[0], 'lg'), el('div', {}, el('h2', { class: 'wrap-name' }, s.series[0].title), el('p', { class: 'wrap-stat' }, this.timeText(s.series[0].sec)))),
-      s.series.length > 1 ? this.list(s.series.slice(1), { art: true }) : null,
+      s.series.length > 1 ? this.list(s.series.slice(1), { art: true, start: 2 }) : null,
       el('p', { class: 'wrap-note' }, t('wr.seriesN', { n: s.counts.series })),
     ) });
     if (s.movies.length && s.movies[0].sec >= 300) S.push({ theme: 'movies', build: () => this.page(
       this.kicker(t('wr.moviesTitle')),
       el('div', { class: 'wrap-hero' }, this.poster(s.movies[0], 'lg'), el('div', {}, el('h2', { class: 'wrap-name' }, s.movies[0].title), el('p', { class: 'wrap-stat' }, this.timeText(s.movies[0].sec)))),
-      s.movies.length > 1 ? this.list(s.movies.slice(1), { art: true }) : null,
+      s.movies.length > 1 ? this.list(s.movies.slice(1), { art: true, start: 2 }) : null,
       el('p', { class: 'wrap-note' }, t('wr.moviesN', { n: s.counts.movie })),
     ) });
     if (s.live.length && s.live[0].sec >= 300) S.push({ theme: 'live', build: () => this.page(
       this.kicker(t('wr.liveTitle')),
       el('h2', { class: 'wrap-name xl' }, s.live[0].title), this.big(s.live[0].sec),
-      s.live.length > 1 ? this.list(s.live.slice(1)) : null,
+      s.live.length > 1 ? this.list(s.live.slice(1), { start: 2 }) : null,
       el('p', { class: 'wrap-note' }, t('wr.liveN', { n: s.counts.live })),
     ) });
     if (s.platforms.length && s.platforms[0].sec >= 300) S.push({ theme: 'platform', build: () => this.page(
