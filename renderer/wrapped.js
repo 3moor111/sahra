@@ -18,7 +18,7 @@ Object.assign(I18N.ar, {
   'wr.liveTitle': 'قناتك المفضلة', 'wr.liveN': 'من {n} قناة اتفرجت عليها.',
   'wr.pfTitle': 'منصتك الأولى', 'wr.pfTop': 'وأكتر حاجة اتفرجت عليها فيها: {t}',
   'wr.ytTitle': 'يوتيوب بتاعك', 'wr.ytCh': 'أكتر قناة اتفرجت عليها', 'wr.ytN': '{n} فيديو السنة دي.',
-  'wr.musicTitle': 'دقايق الأغاني', 'wr.topSong': 'أغنيتك رقم ١', 'wr.playsN': 'اتشغلت {n} مرة', 'wr.topArtists': 'أكتر فنانين سمعتهم',
+  'wr.musicTitle': 'دقايق الأغاني', 'wr.topSong': 'أغنيتك رقم 1', 'wr.playsN': 'اتشغلت {n} مرة', 'wr.topArtists': 'أكتر فنانين سمعتهم',
   'wr.genresTitle': 'الأنواع اللي بتحبها',
   'wr.togetherTitle': 'السهرة أحلى مع الناس', 'wr.togetherSub': 'في غرف مع صحابك', 'wr.roomsN': 'في {n} غرفة', 'wr.with': 'أكتر ناس سهرت معاهم',
   'wr.rhythmTitle': 'إيقاع سنتك', 'wr.busiestMonth': 'أكتر شهر', 'wr.streak': 'أطول سلسلة', 'wr.streakN': '{n} يوم ورا بعض', 'wr.peak': 'ساعتك المفضلة', 'wr.bigDay': 'أكبر يوم',
@@ -43,7 +43,7 @@ Object.assign(I18N.ar, {
   'wr.cardFoot': 'سهرة · اتفرجوا مع بعض',
 });
 Object.assign(I18N.en, {
-  'wr.kicker': 'Your {y} Sahra', 'wr.introTitle': 'A whole year of nights in', 'wr.introSub': 'Let\'s see what you got up to in Sahra this year.', 'wr.introSoFar': 'So far, up to {d}.',
+  'wr.kicker': 'Your {y} Sahra', 'wr.introTitle': 'A whole year of movie nights', 'wr.introSub': 'Let\'s see what you got up to in Sahra this year.', 'wr.introSoFar': 'So far, up to {d}.',
   'wr.start': 'Let\'s go', 'wr.loading': 'Getting your year ready...',
   'wr.totalKicker': 'This year you spent with Sahra', 'wr.hours': 'hours', 'wr.mins': 'minutes',
   'wr.totalDays': 'That\'s about {d} full days without getting up.', 'wr.totalSmall': 'And this is only the start.',

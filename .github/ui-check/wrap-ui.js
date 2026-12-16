@@ -57,7 +57,7 @@ app.whenReady().then(async () => {
   if (W.webContents.isLoading()) await new Promise((r) => W.webContents.once('did-finish-load', r));
   await sleep(6000);
   await step('loaded', `JSON.stringify({ Activity: typeof Activity, Wrapped: typeof Wrapped, core: typeof WrappedCore, on: Activity.on, season: WrappedCore.seasonYear() })`);
-  await step('setup', `(() => { settings.set({ lang: 'ar', name: 'Omar' }); applyI18n(); App.go('menu'); return App.screen; })()`, 1000);
+  await step('setup', `(() => { settings.set({ lang: 'ar', name: 'Omar' }); applyI18n(); App.go('menu', { instant: true }); return App.screen; })()`, 2000);
 
   // 1. Counting: a pretend player playing an episode, then a song from the music player.
   await step('tick episode', `(() => {
