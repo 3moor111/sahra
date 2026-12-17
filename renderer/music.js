@@ -681,24 +681,16 @@ const Music = {
     if (!this.rendered) this.renderView('home');
   },
 
-  /** Local listening history: no YouTube history helper exists in youtube.js, and
-   * the signed-in Innertube history page (FEmusic_history) needs a signed-in
-   * session Sahra's unsigned 'ytm' IPC cannot provide — so the last played songs
-   * are kept here, in localStorage, newest first, max 50. */
-  history() {
-    try { const list = JSON.parse(localStorage.getItem(this.HISTORY_KEY) || '[]'); return Array.isArray(list) ? list : []; } catch { return []; }
-  },
+  /** Songs played lately, newest first, 50: on this device and on the Sahra account (user-docs.js), so
+   * every device shows the same list. (Sahra's plays don't reach YouTube Music's own history.) */
+  history() { return UserDocs.list('music_history').items(); },
   recordHistory(track) {
     if (!track?.videoId) return;
-    try {
-      const list = this.history().filter((s) => s.videoId !== track.videoId);
-      list.unshift({ kind: 'song', videoId: track.videoId, title: track.title, artist: track.artist, album: track.album || '', duration: track.duration || '', art: track.art || '' });
-      localStorage.setItem(this.HISTORY_KEY, JSON.stringify(list.slice(0, 50)));
-    } catch {}
+    UserDocs.list('music_history').add(track);
     CarLib.schedule();
   },
   clearHistory() {
-    try { localStorage.removeItem(this.HISTORY_KEY); } catch {}
+    UserDocs.list('music_history').empty();
     CarLib.schedule();
     this.renderView('library');
   },

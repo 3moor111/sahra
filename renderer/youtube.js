@@ -118,13 +118,13 @@ const YouTube = {
   },
   async feedDone(kind = 'all') { return (await this.feedPager(kind)).done; },
   liked() {
-    return this.cached('liked', 20 * 60000, async () => {
+    return this.cached('liked', 3 * 60000, async () => {
       const r = await this.api('videos', { part: 'snippet,contentDetails', myRating: 'like', maxResults: 40 });
       return (r.items || []).map((x) => this.fromItem(x)).filter(Boolean);
     });
   },
   playlists() {
-    return this.cached('playlists', 20 * 60000, async () => {
+    return this.cached('playlists', 3 * 60000, async () => {
       const r = await this.api('playlists', { part: 'snippet,contentDetails', mine: 'true', maxResults: 50 });
       return (r.items || []).map((p) => ({ id: p.id, title: p.snippet?.title || '', thumb: this.thumb(p.snippet), count: p.contentDetails?.itemCount || 0 })).filter((p) => p.count);
     });
@@ -146,7 +146,7 @@ const YouTube = {
   songFrom(v) { return { kind: 'song', videoId: v.videoId, title: v.title, artist: (v.channel || '').replace(/ - Topic$/, ''), album: '', duration: v.duration, art: v.thumb }; },
   /** Songs you liked (in YouTube Music or YouTube): liked videos in the Music category. */
   likedSongs() {
-    return this.cached('likedSongs', 20 * 60000, async () => {
+    return this.cached('likedSongs', 3 * 60000, async () => {
       const out = [];
       let page = '';
       for (let i = 0; i < 4 && out.length < 60; i++) {

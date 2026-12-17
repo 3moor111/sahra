@@ -381,38 +381,65 @@ const Account = {
     return null; // screen shares and local files are not resumable
   },
 
-  // ---------- Saved links (supabase/migration-2026-12-saved-links.sql) ----------
-  /** The account's saved links: a state, null when there is none yet, undefined when it can't be read. */
-  async pullSavedLinks() {
+  // ---------- Documents that follow the account (sync-core.js) ----------
+  // saved_links and music_library: one row per person. user_docs (supabase/migration-2026-12-user-docs.sql):
+  // one row per person and kind. Each read gives the row's version (updated_at); a write goes through only
+  // if the row still has the version this device read, so two devices never wipe each other's changes.
+  docQuery(q, kind) { q = q.eq('user_id', this.user.id); return kind ? q.eq('kind', kind) : q; },
+  /** { state, ver }, null when there is no copy yet, undefined when it can't be read (offline, no table). */
+  async pullDoc(table, kind) {
     if (!this.sb || !this.user) return undefined;
-    const { data, error } = await this.sb.from('saved_links').select('data').eq('user_id', this.user.id).maybeSingle();
-    if (error) return undefined; // offline, or the table isn't there yet: links stay on this device
-    return data ? data.data : null;
+    const { data, error } = await this.docQuery(this.sb.from(table).select('data,updated_at'), kind).maybeSingle();
+    if (error) return undefined;
+    return data ? { state: data.data, ver: data.updated_at } : null;
   },
-  async pushSavedLinks(state) {
-    if (!this.sb || !this.user) return;
-    const { error } = await this.sb.from('saved_links').upsert({ user_id: this.user.id, data: state, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
-    if (error) throw new Error(error.message);
-  },
-
-  // ---------- Music library (supabase/migration-2026-12-music-library.sql) ----------
-  /** The account's music library: a state, null when there is none yet, undefined when it can't be read. */
-  async pullMusicLib() {
+  /** Just the version: a cheap look for news. */
+  async peekDoc(table, kind) {
     if (!this.sb || !this.user) return undefined;
-    const { data, error } = await this.sb.from('music_library').select('data').eq('user_id', this.user.id).maybeSingle();
-    if (error) return undefined; // offline, or the table isn't there yet: the library stays on this device
-    return data ? data.data : null;
+    const { data, error } = await this.docQuery(this.sb.from(table).select('updated_at'), kind).maybeSingle();
+    if (error) return undefined;
+    return data ? data.updated_at : null;
   },
-  async pushMusicLib(state) {
-    if (!this.sb || !this.user) return;
-    const { error } = await this.sb.from('music_library').upsert({ user_id: this.user.id, data: state, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
-    if (error) throw new Error(error.message);
+  /** Write the document if nobody wrote since `ver` (null: there was no row). Returns the new version. */
+  async pushDoc(table, kind, state, ver) {
+    if (!this.sb || !this.user) throw new Error('signed out');
+    const at = new Date().toISOString();
+    const conflict = () => Object.assign(new Error('changed on another device'), { conflict: true });
+    if (ver) {
+      const { data, error } = await this.docQuery(this.sb.from(table).update({ data: state, updated_at: at }), kind).eq('updated_at', ver).select('updated_at');
+      if (error) throw new Error(error.message);
+      if (!data || !data.length) throw conflict();
+      return data[0].updated_at;
+    }
+    const row = { user_id: this.user.id, data: state, updated_at: at, ...(kind ? { kind } : {}) };
+    const { data, error } = await this.sb.from(table).insert(row).select('updated_at');
+    if (error) { if (error.code === '23505') throw conflict(); throw new Error(error.message); }
+    return data && data[0] ? data[0].updated_at : at;
+  },
+  /** The remote that sync-core.js wants, for one document. */
+  docRemote(table, kind) {
+    return { pull: () => this.pullDoc(table, kind), peek: () => this.peekDoc(table, kind), push: (st, ver) => this.pushDoc(table, kind, st, ver) };
   },
 
   async loadHistory() {
     const { data } = await this.sb.from('watch_history').select('*').eq('user_id', this.user.id).order('updated_at', { ascending: false }).limit(HISTORY_MAX);
     this.history = data || [];
     this.cleanWebHistory();
+  },
+  /** Continue watching from the other devices: read again (every minute while Sahra is open, and on coming
+   * back to it), shown only when something changed. */
+  async refreshHistory() {
+    if (!this.user || !this.sb || this._refreshing) return;
+    this._refreshing = true;
+    try {
+      const { data, error } = await this.sb.from('watch_history').select('*').eq('user_id', this.user.id).order('updated_at', { ascending: false }).limit(HISTORY_MAX);
+      if (error || !data) return;
+      const sig = (l) => l.map((h) => h.key + '@' + Date.parse(h.updated_at) + ':' + h.position).join('|');
+      const before = this.history || [];
+      this.history = data;
+      this.cleanWebHistory();
+      if (sig(this.history) !== sig(before)) this.emit();
+    } catch {} finally { this._refreshing = false; }
   },
   loadLocalHistory() {
     try { this.history = JSON.parse(localStorage.getItem('sahra.history') || '[]'); } catch { this.history = []; }
