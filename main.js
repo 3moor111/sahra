@@ -1146,15 +1146,23 @@ appHandle('ytweb', async (_e, { endpoint, body, hl, gl, auth }) => {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 20000);
   try {
-    const signed = auth ? await ytWebAuth() : null;
-    if (signed) ({ hl, gl } = ytPrefLang(signed.Cookie, hl, gl));
-    const res = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
-      method: 'POST', signal: ctrl.signal,
-      headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', 'User-Agent': chromeUA(), ...(signed || {}) },
-      body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20251110.00.00', hl: hl || 'en', gl: gl || 'US' } }, ...body }),
-    });
-    if (!res.ok) throw new Error(`YouTube answered ${res.status}`);
-    const j = await res.json();
+    let signed = auth ? await ytWebAuth() : null;
+    const ask = async (who, lang, country) => {
+      const res = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
+        method: 'POST', signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', 'User-Agent': chromeUA(), ...(who || {}) },
+        body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20251110.00.00', hl: lang || 'en', gl: country || 'US' } }, ...body }),
+      });
+      if (!res.ok) throw new Error(`YouTube answered ${res.status}`);
+      return res.json();
+    };
+    let j;
+    if (signed) {
+      const p = ytPrefLang(signed.Cookie, hl, gl);
+      // A signed-in ask that fails falls back to YouTube's answer for everyone, so Up next still shows.
+      try { j = await ask(signed, p.hl, p.gl); } catch (e) { if (ctrl.signal.aborted) throw e; signed = null; }
+    }
+    if (!j) j = await ask(null, hl, gl);
     if (auth) j.sahraSignedIn = !!signed && j.responseContext?.mainAppWebResponseContext?.loggedOut === false;
     return j;
   } finally { clearTimeout(t); }
