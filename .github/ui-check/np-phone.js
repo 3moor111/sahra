@@ -10,7 +10,10 @@ const LYR = ['قولي إزاي الدنيا بتلف بينا وإحنا واق
 (async () => {
   const out = path.resolve('np-out');
   fs.mkdirSync(out, { recursive: true });
-  const file = 'file://' + path.resolve('preview/sahra-preview.html');
+  // The phone app's own viewport line (mobile/build-web.js), so the page is a phone's width.
+  const src = fs.readFileSync('preview/sahra-preview.html', 'utf8');
+  fs.writeFileSync('preview/phone.html', '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n' + src);
+  const file = 'file://' + path.resolve('preview/phone.html');
   const css = fs.readFileSync('mobile/android.css', 'utf8');
   const browser = await chromium.launch();
   const results = [];
@@ -44,14 +47,15 @@ const LYR = ['قولي إزاي الدنيا بتلف بينا وإحنا واق
       const wide = [];
       for (const e of document.querySelectorAll('.np-music *')) {
         const b = e.getBoundingClientRect();
-        if (b.width > 0 && (b.right > W + 1 || b.left < -1)) wide.push({ cls: (e.className?.baseVal ?? e.className) + '', tag: e.tagName, left: Math.round(b.left), right: Math.round(b.right), w: Math.round(b.width) });
+        if (b.width > 0 && !e.classList.contains('np-bg') && (b.right > W + 1 || b.left < -1)) wide.push({ cls: (e.className?.baseVal ?? e.className) + '', tag: e.tagName, left: Math.round(b.left), right: Math.round(b.right), w: Math.round(b.width) });
       }
       wide.sort((x, y) => y.w - x.w);
       // A sideways drag on the song screen: does it move?
       main.scrollLeft = 300;
       const slid = main.scrollLeft;
       main.scrollLeft = 0;
-      return { W, mainScroll: main.scrollWidth, mainClient: main.clientWidth, slid, coverCenter: Math.round(cov.left + cov.width / 2), coverW: Math.round(cov.width), wide: wide.slice(0, 8) };
+      const doc = document.scrollingElement; const pl = document.querySelector('#s-player .player').getBoundingClientRect();
+      return { docScroll: doc.scrollWidth, plL: Math.round(pl.left), plW: Math.round(pl.width), W, mainScroll: main.scrollWidth, mainClient: main.clientWidth, slid, coverCenter: Math.round(cov.left + cov.width / 2), coverW: Math.round(cov.width), wide: wide.slice(0, 8) };
     }, { panel, LYR });
     await page.waitForTimeout(400);
     const name = `${dir}-${mode}-${panel ? 'open' : 'closed'}`;
