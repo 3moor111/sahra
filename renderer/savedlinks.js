@@ -7,10 +7,10 @@
  * folderId null = Unsorted. Deleting a folder never deletes its links: they
  * move to Unsorted. Recent links stay on the device.
  *
- * Sync (createSync): the account copy is one JSON document per person. The first time a person
- * signs in on a device, the links already on it are merged into the account copy once (nothing
- * is lost). After that the account copy wins on every pull, and every change is pushed, so a
- * delete on one device stays deleted everywhere.
+ * Sync (createSync, sync-core.js): the account copy is one JSON document per person. The first
+ * time a person signs in on a device, the links already on it are joined with the account copy
+ * (nothing is lost). After that each device's changes are put together with the others', so a
+ * link saved on the phone and one saved on the computer both stay, and a delete stays deleted.
  *
  * Pure store: every function takes/returns plain state, so it runs in node
  * tests with a fake storage. The App wires it to localStorage and renders the
@@ -138,60 +138,30 @@ const SavedLinks = (() => {
     };
   }
 
+  const SC = () => (typeof SyncCore !== 'undefined' ? SyncCore : require('./sync-core.js'));
+
+  /** Three-way merge (sync-core.js): changes from this device and from the others are both kept.
+   * With no base (the first meeting) the two are joined, as merge() does. */
+  function merge3(base, mine, theirs) {
+    if (!base) return merge(theirs || null, mine);
+    const { mergeList, mergeValue } = SC();
+    const B = normalize(base), M = normalize(mine), T = normalize(theirs);
+    const fields = (keys) => (m, t, b) => { const o = { ...t }; for (const k of keys) o[k] = mergeValue(b ? b[k] : undefined, m[k], t[k]); return o; };
+    const folders = mergeList(B.folders, M.folders, T.folders, (f) => f.id, { pick: fields(['name']) });
+    const links = mergeList(B.links, M.links, T.links, (l) => l.url, { pick: fields(['title', 'folderId']), sort: (x, y) => y.addedAt - x.addedAt });
+    return normalize({ folders, links });
+  }
+
   /**
-   * Keeps the store in step with the account copy.
-   * remote: { pull() -> state | null (no copy yet) | undefined (could not read), push(state) -> Promise }
+   * Keeps the store in step with the account copy (sync-core.js).
+   * remote: { pull() -> { state, ver } | state | null (no copy yet) | undefined (could not read), push(state, ver) }
    * userId(): the signed-in person, or null.
    */
   function createSync({ store, remote, userId, storage, delayMs = 800 }) {
-    const flags = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
-    const flagKey = (id) => `sahra.savedLinks.synced.${id}`;
-    let timer = null, pushing = Promise.resolve();
-    const synced = (id) => { try { return flags.getItem(flagKey(id)) === '1'; } catch { return false; } };
-    const mark = (id) => { try { flags.setItem(flagKey(id), '1'); } catch {} };
-
-    function push() {
-      const id = userId();
-      if (!id || !synced(id)) return pushing; // first pull (the merge) not done yet
-      const state = store.load();
-      pushing = pushing.then(() => remote.push(state)).catch(() => {});
-      return pushing;
-    }
-    return {
-      synced: () => { const id = userId(); return !!id && synced(id); },
-      /** A local change: push it shortly (several quick changes make one push). */
-      schedule() {
-        if (!userId()) return;
-        clearTimeout(timer);
-        timer = setTimeout(push, delayMs);
-      },
-      flush() { clearTimeout(timer); return push(); },
-      /** Read the account copy. Resolves true when the links on screen changed. Never throws. */
-      async pull() {
-        const id = userId();
-        if (!id) return false;
-        let theirs;
-        try { theirs = await remote.pull(); } catch { theirs = undefined; }
-        if (theirs === undefined || userId() !== id) return false; // offline, or the table is not there yet
-        const mine = store.load();
-        if (!synced(id)) { // first time on this device: merge once, keep everything
-          const merged = merge(theirs || null, mine);
-          try { await remote.push(merged); } catch { return false; } // try again next pull
-          mark(id);
-          store.save(merged, { quiet: true });
-          return !same(merged, mine);
-        }
-        if (theirs === null) { await push(); return false; } // account copy missing: this device has it
-        if (same(theirs, mine)) return false;
-        store.save(normalize(theirs), { quiet: true });
-        return true;
-      },
-      /** Signing out: the links belong to the account, so they leave this device with it. */
-      signedOut(id) { clearTimeout(timer); if (id && synced(id)) store.clear(); },
-    };
+    return SC().createSync({ name: 'savedLinks', store, normalize, merge3, remote, userId, storage, delayMs });
   }
 
-  const api = { KEY, normalize, uid, merge, createStore, createSync };
+  const api = { KEY, normalize, uid, merge, merge3, createStore, createSync };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();

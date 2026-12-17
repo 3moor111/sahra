@@ -28,7 +28,7 @@ Object.assign(I18N.ar, {
   'ml.saveAlbum': 'احفظ الألبوم', 'ml.savedAlbum': 'محفوظ', 'ml.follow': 'تابع', 'ml.following': 'بتتابعه',
   'ml.albums': 'الألبومات', 'ml.stats': 'إحصائياتك', 'ml.noAlbums': 'لسه مفيش ألبومات محفوظة. افتح أي ألبوم ودوس «احفظ الألبوم».', 'ml.noArtists': 'لسه مش بتتابع فنانين. افتح صفحة أي فنان ودوس «تابع».',
   'ml.noLiked': 'لسه مفيش أغاني عجبتك. دوس ♡ في المشغل أو من قائمة ⋯', 'ml.noPls': 'لسه مفيش قوائم.', 'ml.filter': 'دوّر هنا', 'ml.sortRecent': 'الأحدث', 'ml.sortAZ': 'أ - ي', 'ml.sortArtist': 'الفنان',
-  'ml.minutes': '{n} دقيقة', 'ml.statsMonth': 'الشهر ده', 'ml.statsYear': 'السنة دي', 'ml.statsAll': 'كله', 'ml.statsTime': 'وقت الاستماع', 'ml.statsPlays': 'مرات التشغيل', 'ml.topSongs': 'أكتر أغاني سمعتها', 'ml.topArtists': 'أكتر فنانين سمعتهم', 'ml.statsNone': 'لسه مفيش إحصائيات. اسمع شوية وارجع هنا.', 'ml.statsNote': 'الإحصائيات محفوظة على الجهاز ده بس.',
+  'ml.minutes': '{n} دقيقة', 'ml.statsMonth': 'الشهر ده', 'ml.statsYear': 'السنة دي', 'ml.statsAll': 'كله', 'ml.statsTime': 'وقت الاستماع', 'ml.statsPlays': 'مرات التشغيل', 'ml.topSongs': 'أكتر أغاني سمعتها', 'ml.topArtists': 'أكتر فنانين سمعتهم', 'ml.statsNone': 'لسه مفيش إحصائيات. اسمع شوية وارجع هنا.', 'ml.statsNote': 'الإحصائيات محفوظة على الجهاز ده بس.', 'ml.statsNoteAll': 'الإحصائيات من كل أجهزتك على حسابك.',
   'ml.swipeHint': 'اسحب لتحت عشان تصغّرها', 'ml.open': 'افتح المشغل', 'ml.stop': 'إيقاف',
 });
 Object.assign(I18N.en, {
@@ -57,7 +57,7 @@ Object.assign(I18N.en, {
   'ml.saveAlbum': 'Save album', 'ml.savedAlbum': 'Saved', 'ml.follow': 'Follow', 'ml.following': 'Following',
   'ml.albums': 'Albums', 'ml.stats': 'Your stats', 'ml.noAlbums': 'No saved albums yet. Open any album and press “Save album”.', 'ml.noArtists': 'You don’t follow any artists yet. Open an artist and press “Follow”.',
   'ml.noLiked': 'No liked songs yet. Press ♡ in the player or from the ⋯ menu.', 'ml.noPls': 'No playlists yet.', 'ml.filter': 'Find in here', 'ml.sortRecent': 'Recent', 'ml.sortAZ': 'A to Z', 'ml.sortArtist': 'Artist',
-  'ml.minutes': '{n} min', 'ml.statsMonth': 'This month', 'ml.statsYear': 'This year', 'ml.statsAll': 'All', 'ml.statsTime': 'Listening time', 'ml.statsPlays': 'Plays', 'ml.topSongs': 'Your top songs', 'ml.topArtists': 'Your top artists', 'ml.statsNone': 'No stats yet. Listen for a while and come back.', 'ml.statsNote': 'Stats are kept on this device only.',
+  'ml.minutes': '{n} min', 'ml.statsMonth': 'This month', 'ml.statsYear': 'This year', 'ml.statsAll': 'All', 'ml.statsTime': 'Listening time', 'ml.statsPlays': 'Plays', 'ml.topSongs': 'Your top songs', 'ml.topArtists': 'Your top artists', 'ml.statsNone': 'No stats yet. Listen for a while and come back.', 'ml.statsNote': 'Stats are kept on this device only.', 'ml.statsNoteAll': 'Stats from all your devices on your account.',
   'ml.swipeHint': 'Swipe down to minimise', 'ml.open': 'Open the player', 'ml.stop': 'Stop',
 });
 
@@ -164,13 +164,20 @@ function makeSortable(list, onMove) {
 const MusicUI = {
   lib: MusicLib.createStore(undefined, () => { MusicUI.sync().schedule(); CarLib.schedule(); }),
   stats: MusicLib.createStats(),
-  recent: MusicLib.createRecent(),
+  /** Recent music searches, the same on every device of the account (user-docs.js). */
+  recent: {
+    list: () => UserDocs.list('music_searches'),
+    load() { return this.list().items().map((x) => x.q); },
+    add(q) { this.list().add({ q }); },
+    remove(q) { this.list().remove({ q }); },
+    clear() { this.list().empty(); },
+  },
 
   sync() {
     return (this._sync ||= MusicLib.createSync({
       store: this.lib,
       userId: () => (typeof Account !== 'undefined' && Account.user?.id) || null,
-      remote: { pull: () => Account.pullMusicLib(), push: (st) => Account.pushMusicLib(st) },
+      remote: Account.docRemote('music_library'),
     }));
   },
   /** Bring the library from the account (on sign-in, and when the music screen opens). */
@@ -207,10 +214,17 @@ const MusicUI = {
     const before = Account.beforeSignOut, after = Account.onSignedOut;
     Account.beforeSignOut = async () => { await Promise.all([before?.(), this.sync().flush()]); };
     Account.onSignedOut = (id) => { after?.(id); this._pulled = null; this.sync().signedOut(id); this.changed(); };
+    // Likes and playlists made on another device show here within a minute, without opening anything.
+    SyncCore.every('musicLib', () => {
+      if (!Account.user?.id) return;
+      this.sync().poll().then((changed) => { if (changed) this.changed(); });
+      this.ytSync();
+    });
   },
 
   /** Something in the library changed: draw what shows it again. */
   changed() {
+    if (typeof CarLib !== 'undefined') CarLib.schedule?.();
     Player.adapter?.syncModes?.();
     MusicMini.sync(true);
     if (typeof Music !== 'undefined' && Music.view === 'library' && $('#app')?.dataset.screen === 'music') Music.renderView('library');
@@ -361,6 +375,32 @@ const MusicUI = {
   },
 
   /* ---------- Stats ---------- */
+  /** The same totals as stats.summary(months), from the account's record of every device (null: not signed
+   * in, recording off, or the account can't be read). */
+  async accountStats(months) {
+    if (typeof Activity === 'undefined' || !Activity.signedIn || !Activity.on) return null;
+    const now = new Date().getFullYear();
+    const years = months ? [...new Set(months.map((m) => Number(m.slice(0, 4))))] : [now - 1, now];
+    const rows = [];
+    for (const y of years) {
+      const got = await Activity.yearRows(y).catch(() => null);
+      if (!got || got.from !== 'account') return null;
+      rows.push(...got.rows);
+    }
+    const want = months ? new Set(months) : null;
+    const songs = new Map(), artists = new Map();
+    let sec = 0, plays = 0;
+    for (const r of rows) {
+      if (r.c !== 'music' || (want && !want.has(r.d.slice(0, 7)))) continue;
+      sec += r.s || 0; plays += r.p || 0;
+      const o = songs.get(r.i) || { videoId: r.i, title: r.t, artist: r.m?.a || '', art: r.m?.art || '', n: 0, sec: 0 };
+      o.n += r.p || 0; o.sec += r.s || 0;
+      songs.set(r.i, o);
+      if (r.m?.a) { const a = artists.get(r.m.a) || { name: r.m.a, n: 0, sec: 0 }; a.n += r.p || 0; a.sec += r.s || 0; artists.set(r.m.a, a); }
+    }
+    const rank = (a, b) => (b.sec - a.sec) || (b.n - a.n);
+    return { sec, plays, songs: [...songs.values()].sort(rank), artists: [...artists.values()].sort(rank) };
+  },
   renderStats(box) {
     const now = new Date();
     const y = now.getFullYear();
@@ -376,7 +416,12 @@ const MusicUI = {
       range = k;
       localStorage.setItem('sahra.musicStatsRange', k);
       chips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('active', c.dataset.k === k));
-      const sum = this.stats.summary(ranges[k]);
+      const local = this.stats.summary(ranges[k]);
+      // Signed in, the totals are the account's: every device's listening (activity.js keeps it per day).
+      this.accountStats(ranges[k]).then((acc) => { if (acc && range === k && view.isConnected) draw(acc, true); });
+      draw(local);
+    };
+    const draw = (sum, all) => {
       view.replaceChildren();
       if (!sum.plays && !sum.sec) { view.append(el('p', { class: 'music-note' }, t('ml.statsNone'))); return; }
       view.append(el('div', { class: 'ml-stat-cards' },
@@ -393,7 +438,7 @@ const MusicUI = {
             el('span', { class: 'num' }, String(i + 1)), el('span', { class: 'ml-bar-name' }, a.name),
             el('span', { class: 'ml-bar-fill', style: `--w:${Math.max(4, Math.round((a.sec / max) * 100))}%` }),
             el('small', { class: 'num' }, t('ml.minutes', { n: Math.max(1, Math.round(a.sec / 60)) })))))));
-      view.append(el('p', { class: 'music-note' }, t('ml.statsNote')));
+      view.append(el('p', { class: 'music-note' }, t(all ? 'ml.statsNoteAll' : 'ml.statsNote')));
     };
     for (const k of Object.keys(ranges)) chips.append(el('button', { class: 'chip', type: 'button', 'data-k': k, onclick: () => show(k) }, t('ml.stats' + k[0].toUpperCase() + k.slice(1))));
     box.append(chips, view);

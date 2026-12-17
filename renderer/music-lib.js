@@ -12,6 +12,7 @@
  * Also here, kept on this device only: listening stats (MusicStats) and recent searches.
  * The pure parts (store, merge, sync, stats) run in node tests with a fake storage. */
 const MusicLib = (() => {
+  const SC = () => (typeof SyncCore !== 'undefined' ? SyncCore : require('./sync-core.js'));
   const KEY = 'sahra.musicLib.v1';
   const MAX_SONGS = 5000;
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
@@ -179,45 +180,42 @@ const MusicLib = (() => {
     };
   }
 
-  /** Same rules as saved links: the first sign-in on a device merges once, then the account copy wins. */
-  function createSync({ store, remote, userId, storage, delayMs = 1200 }) {
-    const flags = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
-    const flagKey = (id) => `sahra.musicLib.synced.${id}`;
-    let timer = null, pushing = Promise.resolve();
-    const synced = (id) => { try { return flags.getItem(flagKey(id)) === '1'; } catch { return false; } };
-    const mark = (id) => { try { flags.setItem(flagKey(id), '1'); } catch {} };
-    function push() {
-      const id = userId();
-      if (!id || !synced(id)) return pushing;
-      const state = store.load();
-      pushing = pushing.then(() => remote.push(state)).catch(() => {});
-      return pushing;
-    }
-    return {
-      synced: () => { const id = userId(); return !!id && synced(id); },
-      schedule() { if (!userId()) return; clearTimeout(timer); timer = setTimeout(push, delayMs); },
-      flush() { clearTimeout(timer); return push(); },
-      async pull() {
-        const id = userId();
-        if (!id) return false;
-        let theirs;
-        try { theirs = await remote.pull(); } catch { theirs = undefined; }
-        if (theirs === undefined || userId() !== id) return false;
-        const mine = store.load();
-        if (!synced(id)) {
-          const merged = merge(theirs || null, mine);
-          try { await remote.push(merged); } catch { return false; }
-          mark(id);
-          store.save(merged, { quiet: true });
-          return !same(merged, mine);
-        }
-        if (theirs === null) { await push(); return false; }
-        if (same(theirs, mine)) return false;
-        store.save(normalize(theirs), { quiet: true });
-        return true;
-      },
-      signedOut(id) { clearTimeout(timer); if (id && synced(id)) store.clear(); },
+  /** Three-way merge (sync-core.js): what this device changed since the account copy it last saw, and
+   * what the other devices changed, both kept. With no base (the first meeting) the two are joined. */
+  function merge3(base, mine, theirs) {
+    if (!base) return merge(theirs || null, mine);
+    const B = normalize(base), M = normalize(mine), T = normalize(theirs);
+    const { mergeList, mergeValue } = SC();
+    const songPick = (m, t, b) => {
+      const o = { ...(b && !sameJson(m, b) && sameJson(t, b) ? m : t) };
+      for (const f of ['yt', 'item']) { const v = mergeValue(b ? b[f] : undefined, m[f], t[f]) || m[f] || t[f]; if (v) o[f] = v; else delete o[f]; }
+      return o;
     };
+    const liked = mergeList(B.liked, M.liked, T.liked, (s) => s.videoId, { pick: songPick, sort: (x, y) => (y.at || 0) - (x.at || 0) });
+    const disliked = mergeList(B.disliked, M.disliked, T.disliked, (v) => v);
+    const bp = new Map(B.playlists.map((p) => [p.id, p]));
+    const playlists = mergeList(B.playlists, M.playlists, T.playlists, (p) => p.id, {
+      pick: (m, t) => {
+        const b = bp.get(m.id);
+        const o = { id: m.id, name: mergeValue(b ? b.name : undefined, m.name, t.name), createdAt: Math.min(m.createdAt || Infinity, t.createdAt || Infinity) || Date.now(),
+          songs: mergeList(b ? b.songs : [], m.songs, t.songs, (x) => x.videoId, { pick: songPick }) };
+        const yt = mergeValue(b ? b.yt : undefined, m.yt, t.yt) || m.yt || t.yt;
+        if (yt) o.yt = yt;
+        return o;
+      },
+    });
+    const items = (k) => mergeList(B[k], M[k], T[k], (x) => x.browseId);
+    const out = { liked, disliked: disliked.filter((v) => !liked.some((s) => s.videoId === v)), playlists, albums: items('albums'), artists: items('artists') };
+    const yt = mergeValue(B.yt, M.yt, T.yt);
+    if (yt) out.yt = yt;
+    if (mergeValue(B.ytMove, M.ytMove, T.ytMove)) out.ytMove = 1;
+    return normalize(out);
+  }
+  const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  /** The library on every device of the account (sync-core.js). */
+  function createSync({ store, remote, userId, storage, delayMs = 1200 }) {
+    return SC().createSync({ name: 'musicLib', store, normalize, merge3, remote, userId, storage, delayMs });
   }
 
   /* ---------- Listening stats (this device) ----------
@@ -326,7 +324,7 @@ const MusicLib = (() => {
     return out;
   }
 
-  const api = { KEY, uid, songOf, normalize, merge, createStore, createSync, createStats, createRecent, shuffled, monthOf, interleave, voiceCommand };
+  const api = { KEY, uid, songOf, normalize, merge, merge3, createStore, createSync, createStats, createRecent, shuffled, monthOf, interleave, voiceCommand };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();

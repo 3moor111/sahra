@@ -10,6 +10,14 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.1.3': {
+      items: [
+        { a: 'account', ar: ['نفس الحاجة على كل أجهزتك', 'المفضلة واللايكات والبلايليستات وآخر اللي سمعته وقايمتي في IPTV بقوا زي بعض على كل جهاز فاتح حسابك.'], en: ['The same on all your devices', 'Favourites, likes, playlists, songs played lately and your IPTV list now match on every device signed in to your account.'] },
+        { a: 'music', ar: ['في سجل يوتيوب', 'اللي بتسمعه وتتفرج عليه في سهرة بيتضاف لسجلك في يوتيوب ويوتيوب ميوزك. تقدر تقفلها من الإعدادات.'], en: ['In your YouTube history', 'What you play in Sahra goes into your YouTube and YouTube Music history. You can turn this off in Settings.'] },
+        { a: 'smooth', ar: ['"شغّل الفيديو بس" بالصوت', 'المواقع اللي بتبعت الصورة والصوت كل واحد لوحده، زي واتش ات، بقت بتشتغل بالصوت.'], en: ['"Play video only" with sound', 'Sites that send the picture and the sound separately, like WATCH IT, now play with sound.'] },
+        { a: 'home', ar: ['تقدر تخفي بانر سهرتك', 'زرار X على بانر سهرتك في الرئيسية بيخفيه، ولسه تقدر تفتحها من الإعدادات.'], en: ['Hide the recap banner', 'An X on the recap banner at home hides it. You can still open your recap from Settings.'] },
+      ],
+    },
     '1.1.2': {
       items: [
         { a: 'home', ar: ['يوتيوب أقرب للحقيقي', 'المشاهدات بتظهر تحت كل فيديو، والعناوين العربي بتيجي بلغتها، والاشتراكات بتنزل للآخر، والمقترحات والشورتس من حسابك لو سجلت دخول يوتيوب جوه سهرة.'], en: ['YouTube, closer to the real thing', 'Views under every video, Arabic titles in Arabic, subscriptions that scroll to the end, and suggestions and Shorts from your own account once you sign in to YouTube in Sahra.'] },

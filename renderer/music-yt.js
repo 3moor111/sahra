@@ -19,7 +19,7 @@ const MusicYT = (() => {
   const STATE = 'sahra.ytState.v1';
   const RECENT_MS = 15 * 60000; // YouTube's lists can lag a little behind a change just made
   const PAUSE_MS = 3 * 3600e3; // after the daily limit
-  const FULL_MS = 10 * 60000; // a whole read of YouTube at most this often (unless forced)
+  const FULL_MS = 5 * 60000; // a whole read of YouTube at most this often (unless forced)
 
   /** "[quota] …" → 'quota'. Errors cross from the main process as text with the kind in front. */
   const kindOf = (e) => { const m = /\[(scope|quota|gone)\]/.exec(String(e?.message || e || '')); return (e && e.code) || (m ? m[1] : ''); };

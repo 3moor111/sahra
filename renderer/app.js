@@ -284,6 +284,11 @@ const App = {
     Account.on(() => { if (Account.user?.id && this._savedPulled?.id !== Account.user.id) this.pullSavedLinks(true); });
     Account.beforeSignOut = () => this.savedSync().flush();
     Account.onSignedOut = (id) => { this._savedPulled = null; this.savedSync().signedOut(id); this.renderSavedLinks(); };
+    MusicUI.bindAccount();
+    UserDocs.start();
+    UserDocs.on('music_history', () => { if (typeof CarLib !== 'undefined') CarLib.schedule(); });
+    SyncCore.every('history', () => Account.refreshHistory());
+    SyncCore.every('savedLinks', () => { if (Account.user?.id) this.savedSync().poll().then((changed) => { if (changed) this.renderSavedLinks(); }); });
     await this.activate(localStorage.getItem('sahra.active'));
     RoomUI.render();
     let state = 'local';
@@ -296,6 +301,7 @@ const App = {
     } catch (e) { console.warn('Accounts unavailable', e); }
     // The record behind the yearly recap, and the recap's places on the home screen and in Settings.
     try { Activity.init(); Wrapped.mount(); } catch (e) { console.warn('Recap unavailable', e); }
+    try { YtHistory.start(); } catch (e) { console.warn('YouTube history unavailable', e); }
     await introDone;
     this.go(state === 'signed-out' ? 'auth' : 'menu', { replace: true });
     // Back after a crash of the interface: carry on with what was playing a moment ago.
@@ -1634,18 +1640,34 @@ const App = {
     return HistoryCore.visible(Account.history, 'iptv').filter((h) => h.source?.host === host && h.source?.streamType === type);
   },
 
-  // ---------- My list (per playlist, on this computer) ----------
-  myListKey() { return 'sahra.mylist.' + (this.iptv?.acc?.id || 'none'); },
-  myList() { try { return JSON.parse(localStorage.getItem(this.myListKey()) || '[]'); } catch { return []; } },
-  inMyList(item) { return this.myList().some((x) => x.kind === item.kind && x.id === item.id); },
+  // ---------- My list: per IPTV provider, the same on every device of the account (user-docs.js) ----------
+  myListProvider() { return UserDocs.providerKey(this.iptv?.acc); },
+  myList() {
+    const p = this.myListProvider();
+    if (!p) return [];
+    const doc = UserDocs.list('mylist');
+    // Before 1.1.3 the list was kept on this device only, under the playlist's id here: bring it in once.
+    const old = 'sahra.mylist.' + (this.iptv?.acc?.id || 'none');
+    try {
+      const was = JSON.parse(localStorage.getItem(old) || 'null');
+      if (Array.isArray(was)) {
+        localStorage.removeItem(old);
+        const have = new Set(doc.items().filter((x) => x.p === p).map((x) => x.kind + '|' + x.id));
+        const add = was.filter((x) => x && !have.has(x.kind + '|' + x.id));
+        if (add.length) doc.save({ items: [...doc.items(), ...add.map((x, i) => ({ ...x, p, at: add.length - i }))] });
+      }
+    } catch {}
+    return doc.items().filter((x) => x.p === p);
+  },
+  inMyList(item) { const p = this.myListProvider(); return !!p && UserDocs.list('mylist').has({ ...item, p }); },
   toggleMyList(item) {
-    const list = this.myList();
-    const i = list.findIndex((x) => x.kind === item.kind && x.id === item.id);
-    if (i >= 0) list.splice(i, 1);
-    else list.unshift({ kind: item.kind, id: item.id, name: item.name, logo: item.logo, ext: item.ext, url: item.url, raw: { rating: item.raw?.rating } });
-    try { localStorage.setItem(this.myListKey(), JSON.stringify(list.slice(0, 500))); } catch {}
-    toast(i >= 0 ? t('ml.removed') : t('ml.added'));
-    return i < 0;
+    const p = this.myListProvider();
+    if (!p) return false;
+    const doc = UserDocs.list('mylist');
+    const on = !doc.has({ ...item, p });
+    if (on) doc.add({ ...item, p }); else doc.remove({ ...item, p });
+    toast(on ? t('ml.added') : t('ml.removed'));
+    return on;
   },
 
   tile(item, i) {
@@ -1950,6 +1972,18 @@ const App = {
   },
 
   playIptv(item, { fromStart } = {}) {
+    // An M3U film or channel from My list on another device: its address (which can hold the login) is not
+    // kept with the list, so it is found again in this playlist.
+    if (item.m3uItem && !item.url && this.iptv?.loadM3U) {
+      this.iptv.loadM3U().then((list) => {
+        // M3U entries are numbered in playlist order, so the name decides when the playlist changed.
+        const l = list || [];
+        const e = l.find((x) => String(x.id) === String(item.id) && x.name === item.name) || l.find((x) => x.name === item.name && (!x.kind || x.kind === item.kind));
+        if (e?.url) this.playIptv({ ...item, url: e.url }, { fromStart });
+        else toast(t('iptv.notFound'));
+      }).catch((e) => toast(e.message || String(e)));
+      return;
+    }
     const url = this.iptv.streamUrl(item);
     const source = { ...this.iptv.roomSource(item), relay: 'ondemand', image: item.logo || undefined };
     // Opening a film or an episode yourself carries on from where you left it.
@@ -2045,6 +2079,15 @@ const App = {
       if (Player.kind !== 'web' || !a || (a.wcId && d.wcId !== a.wcId)) return;
       // Protected video (Widevine) cannot play outside its page, and a piece of a DASH stream is not a whole video.
       if (a.last?.protected || /init[-_.]|stream_type=dash|\.m4s(\?|$)|\/segment/i.test(d.url)) return;
+      // A sound-only file is not a video to pick: it is played beside the picture file (found-media.js).
+      if (d.kind === 'audio') {
+        const list = (a.foundAudio ||= []), key = d.url.split('?')[0];
+        const i = list.findIndex((x) => x.url.split('?')[0] === key);
+        if (i >= 0) list.splice(i, 1);
+        list.push(d);
+        if (list.length > 6) list.shift();
+        return;
+      }
       if (this.addFound(a, d)) this.showFound(a.found);
     });
     $('#playFound').addEventListener('click', (e) => { e.stopPropagation(); this.playFound(); });
@@ -2164,8 +2207,36 @@ const App = {
     const at = Player.adapter?.last && !Player.adapter.last.live ? Player.adapter.last.time : 0;
     // Back from this video returns to the page it came from, not to the screen before the page.
     const back = { source: { ...Player.source }, url: pageUrl || Player.source?.url, media: d.url };
-    this.startPlayback('media', { kind: 'media', url: d.url, title: from?.title || title, referer: d.referer, live: undefined, page: from }, { url: d.url, onDead }, at > 5 ? at : 0);
+    // Picture and sound together: many sites (WATCH IT among them) send them separately (found-media.js).
+    const opts = { url: d.url, onDead, hls: d.kind === 'hls', found: d.kind };
+    if (d.kind === 'hls') {
+      const pick = await this.foundHls(d, list);
+      if (Player.adapter !== a) return;
+      if (pick.master) opts.url = URL.createObjectURL(new Blob([pick.master], { type: 'application/vnd.apple.mpegurl' }));
+      else if (pick.url) opts.url = pick.url;
+      opts.how = pick.master ? 'joined' : pick.url !== d.url ? 'master' : 'as-is';
+    } else {
+      const s = FoundMedia.soundFor(d, a.foundAudio);
+      if (s) { opts.audio = s.url; await window.sahra.mediaPrepare({ url: s.url, referer: s.referer || d.referer, wcId: s.wcId }); }
+    }
+    this.startPlayback('media', { kind: 'media', url: d.url, title: from?.title || title, referer: d.referer, live: undefined, page: from }, opts, at > 5 ? at : 0);
     if (Player.source?.url === d.url) this.foundBack = back;
+  },
+
+  /** The HLS lists the page loaded, read (the page's own headers go with them), and what to play for d. */
+  async foundHls(d, list) {
+    const hls = list.filter((x) => x.kind === 'hls').slice(-8);
+    if (!hls.includes(d)) hls.push(d);
+    const read = async (x) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 6000);
+      try {
+        const r = await fetch(x.url, { signal: ctrl.signal });
+        const text = r.ok ? await r.text() : '';
+        return { url: x.url, text: text.length < 2e6 ? text : '' };
+      } catch { return { url: x.url, text: '' }; } finally { clearTimeout(timer); }
+    };
+    try { return FoundMedia.pickHls(d, await Promise.all(hls.map(read))); } catch { return { url: d.url }; }
   },
 
   /** Leave a "Play video only" video for the page it came from, at the same minute when the page's video allows. */
@@ -2235,7 +2306,7 @@ const App = {
     return (this._savedSync ||= SavedLinks.createSync({
       store: this.savedStore(),
       userId: () => Account.user?.id || null,
-      remote: { pull: () => Account.pullSavedLinks(), push: (st) => Account.pushSavedLinks(st) },
+      remote: Account.docRemote('saved_links'),
     }));
   },
   pullSavedLinks(force) {
