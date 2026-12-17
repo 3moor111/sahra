@@ -980,6 +980,17 @@ const App = {
     if (sig === this.suggestSig) return;
     this.suggestSig = sig;
     const live = () => this.suggestSig === sig && box.isConnected;
+    // Nothing to show this time (TMDB's server still waking up, or the playlist's full list not read yet,
+    // as on a phone on a slow line): forget this try so the next visit to the start screen asks again, and
+    // ask once more by itself in a minute. Why it came out empty goes in the problem log.
+    const again = (why) => {
+      if (this.suggestSig !== sig) return;
+      this.suggestSig = null;
+      window.sahra?.diag?.('suggest', why);
+      clearTimeout(this._sgRetry);
+      if ((this._sgTries = (this._sgTries || 0) + 1) <= 5) this._sgRetry = setTimeout(() => { if (this.screen === 'menu') this.renderSuggest(); }, 60000 * this._sgTries);
+    };
+    this._plFail = '';
     const hits = await Promise.all(seeds.map((x) => Ratings.findTitle(x.kind, x.title).catch(() => null)));
     if (!live()) return;
     const recs = await Promise.all(seeds.map((x, i) => (hits[i] ? Ratings.recommendations(x.kind, hits[i].tmdbId, tl) : [])));
@@ -1024,7 +1035,12 @@ const App = {
       if (match && !shown.has(key)) { shown.add(key); inList.push({ tm, match }); }
       await new Promise((r) => setTimeout(r)); // a big playlist: let the screen breathe between titles
     }
-    if (!inList.length) return box.replaceChildren();
+    if (!inList.length) {
+      box.replaceChildren();
+      const tmdbDown = seeds.length ? !hits.some(Boolean) : !lists.some((l) => l.items.length);
+      return again(tmdbDown ? 'no answer from TMDB' : this._plFail || (lists.some((l) => l.items.length) ? 'no suggested title is in the playlist' : 'no titles from TMDB'));
+    }
+    this._sgTries = 0;
     // "Because you watched …": the one or two watched titles behind most of the row.
     const count = new Map();
     for (const { tm } of inList) if (tm.seed) count.set(tm.seed, (count.get(tm.seed) || 0) + 1);
@@ -1539,8 +1555,8 @@ const App = {
     const key = kind + ':' + accId;
     if (!this._plIndex[key]?.length) {
       // A failed or empty fetch isn't kept, so the next tap tries the playlist again.
-      const all = await this.iptv.items(kind, 'all').catch(() => []);
-      if (!all?.length) return null;
+      const all = await this.iptv.items(kind, 'all').catch((e) => { this._plFail = `playlist ${kind}: ${e?.message || e}`; return []; });
+      if (!all?.length) { this._plFail = this._plFail || `playlist ${kind}: empty`; return null; }
       this._plIndex[key] = all;
     }
     const list = this._plIndex[key];

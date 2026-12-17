@@ -179,7 +179,8 @@ const Ratings = (() => {
   async function tmdbJson(path, query) {
     const url = tmdbUrl(path, query);
     if (!url) return null;
-    try { return await httpJson(url); } catch (e) {
+    // The room server sleeps when no one uses it and takes up to a minute to wake: give it longer than TMDB.
+    try { return await httpJson(url, tmdbKey() ? 12000 : 30000); } catch (e) {
       if (!tmdbKey() && /HTTP 503/.test(String(e && e.message))) proxyOffUntil = Date.now() + PROXY_OFF_MS;
       throw e;
     }
