@@ -10,6 +10,14 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.1.2': {
+      items: [
+        { a: 'home', ar: ['يوتيوب أقرب للحقيقي', 'المشاهدات بتظهر تحت كل فيديو، والعناوين العربي بتيجي بلغتها، والاشتراكات بتنزل للآخر، والمقترحات والشورتس من حسابك لو سجلت دخول يوتيوب جوه سهرة.'], en: ['YouTube, closer to the real thing', 'Views under every video, Arabic titles in Arabic, subscriptions that scroll to the end, and suggestions and Shorts from your own account once you sign in to YouTube in Sahra.'] },
+        { a: 'music', ar: ['تعليقات يوتيوب ميوزك', 'في مشغل الأغاني تبويب تعليقات. ولو الأغنية ليها فيديو، تختار تعليقات الأغنية أو الفيديو.'], en: ['YouTube Music comments', 'The music player has a Comments tab. When a song has a video too, pick the song\'s comments or the video\'s.'] },
+        { a: 'smooth', ar: ['الصوت في العربية', 'لو النت قطع لحظة، الأغنية بتكمل من نفس الثانية بدل ما تسكت.'], en: ['Sound in the car', 'If the internet drops for a moment, the song carries on from the same second instead of going quiet.'] },
+        { a: 'suggest', ar: ['ترشيحات IPTV', 'لو الترشيحات في الرئيسية مظهرتش، سهرة بتحاول تجيبها تاني لوحدها.'], en: ['IPTV suggestions', 'If the suggestions on the start screen don\'t show, Sahra tries again by itself.'] },
+      ],
+    },
     '1.1.1': {
       items: [
         { a: 'account', ar: ['رابط للغرفة', 'شارك رابط الغرفة بدل الكود: بيفتح سهرة على طول على ويندوز وماك وأندرويد. وتقدر تحط للغرفة كلمة سر.'], en: ['A link for your room', 'Share the room link instead of the code: it opens Sahra straight away on Windows, Mac and Android. You can also give the room a password.'] },

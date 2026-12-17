@@ -350,6 +350,46 @@ const YTM = {
     return { songs: [], cards };
   },
 
+  /** A song's other half on YouTube Music, as its Song / Video switch: the official music video of a song,
+   *  or the song of an official music video. Each has its own comments. Returns { type, other } where type
+   *  is 'song', 'video' or '' and other is { videoId, type } or null. */
+  pair(song) {
+    const key = 'pair:' + song.videoId;
+    if (!this.cache.has(key)) this.cache.set(key, this.findPair(song).catch(() => ({ type: '', other: null })));
+    return this.cache.get(key);
+  },
+  async findPair(song) {
+    const nx = await this.call('next', { videoId: song.videoId }, 'US', 'en');
+    const own = this.collect(nx, 'playlistPanelVideoRenderer').find((r) => r.videoId === song.videoId);
+    const vt = this.first(own || nx, 'musicVideoType') || '';
+    const type = this.videoKind(vt);
+    // Only a song and its official video are one pair; a fan upload (lyrics video, cover) is not.
+    if (vt !== 'MUSIC_VIDEO_TYPE_ATV' && vt !== 'MUSIC_VIDEO_TYPE_OMV') return { type, other: null };
+    const want = vt === 'MUSIC_VIDEO_TYPE_ATV' ? 'MUSIC_VIDEO_TYPE_OMV' : 'MUSIC_VIDEO_TYPE_ATV';
+    const title = song.title || this.text(own?.title?.runs) || '';
+    const artist = song.artist || this.text(own?.longBylineText?.runs).split(' • ')[0] || '';
+    const data = await this.call('search', { query: `${artist} ${title}`.trim(), params: SEARCH_FILTERS[want === 'MUSIC_VIDEO_TYPE_OMV' ? 'videos' : 'songs'] }, 'US', 'en');
+    const hit = this.collect(data, 'musicResponsiveListItemRenderer').find((r) => {
+      if (this.first(r, 'musicVideoType') !== want) return false;
+      const x = this.fromListItem(r);
+      return x && x.videoId !== song.videoId && this.sameSong(x, { title, artist });
+    });
+    const id = hit && this.fromListItem(hit).videoId;
+    return { type, other: id ? { videoId: id, type: this.videoKind(want) } : null };
+  },
+  videoKind(vt) { return vt === 'MUSIC_VIDEO_TYPE_ATV' ? 'song' : vt ? 'video' : ''; },
+  /** Whether a search result is the same song: its name in the title (official videos often add the
+   *  artist and "Official Video", and an official video's long title holds the song's) and the same singer. */
+  sameSong(x, s) {
+    const norm = (v) => String(v || '').toLowerCase().replace(/[([{].*?[)\]}]/g, ' ').replace(/\b(official|music|video|lyrics?|audio|clip|hd|4k|ft|feat)\b\.?/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const t = norm(s.title), xt = norm(x.title);
+    const within = (a, b) => a.length >= 3 && (` ${b} `).includes(` ${a} `);
+    if (!t || !xt || !(xt === t || within(t, xt) || within(xt, t))) return false;
+    const a = norm(String(s.artist || '').split(/,|&| x | and |،/i)[0]);
+    const xa = norm(x.artist) + ' ' + xt;
+    return !a || xa.includes(a);
+  },
+
   /** Moods & genres: YouTube Music's coloured buttons, in its own groups. */
   async moods() {
     const data = await this.call('browse', { browseId: 'FEmusic_moods_and_genres' });

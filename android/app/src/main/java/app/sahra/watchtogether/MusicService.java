@@ -61,6 +61,11 @@ public class MusicService extends Service {
     private String artShown;
     private Bitmap artBitmap;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable letGo = () -> {
+        if (playing) return;
+        if (wake != null && wake.isHeld()) wake.release();
+        if (wifi != null && wifi.isHeld()) wifi.release();
+    };
 
     /** Starts the service (the app is in front: the person just pressed play) or redraws it. */
     static void show(Context c) {
@@ -115,8 +120,11 @@ public class MusicService extends Service {
         // The song, its buttons and "Up next", for the lock screen, the notification and the car.
         SahraSession.publish(this, artBitmap, art.equals(artShown));
         // Awake (and on Wi-Fi) only while a song plays: a paused song costs no battery.
+        // A song that stops for a moment (its stream picked up again after a drop, the next song loading) keeps
+        // them for a minute: let go at once, the phone could sleep and cut the network the song is waiting on.
+        main.removeCallbacks(letGo);
         if (playing) { if (!wake.isHeld()) wake.acquire(); if (wifi != null && !wifi.isHeld()) wifi.acquire(); }
-        else { if (wake.isHeld()) wake.release(); if (wifi != null && wifi.isHeld()) wifi.release(); }
+        else main.postDelayed(letGo, 60000);
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.notify(NOTE_ID, build());
         if (!art.isEmpty() && !art.equals(artShown)) loadArt(art);
@@ -210,6 +218,7 @@ public class MusicService extends Service {
     @Override
     public void onDestroy() {
         instance = null;
+        main.removeCallbacks(letGo);
         if (wake != null && wake.isHeld()) wake.release();
         if (wifi != null && wifi.isHeld()) wifi.release();
         // The session stays (the car keeps Sahra's library and a Play button); only this song's state goes.

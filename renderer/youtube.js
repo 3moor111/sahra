@@ -23,9 +23,16 @@ const YouTube = {
   async cached(key, ms, fn) {
     const hit = this.cache.get(key);
     if (hit && Date.now() - hit.at < ms) return hit.value;
-    const value = await fn();
-    this.cache.set(key, { at: Date.now(), value });
-    return value;
+    // Two screens asking at once share one answer.
+    this.pending = this.pending || new Map();
+    if (this.pending.has(key)) return this.pending.get(key);
+    const p = (async () => fn())();
+    this.pending.set(key, p);
+    try {
+      const value = await p;
+      this.cache.set(key, { at: Date.now(), value });
+      return value;
+    } finally { this.pending.delete(key); }
   },
   thumb(sn) { const t = sn?.thumbnails || {}; return (t.maxres || t.high || t.medium || t.default || {}).url || ''; },
   isoDuration(iso) {
@@ -60,18 +67,19 @@ const YouTube = {
   },
 
   /** Newest from the channels you subscribe to. kind: 'all', 'videos' (no Shorts) or 'shorts'. Each channel's
-   *  uploads list has two sister lists on YouTube: UULF… holds its videos only and UUSH… its Shorts only. */
+   *  uploads list has two sister lists on YouTube: UULF… holds its videos only and UUSH… its Shorts only.
+   *  Every channel you subscribe to counts (not only the first ones), and the list goes on as you scroll. */
   uploadLists() {
     return this.cached('uploads', 60 * 60000, async () => {
       const subs = [];
       let page = '';
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 20; i++) {
         const r = await this.api('subscriptions', { part: 'snippet', mine: 'true', maxResults: 50, order: 'relevance', ...(page ? { pageToken: page } : {}) });
         subs.push(...(r.items || []));
         page = r.nextPageToken;
         if (!page) break;
       }
-      const ids = subs.map((s) => s.snippet?.resourceId?.channelId).filter(Boolean).slice(0, 36);
+      const ids = subs.map((s) => s.snippet?.resourceId?.channelId).filter(Boolean);
       const uploads = [];
       for (let i = 0; i < ids.length; i += 50) {
         const r = await this.api('channels', { part: 'contentDetails', id: ids.slice(i, i + 50).join(','), maxResults: 50 });
@@ -81,21 +89,34 @@ const YouTube = {
     });
   },
   /** After a subscribe or unsubscribe: every subscriptions list is read again. */
-  dropFeeds() { for (const k of ['feed', 'feed:videos', 'feed:shorts', 'uploads', 'subsList']) this.cache.delete(k); },
-  feed(kind = 'all') {
-    return this.cached(kind === 'all' ? 'feed' : 'feed:' + kind, 20 * 60000, async () => {
+  dropFeeds() { for (const k of ['pager:all', 'pager:videos', 'pager:shorts', 'uploads', 'subsList']) this.cache.delete(k); },
+  /** The merged list for one kind; it keeps what it has read, so coming back shows the same videos. */
+  feedPager(kind = 'all') {
+    return this.cached('pager:' + kind, 20 * 60000, async () => {
       const uploads = (await this.uploadLists()).map((pl) => (kind === 'all' || !/^UU/.test(pl) ? pl : (kind === 'shorts' ? 'UUSH' : 'UULF') + pl.slice(2)));
-      const per = kind === 'shorts' ? 6 : 4;
-      const lists = [];
-      for (let i = 0; i < uploads.length; i += 8) {
-        lists.push(...(await Promise.all(uploads.slice(i, i + 8).map((pl) => this.api('playlistItems', { part: 'snippet,contentDetails', playlistId: pl, maxResults: per }).catch(() => null)))));
-      }
-      const videos = lists.flatMap((r) => (r?.items || []).map((x) => this.fromItem(x))).filter(Boolean);
-      videos.sort((a, b) => String(b.published).localeCompare(String(a.published)));
-      if (kind === 'shorts') return videos.slice(0, 60).map((v) => ({ ...v, kind: 'short' }));
-      return this.withDurations(videos.slice(0, 40));
+      return YTFeed.merger(uploads, async (pl, token) => {
+        const r = await this.api('playlistItems', { part: 'snippet,contentDetails', playlistId: pl, maxResults: 20, ...(token ? { pageToken: token } : {}) });
+        return { items: (r.items || []).map((x) => this.fromItem(x)).filter(Boolean), next: r.nextPageToken || '' };
+      }, { batch: 16 });
     });
   },
+  /** What a page of the feed shows: durations for videos, the Short look for Shorts, original titles. */
+  async feedLook(kind, list) {
+    if (kind === 'shorts') return list.map((v) => ({ ...v, kind: 'short' }));
+    return this.withDurations(list);
+  },
+  /** The first part of the feed (everything read so far, when it was read before). */
+  async feed(kind = 'all') {
+    const p = await this.feedPager(kind);
+    if (!p.got.length) await p.next(40);
+    return this.feedLook(kind, p.got.slice());
+  },
+  /** The next part as you scroll; an empty list at the end. */
+  async feedMore(kind = 'all', n = 30) {
+    const p = await this.feedPager(kind);
+    return this.feedLook(kind, await p.next(n));
+  },
+  async feedDone(kind = 'all') { return (await this.feedPager(kind)).done; },
   liked() {
     return this.cached('liked', 20 * 60000, async () => {
       const r = await this.api('videos', { part: 'snippet,contentDetails', myRating: 'like', maxResults: 40 });

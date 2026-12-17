@@ -54,6 +54,24 @@ public class SahraNative extends Plugin {
         call.resolve(r);
     }
 
+    /** A line for Sahra's problem log (Diag), from the page: why a song went quiet and what was tried. */
+    @PluginMethod
+    public void diag(PluginCall call) {
+        Diag.init(getContext());
+        String line = call.getString("line", "");
+        if (line != null && !line.isEmpty()) Diag.log(line.length() > 600 ? line.substring(0, 600) : line);
+        call.resolve();
+    }
+
+    /** The problem log's last part, for the person to copy and send. */
+    @PluginMethod
+    public void diagText(PluginCall call) {
+        Diag.init(getContext());
+        JSObject r = new JSObject();
+        r.put("text", Diag.tail(40 * 1024));
+        call.resolve(r);
+    }
+
     /** Keep the screen on while something plays. */
     /** The yearly recap's picture: written to the app's cache and offered to the share sheet. */
     @PluginMethod

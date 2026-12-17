@@ -29,6 +29,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        Diag.init(this);
         SahraWidgets.takeIntent(getIntent()); // opened from a home screen widget: the page asks for it once loaded
         registerPlugin(SahraNative.class);
         registerPlugin(SahraWeb.class);

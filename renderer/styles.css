@@ -718,6 +718,16 @@ main#screens { position: absolute; inset: 0; }
 /* The tabs row holds the fold button; on wide screens the panel is always open and the button hides. */
 .np-right-head { display: flex; align-items: center; gap: 8px; }
 .np-right-head .seg { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* YouTube Music comments in the song's panel: the Song / Video switch, the sort, then the comments. */
+.np-cm { display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 24px; }
+.np-cm-head { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 0; }
+.np-cm-sides { align-self: flex-start; }
+.np-cm-sort { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.np-cm-sort > span { margin-inline-end: auto; font-size: 13px; }
+.np-cm-list { display: flex; flex-direction: column; gap: 16px; }
+.np-cm-list .ytw-cm-txt { font-size: 13.5px; }
+.np-cm-replies { display: flex; flex-direction: column; gap: 12px; padding-top: 8px; }
+.np-cm .ytw-rep-btn.open .ic { transform: rotate(0deg); }
 .np-fold { display: none; flex: none; width: 40px; height: 40px; border-radius: 50%; place-items: center; color: var(--text); background: rgb(var(--fg-rgb) / .08); transition: background var(--fast); }
 .np-fold .ic { width: 20px; height: 20px; transition: transform var(--mid) var(--ease); }
 .np-music.panel-open .np-fold .ic { transform: rotate(180deg); }
@@ -2267,8 +2277,11 @@ html.touch .home-slide-arrow { display: none; }
 .yt-card-hit:focus-visible { outline: none; }
 .yt-card-hit:focus-visible .yt-thumb { outline: 3px solid var(--gold); outline-offset: 3px; }
 .yt-card:hover .yt-card-hit .yt-thumb { transform: scale(1.03); }
-.yt-card-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.yt-card-meta { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .yt-meta-link { text-align: start; min-width: 0; }
+.yt-meta-lines { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.yt-meta-lines .yt-meta { display: block; }
+.yt-stats:empty { display: none; }
 .yt-meta-link:hover { color: var(--text); }
 .yt-progress { position: absolute; inset-inline: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.3); z-index: 1; }
 .yt-progress i { display: block; height: 100%; background: #ff0033; }

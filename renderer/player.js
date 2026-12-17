@@ -783,7 +783,25 @@ const AudioStreams = {
   drop(videoId) { this.map.delete(this.key(videoId)); },
 };
 
+/** Android only: copy Sahra's problem log (why a song went quiet, what was tried), to paste in a message. */
+function soundLogItem() {
+  if (!window.sahra?.diagText) return null;
+  return {
+    icon: 'i-sliders', label: t('ml.copyLog'),
+    onclick: async () => {
+      const text = await window.sahra.diagText();
+      if (!text) return toast(t('ml.logEmpty'));
+      try { await navigator.clipboard.writeText(text); toast(t('ml.logCopied'), 3000); } catch { toast(t('ml.logEmpty')); }
+    },
+  };
+}
+
 class AudioEngine {
+  /** Waits before each new try at a song that went quiet (ms). */
+  static RETRIES = [0, 1500, 4000, 8000, 15000];
+  /** How long a song may wait for data before it is loaded again (ms). */
+  static STALL_MS = 10000;
+
   constructor(host, videoId, { eq = 'Flat', xfade = 0, nextSong = () => null } = {}) {
     this.listeners = {};
     this.videoId = videoId;
@@ -815,12 +833,14 @@ class AudioEngine {
     a.crossOrigin = 'anonymous';
     a.style.display = 'none';
     host.append(a);
-    a.addEventListener('timeupdate', () => { if (a === this.activeEl()) this.emit('state', this.readState(a)); if (a === this.cur) this.armNext(); });
+    a.addEventListener('timeupdate', () => { if (a === this.activeEl()) { this.emit('state', this.readState(a)); this.settle(a); } if (a === this.cur) this.armNext(); });
     a.addEventListener('play', () => this.onMediaEvent(a, 'play'));
     a.addEventListener('pause', () => this.onMediaEvent(a, 'pause'));
     a.addEventListener('seeked', () => this.onMediaEvent(a, 'seek'));
     a.addEventListener('ended', () => { if (a === this.activeEl() && !this.xfading) this.onEnded(); });
     a.addEventListener('error', () => this.onElError(a));
+    a.addEventListener('waiting', () => this.watchStall(a));
+    a.addEventListener('stalled', () => this.watchStall(a));
     return a;
   }
 
@@ -925,6 +945,8 @@ class AudioEngine {
         { icon: 'i-sliders', label: t('ml.eq') + ': ' + this.eqPreset, onclick: () => pick(t('ml.eq'), Object.keys(AUDIO_EQ_PRESETS), this.eqPreset, (p) => p, (p) => this.setEq(p)) },
         { icon: 'i-sliders', label: t('ml.xfade') + ': ' + xfName(this.xfade), onclick: () => pick(t('ml.xfade'), [0, 1, 2, 3, 4, 5], this.xfade, xfName, (n) => this.setXfade(n)) });
     }
+    const log = soundLogItem();
+    if (log) items.push(null, log);
     Sheet.open({ title: t('ml.sound'), items: items.filter((it, i, a) => it || (i > 0 && a[i - 1])) });
   }
 
@@ -947,13 +969,16 @@ class AudioEngine {
     this.loaded = false;
     this.stream = null;
     clearTimeout(this.watchdog);
-    this.watchdog = setTimeout(() => { if (!this.loaded && !this.failed) this.fail(); }, 15000);
+    clearTimeout(this.stallTimer); this.stallTimer = null;
+    this.watchdog = setTimeout(() => { if (!this.loaded && !this.failed) this.fail(at, 'slow'); }, 15000);
     let stream;
     try {
       stream = await AudioStreams.get(videoId);
     } catch (e) {
-      return this.fail();
+      if (this.videoId !== videoId) return; // another song started meanwhile
+      return this.fail(at, 'address');
     }
+    if (this.videoId !== videoId) return;
     if (!this.cur.isConnected) return; // destroyed while fetching
     this.stream = stream;
     this.ensureGraph();
@@ -970,6 +995,7 @@ class AudioEngine {
     a.load();
     a.addEventListener('loadedmetadata', () => {
       this.loaded = true;
+      this.playedId = this.videoId; // this song played once: a later cut is worth more tries
       clearTimeout(this.watchdog);
       // A room command that arrived before the stream loaded (a guest joining
       // mid-song): apply it now that seeking/playing can work.
@@ -1034,6 +1060,8 @@ class AudioEngine {
     this.loaded = true;
     this.stream = next; // its hlsUrl is the error fallback for this song
     this.triedHls = false;
+    this.playedId = next.song.videoId; // prefetched: it plays from here, so a later cut gets the full tries
+    clearTimeout(this.stallTimer); this.stallTimer = null; clearTimeout(this.retryTimer);
     if (this.xfade > 0 && this.ctx && this.gainA && this.gainB) {
       // Crossfade: both play, gains ramp over xfade seconds, then the old one stops.
       this.xfading = true;
@@ -1083,6 +1111,7 @@ class AudioEngine {
     // A refused stream (403) or a cut-off progressive URL: try the HLS audio
     // playlist first (hls.js is already bundled for IPTV), then give up.
     const at = a.currentTime || 0; // the song goes on from here, not from its start
+    window.sahra?.diag?.('music error', a.error?.code || '', this.videoId, 'at', Math.round(at));
     if (this.stream?.hlsUrl && !this.triedHls && window.Hls && Hls.isSupported()) {
       this.triedHls = true;
       const hls = new Hls();
@@ -1097,16 +1126,56 @@ class AudioEngine {
     this.fail(at);
   }
 
+  /** The song stopped to wait for data. Most waits end in a second; one that lasts while the song should be
+   * playing means the stream is stuck (no error comes when a connection just goes silent): load it again
+   * from the same second. */
+  watchStall(a) {
+    if (a !== this.activeEl() || this.xfading || !this.loaded || this.failed || this.stallTimer) return;
+    const t0 = a.currentTime || 0;
+    this.stallTimer = setTimeout(() => {
+      this.stallTimer = null;
+      if (a !== this.activeEl() || this.xfading || this.failed || a.paused || a.ended) return;
+      if ((a.currentTime || 0) > t0 + 0.5) return; // it went on
+      this.fail(a.currentTime || t0, 'stall');
+    }, AudioEngine.STALL_MS);
+  }
+
+  /** Playing well again for a while after a cut: the next cut gets its tries afresh. */
+  settle(a) {
+    if (this.retries && this.retryFor === this.videoId && (a.currentTime || 0) > (this.retryAt || 0) + 30) this.retries = 0;
+  }
+
   /** The stream cannot play: hand back to the embed player for this song. */
-  fail(at = 0) {
+  fail(at = 0, why = 'error') {
     if (this.failed) return;
-    // A kept address may have run out: ask YouTube once more before giving up on sound-only, and go on
-    // from the same second.
-    if (this.stream && this.retriedFor !== this.videoId) {
-      this.retriedFor = this.videoId;
-      AudioStreams.drop(this.videoId);
-      return this.load(this.videoId, at);
+    clearTimeout(this.stallTimer); this.stallTimer = null;
+    const id = this.videoId;
+    if (this.retryFor !== id) { this.retryFor = id; this.retries = 0; }
+    // A song that played and then went quiet (in a car the signal drops all the time): try again from the same
+    // second, a few times, waiting longer each time and for the network to come back. A song that never
+    // started gets one more try, as before, then the embed player takes over.
+    const max = this.playedId === id ? AudioEngine.RETRIES.length : 1;
+    if ((this.stream || this.playedId === id) && this.retries < max) {
+      const n = ++this.retries;
+      this.retryAt = at;
+      window.sahra?.diag?.('music retry', n, why, id, 'at', Math.round(at), navigator.onLine === false ? 'offline' : '');
+      // A stall keeps its address the first time (the network dropped); an error may mean it ran out.
+      if (why !== 'stall' || n > 1) AudioStreams.drop(id);
+      const go = () => { if (this.videoId === id && !this.failed && this.cur.isConnected) this.load(id, at); };
+      const wait = AudioEngine.RETRIES[n - 1];
+      if (navigator.onLine === false) {
+        // No network at all: start as soon as it is back (or after a while, in case the flag is wrong).
+        let done = false;
+        const once = () => { if (done) return; done = true; window.removeEventListener('online', once); clearTimeout(this.retryTimer); go(); };
+        window.addEventListener('online', once);
+        this.retryTimer = setTimeout(once, Math.max(wait, 20000));
+      } else if (wait) {
+        clearTimeout(this.retryTimer);
+        this.retryTimer = setTimeout(go, wait);
+      } else go();
+      return;
     }
+    window.sahra?.diag?.('music gave up', why, id, 'at', Math.round(at));
     this.failed = true;
     clearTimeout(this.watchdog);
     this.emit('video', { event: 'audio-failed', ...this.readState(this.cur) });
@@ -1127,7 +1196,7 @@ class AudioEngine {
   destroyHls() { try { this.hls?.destroy(); } catch {} this.hls = null; this.hlsEl = null; }
 
   destroy() {
-    clearTimeout(this.watchdog);
+    clearTimeout(this.watchdog); clearTimeout(this.stallTimer); clearTimeout(this.retryTimer);
     clearTimeout(this.xfadeTimer);
     this.destroyHls();
     for (const a of [this.elA, this.elB]) {
@@ -1246,7 +1315,8 @@ class MusicAdapter {
     this.tabs = el('div', { class: 'seg' },
       el('button', { class: 'tab active', type: 'button', 'data-t': 'lyrics', onclick: () => this.showTab('lyrics') }, 'Lyrics'),
       el('button', { class: 'tab', type: 'button', 'data-t': 'next', onclick: () => this.showTab('next') }, t('ml.upNext')),
-      el('button', { class: 'tab', type: 'button', 'data-t': 'queue', onclick: () => this.showTab('queue') }, t('ml.queueTab'), this.qCount = el('i', { class: 'np-qcount hidden' })));
+      el('button', { class: 'tab', type: 'button', 'data-t': 'queue', onclick: () => this.showTab('queue') }, t('ml.queueTab'), this.qCount = el('i', { class: 'np-qcount hidden' })),
+      el('button', { class: 'tab', type: 'button', 'data-t': 'comments', onclick: () => this.showTab('comments') }, t('ytw.comments')));
     // Phones and narrow windows: the lyrics and queue under the song fold away and open when you want them
     // (closed at first; your choice stays from song to song). Wide screens keep the panel beside the song.
     this.foldBtn = el('button', { class: 'np-fold', type: 'button', onclick: () => this.setPanelOpen(!this.root.classList.contains('panel-open')) }, icon('i-chevron-down'));
@@ -1364,6 +1434,8 @@ class MusicAdapter {
         { icon: 'i-sliders', label: t('ml.eq') + ': ' + this.eqPreset, onclick: () => pick(t('ml.eq'), Object.keys(AUDIO_EQ_PRESETS), this.eqPreset, (p) => p, (p) => this.setEq(p)) },
         { icon: 'i-sliders', label: t('ml.xfade') + ': ' + xfName(this.xfade), onclick: () => pick(t('ml.xfade'), [0, 1, 2, 3, 4, 5], this.xfade, xfName, (n) => this.setXfade(n)) });
     }
+    const log = soundLogItem();
+    if (log) items.push(null, log);
     Sheet.open({ title: t('ml.sound'), items: items.filter((it, i, a) => it || (i > 0 && a[i - 1])) });
   }
 
@@ -1437,6 +1509,7 @@ class MusicAdapter {
     this.loadLyricOffset();
     this.loadLyrics();
     this.renderQueue();
+    this.renderComments();
     Room.setSource(this.src); // the room follows the new song, as after Music.start()
     this.update({});
   }
@@ -1645,11 +1718,112 @@ class MusicAdapter {
     if (this.narrow() && !this.root.classList.contains('panel-open')) this.setPanelOpen(true);
     this.tab = t;
     $$('.tab', this.tabs).forEach((b) => b.classList.toggle('active', b.dataset.t === t));
+    if (t === 'comments') return this.renderComments();
     t === 'lyrics' ? this.renderLyrics() : this.renderQueue();
   }
 
+  /** YouTube Music's comments for what is playing. A song and its official music video each have their own,
+   *  as in YouTube Music: a Song / Video switch when both exist, starting on the one playing. */
+  async renderComments() {
+    if (this.tab !== 'comments') return;
+    const song = this.src;
+    const id = song.videoId;
+    const here = () => this.root.isConnected && this.tab === 'comments' && this.src.videoId === id;
+    const head = el('div', { class: 'np-cm-head' });
+    const list = el('div', { class: 'np-cm-list' }, App.spinner());
+    this.panel.replaceChildren(el('div', { class: 'np-cm' }, head, list));
+    this.panel.scrollTop = 0;
+    if (!id || !window.sahra?.ytWeb || typeof YTWatch === 'undefined') return list.replaceChildren(el('p', { class: 'np-note' }, t('yt.loadError')));
+    const pair = await YTM.pair(song);
+    if (!here()) return;
+    const sides = [{ videoId: id, type: pair.type || 'song' }];
+    if (pair.other) sides.push(pair.other);
+    sides.sort((a, b) => (a.type === 'song' ? 0 : 1) - (b.type === 'song' ? 0 : 1));
+    this.cmSide = this.cmSide?.of === id ? this.cmSide : { of: id, videoId: id, sort: 0 };
+    // Comments come as YouTube's own page shows them; times in them (1:20) move the song there.
+    const view = Object.create(YTWatch);
+    view.seek = (sec) => { if (sec >= 0 && this.cmSide.videoId === id) this.seekTo(sec); };
+    view.drawerReplies = (x, btn) => this.cmReplies(view, x, btn);
+    const load = async () => {
+      const side = this.cmSide;
+      const sortRow = el('div', { class: 'np-cm-sort' });
+      head.replaceChildren(
+        sides.length > 1 ? el('div', { class: 'np-cm-sides seg' }, sides.map((x) => el('button', { class: 'tab' + (x.videoId === side.videoId ? ' active' : ''), type: 'button',
+          onclick: () => { if (x.videoId === this.cmSide.videoId) return; this.cmSide = { of: id, videoId: x.videoId, sort: 0 }; load(); } }, t(x.type === 'song' ? 'ml.cmSong' : 'ml.cmVideo')))) : null,
+        sortRow);
+      list.replaceChildren(App.spinner());
+      const j = await YouTube.webCached('next:' + side.videoId, 30 * 60000, 'next', { videoId: side.videoId }).catch(() => null);
+      if (!here() || this.cmSide !== side) return;
+      const d = j ? YTParse.watch(j) : null;
+      if (!d) return list.replaceChildren(el('p', { class: 'np-note' }, t('yt.loadError')));
+      if (!d.commentsToken) return list.replaceChildren(el('p', { class: 'np-note' }, t('ytw.commentsOff')));
+      const first = await YTWatch.fetchComments(d.commentsToken);
+      if (!here() || this.cmSide !== side) return;
+      const count = YTWatch.countOnly(first?.count || d.commentsCount || '');
+      const show = (c) => {
+        if (!c) return list.replaceChildren(el('p', { class: 'np-note' }, t('yt.loadError')));
+        if (!c.items.length) return list.replaceChildren(el('p', { class: 'np-note' }, t('ytw.noComments')));
+        list.replaceChildren(...c.items.map((x) => view.comment(x)));
+        this.cmMore(list, c.more, () => here() && this.cmSide === side, (x) => view.comment(x));
+      };
+      sortRow.replaceChildren(count ? el('span', { class: 'muted num' }, count) : el('span'),
+        ...(first?.sort?.length > 1 ? first.sort.map((s, i) => el('button', { class: 'ytw-chip' + (side.sort === i ? ' on' : ''), type: 'button', onclick: async () => {
+          if (side.sort === i) return;
+          side.sort = i;
+          sortRow.querySelectorAll('.ytw-chip').forEach((b, k) => b.classList.toggle('on', k === i));
+          list.replaceChildren(App.spinner());
+          const c = await YTWatch.fetchComments(s.token);
+          if (here() && this.cmSide === side && side.sort === i) show(c);
+        } }, i === 0 ? t('ytw.top') : t('ytw.newest'))) : []));
+      show(first);
+    };
+    load();
+  }
+
+  /** Loads the next comments when the end of the list scrolls into view. */
+  cmMore(list, token, still, draw) {
+    if (!token) return;
+    const mark = el('div', { class: 'ytw-dr-end' });
+    list.append(mark);
+    const io = new IntersectionObserver(async (es) => {
+      if (!es.some((x) => x.isIntersecting)) return;
+      io.disconnect();
+      mark.replaceChildren(App.spinner());
+      const r = await YTWatch.fetchComments(token);
+      mark.remove();
+      if (!still()) return;
+      if (r?.items?.length) list.append(...r.items.map(draw));
+      this.cmMore(list, r?.more || '', still, draw);
+    }, { root: this.panel, rootMargin: '400px' });
+    io.observe(mark);
+  }
+
+  /** A comment's replies, opened under it. */
+  async cmReplies(view, x, btn) {
+    const node = btn?.closest('.ytw-cm');
+    if (!node) return;
+    const body = node.querySelector('.ytw-cm-body');
+    const open = body.querySelector('.np-cm-replies');
+    if (open) { open.remove(); btn.classList.remove('open'); return; }
+    btn.classList.add('open');
+    const box = el('div', { class: 'np-cm-replies' }, App.spinner());
+    body.append(box);
+    const r = await YTWatch.fetchComments(x.repliesToken);
+    box.replaceChildren(...(r?.items?.length ? r.items.map((y) => view.comment(y, true)) : [el('p', { class: 'np-note' }, t('yt.loadError'))]));
+    let tok = r?.more || '';
+    const more = () => tok ? el('button', { class: 'ytw-rep-btn', type: 'button', onclick: async (e) => {
+      e.currentTarget.replaceWith(App.spinner());
+      const n = await YTWatch.fetchComments(tok);
+      box.querySelector('.spinner')?.remove();
+      tok = n?.more || '';
+      if (n?.items?.length) box.append(...n.items.map((y) => view.comment(y, true)));
+      const m = more(); if (m) box.append(m);
+    } }, el('span', {}, t('ytw.moreReplies'))) : null;
+    const m = more(); if (m) box.append(m);
+  }
+
   async loadLyrics() {
-    this.panel.replaceChildren(el('p', { class: 'np-note' }, 'Looking for lyrics…'));
+    if (this.tab === 'lyrics') this.panel.replaceChildren(el('p', { class: 'np-note' }, 'Looking for lyrics…'));
     const ly = await YTM.lyrics(this.src);
     if (!this.root.isConnected) return;
     this.lyrics = ly;

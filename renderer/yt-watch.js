@@ -110,7 +110,7 @@ const YTWatch = {
 
   async load(id) {
     let j;
-    try { j = await window.sahra.ytWeb('next', { videoId: id }, YouTube.lang(), YouTube.gl()); } catch (e) { j = null; }
+    try { j = await window.sahra.ytWeb('next', { videoId: id }, YouTube.lang(), YouTube.gl(), { auth: true }); } catch (e) { j = null; }
     if (this.id !== id) return;
     if (!j) {
       this.main().querySelector('.ytw-loading')?.replaceWith(el('div', { class: 'empty' }, t('yt.loadError'), ' ', el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => { this.data = null; this.open({ yt: id, title: this.data?.title }, this.adapter); } }, t('ytw.retry'))));
@@ -375,7 +375,7 @@ const YTWatch = {
     return x.avatar ? el('img', { class: 'ytw-avatar ' + size, src: x.avatar, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' }) : el('span', { class: 'ytw-avatar yt-initial ' + size }, (x.author || '?').replace('@', '').slice(0, 1));
   },
   async fetchComments(token) {
-    try { return YTParse.comments(await window.sahra.ytWeb('next', { continuation: token }, YouTube.lang(), YouTube.gl())); } catch { return null; }
+    try { return YTParse.comments(await window.sahra.ytWeb('next', { continuation: token }, YouTube.lang(), YouTube.gl(), { auth: true })); } catch { return null; }
   },
   /** The first page of comments, for the card; the drawer shows them and loads the rest as you scroll. */
   async loadComments(token) {
@@ -522,7 +522,7 @@ const YTWatch = {
         el('div', { class: 'ytw-cm-top' }, el('b', { class: x.creator ? 'creator' : '', dir: 'auto' }, x.author), x.verified ? icon('i-check', 'ic ytw-v') : null, el('small', { class: 'muted' }, x.when), x.pinned ? el('small', { class: 'muted ytw-pin' }, t('ytw.pinned')) : null),
         txt, readMore,
         el('div', { class: 'ytw-cm-meta muted' }, icon('i-like', 'ic sm'), el('span', { class: 'num' }, x.likes || ''), x.hearted ? el('span', { class: 'ytw-heart', title: t('ytw.hearted') }, icon('i-heart-fill', 'ic sm')) : null),
-        !reply && x.repliesToken && x.replies ? el('button', { class: 'ytw-rep-btn', type: 'button', onclick: () => this.drawerReplies(x) }, el('span', {}, t('ytw.replies', { n: x.replies })), icon('i-chevron-down', 'ic sm')) : null));
+        !reply && x.repliesToken && x.replies ? el('button', { class: 'ytw-rep-btn', type: 'button', onclick: (e) => this.drawerReplies(x, e.currentTarget) }, el('span', {}, t('ytw.replies', { n: x.replies })), icon('i-chevron-down', 'ic sm')) : null));
   },
   /** Remember the comments list as it stands, to show it again after replies or when the drawer reopens. */
   keepView() {
@@ -585,7 +585,7 @@ const YTWatch = {
     if (!tok) return;
     const id = this.id;
     let j;
-    try { j = await window.sahra.ytWeb('next', { continuation: tok }, YouTube.lang(), YouTube.gl()); } catch { return; }
+    try { j = await window.sahra.ytWeb('next', { continuation: tok }, YouTube.lang(), YouTube.gl(), { auth: true }); } catch { return; }
     if (this.id !== id) return;
     const seen = new Set(this.data.related.map((v) => v.videoId || v.playlistId));
     const more = YTParse.items(j).filter((v) => v.kind !== 'channel' && !seen.has(v.videoId || v.playlistId));

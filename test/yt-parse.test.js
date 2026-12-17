@@ -141,3 +141,24 @@ test('seconds reads a length', () => {
   assert.equal(P.seconds('4:05'), 245);
   assert.equal(P.seconds('LIVE'), 0);
 });
+
+test('home rows: bare view count with a play icon gets its word from the spoken label', () => {
+  const part = (content, label, icon) => ({ text: { content }, accessibilityLabel: label, ...(icon ? { leadingIcon: { name: icon } } : {}) });
+  const row = (parts) => ({ metadataParts: parts });
+  const mk = (id, rows) => ({ lockupViewModel: { contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO', metadata: { lockupMetadataViewModel: { title: { content: 't' }, metadata: { contentMetadataViewModel: { metadataRows: rows } } } } } });
+  const en = P.items(mk('H1', [row([part('Chan', 'Chan')]), row([part('1.9M', '1.9 million views', 'PLAY_ARROW_OUTLINED'), part('1y ago', '1 year ago')])]))[0];
+  assert.equal(en.views, '1.9M views');
+  assert.equal(en.when, '1y ago');
+  assert.equal(en.channel, 'Chan');
+  const ar = P.items(mk('H2', [row([part('قناة', 'قناة')]), row([part('25 مليون', '25 مليون مشاهدة', 'PLAY_ARROW_OUTLINED'), part('قبل سنة', 'قبل سنة')])]))[0];
+  assert.equal(ar.views, '25 مليون مشاهدة');
+  assert.equal(ar.when, 'قبل سنة');
+  assert.equal(ar.channel, 'قناة');
+  const noIcon = P.items(mk('H3', [row([part('Chan', 'Chan')]), row([part('3K', '3 thousand views'), part('2d ago', '2 days ago')])]))[0];
+  assert.equal(noIcon.views, '3K views');
+});
+
+test('a collaborators line is the channel, not the time ("Dragons" has "ago" in it)', () => {
+  const a = P.items(lockup('C1', [['ImagineDragons and 4 more'], ['3.5M views', '5 days ago']]))[0];
+  assert.equal(a.channel, 'ImagineDragons and 4 more'); assert.equal(a.when, '5 days ago');
+});

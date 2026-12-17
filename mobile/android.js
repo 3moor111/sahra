@@ -205,8 +205,12 @@
     },
   };
 
+  let ytSaidOut = false;
   window.sahra = {
     youtube,
+    // Sahra's problem log (Diag.java, files/diagnostics.log): why a song went quiet and what was tried.
+    diag: (...parts) => { try { P().SahraNative.diag({ line: parts.slice(0, 10).map((x) => String(x ?? '').slice(0, 200)).join(' ') }); } catch {} },
+    diagText: async () => { try { return (await P().SahraNative.diagText())?.text || ''; } catch { return ''; } },
     // The yearly recap's picture (wrapped.js): Android's share sheet (WhatsApp, Instagram, save to gallery...).
     saveImage: async (data, name) => { await P().SahraNative.shareImage({ data: String(data || '').replace(/^data:image\/png;base64,/, ''), name: name || 'Sahra.png' }); return { ok: true, shared: true }; },
     ytWeb: async (endpoint, body, hl, gl, opts) => {
@@ -216,12 +220,35 @@
       if (opts && opts.auth && P().SahraWeb && P().SahraWeb.ytAuth) {
         try { const a = await P().SahraWeb.ytAuth(); if (a && a.authorization) signed = { Cookie: a.cookie, Authorization: a.authorization, 'X-Origin': 'https://www.youtube.com', 'X-Goog-AuthUser': '0' }; } catch {}
       }
-      const j = await nativeHttp({
+      // Signed in: YouTube's own language for them (its PREF cookie, else the phone's), so Arabic videos keep
+      // their Arabic titles instead of YouTube's machine translation into the app's language.
+      const hl0 = hl, gl0 = gl;
+      if (signed) {
+        const pref = /(?:^|;\s*)PREF=([^;]*)/.exec(signed.Cookie || '');
+        const q = new URLSearchParams(pref ? pref[1] : '');
+        hl = q.get('hl') || navigator.language || hl;
+        gl = q.get('gl') || gl;
+      }
+      // The browser's own User-Agent (as Sahra's website views send it, without "; wv"): YouTube's site answers a
+      // signed-in request from the browser that signed in, and Android's bare "Dalvik" one is not a browser.
+      const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TV)\b/g, '');
+      const ask = (who, lang, country) => nativeHttp({
         url: `https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, method: 'POST',
-        headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', ...(signed || {}) },
-        data: { context: { client: { clientName: 'WEB', clientVersion: '2.20251110.00.00', hl: hl || 'en', gl: gl || 'US' } }, ...body },
+        headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', 'User-Agent': ua, ...(who || {}) },
+        data: { context: { client: { clientName: 'WEB', clientVersion: '2.20251110.00.00', hl: lang || 'en', gl: country || 'US' } }, ...body },
       });
-      if (opts && opts.auth && j && typeof j === 'object') j.sahraSignedIn = !!signed && j.responseContext?.mainAppWebResponseContext?.loggedOut === false;
+      let j;
+      try { j = await ask(signed, hl, gl); } catch (e) {
+        if (!signed) throw e;
+        // The signed-in ask failed: YouTube's answer for everyone, so the suggestions and Up next still show.
+        window.sahra.diag('yt signed-in', endpoint, e && e.message);
+        signed = null;
+        j = await ask(null, hl0, gl0);
+      }
+      if (opts && opts.auth && j && typeof j === 'object') {
+        j.sahraSignedIn = !!signed && j.responseContext?.mainAppWebResponseContext?.loggedOut === false;
+        if (signed && !j.sahraSignedIn && !ytSaidOut) { ytSaidOut = true; window.sahra.diag('yt signed-in', endpoint, 'answered as signed out'); }
+      }
       return j;
     },
     ytSuggest: async (q, hl, gl) => {
