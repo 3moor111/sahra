@@ -1,30 +1,26 @@
-async function ytm(endpoint, body, ver = '1.20251110.01.00') {
-  const r = await fetch(`https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://music.youtube.com', Referer: 'https://music.youtube.com/', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36' }, body: JSON.stringify({ context: { client: { clientName: 'WEB_REMIX', clientVersion: ver, hl: 'en', gl: 'EG' } }, ...body }) });
+const YTParse = require('../renderer/yt-parse.js');
+async function ytm(endpoint, body) {
+  const r = await fetch(`https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://music.youtube.com', Referer: 'https://music.youtube.com/' }, body: JSON.stringify({ context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20251110.01.00', hl: 'en', gl: 'US' } }, ...body }) });
   return r.json();
 }
-function find(o, pred, path = '', out = []) {
-  if (!o || typeof o !== 'object' || out.length > 6) return out;
-  for (const [k, v] of Object.entries(o)) { const p = path + '.' + k; if (pred(k, v)) out.push(p); find(v, pred, p, out); }
-  return out;
+async function web(endpoint, body) {
+  const r = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/' }, body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20251110.00.00', hl: 'en', gl: 'US' } }, ...body }) });
+  return r.json();
 }
+const types = (j) => [...JSON.stringify(j).matchAll(/"videoId":"([\w-]{11})"[^{}]{0,400}?"musicVideoType":"(\w+)"/g)].slice(0, 4).map((m) => m[1] + ':' + m[2]);
 (async () => {
-  const id = 'Kx7B-XvmFtE';
-  const bodies = {
-    plain: { videoId: id },
-    radio: { videoId: id, playlistId: 'RDAMVM' + id },
-    full: { videoId: id, playlistId: 'RDAMVM' + id, isAudioOnly: true, enablePersistentPlaylistPanel: true, tunerSettingValue: 'AUTOMIX_SETTING_NORMAL', watchEndpointMusicSupportedConfigs: { watchEndpointMusicConfig: { hasPersistentPlaylistPanel: true, musicVideoType: 'MUSIC_VIDEO_TYPE_ATV' } } },
-    audio: { videoId: id, isAudioOnly: true },
-  };
-  for (const [k, b] of Object.entries(bodies)) {
-    const j = await ytm('next', b);
+  for (const id of ['Kx7B-XvmFtE', '7wtfhZwyrcc', 'TPQKd9KlxJM']) {
+    const j = await ytm('next', { videoId: id });
     const s = JSON.stringify(j);
-    console.log(k, 'len', s.length, 'counterpart', s.includes('counterpart'), 'wrapper', s.includes('playlistPanelVideoWrapperRenderer'), 'OMV', (s.match(/MUSIC_VIDEO_TYPE_OMV/g) || []).length, find(j, (kk) => /counterpart/i.test(kk)).slice(0, 3));
-    const m = /"counterpart":\[\{"counterpartRenderer":\{"playlistPanelVideoRenderer":\{"title":\{"runs":\[\{"text":"([^"]*)"\}\]\}.{0,4000}?"videoId":"([\w-]{11})"/.exec(s);
-    if (m) console.log('  counterpart', m[1], m[2]);
+    const mvt = (s.match(/"musicVideoType":"(\w+)"/g) || []).slice(0, 3);
+    console.log('NEXT', id, mvt, types(j));
+    const w = YTParse.watch(await web('next', { videoId: id }));
+    console.log('  web title', w.title, 'comments', !!w.commentsToken, w.commentsCount);
   }
-  // search fallback
-  const sr = await ytm('search', { query: 'Imagine Dragons Believer', params: 'EgWKAQIQAWoKEAMQBBAJEAoQBQ%3D%3D' });
-  const vids = [...JSON.stringify(sr).matchAll(/"videoId":"([\w-]{11})"/g)].map((m) => m[1]);
-  console.log('search videos', [...new Set(vids)].slice(0, 5));
-  // WEB next on the OMV id: comments?
+  for (const [q, p] of [['Imagine Dragons Believer', 'EgWKAQIQAWoMEA4QChADEAQQCRAF'], ['Imagine Dragons Believer', 'EgWKAQIIAWoQEAMQBBAJEAoQBRAREBAQFQ=='], ['Wegz', 'EgWKAQIQAWoMEA4QChADEAQQCRAF']]) {
+    const sr = await ytm('search', { query: q, params: p });
+    const rows = [];
+    (function walk(o) { if (!o || typeof o !== 'object') return; if (o.musicResponsiveListItemRenderer) { const r = o.musicResponsiveListItemRenderer; const t = (r.flexColumns || []).map((c) => (c.musicResponsiveListItemFlexColumnRenderer?.text?.runs || []).map((x) => x.text).join('')).join(' | '); const vid = /"videoId":"([\w-]{11})"/.exec(JSON.stringify(r))?.[1]; const ty = /"musicVideoType":"(\w+)"/.exec(JSON.stringify(r))?.[1]; rows.push(vid + ' ' + ty + ' ' + t.slice(0, 90)); return; } for (const v of Object.values(o)) walk(v); })(sr);
+    console.log('SEARCH', q, p.slice(0, 12)); rows.slice(0, 4).forEach((r) => console.log('  ', r));
+  }
 })();
