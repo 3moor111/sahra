@@ -13,8 +13,13 @@ const type = (r) => YTParse.find(r, 'musicVideoType')[0] || '';
   for (const q of ['Amr Diab Tamally Maak', 'Imagine Dragons Believer', 'Wegz']) {
     const s = await ytm('search', { query: q, params: 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D' }); // songs
     const id = YTParse.find(s, 'watchEndpoint').map((w) => w.videoId).find(Boolean);
-    const n = await ytm('next', { videoId: id, isAudioOnly: true });
-    const w = YTParse.find(n, 'playlistPanelVideoWrapperRenderer')[0];
+    let n, w;
+    for (const body of [{ videoId: id }, { videoId: id, playlistId: 'RDAMVM' + id }, { videoId: id, playlistId: 'RDAMVM' + id, isAudioOnly: true, tunerSettingValue: 'AUTOMIX_SETTING_NORMAL' }]) {
+      n = await ytm('next', body);
+      const ws = YTParse.find(n, 'playlistPanelVideoWrapperRenderer');
+      console.log('  body', JSON.stringify(body), 'wrappers', ws.length, 'first wrapper ids', JSON.stringify(ws.slice(0, 2).map((x) => [x.primaryRenderer?.playlistPanelVideoRenderer?.videoId, x.counterpart?.[0]?.counterpartRenderer?.playlistPanelVideoRenderer?.videoId])));
+      w = ws.find((x) => x.primaryRenderer?.playlistPanelVideoRenderer?.videoId === id) || w;
+    }
     const prim = w?.primaryRenderer?.playlistPanelVideoRenderer || YTParse.find(n, 'playlistPanelVideoRenderer')[0];
     const cp = w?.counterpart?.[0]?.counterpartRenderer?.playlistPanelVideoRenderer;
     console.log('Q', q, 'id', id, 'prim', prim?.videoId, type(prim), 'counterpart', cp?.videoId, type(cp));
