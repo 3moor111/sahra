@@ -74,7 +74,7 @@ app.whenReady().then(async () => {
   await step('stand-in (QrLogin qrcode jsQR BarcodeDetector)', STANDIN);
 
   // 1. The TV: signed out, the sign-in page opens straight on the QR code.
-  await step('tv auth', `(async () => { document.documentElement.classList.add('tv'); Account.user = null; App.go('auth', { replace: true }); await new Promise((r) => setTimeout(r, 1500));
+  await step('tv auth', `(async () => { document.documentElement.classList.add('tv'); Account.user = null; App.go('menu', { replace: true }); await new Promise((r) => setTimeout(r, 600)); App.go('auth', { replace: true }); await new Promise((r) => setTimeout(r, 1500));
     const box = document.querySelector('#authQrBox'); const svg = box.querySelector('.qr-code svg');
     return JSON.stringify({ screen: App.screen, open: !box.classList.contains('hidden'), formHidden: document.querySelector('#authForm').classList.contains('hidden'), svg: !!svg, code: box.querySelector('.qr-text')?.textContent, msg: box.querySelector('.form-msg')?.textContent, calls: __qr.calls }); })()`);
   await shot('tv-ar');
@@ -91,6 +91,11 @@ app.whenReady().then(async () => {
   // 3. The TV's next ask brings the sign-in token; Sahra moves on to the home screen.
   await step('tv signed in', `(async () => { for (let k = 0; k < 30 && App.screen === 'auth'; k++) await new Promise((r) => setTimeout(r, 300)); return JSON.stringify({ screen: App.screen, token: __qr.signedInWith, calls: __qr.calls }); })()`);
 
+  // The scanner on a phone-sized window, with the camera picture (reading held back for the picture).
+  W.setSize(420, 860); await sleep(800);
+  await step('camera view', `(async () => { Account.user = { id: 'phone' }; const keep = window.jsQR; window.jsQR = null; QrLogin.scan(); await new Promise((r) => setTimeout(r, 2500)); const v = document.querySelector('.qr-modal .qr-video'); const r = JSON.stringify({ w: v?.videoWidth, h: v?.videoHeight, playing: v && !v.paused }); window.__keepJsQR = keep; return r; })()`);
+  await shot('phone-camera-ar');
+  await step('camera reads', `(async () => { window.jsQR = window.__keepJsQR; for (let k = 0; k < 20 && !document.querySelector('.qr-modal .qr-text'); k++) await new Promise((r) => setTimeout(r, 250)); const t = document.querySelector('.qr-modal .qr-text')?.textContent; QrLogin.closeScanner(); Account.user = null; return t; })()`);
   // 4. Typing the code when the camera can't be used (blocked), on a phone-sized window, in English.
   W.setSize(420, 860); await sleep(800);
   await step('typed', `(async () => { settings.set({ lang: 'en' }); applyI18n(); Account.user = { id: 'phone' }; __qr.approved = false; __qr.gone = false;
@@ -100,7 +105,9 @@ app.whenReady().then(async () => {
     const i = document.querySelector('.qr-modal .qr-input'); i.value = 'k7pm-3qxz'; i.form.requestSubmit(); await new Promise((r) => setTimeout(r, 400));
     return JSON.stringify({ note, camHidden, confirm: document.querySelector('.qr-modal .qr-text')?.textContent }); })()`);
   await shot('phone-typed-en');
-  await step('bad code', `(async () => { QrLogin.scan(); await new Promise((r) => setTimeout(r, 300)); const i = document.querySelector('.qr-modal .qr-input'); i.value = 'hello'; i.form.requestSubmit(); await new Promise((r) => setTimeout(r, 200)); const t = document.querySelector('.qr-modal .form-msg')?.textContent; QrLogin.closeScanner(); return t; })()`);
+  await step('bad code', `(async () => { const real = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = async () => { throw Object.assign(new Error('no'), { name: 'NotFoundError' }); }; QrLogin.scan(); navigator.mediaDevices.getUserMedia = real; await new Promise((r) => setTimeout(r, 300)); const i = document.querySelector('.qr-modal .qr-input'); i.value = 'hello'; i.form.requestSubmit(); await new Promise((r) => setTimeout(r, 200)); const t = document.querySelector('.qr-modal .form-msg')?.textContent; const note = document.querySelector('.qr-modal .qr-note')?.textContent; return JSON.stringify({ t, note }); })()`);
+  await shot('phone-badcode-en');
+  await js('QrLogin.closeScanner()');
 
   // 5. A computer (not a TV): the sign-in page shows the QR button; pressing it shows the code; Back returns.
   W.setSize(1200, 860); await sleep(600);
