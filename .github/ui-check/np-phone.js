@@ -12,7 +12,7 @@ const LYR = ['قولي إزاي الدنيا بتلف بينا وإحنا واق
   fs.mkdirSync(out, { recursive: true });
   // The phone app's own viewport line (mobile/build-web.js), so the page is a phone's width.
   const src = fs.readFileSync('preview/sahra-preview.html', 'utf8');
-  fs.writeFileSync('preview/phone.html', '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n' + src);
+  fs.writeFileSync('preview/phone.html', '<!doctype html>\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n' + src);
   const file = 'file://' + path.resolve('preview/phone.html');
   const css = fs.readFileSync('mobile/android.css', 'utf8');
   const browser = await chromium.launch();
@@ -42,6 +42,7 @@ const LYR = ['قولي إزاي الدنيا بتلف بينا وإحنا واق
       for (const l of LYR) { const p = document.createElement('p'); p.className = 'lyric'; p.textContent = l; box.append(p); }
       a.panel.append(box);
       const main = document.querySelector('.np-main');
+      if (!main) return { error: 'no np-main', screen: document.querySelector('.app')?.dataset.screen };
       const W = innerWidth;
       const cov = document.querySelector('.np-cover').getBoundingClientRect();
       const wide = [];
@@ -54,7 +55,7 @@ const LYR = ['قولي إزاي الدنيا بتلف بينا وإحنا واق
       main.scrollLeft = 300;
       const slid = main.scrollLeft;
       main.scrollLeft = 0;
-      const doc = document.scrollingElement; const pl = document.querySelector('#s-player .player').getBoundingClientRect();
+      const doc = document.scrollingElement || document.documentElement; const pl = document.querySelector('#s-player .player').getBoundingClientRect();
       return { docScroll: doc.scrollWidth, plL: Math.round(pl.left), plW: Math.round(pl.width), W, mainScroll: main.scrollWidth, mainClient: main.clientWidth, slid, coverCenter: Math.round(cov.left + cov.width / 2), coverW: Math.round(cov.width), wide: wide.slice(0, 8) };
     }, { panel, LYR });
     await page.waitForTimeout(400);
