@@ -16,3 +16,5 @@ create index if not exists tv_logins_expires on public.tv_logins (expires_at);
 
 alter table public.tv_logins enable row level security;
 revoke all on public.tv_logins from anon, authenticated;
+-- This project gives new tables no access by default, so the helper's own role is let in by name.
+grant select, insert, update, delete on public.tv_logins to service_role;
