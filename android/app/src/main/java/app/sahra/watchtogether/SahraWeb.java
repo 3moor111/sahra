@@ -67,6 +67,8 @@ public class SahraWeb extends Plugin {
     // The streaming platforms of the Streaming tab (and the sign-in site Prime Video uses).
     private static final Pattern STREAM = Pattern.compile("(^|[.])(netflix[.]com|mbc[.]net|shahid[.]net|osnplus[.]com|disneyplus[.]com|primevideo[.]com|amazon[.]com|watchit[.]com|yango[.]com|apple[.]com)$");
     private static final Pattern HLS =Pattern.compile("[.]m3u8$"), SEG = Pattern.compile("[.](ts|m4s|aac|key)$"), FILE = Pattern.compile("[.](mp4|webm|mkv)$");
+    // A sound-only file (a site that sends picture and sound separately): played beside the picture.
+    private static final Pattern AUDIO = Pattern.compile("[.](m4a|weba|opus|mp3|oga)$"), AUDIO_PART = Pattern.compile("(^|[/_.=-])(audio|aud|mp4a)([/_.=-]|[0-9]|$)");
     private static final Pattern AUTH = Pattern.compile("(^|\\.)(accounts\\.google\\.com|accounts\\.youtube\\.com|appleid\\.apple\\.com|facebook\\.com|login\\.live\\.com)$");
 
     private String script;
@@ -292,11 +294,13 @@ public class SahraWeb extends Plugin {
                     String path = r.getUrl().getPath() == null ? "" : r.getUrl().getPath().toLowerCase();
                     if (h != null && !r.isForMainFrame() && !NO_SNIFF.matcher(h).find()) {
                         boolean hls = HLS.matcher(path).find(), seg = SEG.matcher(path).find(), file = FILE.matcher(path).find();
-                        if (hls || seg || file) w.mediaHosts.add(h);
-                        if ((hls || file) && w.found.add(r.getUrl().toString())) {
+                        boolean audio = !hls && !seg && (AUDIO.matcher(path).find() || (file && AUDIO_PART.matcher(path).find() && !path.contains("video")));
+                        if (audio) file = false;
+                        if (hls || seg || file || audio) w.mediaHosts.add(h);
+                        if ((hls || file || audio) && w.found.add(r.getUrl().toString())) {
                             JSObject x = new JSObject();
                             x.put("url", r.getUrl().toString());
-                            x.put("kind", hls ? "hls" : "file");
+                            x.put("kind", hls ? "hls" : audio ? "audio" : "file");
                             x.put("page", w.url);
                             x.put("referer", w.url);
                             x.put("hosts", new JSONArray(w.mediaHosts));

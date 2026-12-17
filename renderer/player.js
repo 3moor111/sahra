@@ -52,7 +52,7 @@ function duckable(media) {
 
 class MediaAdapter {
   // Direct media: IPTV streams (.m3u8 / .ts), .mp4 links, local files.
-  constructor(stage, { url, file, live, title, onDead, full }) {
+  constructor(stage, { url, file, live, title, onDead, full, hls, audio, found, how }) {
     this.live = !!live;
     this.suppressUntil = 0;
     this.onLocal = () => {};
@@ -64,7 +64,7 @@ class MediaAdapter {
     if (file) {
       this.objectUrl = URL.createObjectURL(file);
       v.src = this.objectUrl;
-    } else if (/\.m3u8(\?|$)/i.test(url) && window.Hls && Hls.isSupported()) {
+    } else if ((hls || /\.m3u8(\?|$)/i.test(url)) && window.Hls && Hls.isSupported()) {
       this.hls = new Hls({ enableWorker: true, lowLatencyMode: live });
       this.hls.loadSource(url);
       this.hls.attachMedia(v);
@@ -97,6 +97,9 @@ class MediaAdapter {
       if (!this.hls && !this.mpegts) toast('This video format could not be played.');
     });
     if (!live && !file) this.watchStalls(v);
+    // "Play video only" on a site that sends the sound as its own file: play it beside the picture.
+    if (audio && !file) this.pairSound(v, audio);
+    if (found) this.foundDiag = setTimeout(() => this.reportFound(found, how), 8000);
     this.controls = new VideoControls(stage, v, { live, hls: this.hls, full });
     // A channel or video that never sends a picture: say so instead of leaving a black screen. Only when
     // nothing has played yet (a jump back or forward that waits a moment is not "offline"), and the note
@@ -202,8 +205,59 @@ class MediaAdapter {
     if (Math.abs(this.video.playbackRate - r) > 0.001) this.video.playbackRate = r;
   }
 
+  /** A sound-only file played in step with the picture. Used only when the picture has no sound of its own. */
+  pairSound(v, url) {
+    const a = (this.sound = document.createElement('audio'));
+    a.crossOrigin = 'anonymous';
+    a.preload = 'auto';
+    a.src = url;
+    const native = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');
+    let on = true; // until the picture is shown to carry sound of its own
+    const level = () => { a.muted = v.muted || !on; try { a.volume = native.get.call(v); } catch {} };
+    const syncTime = () => { if (on && Math.abs(a.currentTime - v.currentTime) > 0.25) { try { a.currentTime = v.currentTime; } catch {} } };
+    const play = () => { if (!on) return; syncTime(); a.playbackRate = v.playbackRate; if (v.readyState >= 3) a.play().catch(() => {}); };
+    const ev = {
+      playing: play,
+      play,
+      pause: () => a.pause(),
+      waiting: () => a.pause(),
+      seeking: () => { if (on) { try { a.currentTime = v.currentTime; } catch {} } },
+      seeked: play,
+      ratechange: () => { a.playbackRate = v.playbackRate; },
+      volumechange: level,
+      timeupdate: () => { if (on && !v.paused) { syncTime(); if (a.paused && v.readyState >= 3) a.play().catch(() => {}); } },
+      ended: () => a.pause(),
+    };
+    for (const [k, f] of Object.entries(ev)) v.addEventListener(k, f);
+    this.unpair = () => { for (const [k, f] of Object.entries(ev)) v.removeEventListener(k, f); };
+    level();
+    // The picture has its own sound after all (a whole film file): leave it alone and drop the extra sound.
+    v.addEventListener('playing', () => {
+      setTimeout(() => {
+        if (this.sound !== a || !v.isConnected) return;
+        if ((v.webkitAudioDecodedByteCount || 0) > 0 || v.mozHasAudio) { on = false; a.pause(); level(); this.paired = 'own sound'; }
+        else this.paired = 'yes';
+      }, 1500);
+    }, { once: true });
+    a.addEventListener('error', () => { this.paired = 'sound file failed'; });
+  }
+
+  /** What "Play video only" ended up playing, for the problem log: is there sound, and from where. */
+  reportFound(found, how) {
+    const v = this.video;
+    let host = ''; try { host = new URL(this.url).host; } catch {}
+    const sound = (v.webkitAudioDecodedByteCount || 0) + (this.sound && !this.sound.paused ? 1 : 0) > 0;
+    const tracks = this.hls ? (this.hls.audioTracks || []).length : '-';
+    try { window.sahra?.diag?.('found playback', `kind=${found} how=${how || '-'} sound=${sound ? 'yes' : 'no'} hlsAudio=${tracks} paired=${this.sound ? this.paired || 'waiting' : 'no'} host=${host}`); } catch {}
+  }
+
   captureStream() {
-    return this.video.captureStream ? this.video.captureStream() : null;
+    const s = this.video.captureStream ? this.video.captureStream() : null;
+    // Room relay: the separate sound goes with the picture.
+    if (s && this.sound && this.paired !== 'own sound' && this.sound.captureStream) {
+      try { for (const t of this.sound.captureStream().getAudioTracks()) s.addTrack(t); } catch {}
+    }
+    return s;
   }
 
   setDuck(f, sec) { this.duck.to(f, sec); }
@@ -215,10 +269,13 @@ class MediaAdapter {
     this.controls?.destroy();
     this.hls?.destroy();
     this.mpegts?.destroy();
+    clearTimeout(this.foundDiag);
+    if (this.sound) { this.unpair?.(); this.sound.pause(); this.sound.removeAttribute('src'); this.sound.load(); this.sound = null; }
     this.video.pause();
     this.video.removeAttribute('src');
     this.video.load();
     if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+    if (/^blob:/.test(this.url || '')) URL.revokeObjectURL(this.url); // a joined picture-and-sound list
     this.video.remove();
   }
 }

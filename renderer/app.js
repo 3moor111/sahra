@@ -2079,6 +2079,15 @@ const App = {
       if (Player.kind !== 'web' || !a || (a.wcId && d.wcId !== a.wcId)) return;
       // Protected video (Widevine) cannot play outside its page, and a piece of a DASH stream is not a whole video.
       if (a.last?.protected || /init[-_.]|stream_type=dash|\.m4s(\?|$)|\/segment/i.test(d.url)) return;
+      // A sound-only file is not a video to pick: it is played beside the picture file (found-media.js).
+      if (d.kind === 'audio') {
+        const list = (a.foundAudio ||= []), key = d.url.split('?')[0];
+        const i = list.findIndex((x) => x.url.split('?')[0] === key);
+        if (i >= 0) list.splice(i, 1);
+        list.push(d);
+        if (list.length > 6) list.shift();
+        return;
+      }
       if (this.addFound(a, d)) this.showFound(a.found);
     });
     $('#playFound').addEventListener('click', (e) => { e.stopPropagation(); this.playFound(); });
@@ -2198,8 +2207,36 @@ const App = {
     const at = Player.adapter?.last && !Player.adapter.last.live ? Player.adapter.last.time : 0;
     // Back from this video returns to the page it came from, not to the screen before the page.
     const back = { source: { ...Player.source }, url: pageUrl || Player.source?.url, media: d.url };
-    this.startPlayback('media', { kind: 'media', url: d.url, title: from?.title || title, referer: d.referer, live: undefined, page: from }, { url: d.url, onDead }, at > 5 ? at : 0);
+    // Picture and sound together: many sites (WATCH IT among them) send them separately (found-media.js).
+    const opts = { url: d.url, onDead, hls: d.kind === 'hls', found: d.kind };
+    if (d.kind === 'hls') {
+      const pick = await this.foundHls(d, list);
+      if (Player.adapter !== a) return;
+      if (pick.master) opts.url = URL.createObjectURL(new Blob([pick.master], { type: 'application/vnd.apple.mpegurl' }));
+      else if (pick.url) opts.url = pick.url;
+      opts.how = pick.master ? 'joined' : pick.url !== d.url ? 'master' : 'as-is';
+    } else {
+      const s = FoundMedia.soundFor(d, a.foundAudio);
+      if (s) { opts.audio = s.url; await window.sahra.mediaPrepare({ url: s.url, referer: s.referer || d.referer, wcId: s.wcId }); }
+    }
+    this.startPlayback('media', { kind: 'media', url: d.url, title: from?.title || title, referer: d.referer, live: undefined, page: from }, opts, at > 5 ? at : 0);
     if (Player.source?.url === d.url) this.foundBack = back;
+  },
+
+  /** The HLS lists the page loaded, read (the page's own headers go with them), and what to play for d. */
+  async foundHls(d, list) {
+    const hls = list.filter((x) => x.kind === 'hls').slice(-8);
+    if (!hls.includes(d)) hls.push(d);
+    const read = async (x) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 6000);
+      try {
+        const r = await fetch(x.url, { signal: ctrl.signal });
+        const text = r.ok ? await r.text() : '';
+        return { url: x.url, text: text.length < 2e6 ? text : '' };
+      } catch { return { url: x.url, text: '' }; } finally { clearTimeout(timer); }
+    };
+    try { return FoundMedia.pickHls(d, await Promise.all(hls.map(read))); } catch { return { url: d.url }; }
   },
 
   /** Leave a "Play video only" video for the page it came from, at the same minute when the page's video allows. */

@@ -942,6 +942,7 @@ async function setupAdblock(ses) {
 }
 // Video only: watch what each page loads; a plain stream (.m3u8 / .mp4, not YouTube or DRM
 // services) is offered to the window so it can play in Sahra's own player.
+const FoundMedia = require('./renderer/found-media.js');
 const mediaHosts = new Map(); // host -> referer, for requests made by Sahra's player
 const pageMediaHosts = new Map(); // webContentsId -> Set(host) of media files the page loaded
 const NO_SNIFF = /(^|\.)(googlevideo\.com|youtube\.com|ytimg\.com|nflxvideo\.net|netflix\.com|primevideo\.com|aiv-cdn\.net|media-amazon\.com|disneyplus\.com|bamgrid\.com|dssott\.com|shahid\.net|mbc\.net)$/;
@@ -955,18 +956,20 @@ function setupSniffer(ses) {
     const path_ = d.url.split('?')[0].toLowerCase();
     const isHls = /\.m3u8$/.test(path_) || /mpegurl/.test(type);
     const isSeg = /\.(ts|m4s|aac|key)$/.test(path_) || /mp2t/.test(type);
-    const isFile = (/^video\/(mp4|webm|x-matroska)/.test(type) || /\.(mp4|webm|mkv)$/.test(path_)) && !/text|json|html/.test(type);
-    if (!isHls && !isSeg && !isFile) return;
+    // A sound-only file (a site that sends picture and sound separately): played beside the picture.
+    const isAudio = !isHls && !isSeg && FoundMedia.isAudioFile(d.url, type);
+    const isFile = !isAudio && (/^video\/(mp4|webm|x-matroska)/.test(type) || /\.(mp4|webm|mkv)$/.test(path_)) && !/text|json|html/.test(type);
+    if (!isHls && !isSeg && !isFile && !isAudio) return;
     if (!pageMediaHosts.has(d.webContentsId)) pageMediaHosts.set(d.webContentsId, new Set());
     pageMediaHosts.get(d.webContentsId).add(host);
     if (isSeg) return;
     const size = +header('content-length') || 0;
-    if (isFile && size && size < 3e6 && !/content-range/.test(JSON.stringify(d.responseHeaders || {}).toLowerCase())) return; // short clips are usually ads
+    if ((isFile || isAudio) && size && size < 3e6 && !/content-range/.test(JSON.stringify(d.responseHeaders || {}).toLowerCase())) return; // short clips are usually ads
     let page = '';
     try { page = require('electron').webContents.fromId(d.webContentsId)?.getURL() || ''; } catch {}
     // The whole file's size (a byte-range answer names it after the slash), shown in the list of videos.
     const total = +(/\/(\d+)\s*$/.exec(header('content-range'))?.[1] || 0) || (isFile ? size : 0);
-    win?.webContents.send('media:found', { url: d.url, kind: isHls ? 'hls' : 'file', page, referer: d.referrer || page, wcId: d.webContentsId, size: total || undefined });
+    win?.webContents.send('media:found', { url: d.url, kind: isHls ? 'hls' : isAudio ? 'audio' : 'file', page, referer: d.referrer || page, wcId: d.webContentsId, size: total || undefined });
   });
 }
 // Before Sahra's player opens a found video: send the page as referer to every media host it used.
