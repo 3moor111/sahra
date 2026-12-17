@@ -12,6 +12,8 @@ fs.cpSync(path.join(root, 'renderer'), out, { recursive: true });
 const libs = [
   'hls.js/dist/hls.min.js',
   'mpegts.js/dist/mpegts.js',
+  'qrcode-generator/dist/qrcode.js',
+  'jsqr/dist/jsQR.js',
   '@supabase/supabase-js/dist/umd/supabase.js',
   'adhan/lib/bundles/adhan.umd.min.js',
 ];

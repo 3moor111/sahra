@@ -784,6 +784,33 @@ main#screens { position: absolute; inset: 0; }
 .auth-or { width: 100%; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
 .auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--line, rgb(var(--fg-rgb) / .12)); }
 
+/* Sign in with a QR code (TV) and the phone's scanner */
+.auth-qr-btn { gap: 10px; }
+.auth-qr { width: 100%; padding: 22px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.auth-qr h3 { font-size: 20px; font-weight: 700; }
+.qr-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.qr-code { width: min(260px, 70vw); aspect-ratio: 1; padding: 0; border-radius: 16px; overflow: hidden; background: #fff; display: grid; place-items: center; transition: opacity var(--mid); }
+.qr-code svg { width: 100%; height: 100%; display: block; }
+.qr-code.dim { opacity: .25; }
+.qr-side { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: start; }
+.qr-steps { margin: 0; padding-inline-start: 22px; display: grid; gap: 6px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.qr-steps li::marker { color: var(--text); font-weight: 700; }
+.qr-text { font-size: 30px; font-weight: 800; letter-spacing: .12em; color: var(--text); font-variant-numeric: tabular-nums; }
+html.tv .auth:has(.auth-qr:not(.hidden)) { max-width: 860px; }
+html.tv .qr-wrap { flex-direction: row; justify-content: center; gap: 36px; }
+html.tv .qr-code { width: 300px; }
+html.tv .qr-side { align-items: flex-start; max-width: 380px; }
+html.tv .qr-steps { font-size: 17px; }
+html.tv .qr-text { font-size: 40px; }
+.qr-modal-card { width: min(420px, 100%); }
+.qr-body { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.qr-cam { position: relative; width: 100%; aspect-ratio: 1; border-radius: 18px; overflow: hidden; background: #000; }
+.qr-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.qr-frame { position: absolute; inset: 18%; border: 3px solid rgba(255,255,255,.9); border-radius: 18px; box-shadow: 0 0 0 999px rgba(0,0,0,.35); pointer-events: none; }
+.qr-type { width: 100%; display: flex; gap: 8px; }
+.qr-input { flex: 1; text-align: center; font-size: 18px; letter-spacing: .1em; text-transform: uppercase; }
+.qr-done { font-size: 16px; line-height: 1.6; }
+
 /* ---------- Opening animation ---------- */
 .intro { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: 22px; }
 .intro::before { content: ""; position: absolute; inset: 0; background: var(--bg); transition: opacity .55s ease; }

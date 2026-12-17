@@ -77,8 +77,22 @@
     go();
     return true;
   }
+  // A TV sign-in code (sahra://tv/CODE, from the TV's QR code through the phone's camera app): ask to sign that TV in.
+  let lastTvLink = '';
+  function tvLink(url) {
+    if (!url || url === lastTvLink || !/^sahra:\/\/tv\//i.test(url)) return false;
+    lastTvLink = url;
+    let tries = 0;
+    const go = () => {
+      const ready = typeof App !== 'undefined' && typeof QrLogin !== 'undefined' && App.screen && App.screen !== 'auth' && Account.signedIn;
+      if (ready) QrLogin.scan(QrLogin.codeFrom(url));
+      else if (++tries < 240) setTimeout(go, 500);
+    };
+    go();
+    return true;
+  }
   function onAppUrl({ url }) {
-    if (roomLink(url)) return;
+    if (roomLink(url) || tvLink(url)) return;
     if (!url || !url.startsWith(AUTH_REDIRECT) || !authWait) return;
     const u = new URL(url.replace(/^[^:]+:\/\//, 'https://x/'));
     const code = u.searchParams.get('code'), err = u.searchParams.get('error_description') || u.searchParams.get('error');
@@ -612,7 +626,7 @@
       else if (s.state === 'error') setUpd({ state: 'error', error: s.error });
     });
     p.App?.addListener('appUrlOpen', onAppUrl);
-    p.App?.getLaunchUrl?.().then((r) => roomLink(r?.url)).catch(() => {}); // Sahra was started by a room link
+    p.App?.getLaunchUrl?.().then((r) => roomLink(r?.url) || tvLink(r?.url)).catch(() => {}); // Sahra was started by a room link
     p.App?.addListener('resume', () => { if (ytWake) ytWake(); });
     // Back (phone gesture or the remote's Back): the same as Escape in the desktop app; on the start screen, leave.
     p.App?.addListener('backButton', async () => {
