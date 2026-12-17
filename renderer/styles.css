@@ -2424,6 +2424,15 @@ html.touch .home-slide-arrow { display: none; }
 .wrap-banner .wb-btn { position: relative; background: #fff; color: #2a0d4f; border: 0; font-weight: 700; }
 .wrap-banner:hover .wb-btn, .wrap-banner:focus-visible .wb-btn { transform: scale(1.05); }
 .wrap-banner:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.wrap-banner { padding-inline-end: 46px; }
+.wrap-banner .wb-close {
+  position: absolute; top: 8px; inset-inline-end: 8px; z-index: 1; display: grid; place-items: center;
+  width: 28px; height: 28px; border-radius: 50%; color: #fff; background: rgba(0, 0, 0, .28); opacity: .85;
+  transition: background .15s, opacity .15s;
+}
+.wrap-banner .wb-close .ic { width: 15px; height: 15px; }
+.wrap-banner .wb-close:hover, .wrap-banner .wb-close:focus-visible { opacity: 1; background: rgba(0, 0, 0, .5); outline: none; }
+.wrap-banner .wb-close:focus-visible { box-shadow: 0 0 0 2px #fff; }
 #wrapPanel .switch { margin-top: 6px; }
 #wrapPanel .wrap-forget { align-self: flex-start; margin-top: 4px; }
 

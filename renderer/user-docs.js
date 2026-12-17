@@ -3,6 +3,7 @@
  *   music_history   songs played lately (newest first, 50)
  *   music_searches  recent music searches (12)
  *   mylist          IPTV "My list", for each IPTV provider (the same provider and user on any device)
+ *   dismissed       banners closed with their X (the yearly recap banner)
  * Each is kept on this device too, so it works signed out, offline, or before the table exists.
  * Pure parts (createList, providerKey) run in node tests with a fake storage. */
 const UserDocs = (() => {
@@ -100,6 +101,11 @@ const UserDocs = (() => {
       clean: (x) => (x && x.p && x.kind && x.id != null && x.id !== ''
         ? { p: str(x.p, 40), kind: str(x.kind, 20), id: str(String(x.id), 120), name: str(x.name), logo: str(x.logo, 600), ext: str(x.ext, 10), ...(x.m3uItem ? { m3uItem: true } : {}), raw: { rating: str(String(x.raw?.rating ?? ''), 10) } }
         : null),
+    },
+    // Things the person closed for good (an X on a home banner), the same on every device.
+    dismissed: {
+      kind: 'dismissed', key: 'sahra.dismissed.v1', max: 50, id: (x) => x.id,
+      clean: (x) => { const id = str(typeof x === 'string' ? x : x?.id, 60); return /^[a-z0-9_.:-]+$/i.test(id) ? { id } : null; },
     },
   };
 

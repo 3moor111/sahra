@@ -46,7 +46,7 @@ Object.assign(I18N.ar, {
   'wr.share': 'شارك الصورة', 'wr.save': 'احفظ الصورة', 'wr.saved': 'اتحفظت الصورة', 'wr.again': 'من الأول', 'wr.close': 'قفل', 'wr.pause': 'إيقاف مؤقت', 'wr.next': 'اللي بعده', 'wr.prev': 'اللي قبله',
   'wr.fromDevice': 'الأرقام دي من الجهاز ده بس.', 'wr.estNote': 'جزء من وقت الأغاني اتحسب من إحصائيات الجهاز من قبل ما الملخص يبدأ.',
   'wr.empty': 'لسه مفيش حاجة كفاية لملخص {y}. اتفرج واسمع شوية وارجع.',
-  'wr.bannerT': 'سهرتك {y} جاهزة', 'wr.bannerS': 'سنتك كلها في أفلام ومسلسلات وأغاني ويوتيوب', 'wr.open': 'شوفها',
+  'wr.bannerT': 'سهرتك {y} جاهزة', 'wr.bannerS': 'سنتك كلها في أفلام ومسلسلات وأغاني ويوتيوب', 'wr.open': 'شوفها', 'wr.hideBanner': 'إخفاء', 'wr.bannerHidden': 'اتخفت. تقدر تفتح سهرتك من الإعدادات.', 'wr.undo': 'تراجع',
   'wr.panel': 'ملخص السنة', 'wr.row': 'سهرتك: ملخص السنة', 'wr.rowSub': 'كل اللي اتفرجت عليه وسمعته السنة دي، لحد النهارده.',
   'wr.record': 'سجّل اللي بتتفرج عليه وبتسمعه عشان ملخص السنة', 'wr.recordSub': 'بيتحفظ على حسابك (أو على الجهاز ده لو مش عامل تسجيل دخول)، ومحدش غيرك يقدر يشوفه.',
   'wr.forget': 'امسح سجل الملخص', 'wr.forgetQ': 'تمسح كل سجل الملخص من حسابك ومن الجهاز ده؟ مفيش رجوع.', 'wr.forgotten': 'اتمسح سجل الملخص', 'wr.forgetFail': 'معرفناش نمسحه دلوقتي. جرب تاني.',
@@ -93,7 +93,7 @@ Object.assign(I18N.en, {
   'wr.share': 'Share picture', 'wr.save': 'Save picture', 'wr.saved': 'Picture saved', 'wr.again': 'Watch again', 'wr.close': 'Close', 'wr.pause': 'Pause', 'wr.next': 'Next', 'wr.prev': 'Back',
   'wr.fromDevice': 'These numbers are from this device only.', 'wr.estNote': 'Some music time comes from this device\'s stats from before the recap began.',
   'wr.empty': 'Not enough yet for your {y} recap. Watch and listen a while and come back.',
-  'wr.bannerT': 'Your {y} Sahra is ready', 'wr.bannerS': 'Your year in films, series, music and YouTube', 'wr.open': 'See it',
+  'wr.bannerT': 'Your {y} Sahra is ready', 'wr.bannerS': 'Your year in films, series, music and YouTube', 'wr.open': 'See it', 'wr.hideBanner': 'Hide', 'wr.bannerHidden': 'Hidden. You can still open your recap from Settings.', 'wr.undo': 'Undo',
   'wr.panel': 'Year in review', 'wr.row': 'Your Sahra: year in review', 'wr.rowSub': 'Everything you watched and heard this year, up to today.',
   'wr.record': 'Record what I watch and hear for the yearly recap', 'wr.recordSub': 'Kept on your account (or on this device when signed out). Only you can see it.',
   'wr.forget': 'Delete the recap record', 'wr.forgetQ': 'Delete the whole recap record from your account and this device? This can\'t be undone.', 'wr.forgotten': 'Recap record deleted', 'wr.forgetFail': 'Couldn\'t delete it right now. Try again.',
@@ -171,13 +171,33 @@ const Wrapped = {
     // Home: from December 1 to January 31, once there is an hour or more to show.
     this.homeBanner();
     if (typeof Account !== 'undefined') Account.on(() => this.homeBanner());
+    // Closed on another device: gone here too.
+    if (typeof UserDocs !== 'undefined') UserDocs.on('dismissed', () => this.homeBanner());
+  },
+
+  /** The X on the home banner: this year's banner stays hidden, on every device of the account. */
+  bannerKey: (y) => 'wrap-banner-' + y,
+  bannerClosed(y) {
+    try { if (typeof UserDocs !== 'undefined' && UserDocs.list('dismissed').has({ id: this.bannerKey(y) })) return true; } catch {}
+    try { return localStorage.getItem('sahra.wrapBannerClosed') === String(y); } catch { return false; }
+  },
+  closeBanner(y) {
+    const key = { id: this.bannerKey(y) };
+    try { localStorage.setItem('sahra.wrapBannerClosed', String(y)); } catch {}
+    try { if (typeof UserDocs !== 'undefined') UserDocs.list('dismissed').add(key); } catch {}
+    $('#wrapBanner')?.classList.add('hidden');
+    toast(this.tt('wr.bannerHidden'), 7000, { label: this.tt('wr.undo'), onclick: () => {
+      try { localStorage.removeItem('sahra.wrapBannerClosed'); } catch {}
+      try { if (typeof UserDocs !== 'undefined') UserDocs.list('dismissed').remove(key); } catch {}
+      this.homeBanner();
+    } });
   },
 
   async homeBanner() {
     const slot = $('#wrapBanner');
     if (!slot) return;
     const y = WrappedCore.seasonYear();
-    if (!y || !Activity.on) { slot.classList.add('hidden'); return; }
+    if (!y || !Activity.on || this.bannerClosed(y)) { slot.classList.add('hidden'); return; }
     let s;
     try { s = WrappedCore.summarize((await Activity.yearRows(y)).rows, y); } catch { s = null; }
     if (!s || s.total < 3600) { slot.classList.add('hidden'); return; }
@@ -186,6 +206,10 @@ const Wrapped = {
       el('span', { class: 'wb-year' }, String(y)),
       el('span', { class: 'wb-text' }, el('b', {}, this.tt('wr.bannerT', { y })), el('small', {}, this.tt('wr.bannerS'))),
       el('span', { class: 'btn btn-sm wb-btn' }, this.tt('wr.open')),
+      el('span', { class: 'wb-close', role: 'button', tabindex: '0', title: this.tt('wr.hideBanner'), 'aria-label': this.tt('wr.hideBanner'),
+        onclick: (e) => { e.stopPropagation(); this.closeBanner(y); },
+        onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); this.closeBanner(y); } } },
+        icon('i-x', 'ic')),
     );
     slot.onclick = () => this.open(y);
     slot.classList.remove('hidden');

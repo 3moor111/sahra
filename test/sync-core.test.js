@@ -189,3 +189,15 @@ test('my list: the same IPTV provider and user give the same key on any device, 
   assert.equal(list.items()[0].url, undefined); // addresses (which can hold the login) stay off the account
   assert.equal(list.has({ p: k1, kind: 'movies', id: '7' }), true);
 });
+
+test('a banner closed with its X stays closed (same list on every device), and can be opened again', () => {
+  const list = UserDocs.createList(UserDocs.SPECS.dismissed, fakeStorage());
+  assert.equal(list.has({ id: 'wrap-banner-2026' }), false);
+  list.add({ id: 'wrap-banner-2026' });
+  assert.equal(list.has({ id: 'wrap-banner-2026' }), true);
+  assert.equal(list.has({ id: 'wrap-banner-2027' }), false); // next year's recap gets its own banner
+  list.add({ id: 'bad id <script>' });
+  assert.equal(list.items().length, 1);
+  list.remove({ id: 'wrap-banner-2026' });
+  assert.equal(list.has({ id: 'wrap-banner-2026' }), false);
+});
