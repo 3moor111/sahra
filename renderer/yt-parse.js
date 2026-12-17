@@ -58,12 +58,25 @@ const YTParse = (() => {
     };
   }
 
+  const VIEWS = /مشاهد|view|watching|يشاهد/i;
+  /** "1.9M" + label "1.9 million views" → "1.9M views"; "25 مليون" + "25 مليون مشاهدة" → "25 مليون مشاهدة". */
+  function viewsText(p) {
+    const t = text(p.text), label = (p.accessibilityLabel || '').trim();
+    if (VIEWS.test(t) || !t) return t || label;
+    const word = label.split(/\s+/).pop() || '';
+    if (!VIEWS.test(word)) return label && VIEWS.test(label) ? label : t;
+    return t.endsWith(word) ? t : t + ' ' + word;
+  }
+
   /** One item from the new lockupViewModel (related, channel tabs, playlists, mixes). */
   function fromLockup(l) {
     const id = l?.contentId;
     if (!id) return null;
     const md = l.metadata?.lockupMetadataViewModel || {};
-    const rows = (md.metadata?.contentMetadataViewModel?.metadataRows || []).map((r) => (r.metadataParts || []).map((p) => text(p.text)).filter(Boolean));
+    const rawRows = (md.metadata?.contentMetadataViewModel?.metadataRows || []).map((r) => (r.metadataParts || []).filter((p) => text(p.text)));
+    const rows = rawRows.map((r) => r.map((p) => text(p.text)));
+    // New home rows show views as a bare "1.9M" with a play icon; the word sits only in the spoken label.
+    const viewPart = rawRows.flat().find((p) => /PLAY_ARROW|VIEW/i.test(p.leadingIcon?.name || '') || VIEWS.test(p.accessibilityLabel || '') || VIEWS.test(text(p.text)));
     const img = l.contentImage?.thumbnailViewModel || l.contentImage?.collectionThumbnailViewModel?.primaryThumbnail?.thumbnailViewModel;
     const badges = find(img || {}, 'thumbnailBadgeViewModel');
     const badge = badges.map((b) => b.text || '').find(Boolean) || '';
@@ -79,9 +92,9 @@ const YTParse = (() => {
     if (/CHANNEL/.test(type)) return { ...base, kind: 'channel', channelId: id, channel: base.title };
     // Rows: [channel], [views, when] for related; [views, when] alone on a channel's own tab.
     const flat = rows.flat();
-    const views = flat.find((x) => /مشاهد|view|watching|يشاهد/i.test(x)) || '';
-    const when = flat.find((x) => x !== views && /قبل|ago|منذ|خلال|streamed|تم البث|^\d+\s?(min|hr|day)/i.test(x)) || '';
-    const channel = (flat.find((x) => x !== views && x !== when && !/^\d+:\d\d/.test(x)) || '').replace(/[\u202a-\u202e\u200f]/g, '').trim();
+    const views = viewPart ? viewsText(viewPart) : '', viewRaw = viewPart ? text(viewPart.text) : null;
+    const when = flat.find((x) => x !== viewRaw && /قبل|ago|منذ|خلال|streamed|تم البث|^\d+\s?(min|hr|day)/i.test(x)) || '';
+    const channel = (flat.find((x) => x !== viewRaw && x !== when && !/^\d+:\d\d/.test(x)) || '').replace(/[\u202a-\u202e\u200f]/g, '').trim();
     return { ...base, kind: 'video', videoId: id, channel, duration: liveBadge ? '' : badge, views, when, live: liveBadge };
   }
 
