@@ -157,3 +157,8 @@ test('home rows: bare view count with a play icon gets its word from the spoken 
   const noIcon = P.items(mk('H3', [row([part('Chan', 'Chan')]), row([part('3K', '3 thousand views'), part('2d ago', '2 days ago')])]))[0];
   assert.equal(noIcon.views, '3K views');
 });
+
+test('a collaborators line is the channel, not the time ("Dragons" has "ago" in it)', () => {
+  const a = P.items(lockup('C1', [['ImagineDragons and 4 more'], ['3.5M views', '5 days ago']]))[0];
+  assert.equal(a.channel, 'ImagineDragons and 4 more'); assert.equal(a.when, '5 days ago');
+});

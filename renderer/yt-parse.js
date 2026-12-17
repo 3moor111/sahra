@@ -93,7 +93,7 @@ const YTParse = (() => {
     // Rows: [channel], [views, when] for related; [views, when] alone on a channel's own tab.
     const flat = rows.flat();
     const views = viewPart ? viewsText(viewPart) : '', viewRaw = viewPart ? text(viewPart.text) : null;
-    const when = flat.find((x) => x !== viewRaw && /قبل|ago|منذ|خلال|streamed|تم البث|^\d+\s?(min|hr|day)/i.test(x)) || '';
+    const when = flat.find((x) => x !== viewRaw && /قبل|\bago\b|منذ|خلال|streamed|تم البث|^\d+\s?(min|hr|day)/i.test(x)) || '';
     const channel = (flat.find((x) => x !== viewRaw && x !== when && !/^\d+:\d\d/.test(x)) || '').replace(/[\u202a-\u202e\u200f]/g, '').trim();
     return { ...base, kind: 'video', videoId: id, channel, duration: liveBadge ? '' : badge, views, when, live: liveBadge };
   }
