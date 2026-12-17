@@ -82,6 +82,15 @@ const Account = {
     await this.afterSignIn(data.user);
   },
 
+  /** A one-time sign-in token from the tv-login helper (QR sign-in, qr-login.js): this device's own session. */
+  async signInWithToken(tokenHash) {
+    let r = await this.sb.auth.verifyOtp({ token_hash: tokenHash, type: 'email' });
+    if (r.error) r = await this.sb.auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' });
+    if (r.error || !(r.data?.user || r.data?.session?.user)) throw new Error(this.friendlyError(r.error || 'Sign-in failed'));
+    localStorage.removeItem('sahra.local');
+    await this.afterSignIn(r.data.user || r.data.session.user);
+  },
+
   async signInWithGoogle() {
     const redirectTo = await window.sahra.authRedirect();
     const { data, error } = await this.sb.auth.signInWithOAuth({

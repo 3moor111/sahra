@@ -369,6 +369,9 @@ const App = {
 
   onEnter(name) {
     if (name === 'menu') this.renderMenu();
+    // The TV opens straight on the QR code (a username and password are slow to type with a remote); off the page it stops asking.
+    if (name === 'auth' && document.documentElement.classList.contains('tv') && Account.configured) this.showAuthQr?.(true);
+    else if (name !== 'auth' && this.showAuthQr && !$('#authQrBox').classList.contains('hidden')) this.showAuthQr(false);
     if (name === 'iptv' && !this.tvRendered) this.setTab(this.tab);
     if (name === 'streaming') { this.renderStreaming(); this.loadStreamLogins(); }
     if (name === 'music') Music.enter();
@@ -1331,6 +1334,17 @@ const App = {
         }
       } catch (err) { msg.className = 'form-msg err'; msg.textContent = err.message; } finally { btn.disabled = false; }
     });
+    // Sign in with a QR code: shown by itself on a TV, where typing with a remote is slow.
+    let qrStop = null;
+    const showQr = (on) => {
+      qrStop?.(); qrStop = null;
+      $('#authQrBox').classList.toggle('hidden', !on);
+      for (const n of [$('#authQr'), $('.auth .auth-quick'), $('.auth .auth-or'), $('.auth .seg'), $('#authForm')]) n?.classList.toggle('hidden', on);
+      if (on) { $('#forgotForm').classList.add('hidden'); qrStop = QrLogin.show($('#authQrInner'), () => { showQr(false); this.go('menu', { replace: true }); }); $('#authQrBack').focus(); }
+    };
+    this.showAuthQr = showQr;
+    $('#authQr').addEventListener('click', () => showQr(true));
+    $('#authQrBack').addEventListener('click', () => { showQr(false); $('#authQr').focus(); });
     $('#authGoogle').addEventListener('click', async () => {
       const msg = $('#authGoogleMsg');
       if (!Account.configured) { msg.className = 'form-msg err'; msg.textContent = 'Online accounts are not set up yet. Continue without an account for now.'; return; }
@@ -2899,6 +2913,7 @@ const App = {
       try { await Account.removeRecoveryEmail(); this.recEmail = ''; showRec(false); this.renderRecovery(); toast(t('rec.removed'), 5000); }
       catch (err) { toast(err.message, 6000); }
     });
+    $('#accQrBtn').addEventListener('click', () => QrLogin.scan());
     $('#accSignOutAll').addEventListener('click', async () => {
       if (!confirm(t('acc.signOutAllQ'))) return;
       try {
