@@ -753,11 +753,64 @@
     return candidates[0] || null;
   }
 
+  // ---------- A play reaches the person's own YouTube / YouTube Music history ----------
+  // Sahra plays with its own player, so YouTube never hears of it. As YouTube's own player does (and the
+  // ytmusicapi library's add_history_item): ask the signed-in player for the video's playback-tracking address
+  // and call it once, with the person's own Google cookies. Not an official YouTube feature: it may stop
+  // working if YouTube changes it, and then nothing else in Sahra is affected.
+  const PLAYED = {
+    music: { host: 'https://music.youtube.com', clientName: 'WEB_REMIX', clientVersion: '1.20251110.01.00' },
+    video: { host: 'https://www.youtube.com', clientName: 'WEB', clientVersion: '2.20251110.00.00' },
+  };
+  const CPN_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_';
+  /** A playback id like YouTube's player makes for each play: 16 characters. */
+  function playCpn(rand = Math.random) {
+    let s = '';
+    for (let i = 0; i < 16; i++) s += CPN_CHARS[Math.floor(rand() * 64) & 63];
+    return s;
+  }
+  /** The address that marks the video played, from the player's answer; '' if it has none or it is not YouTube's. */
+  function playedUrl(player, where, rand) {
+    const base = player && player.playbackTracking && player.playbackTracking.videostatsPlaybackUrl && player.playbackTracking.videostatsPlaybackUrl.baseUrl;
+    if (typeof base !== 'string') return '';
+    let u;
+    try { u = new URL(base); } catch { return ''; }
+    if (u.protocol !== 'https:' || !/(^|\.)(youtube\.com|google\.com)$/.test(u.hostname)) return '';
+    u.searchParams.set('ver', '2');
+    u.searchParams.set('c', where === 'music' ? 'WEB_REMIX' : 'WEB');
+    u.searchParams.set('cpn', playCpn(rand));
+    return u.toString();
+  }
+  /** videoId played: add it to the history of the person signed in. where 'music' (YouTube Music) or 'video'
+   *  (YouTube). auth: the signed-in headers for that site ({ Cookie, Authorization, X-Origin, X-Goog-AuthUser }).
+   *  Resolves { ok } or { ok: false, why }; never throws for YouTube's answers. */
+  async function ytPlayed({ videoId, where, auth, ua, hl, gl } = {}) {
+    if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) return { ok: false, why: 'id' };
+    if (!auth || !auth.Cookie || !auth.Authorization) return { ok: false, why: 'signed-out' };
+    const kind = where === 'music' ? 'music' : 'video';
+    const C = PLAYED[kind];
+    const base = { Referer: C.host + '/', ...(ua ? { 'User-Agent': ua } : {}) };
+    const res = await http({
+      url: `${C.host}/youtubei/v1/player?prettyPrint=false`, method: 'POST', timeoutMs: 15000,
+      headers: { 'Content-Type': 'application/json', Origin: C.host, ...base, ...auth },
+      body: JSON.stringify({ context: { client: { clientName: C.clientName, clientVersion: C.clientVersion, hl: hl || 'en', gl: gl || 'US' } }, videoId, racyCheckOk: true, contentCheckOk: true }),
+    });
+    if (!res || res.status >= 400) return { ok: false, why: `player ${res ? res.status : '?'}` };
+    let j;
+    try { j = JSON.parse(res.text); } catch { return { ok: false, why: 'player answer' }; }
+    if (j && j.responseContext && j.responseContext.mainAppWebResponseContext && j.responseContext.mainAppWebResponseContext.loggedOut === true) return { ok: false, why: 'signed-out' };
+    const url = playedUrl(j, kind);
+    if (!url) return { ok: false, why: 'no tracking' };
+    const ping = await http({ url, method: 'GET', headers: { ...base, Cookie: auth.Cookie }, timeoutMs: 10000 });
+    return ping && ping.status < 400 ? { ok: true } : { ok: false, why: `ping ${ping ? ping.status : '?'}` };
+  }
+
   return {
-    setHttp, ytmAudio, lyrics,
+    setHttp, ytmAudio, lyrics, ytPlayed,
     // Used by the desktop's Better Lyrics source (main.js).
     LYRICS_UA, parseTtml, lrcToPlain, hasInlineWordTags,
     // For tests.
+    playCpn, playedUrl,
     bareTitle, firstArtist, lrcStamp, ttmlTime, parseLrcLines, parseYrc, ytmAudioPick, ytmAudioIsOriginal, ytmAudioHlsUrl, lyricsRank, neteaseMatches, pickLrclibHit,
   };
 });

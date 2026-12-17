@@ -1532,7 +1532,16 @@ class MusicAdapter {
     MusicMini.sync();
     // Listening time for the stats: counted while the song plays, saved every 20 seconds.
     const now = Date.now();
-    if (!this.last.paused && this.lastTick) this.listened = (this.listened || 0) + Math.min(2, (now - this.lastTick) / 1000);
+    if (!this.last.paused && this.lastTick) {
+      const add = Math.min(2, (now - this.lastTick) / 1000);
+      this.listened = (this.listened || 0) + add;
+      // The person's own YouTube Music history (yt-history.js): once 30 seconds of this play were heard.
+      if (typeof YtHistory !== 'undefined' && this.src?.videoId) {
+        if (this.heardAt > YtHistory.AFTER && this.last.time < 2) YtHistory.again(this.src.videoId); // repeat one: a new play
+        YtHistory.heard(this.src.videoId, 'music', add);
+      }
+    }
+    this.heardAt = this.last.time;
     this.lastTick = now;
     if (this.listened >= 20) this.flushListened();
     if (Music.sleep?.at && now >= Music.sleep.at) Music.sleepNow();

@@ -112,10 +112,12 @@ public class SahraWeb extends Plugin {
 
     /** For the YouTube home's suggestions: the headers YouTube's own site sends when someone is signed in to
      *  youtube.com in Sahra's website views (their cookies and the SAPISIDHASH made from them). Empty when no
-     *  one is signed in there. */
+     *  one is signed in there. origin "https://music.youtube.com" makes the hash for YouTube Music (the same
+     *  Google sign-in), for adding a song played in Sahra to their YouTube Music history. */
     @PluginMethod
     public void ytAuth(PluginCall call) {
         JSObject r = new JSObject();
+        String origin = "https://music.youtube.com".equals(call.getString("origin")) ? "https://music.youtube.com" : "https://www.youtube.com";
         try {
             String all = CookieManager.getInstance().getCookie("https://www.youtube.com");
             String sid = null, sid3 = null;
@@ -128,7 +130,7 @@ public class SahraWeb extends Plugin {
             if (sid != null && !sid.isEmpty()) {
                 long ts = System.currentTimeMillis() / 1000;
                 java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
-                byte[] d = md.digest((ts + " " + sid + " https://www.youtube.com").getBytes("UTF-8"));
+                byte[] d = md.digest((ts + " " + sid + " " + origin).getBytes("UTF-8"));
                 StringBuilder hex = new StringBuilder();
                 for (byte b : d) hex.append(String.format("%02x", b));
                 r.put("cookie", all);

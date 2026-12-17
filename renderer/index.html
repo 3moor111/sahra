@@ -478,6 +478,11 @@
                   <small class="muted" data-i18n="wr.recordSub">Kept on your account. Only you can see it.</small>
                   <button class="btn btn-ghost btn-danger btn-sm wrap-forget" id="wrapForget" type="button"><svg class="ic"><use href="#i-trash"/></svg><span data-i18n="wr.forget">Delete the recap record</span></button>
                 </section>
+                <section class="panel glass form" id="ytHistPanel">
+                  <div class="side-head"><h3 data-i18n="yh.panel">YouTube and YouTube Music</h3></div>
+                  <label class="switch"><input type="checkbox" id="setYtHistory" /><span class="track"><i></i></span><span data-i18n="yh.switch">Add what I play in Sahra to my YouTube and YouTube Music history</span></label>
+                  <small class="muted" data-i18n="yh.sub">Only when you are signed in to YouTube inside Sahra. It then counts in your history, Recap and recommendations there.</small>
+                </section>
                 <section class="panel glass">
                 <div class="side-head"><h3 data-i18n="friends.title">Friends</h3></div>
                 <form id="addFriendForm" class="add-friend"><input id="addFriendInput" class="input input-sm" placeholder="Add by username" data-i18n-ph="friends.addPh" autocomplete="off" /><button class="icon-btn icon-btn-solid" aria-label="Add friend"><svg class="ic"><use href="#i-user-plus"/></svg></button></form>
@@ -687,6 +692,7 @@
   <script src="voice.js"></script>
   <script src="account.js"></script>
   <script src="user-docs.js"></script>
+  <script src="yt-history.js"></script>
   <script src="music-lib.js"></script>
   <script src="music-yt.js"></script>
   <script src="music-ui.js"></script>

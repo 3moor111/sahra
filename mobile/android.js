@@ -251,6 +251,23 @@
       }
       return j;
     },
+    // A song or video played in Sahra goes into the person's own YouTube Music / YouTube history (media-core.js),
+    // as the person signed in to youtube.com in Sahra's website views. Nothing happens when no one is signed in.
+    ytPlayed: async (videoId, where) => {
+      const music = where === 'music';
+      const origin = music ? 'https://music.youtube.com' : 'https://www.youtube.com';
+      if (!core || !P().SahraWeb || !P().SahraWeb.ytAuth) return { ok: false, why: 'unavailable' };
+      let auth = null;
+      try { const a = await P().SahraWeb.ytAuth({ origin }); if (a && a.authorization) auth = { Cookie: a.cookie, Authorization: a.authorization, 'X-Origin': origin, 'X-Goog-AuthUser': '0' }; } catch {}
+      if (!auth) return { ok: false, why: 'signed-out' };
+      const pref = new URLSearchParams((/(?:^|;\s*)PREF=([^;]*)/.exec(auth.Cookie || '') || [])[1] || '');
+      const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TV)\b/g, '');
+      try {
+        const r = await core.ytPlayed({ videoId, where: music ? 'music' : 'video', auth, ua, hl: pref.get('hl') || navigator.language || 'en', gl: pref.get('gl') || 'US' });
+        if (!r.ok) window.sahra.diag('yt history', music ? 'music' : 'video', r.why);
+        return r;
+      } catch (e) { window.sahra.diag('yt history', music ? 'music' : 'video', e && e.message); return { ok: false, why: 'network' }; }
+    },
     ytSuggest: async (q, hl, gl) => {
       const query = String(q || '').slice(0, 120);
       if (!query.trim()) return '';

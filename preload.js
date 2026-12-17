@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('sahra', {
   // A line for Sahra's diagnostics log (userData/diagnostics.log), to trace a playback stop afterwards.
   diag: (...parts) => ipcRenderer.send('diag', parts.slice(0, 10).map((x) => String(x ?? '').slice(0, 200))),
   ytWeb: (endpoint, body, hl, gl, opts) => ipcRenderer.invoke('ytweb', { endpoint, body, hl, gl, auth: !!(opts && opts.auth) }),
+  ytPlayed: (videoId, where) => ipcRenderer.invoke('yt:played', { videoId, where }),
   ytSuggest: (q, hl, gl) => ipcRenderer.invoke('ytsuggest', { q, hl, gl }),
   youtube: {
     status: () => ipcRenderer.invoke('yt:status'),

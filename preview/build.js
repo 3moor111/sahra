@@ -7,7 +7,7 @@ const R = (f) => fs.readFileSync(path.join(__dirname, '..', 'renderer', f), 'utf
 const html = R('index.html');
 const body = html.split('<body>')[1].split('<script')[0];
 const css = R('styles.css');
-const scripts = ['util.js', 'history-core.js', 'iptv.js', 'ratings.js', 'where-core.js', 'whatsnew.js', 'sync-core.js', 'savedlinks.js', 'vplayer.js', 'player.js', 'episodes-ui.js', 'chattoasts.js', 'room.js', 'voice.js', 'account.js', 'user-docs.js', 'music-lib.js', 'music-ui.js', 'music.js', 'youtube.js', 'vote-core.js', 'vote.js', 'vote-ui.js', 'prayer.js', 'prayer-ui.js'].map(R);
+const scripts = ['util.js', 'history-core.js', 'iptv.js', 'ratings.js', 'where-core.js', 'whatsnew.js', 'sync-core.js', 'savedlinks.js', 'vplayer.js', 'player.js', 'episodes-ui.js', 'chattoasts.js', 'room.js', 'voice.js', 'account.js', 'user-docs.js', 'yt-history.js', 'music-lib.js', 'music-ui.js', 'music.js', 'youtube.js', 'vote-core.js', 'vote.js', 'vote-ui.js', 'prayer.js', 'prayer-ui.js'].map(R);
 const adhan = fs.readFileSync(path.join(__dirname, '..', 'node_modules/adhan/lib/bundles/adhan.umd.min.js'), 'utf8');
 const demo = fs.readFileSync(path.join(__dirname, 'demo.js'), 'utf8');
 const app = R('app.js');
