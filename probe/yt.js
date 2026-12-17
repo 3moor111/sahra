@@ -1,18 +1,27 @@
 const YTParse = require('../renderer/yt-parse.js');
-async function yt(endpoint, body, hl, gl = 'EG') {
-  const r = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36' }, body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20251110.00.00', hl, gl } }, ...body }) });
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
+async function yt(endpoint, body, hl = 'ar', gl = 'EG') {
+  const r = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', 'User-Agent': UA }, body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20251110.00.00', hl, gl } }, ...body }) });
   return r.json();
 }
-const report = (label, list) => {
-  const v = list.filter((x) => x.kind === 'video');
-  const noViews = v.filter((x) => !x.views && !x.live).length;
-  console.log(label, 'videos', v.length, 'without views', noViews, JSON.stringify(v.slice(0, 3).map((x) => [x.channel, x.views, x.when])));
-};
+async function ytm(endpoint, body) {
+  const r = await fetch(`https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://music.youtube.com', Referer: 'https://music.youtube.com/', 'User-Agent': UA }, body: JSON.stringify({ context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20251110.01.00', hl: 'en', gl: 'EG' } }, ...body }) });
+  return r.json();
+}
+const type = (r) => YTParse.find(r, 'musicVideoType')[0] || '';
 (async () => {
-  for (const hl of ['en', 'ar']) {
-    report(hl + ' related', YTParse.watch(await yt('next', { videoId: 'Ks-_Mh1QhMc' }, hl)).related);
-    for (const [k, id] of [['live', 'UC4R8DWoMoI7CAwX8_LjQHig'], ['music', 'UC-9-kyTW8ZkZNDHQJ6FgpwQ'], ['news', 'UCYfdidRxbB8Qhf0Nx7ioOYw']]) report(hl + ' topic ' + k, YTParse.items(await yt('browse', { browseId: id }, hl)));
-    report(hl + ' search', YTParse.items(await yt('search', { query: 'عمرو دياب' }, hl)));
-    report(hl + ' channel videos', YTParse.items(await yt('browse', { browseId: 'UCYfdidRxbB8Qhf0Nx7ioOYw', params: 'EgZ2aWRlb3PyBgQKAjoA' }, hl)));
+  for (const q of ['Amr Diab Tamally Maak', 'Imagine Dragons Believer', 'Wegz']) {
+    const s = await ytm('search', { query: q, params: 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D' }); // songs
+    const id = YTParse.find(s, 'watchEndpoint').map((w) => w.videoId).find(Boolean);
+    const n = await ytm('next', { videoId: id, isAudioOnly: true });
+    const w = YTParse.find(n, 'playlistPanelVideoWrapperRenderer')[0];
+    const prim = w?.primaryRenderer?.playlistPanelVideoRenderer || YTParse.find(n, 'playlistPanelVideoRenderer')[0];
+    const cp = w?.counterpart?.[0]?.counterpartRenderer?.playlistPanelVideoRenderer;
+    console.log('Q', q, 'id', id, 'prim', prim?.videoId, type(prim), 'counterpart', cp?.videoId, type(cp));
+    for (const v of [prim?.videoId, cp?.videoId].filter(Boolean)) {
+      const d = YTParse.watch(await yt('next', { videoId: v }));
+      const c = d.commentsToken ? YTParse.comments(await yt('next', { continuation: d.commentsToken })) : null;
+      console.log('  ', v, 'commentsToken', !!d.commentsToken, 'count', c?.count, 'first', (c?.items?.[0]?.text || '').slice(0, 60));
+    }
   }
 })();
