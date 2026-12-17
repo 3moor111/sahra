@@ -20,3 +20,9 @@ jobs:
           grep -v '^IMG' qr-out.txt | cut -c1-700
           grep '^IMG' qr-out.txt > /dev/null && echo "images: $(grep -c '^IMG' qr-out.txt)"
           grep '^IMG' qr-out.txt | cut -c1-3100 || true
+  real:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The live helper, without any account
+        run: bash .github/ui-check/qr-real.sh
