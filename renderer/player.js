@@ -1343,6 +1343,10 @@ class MusicAdapter {
     this.born = Date.now();
     this.onLocal = () => {};
     this.last = { time: 0, paused: true, rate: 1, live: false, duration: toSeconds(source.duration) };
+    // The song should be playing: true for a song that starts by itself, false once the person (or the room's
+    // host, or the sleep timer) paused it. Android presses Play for a song that should play but sat waiting
+    // (MusicService "kick"), which happened between two songs in the car with the phone locked.
+    this.wantPlay = true;
     this.lines = [];
     this.wordEls = [];
     this.curWord = -1;
@@ -1457,6 +1461,9 @@ class MusicAdapter {
     engine.on('state', (d) => this.update(d));
     engine.on('video', (d) => {
       this.update(d);
+      if (d.event === 'play') this.wantPlay = true;
+      // A pause that isn't the song's end (a call, headphones out, the person): don't start it again by itself.
+      if (d.event === 'pause' && !(d.duration && d.time >= d.duration - 1.5) && Date.now() - this.born > 1500) this.wantPlay = false;
       if (d.event === 'ended') return Music.ended();
       if (d.event === 'unavailable') { toast(t('music.unavailable')); return Music.next(); }
       if (d.event === 'audio-failed') return this.fallbackToEmbed();
@@ -1552,6 +1559,7 @@ class MusicAdapter {
     this.songEl.textContent = song.title;
     this.artistEl.textContent = [song.artist, song.album].filter(Boolean).join(' · ');
     this.last = { time: 0, paused: false, rate: 1, live: false, duration: toSeconds(song.duration) };
+    this.wantPlay = true;
     this.seek.value = 0;
     this.tCur.textContent = '0:00';
     this.tDur.textContent = song.duration || '';
@@ -1744,6 +1752,7 @@ class MusicAdapter {
   // Our own buttons: the page script mutes its echo for 700ms, so report to the room here.
   toggle() {
     const paused = !this.last.paused;
+    this.wantPlay = !paused;
     this.engine.send({ action: 'state', paused });
     this.last.paused = paused;
     this.onLocal(paused ? 'pause' : 'play', this.state());
@@ -1758,11 +1767,23 @@ class MusicAdapter {
 
   state() { return { time: this.last.time, paused: this.last.paused, rate: 1, live: false }; }
 
+  /** Android pressing Play for a song that should be playing but isn't (see wantPlay). A song at its very end
+   * is left alone: the next one is on its way, and Play there would start this one again from the top. */
+  kick() {
+    if (!this.wantPlay) return;
+    const d = this.last.duration;
+    if (d && this.last.time >= d - 1.5) return;
+    window.sahra?.diag?.('music kick', this.src?.videoId || '', 'at', Math.round(this.last.time || 0), 'paused', !!this.last.paused);
+    this.engine.send({ action: 'state', paused: false });
+    if (this.last.paused) { this.last.paused = false; this.onLocal('play', this.state()); }
+    this.update({});
+  }
+
   async apply(cmd) {
     const needSeek = cmd.time !== undefined && Math.abs(this.last.time - cmd.time) > 1;
     this.engine.send({ action: needSeek ? 'seek' : 'state', time: cmd.time, paused: cmd.paused });
     if (needSeek) this.last.time = cmd.time;
-    if (cmd.paused !== undefined) this.last.paused = cmd.paused;
+    if (cmd.paused !== undefined) { this.last.paused = cmd.paused; this.wantPlay = !cmd.paused; }
     this.update({});
   }
 
@@ -2146,6 +2167,7 @@ const MusicNotify = {
       if (action === 'prev') return Music.prev();
       if (action === 'like') { MusicUI.toggleLike(a.song()); this.sent = null; return this.sync(a); }
       if (action === 'seek' && Number.isFinite(ms)) return a.seekTo(ms / 1000);
+      if (action === 'kick') return a.kick();
       if ((action === 'play' && a.last.paused) || (action === 'pause' && !a.last.paused)) a.toggle();
     });
   },
@@ -2162,10 +2184,12 @@ const MusicNotify = {
     const pos = Math.max(0, st.time || 0);
     const dur = Number.isFinite(st.duration) && st.duration > 0 ? st.duration : 0;
     const liked = MusicUI.isLiked(adapter.song?.() || src);
+    // A guest in a room follows the host: Android never presses Play for them.
+    const wantPlay = adapter.wantPlay !== false && !(typeof Room !== 'undefined' && Room.inRoom && !Room.isOwner);
     // The car's player (Android Auto) also shows shuffle, repeat, where the song plays from and "Up next".
     const up = Music.queue.slice(Math.max(0, Music.index), Music.index + 40);
     const modes = [Music.shuffle, Music.repeat, Music.from || '', Music.index, Music.queue.length, up.map((x) => x.videoId).join(',')].join('|');
-    const key = [src.videoId, src.title, src.artist, src.art, Math.round(dur), liked, modes].join('|');
+    const key = [src.videoId, src.title, src.artist, src.art, Math.round(dur), liked, wantPlay, modes].join('|');
     const now = Date.now();
     const prev = this.sent;
     // Android moves the bar on its own while playing; only a seek or a stall needs telling.
@@ -2174,7 +2198,7 @@ const MusicNotify = {
     this.sent = { key, playing, at: now, pos };
     const queue = up.map((x, k) => ({ i: Math.max(0, Music.index) + k, title: x.title || '', artist: x.artist || '', art: x.art || '' }));
     api.show({ title: src.title || '', artist: [src.artist, src.album].filter(Boolean).join(' · '), art: src.art || '', playing, liked, positionMs: Math.round(pos * 1000), durationMs: Math.round(dur * 1000),
-      shuffle: !!Music.shuffle, repeat: Music.repeat || 'off', from: Music.from || '', queue, queueNow: Music.index })
+      shuffle: !!Music.shuffle, repeat: Music.repeat || 'off', from: Music.from || '', queue, queueNow: Music.index, wantPlay })
       .then((r) => this.checkNotify(r))
       .catch(() => { this.sent = null; }); // Android refused (started from the background): try again on the next update
   },

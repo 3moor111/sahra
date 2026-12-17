@@ -142,6 +142,10 @@ final class SahraSession {
         if (sig.equals(queueSig)) return;
         queueSig = sig;
         List<MediaSession.QueueItem> items = new ArrayList<>();
+        // The covers of this song and the next few, downloaded now while the music plays: when the next song
+        // starts, the car finds its picture on the phone and shows it at once.
+        List<String> ahead = new ArrayList<>();
+        ahead.add(MusicService.art);
         try {
             JSONArray q = new JSONArray(MusicService.queue.isEmpty() ? "[]" : MusicService.queue);
             for (int i = 0; i < q.length() && items.size() < 60; i++) {
@@ -154,8 +158,10 @@ final class SahraSession {
                 Uri u = SahraArtProvider.uri(c, o.optString("art"));
                 if (u != null) d.setIconUri(u);
                 items.add(new MediaSession.QueueItem(d.build(), o.optLong("i")));
+                if (ahead.size() < 5) ahead.add(o.optString("art"));
             }
         } catch (Exception ignored) {}
+        SahraArtProvider.prefetch(c, ahead);
         s.setQueue(items.isEmpty() ? null : items);
         s.setQueueTitle(MusicService.from.isEmpty() ? SahraCarService.label(c, "upNext", "Up next") : MusicService.from);
     }

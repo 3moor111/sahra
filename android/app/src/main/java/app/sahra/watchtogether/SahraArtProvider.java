@@ -47,25 +47,73 @@ public class SahraArtProvider extends ContentProvider {
         String url;
         try { url = new String(Base64.decode(uri.getLastPathSegment(), Base64.URL_SAFE), StandardCharsets.UTF_8); }
         catch (Exception e) { throw new java.io.FileNotFoundException(); }
-        if (!allowed(url)) throw new java.io.FileNotFoundException();
-        File dir = new File(getContext().getCacheDir(), "car-art");
-        if (!dir.exists()) dir.mkdirs();
-        File f = new File(dir, Integer.toHexString(url.hashCode()) + "-" + url.length() + ".jpg");
-        if (!f.exists() || f.length() == 0) {
-            Bitmap b = null;
-            for (String u : MusicService.artCandidates(url)) {
-                b = MusicService.fetch(u);
-                if (b != null && (b.getWidth() >= 300 || !u.contains("i.ytimg.com"))) { b = MusicService.square(b, u.contains("i.ytimg.com")); break; }
-                b = null;
-            }
-            if (b == null) throw new java.io.FileNotFoundException();
-            File tmp = new File(dir, f.getName() + ".tmp");
-            try (FileOutputStream o = new FileOutputStream(tmp)) { b.compress(Bitmap.CompressFormat.JPEG, 88, o); }
-            catch (Exception e) { throw new java.io.FileNotFoundException(); }
-            tmp.renameTo(f);
-            trim(dir);
-        }
+        File f = ensure(getContext(), url);
+        if (f == null) throw new java.io.FileNotFoundException();
         return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+    }
+
+    /** Where a cover is kept on the phone (it may not be there yet). */
+    static File file(Context c, String url) {
+        File dir = new File(c.getCacheDir(), "car-art");
+        return new File(dir, Integer.toHexString(url.hashCode()) + "-" + url.length() + ".jpg");
+    }
+
+    /** The cover already on the phone, or null. Reading it takes no network. */
+    static File cached(Context c, String url) {
+        if (url == null || !allowed(url)) return null;
+        File f = file(c, url);
+        return f.exists() && f.length() > 0 ? f : null;
+    }
+
+    private static final java.util.concurrent.ConcurrentHashMap<String, Object> busy = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The cover on the phone, downloaded first if it isn't there yet (the car, the notification and the
+     * prefetch all use this one copy, and the same picture is never downloaded twice at the same time).
+     */
+    static File ensure(Context c, String url) {
+        if (url == null || !allowed(url)) return null;
+        File f = cached(c, url);
+        if (f != null) return f;
+        Object lock = busy.computeIfAbsent(url, k -> new Object());
+        synchronized (lock) {
+            try {
+                f = cached(c, url);
+                if (f != null) return f;
+                f = file(c, url);
+                File dir = f.getParentFile();
+                if (dir != null && !dir.exists()) dir.mkdirs();
+                Bitmap b = null;
+                for (String u : MusicService.artCandidates(url)) {
+                    b = MusicService.fetch(u);
+                    if (b != null && (b.getWidth() >= 300 || !u.contains("i.ytimg.com"))) { b = MusicService.square(b, u.contains("i.ytimg.com")); break; }
+                    b = null;
+                }
+                if (b == null) return null;
+                File tmp = new File(dir, f.getName() + ".tmp");
+                try (FileOutputStream o = new FileOutputStream(tmp)) { b.compress(Bitmap.CompressFormat.JPEG, 88, o); }
+                catch (Exception e) { return null; }
+                if (!tmp.renameTo(f)) return null;
+                if (dir != null) trim(dir);
+                return f;
+            } finally {
+                busy.remove(url);
+            }
+        }
+    }
+
+    private static final java.util.concurrent.ExecutorService ahead = java.util.concurrent.Executors.newFixedThreadPool(2);
+
+    /**
+     * Downloads the covers of the songs about to play (this one and the next few in the queue) while the music
+     * plays, so the car shows each new song's picture at once instead of waiting for it when the song starts.
+     */
+    static void prefetch(Context c, java.util.List<String> urls) {
+        Context app = c.getApplicationContext();
+        for (String u : urls) {
+            if (u == null || u.isEmpty() || !allowed(u) || cached(app, u) != null) continue;
+            ahead.execute(() -> { try { ensure(app, u); } catch (Exception ignored) {} });
+        }
     }
 
     /** Keeps the newest 400 pictures. */

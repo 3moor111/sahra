@@ -714,7 +714,17 @@ main#screens { position: absolute; inset: 0; }
 .lyric-offset-btn { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: rgb(var(--fg-rgb) / 0.06); color: var(--text); font-size: 15px; line-height: 1; cursor: pointer; }
 .lyric-offset-btn:hover { background: rgb(var(--fg-rgb) / 0.12); }
 .lyric-offset-label { min-width: 46px; text-align: center; cursor: pointer; font-variant-numeric: tabular-nums; }
-@media (max-width: 900px) { .np-main { grid-template-columns: 1fr; overflow: auto; } .np-right { min-height: 360px; } .song-list { padding: 0 16px; } }
+/* One column on phones and narrow windows. minmax(0, 1fr), not 1fr: a column of 1fr grows to its widest content,
+   and one long line made it wider than the screen, so the song sat off to the right and the page slid sideways
+   under a finger. Now the column is the screen's width and the song screen only scrolls up and down. */
+@media (max-width: 900px) {
+  .np-main { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; overflow-y: auto; overscroll-behavior-x: none; touch-action: pan-y; }
+  .np-left, .np-right { min-width: 0; max-width: 100%; }
+  .np-meta { max-width: 100%; overflow-wrap: anywhere; }
+  .lyric, .np-plain { overflow-wrap: anywhere; }
+  .np-right { min-height: 360px; }
+  .song-list { padding: 0 16px; }
+}
 /* The tabs row holds the fold button; on wide screens the panel is always open and the button hides. */
 .np-right-head { display: flex; align-items: center; gap: 8px; }
 .np-right-head .seg { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }

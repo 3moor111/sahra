@@ -16,7 +16,23 @@ import com.getcapacitor.CapacitorWebView;
  * but the next song's player was never placed or started until Sahra was opened again.
  */
 public class SahraMainWebView extends CapacitorWebView {
-    public SahraMainWebView(Context context, AttributeSet attrs) { super(context, attrs); }
+    private static java.lang.ref.WeakReference<SahraMainWebView> self = new java.lang.ref.WeakReference<>(null);
+
+    public SahraMainWebView(Context context, AttributeSet attrs) { super(context, attrs); self = new java.lang.ref.WeakReference<>(this); }
+
+    /**
+     * The music service started or stopped: tell the page again whether its window shows. Android tells a view
+     * about its window only when the window changes, so music started from the car with the phone already locked
+     * (the window hidden before any song) left the page treated as hidden: between two songs Chromium slowed it
+     * to once a minute and the next song sat waiting. Called on the main thread.
+     */
+    static void musicChanged() {
+        SahraMainWebView v = self.get();
+        if (v == null || !v.isAttachedToWindow()) return;
+        v.onWindowVisibilityChanged(v.realVisibility());
+    }
+
+    private int realVisibility() { return super.getWindowVisibility(); }
 
     private static boolean keepAwake() { return MusicService.instance != null; }
 

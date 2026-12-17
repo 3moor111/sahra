@@ -170,6 +170,7 @@ public class SahraNative extends Plugin {
         org.json.JSONArray q = call.getData().optJSONArray("queue");
         MusicService.queue = q != null ? q.toString() : "";
         MusicService.queueNow = call.getData().optLong("queueNow", -1L);
+        MusicService.wantPlay = Boolean.TRUE.equals(call.getBoolean("wantPlay", false));
         getActivity().runOnUiThread(() -> {
             SahraWidgets.musicChanged(getContext());
             askNotify();
