@@ -2267,8 +2267,11 @@ html.touch .home-slide-arrow { display: none; }
 .yt-card-hit:focus-visible { outline: none; }
 .yt-card-hit:focus-visible .yt-thumb { outline: 3px solid var(--gold); outline-offset: 3px; }
 .yt-card:hover .yt-card-hit .yt-thumb { transform: scale(1.03); }
-.yt-card-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.yt-card-meta { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .yt-meta-link { text-align: start; min-width: 0; }
+.yt-meta-lines { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.yt-meta-lines .yt-meta { display: block; }
+.yt-stats:empty { display: none; }
 .yt-meta-link:hover { color: var(--text); }
 .yt-progress { position: absolute; inset-inline: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.3); z-index: 1; }
 .yt-progress i { display: block; height: 100%; background: #ff0033; }

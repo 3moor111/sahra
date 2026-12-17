@@ -219,6 +219,14 @@
       if (opts && opts.auth && P().SahraWeb && P().SahraWeb.ytAuth) {
         try { const a = await P().SahraWeb.ytAuth(); if (a && a.authorization) signed = { Cookie: a.cookie, Authorization: a.authorization, 'X-Origin': 'https://www.youtube.com', 'X-Goog-AuthUser': '0' }; } catch {}
       }
+      // Signed in: YouTube's own language for them (its PREF cookie, else the phone's), so Arabic videos keep
+      // their Arabic titles instead of YouTube's machine translation into the app's language.
+      if (signed) {
+        const pref = /(?:^|;\s*)PREF=([^;]*)/.exec(signed.Cookie || '');
+        const q = new URLSearchParams(pref ? pref[1] : '');
+        hl = q.get('hl') || navigator.language || hl;
+        gl = q.get('gl') || gl;
+      }
       const j = await nativeHttp({
         url: `https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', ...(signed || {}) },

@@ -2,7 +2,7 @@
 Object.assign(I18N.en, {
   'ytw.home': 'Home', 'ytw.shorts': 'Shorts', 'ytw.subs': 'Subscriptions', 'ytw.library': 'Library',
   'ytw.all': 'All', 'ytw.music': 'Music', 'ytw.gaming': 'Gaming', 'ytw.news': 'News', 'ytw.sports': 'Sports', 'ytw.live': 'Live',
-  'ytw.liveNow': 'Live now', 'ytw.becauseYou': 'More like "{s}"', 'ytw.popularWeek': 'Popular this week', 'ytw.today': 'Today',
+  'ytw.nViews': '{n} views', 'ytw.liveNow': 'Live now', 'ytw.becauseYou': 'More like "{s}"', 'ytw.popularWeek': 'Popular this week', 'ytw.today': 'Today',
   'ytw.videos': 'Videos', 'ytw.channels': 'Channels', 'ytw.playlists': 'Playlists', 'ytw.short': 'Short',
   'ytw.uploadDate': 'Upload date', 'ytw.anyTime': 'Any time', 'ytw.lastHour': 'Last hour', 'ytw.thisWeek': 'This week', 'ytw.thisMonth': 'This month', 'ytw.thisYear': 'This year',
   'ytw.duration': 'Length', 'ytw.anyLength': 'Any length', 'ytw.short4': 'Under 4 minutes', 'ytw.mid420': '4 to 20 minutes', 'ytw.long20': 'Over 20 minutes',
@@ -30,7 +30,7 @@ Object.assign(I18N.en, {
 Object.assign(I18N.ar, {
   'ytw.home': 'الرئيسية', 'ytw.shorts': 'شورتس', 'ytw.subs': 'الاشتراكات', 'ytw.library': 'المكتبة',
   'ytw.all': 'الكل', 'ytw.music': 'موسيقى', 'ytw.gaming': 'ألعاب', 'ytw.news': 'أخبار', 'ytw.sports': 'رياضة', 'ytw.live': 'مباشر',
-  'ytw.liveNow': 'مباشر الآن', 'ytw.becauseYou': 'شبه "{s}"', 'ytw.popularWeek': 'الأكثر مشاهدة هذا الأسبوع', 'ytw.today': 'اليوم',
+  'ytw.nViews': '{n} مشاهدة', 'ytw.liveNow': 'مباشر الآن', 'ytw.becauseYou': 'شبه "{s}"', 'ytw.popularWeek': 'الأكثر مشاهدة هذا الأسبوع', 'ytw.today': 'اليوم',
   'ytw.videos': 'فيديوهات', 'ytw.channels': 'قنوات', 'ytw.playlists': 'قوائم تشغيل', 'ytw.short': 'شورت',
   'ytw.uploadDate': 'تاريخ الرفع', 'ytw.anyTime': 'أي وقت', 'ytw.lastHour': 'آخر ساعة', 'ytw.thisWeek': 'هذا الأسبوع', 'ytw.thisMonth': 'هذا الشهر', 'ytw.thisYear': 'هذا العام',
   'ytw.duration': 'المدة', 'ytw.anyLength': 'أي مدة', 'ytw.short4': 'أقل من ٤ دقائق', 'ytw.mid420': 'من ٤ إلى ٢٠ دقيقة', 'ytw.long20': 'أكثر من ٢٠ دقيقة',

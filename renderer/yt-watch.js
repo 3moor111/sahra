@@ -110,7 +110,7 @@ const YTWatch = {
 
   async load(id) {
     let j;
-    try { j = await window.sahra.ytWeb('next', { videoId: id }, YouTube.lang(), YouTube.gl()); } catch (e) { j = null; }
+    try { j = await window.sahra.ytWeb('next', { videoId: id }, YouTube.lang(), YouTube.gl(), { auth: true }); } catch (e) { j = null; }
     if (this.id !== id) return;
     if (!j) {
       this.main().querySelector('.ytw-loading')?.replaceWith(el('div', { class: 'empty' }, t('yt.loadError'), ' ', el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => { this.data = null; this.open({ yt: id, title: this.data?.title }, this.adapter); } }, t('ytw.retry'))));
@@ -375,7 +375,7 @@ const YTWatch = {
     return x.avatar ? el('img', { class: 'ytw-avatar ' + size, src: x.avatar, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' }) : el('span', { class: 'ytw-avatar yt-initial ' + size }, (x.author || '?').replace('@', '').slice(0, 1));
   },
   async fetchComments(token) {
-    try { return YTParse.comments(await window.sahra.ytWeb('next', { continuation: token }, YouTube.lang(), YouTube.gl())); } catch { return null; }
+    try { return YTParse.comments(await window.sahra.ytWeb('next', { continuation: token }, YouTube.lang(), YouTube.gl(), { auth: true })); } catch { return null; }
   },
   /** The first page of comments, for the card; the drawer shows them and loads the rest as you scroll. */
   async loadComments(token) {
@@ -585,7 +585,7 @@ const YTWatch = {
     if (!tok) return;
     const id = this.id;
     let j;
-    try { j = await window.sahra.ytWeb('next', { continuation: tok }, YouTube.lang(), YouTube.gl()); } catch { return; }
+    try { j = await window.sahra.ytWeb('next', { continuation: tok }, YouTube.lang(), YouTube.gl(), { auth: true }); } catch { return; }
     if (this.id !== id) return;
     const seen = new Set(this.data.related.map((v) => v.videoId || v.playlistId));
     const more = YTParse.items(j).filter((v) => v.kind !== 'channel' && !seen.has(v.videoId || v.playlistId));

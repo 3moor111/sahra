@@ -331,7 +331,7 @@ function sahraH264() {
  *  reported once ('wt-stuck') so the app can start it again at the same minute. isAd() tells while an ad shows. */
 function sahraYtWatch(send, stats, isAd) {
   const modeOf = (p) => (String(p.className).match(/\b(playing|paused|buffering|unstarted|ended|cued)-mode\b/) || [])[1] || '';
-  const m = { mode: '', err: '', played: false, t: 0, good: 0, still: 0, frames: -1, same: 0, bad: '', badN: 0, sent: 0 };
+  const m = { mode: '', err: '', played: false, t: 0, good: 0, still: 0, frames: -1, same: 0, bad: '', badN: 0, sent: 0, dn: 0, d0: 0, t0: -1, dSent: 0 };
   setInterval(() => {
     const p = document.getElementById('movie_player');
     if (!p) return;
@@ -359,6 +359,19 @@ function sahraYtWatch(send, stats, isAd) {
         if (m.same >= 5) bad = 'frozen';
       }
     }
+    // Smoothness: every 10 seconds of play, the share of frames the browser dropped. Many dropped frames
+    // (a stutter the person sees) go to the problem log with the codec, the picture size and the view's size.
+    if (!v.paused && !v.ended && document.visibilityState === 'visible' && v.getVideoPlaybackQuality) {
+      const q = v.getVideoPlaybackQuality();
+      if (++m.dn >= 10) {
+        const dd = q.droppedVideoFrames - m.d0, tt = q.totalVideoFrames - m.t0;
+        if (m.t0 >= 0 && tt > 60 && dd / tt > 0.08 && Date.now() - m.dSent > 60000) {
+          m.dSent = Date.now();
+          Promise.resolve(stats()).catch(() => null).then((s) => send('wt-ylog', { mode: 'drops', err: `${dd}/${tt} ${(s && s.codecs) || ''} ${(s && s.res) || ''} ${v.videoWidth}x${v.videoHeight} in ${innerWidth}x${innerHeight} x${devicePixelRatio}`, time: Math.round(v.currentTime), ad: false, shown: document.visibilityState }));
+        }
+        m.dn = 0; m.d0 = q.droppedVideoFrames; m.t0 = q.totalVideoFrames;
+      }
+    } else { m.dn = 0; m.t0 = -1; }
     if (!v.paused && Math.abs(v.currentTime - m.t) >= 0.05) m.good = v.currentTime;
     m.t = v.currentTime;
     m.badN = bad && bad === m.bad ? m.badN + 1 : (bad ? 1 : 0);

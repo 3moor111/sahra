@@ -1132,12 +1132,22 @@ async function ytWebAuth() {
     return { Cookie: jar.map((c) => `${c.name}=${c.value}`).join('; '), Authorization: `SAPISIDHASH ${ts}_${hash}`, 'X-Origin': 'https://www.youtube.com', 'X-Goog-AuthUser': '0' };
   } catch { return null; }
 }
+/** The language and country YouTube's own site uses for this person: their YouTube setting (the PREF cookie's
+ *  hl and gl), else the computer's language. Signed-in answers with another language come back with
+ *  machine-translated titles (an Arabic video shown with an English title), which YouTube's site never shows them. */
+function ytPrefLang(cookie, hl, gl) {
+  const pref = /(?:^|;\s*)PREF=([^;]*)/.exec(cookie || '');
+  const q = new URLSearchParams(pref ? pref[1] : '');
+  const loc = (app.getLocale() || '').replace('_', '-');
+  return { hl: q.get('hl') || loc || hl, gl: q.get('gl') || gl };
+}
 appHandle('ytweb', async (_e, { endpoint, body, hl, gl, auth }) => {
   if (!/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 20000);
   try {
     const signed = auth ? await ytWebAuth() : null;
+    if (signed) ({ hl, gl } = ytPrefLang(signed.Cookie, hl, gl));
     const res = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
       method: 'POST', signal: ctrl.signal,
       headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', 'User-Agent': chromeUA(), ...(signed || {}) },
