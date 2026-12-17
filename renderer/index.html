@@ -253,6 +253,7 @@
             <button class="card" data-pick="link" style="--c1:#F2B22C;--c2:#E5702A" type="button" role="listitem">
               <span class="card-art"><svg><use href="#o-link"/></svg></span>
               <b data-i18n="card.linkT">Any link</b><small data-i18n="card.link">Any site or video link</small>
+              <span class="new-pill card-new hidden" id="linkCardNew" data-i18n="rs.new">New</span>
             </button>
           </div>
 
@@ -330,6 +331,17 @@
       <section class="screen" id="s-link">
         <div class="glow glow-gold" aria-hidden="true"></div>
         <div class="center-stage">
+          <div class="seg link-tabs" role="tablist" id="linkTabs">
+            <button class="tab active" data-link-tab="link" type="button" role="tab" aria-selected="true" data-i18n="rs.tabLink">Link</button>
+            <button class="tab" data-link-tab="ready" type="button" role="tab" aria-selected="false"><span data-i18n="rs.tab">Ready sites</span><span class="new-pill" id="readyNew" data-i18n="rs.new">New</span></button>
+          </div>
+          <div class="ready-pane hidden" id="readyPane" role="tabpanel">
+            <h2 class="stage-h" data-i18n="rs.title">Ready sites</h2>
+            <p class="muted" data-i18n="rs.sub">Sites Sahra cleans of ads and pop-ups, with a layout made for Sahra.</p>
+            <div class="stream-grid ready-grid" id="readyGrid" role="list"></div>
+            <p class="muted ready-more" data-i18n="rs.more">More sites coming</p>
+          </div>
+          <div class="link-pane" id="linkPane" role="tabpanel">
           <span class="stage-art" style="--c1:#E8B931;--c2:#7A5A08"><svg><use href="#o-link"/></svg></span>
           <h2 class="stage-h" data-i18n="link.title">Paste a link</h2>
           <p class="muted" data-i18n="link.sub">Any page with a video, or a direct .mp4 / .m3u8 link. Everyone opens it with their own account.</p>
@@ -346,6 +358,7 @@
           </ul>
           <div class="recent-links hidden" id="recentLinks"><div class="cw-head"><h3 data-i18n="link.recent">Recent</h3><div class="cw-actions" id="recentActions"></div></div><div id="recentList" class="recent-list"></div></div>
           <div class="saved-links" id="savedLinks"><div class="cw-head"><h3 data-i18n="sl.title">Saved links</h3><div class="cw-actions" id="savedActions"></div></div><div id="savedList" class="saved-list"></div></div>
+          </div>
         </div>
       </section>
 

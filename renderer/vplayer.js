@@ -159,6 +159,8 @@ class VideoControls {
    * framed (with the title bar around it) or the video alone, edge to edge. Remembered. */
   get isFull() { return !!this.screenEl?.classList.contains('vfull'); }
   fullscreen(on = !this.isFull) {
+    // A ready site's cinema mode is this full screen: leaving it goes back to the site's page (player.js).
+    if (this.opts.onFull) return this.opts.onFull(on);
     this.screenEl?.classList.toggle('vfull', on);
     VP_PREFS.set({ full: on });
     this.render();

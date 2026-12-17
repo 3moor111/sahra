@@ -599,6 +599,131 @@ if (STREAM_SITE.test(location.hostname)) {
   }).catch(() => {});
 }
 
+// ---------- Ready sites: cinema mode puts the episode's video alone on the screen ----------
+// Asked for by Sahra (wt-cinema) when the person goes full screen on a ready site (renderer/player.js). Each
+// frame passes it on to the frames inside it, since the video often sits two players deep: the frame with
+// the video pins the video itself, the others pin the biggest frame on their page (the player). Everything
+// else on the page is hidden, not removed, so leaving cinema mode puts the page back exactly as it was.
+let cinemaOn = false, cinemaStyle = null, cinemaTimer = 0;
+const CINEMA_CSS = 'html, body { overflow: hidden !important; background: #000 !important; }'
+  + ' body * { visibility: hidden !important; }'
+  + ' [data-sahra-cinema], [data-sahra-cinema] * { visibility: visible !important; }'
+  + ' [data-sahra-cinema] { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; max-width: none !important; max-height: none !important;'
+  + ' margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; transform: none !important; z-index: 2147483647 !important; background: #000 !important; }'
+  + ' video[data-sahra-cinema] { object-fit: contain !important; }'
+  + ' [data-sahra-cinema-up] { transform: none !important; filter: none !important; contain: none !important; will-change: auto !important; perspective: none !important; }';
+const cinemaArea = (n) => { const b = n.getBoundingClientRect(); return b.width * b.height; };
+function cinemaTarget() {
+  if (video && video.isConnected && cinemaArea(video) > 0) return video;
+  const min = innerWidth * innerHeight * 0.12;
+  return [...document.querySelectorAll('iframe')].filter((f) => cinemaArea(f) >= min || f.hasAttribute('data-sahra-cinema'))
+    .sort((a, b) => cinemaArea(b) - cinemaArea(a))[0] || null;
+}
+function cinemaPin() {
+  const want = cinemaOn ? cinemaTarget() : null;
+  const cur = document.querySelector('[data-sahra-cinema]');
+  if (cur && cur !== want) cur.removeAttribute('data-sahra-cinema');
+  for (const n of document.querySelectorAll('[data-sahra-cinema-up]')) if (!want || !n.contains(want)) n.removeAttribute('data-sahra-cinema-up');
+  if (want && cur !== want) {
+    want.setAttribute('data-sahra-cinema', '');
+    // A moved or filtered box around it would hold a fixed element inside itself instead of the screen.
+    for (let p = want.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (cs.transform !== 'none' || cs.filter !== 'none' || cs.perspective !== 'none' || /paint|layout|strict|content/.test(cs.contain) || /transform|filter/.test(cs.willChange)) p.setAttribute('data-sahra-cinema-up', '');
+    }
+  }
+  if (cinemaOn && !cinemaStyle) {
+    cinemaStyle = document.createElement('style');
+    cinemaStyle.textContent = CINEMA_CSS;
+    (document.head || document.documentElement).append(cinemaStyle);
+  }
+  if (!cinemaOn) { cinemaStyle?.remove(); cinemaStyle = null; }
+  for (const f of document.querySelectorAll('iframe')) { try { f.contentWindow?.postMessage({ __sahraCinema: cinemaOn }, '*'); } catch {} }
+}
+function cinemaSet(on) {
+  on = !!on;
+  if (on === cinemaOn && on) return;
+  cinemaOn = on;
+  clearInterval(cinemaTimer);
+  cinemaPin();
+  // The player can redraw itself (another server, the next part): keep the right box pinned meanwhile.
+  if (on) cinemaTimer = setInterval(cinemaPin, 1500);
+}
+ipcRenderer.on('wt-cinema', (_e, on) => cinemaSet(on));
+// From the page that holds this frame only, never from a frame inside it or another window.
+if (!TOP) addEventListener('message', (e) => { if (e.source === window.parent && e.data && typeof e.data.__sahraCinema === 'boolean') cinemaSet(e.data.__sahraCinema); });
+
+// ---------- Ready sites: Stardima ----------
+// The site's own pages, as they are, without its app and Telegram bubbles, its VIP (app) promotion and the
+// Google search bar over its own search. On a play page it tells Sahra which episode is on (for Continue
+// watching) and lists the page's own episode links (for "Next episode" in cinema mode). Nothing more is read.
+if (TOP && /(^|\.)stardima\.com$/i.test(location.hostname)) {
+  const NAG = 'a[href*="t.me/"], a[href*="telegram.me"], a[href*="stardima.app"], a[href*="play.google.com"], a[href*="apps.apple.com"], a[href*="/membership"]';
+  try { webFrame.insertCSS('.gsc-control-cse, .gsc-control-wrapper-cse, [id^="___gcse"] { display: none !important; } a[href*="/membership"] { display: none !important; }', { cssOrigin: 'user' }); } catch {}
+  const hideNags = () => {
+    for (const a of document.querySelectorAll(NAG)) {
+      // A floating bubble or bar: hide the whole floating box (with its × button). A link in the page's own
+      // menu or text: only that link.
+      let box = null;
+      for (let p = a, i = 0; p && p !== document.body && i < 6; p = p.parentElement, i++) {
+        const cs = getComputedStyle(p);
+        if (cs.position === 'fixed' || cs.position === 'sticky') { box = p; break; }
+      }
+      const b = box?.getBoundingClientRect();
+      const target = box && b.width < innerWidth * 0.9 && b.height < innerHeight * 0.5 && !box.querySelector('video, iframe') ? box : a;
+      if (target.style.getPropertyValue('display') !== 'none') target.style.setProperty('display', 'none', 'important');
+    }
+  };
+
+  const playPage = () => /^\/(tvshow|movie)\/[^/]+\/play(\/|$)/.test(location.pathname);
+  const meta = (n) => document.querySelector(`meta[property="${n}"], meta[name="${n}"]`)?.content || '';
+  const tidy = (t) => String(t || '').replace(/\s+/g, ' ').replace(/\s*[|\-–—]\s*(stardima|ستارديما|ستار ديما)[^|]*$/i, '').replace(/^(stardima|ستارديما)\s*[|\-–—]\s*/i, '').trim();
+  const showTitle = () => {
+    const h = [...document.querySelectorAll('h1, h2')].find((n) => n.offsetWidth > 0 && tidy(n.textContent) && tidy(n.textContent).length <= 100);
+    return tidy(meta('og:title')) || tidy(h?.textContent) || tidy(document.title);
+  };
+  // The page's own links to the episodes of this same show, in its order (by number when each has one).
+  const episodes = () => {
+    const m = /^\/(tvshow|movie)\/([^/]+)\/play/.exec(location.pathname);
+    if (!m) return null;
+    if (!/^[\w-]+$/.test(m[2])) return null;
+    const re = new RegExp(`^/${m[1]}/${m[2]}/play/[^/?#]+`);
+    const seen = new Map();
+    for (const a of document.querySelectorAll('a[href]')) {
+      let u; try { u = new URL(a.href, location.href); } catch { continue; }
+      if (u.origin !== location.origin || !re.test(u.pathname) || seen.has(u.pathname)) continue;
+      const label = String(a.textContent || a.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      const digits = label.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660));
+      const n = +((/(\d+)(?!.*\d)/.exec(digits) || [])[1]) || 0;
+      seen.set(u.pathname, { href: u.origin + u.pathname, label, n });
+    }
+    let list = [...seen.values()];
+    if (list.length < 2) return null;
+    if (list.every((x) => x.n > 0) && new Set(list.map((x) => x.n)).size === list.length) list.sort((a, b) => a.n - b.n);
+    list = list.slice(0, 400);
+    return { list, cur: list.findIndex((x) => new URL(x.href).pathname === location.pathname), title: showTitle() };
+  };
+  let lastEps = '';
+  const report = () => {
+    hideNags();
+    if (!playPage()) return;
+    const e = episodes();
+    const sig = e ? JSON.stringify([e.cur, e.list.length, e.list[0]?.href]) : '';
+    if (sig !== lastEps) { lastEps = sig; ipcRenderer.sendToHost('wt-eps', e || { list: [] }); }
+    const show = showTitle(), ep = e && e.cur >= 0 ? e.list[e.cur].label : '';
+    const title = ep && show && !show.includes(ep) ? `${show} · ${ep}` : show;
+    // The video plays in a frame from another site: its length comes from there (renderer/app.js saveProgress).
+    if (title) ipcRenderer.sendToHost('wt-meta', { url: location.origin + location.pathname, title, image: meta('og:image') || meta('twitter:image') || '', duration: null });
+  };
+  const start = () => {
+    report();
+    let pending = 0;
+    new MutationObserver(() => { if (!pending) pending = setTimeout(() => { pending = 0; hideNags(); }, 300); }).observe(document.documentElement, { childList: true, subtree: true });
+    setInterval(report, 5000);
+  };
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start, { once: true }) : start();
+}
+
 // ---------- YouTube's embedded player (Sahra's YouTube video page and Shorts) ----------
 // Speed, quality and captions through the player's own functions, and a swipe or a wheel turn over a Short
 // for the next or previous one. Only on youtube.com/embed pages.

@@ -968,6 +968,18 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .found-item > .ic { flex: none; width: 16px; height: 16px; color: var(--muted); }
 .found-item:hover > .ic { color: var(--fg, #fff); }
 @media (max-width: 900px) { .link-perks { grid-template-columns: 1fr; } }
+/* "Any link" has two tabs: a link of your own, and Ready sites (sites Sahra has already made clean). */
+.link-pane, .ready-pane { display: contents; }
+.link-tabs { position: relative; z-index: 1; }
+.link-tabs .tab { display: inline-flex; align-items: center; gap: 8px; }
+.link-tabs .tab[data-link-tab="ready"]:not(.active) { color: var(--text); }
+.new-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; line-height: 1; color: #fff; background: var(--red); box-shadow: 0 4px 14px -4px rgba(212,45,37,.75); }
+.new-pill.hidden { display: none; }
+.card .card-new { position: absolute; top: 12px; inset-inline-end: 12px; }
+.ready-grid { width: min(860px, 100%); grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: start; }
+.ready-tile .st-new { position: absolute; top: 12px; inset-inline-end: 12px; }
+.ready-more { font-size: 13px; }
+@media (max-width: 760px) { .ready-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 
 /* =====================================================================

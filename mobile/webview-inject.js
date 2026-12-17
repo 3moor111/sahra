@@ -386,3 +386,36 @@ function sahraYtWatch(send, stats, isAd) {
     }
   }, 1000);
 }
+
+// Stardima (Any link > Ready sites): its app and Telegram bubbles, which cover the episode list on a phone,
+// its VIP (app) promotion and the Google bar over its own search stay out of sight, as on the desktop
+// (webview-preload.js). Nothing else on the site changes.
+(() => {
+  if (window.__sahraStardima || window.top !== window || !/(^|\.)stardima\.com$/i.test(location.hostname)) return;
+  window.__sahraStardima = true;
+  const NAG = 'a[href*="t.me/"], a[href*="telegram.me"], a[href*="stardima.app"], a[href*="play.google.com"], a[href*="apps.apple.com"], a[href*="/membership"]';
+  const hide = () => {
+    if (!document.getElementById('sahra-stardima')) {
+      const st = document.createElement('style');
+      st.id = 'sahra-stardima';
+      st.textContent = '.gsc-control-cse, .gsc-control-wrapper-cse, [id^="___gcse"], a[href*="/membership"] { display: none !important; }';
+      (document.head || document.documentElement).append(st);
+    }
+    for (const a of document.querySelectorAll(NAG)) {
+      let box = null;
+      for (let p = a, i = 0; p && p !== document.body && i < 6; p = p.parentElement, i++) {
+        const cs = getComputedStyle(p);
+        if (cs.position === 'fixed' || cs.position === 'sticky') { box = p; break; }
+      }
+      const b = box && box.getBoundingClientRect();
+      const target = box && b.width < innerWidth * 0.9 && b.height < innerHeight * 0.5 && !box.querySelector('video, iframe') ? box : a;
+      target.style.setProperty('display', 'none', 'important');
+    }
+  };
+  const start = () => {
+    hide();
+    let pending = 0;
+    new MutationObserver(() => { if (!pending) pending = setTimeout(() => { pending = 0; hide(); }, 300); }).observe(document.documentElement, { childList: true, subtree: true });
+  };
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start, { once: true }) : start();
+})();

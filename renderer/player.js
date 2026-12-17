@@ -324,6 +324,7 @@ class WebAdapter {
         }
       }
       if (e.channel === 'wt-tracks') { this.tracks = d; this.controls?.render(); }
+      if (e.channel === 'wt-eps') { this.eps = d && Array.isArray(d.list) && d.list.length ? d : null; this.paintEps(); return; }
       if (e.channel === 'wt-yt' || e.channel === 'wt-swipe') { this.onYt?.(e.channel, d); return; }
       // YouTube's player: each change goes to the log; a video that stopped by itself starts again where it was.
       if (e.channel === 'wt-ylog') { window.sahra?.diag?.('yt', d.mode, d.time, d.err || '', d.ad ? 'ad' : '', d.shown || ''); return; }
@@ -346,7 +347,16 @@ class WebAdapter {
     });
     // The site's own fullscreen (its player's button): the video takes the whole screen, without Sahra's bar.
     const siteFull = (on) => { $('#s-player').classList.toggle('site-full', on); $('#app').classList.toggle('site-full', on); };
-    w.addEventListener('enter-html-full-screen', () => siteFull(true));
+    // A ready site with cinema mode: its player's own full-screen button opens Sahra's cinema mode instead
+    // (the video alone, with Sahra's controls), once a whole episode plays. Before that, the site's own.
+    w.addEventListener('enter-html-full-screen', () => {
+      if (this.cinemaSite && this.cleanReady) {
+        w.executeJavaScript('document.fullscreenElement && document.exitFullscreen().catch(() => {})').catch(() => {});
+        this.setCleanWanted(true);
+        return;
+      }
+      siteFull(true);
+    });
     w.addEventListener('leave-html-full-screen', () => siteFull(false));
     this.siteFull = siteFull;
     // Page history, for the "previous page" button: Electron's webview knows it; the Android view does not
@@ -366,6 +376,16 @@ class WebAdapter {
     };
     w.addEventListener('did-navigate', nav);
     w.addEventListener('did-navigate', () => { this.vf = null; }); // a new page: find its video again
+    // A ready site's next page (another episode, its list of servers): its video is not there yet, so cinema
+    // steps aside until the new one plays, and then comes back by itself if it was on.
+    w.addEventListener('did-navigate', () => {
+      if (!this.cinemaSite) return;
+      this.attached = false;
+      this.eps = null;
+      this.last = { ...this.last, duration: NaN, time: 0, paused: true };
+      this.updateClean(false);
+    });
+    w.addEventListener('dom-ready', () => { if (this.controls && this.cinemaSite) this.toPage('wt-cinema', true); });
     w.addEventListener('did-navigate-in-page', (e) => e.isMainFrame && nav(e));
   }
 
@@ -566,6 +586,7 @@ class WebAdapter {
 
   /** What the person chose for this platform: Netflix starts in clean view (its menus are fully known). */
   get cleanWanted() {
+    if (this.cinemaSite) return !!this.cinema; // cinema mode: only while asked for, never remembered
     const pref = settings.get().cleanView || {};
     const p = Player.source?.platform;
     return p in pref ? !!pref[p] : p === 'netflix';
@@ -573,6 +594,7 @@ class WebAdapter {
   setCleanWanted(on) {
     const p = Player.source?.platform;
     if (!p) return;
+    if (this.cinemaSite) { this.cinema = !!on; return this.updateClean(this.last.prompt); }
     settings.set({ cleanView: { ...(settings.get().cleanView || {}), [p]: !!on } });
     this.updateClean(this.last.prompt);
   }
@@ -590,12 +612,14 @@ class WebAdapter {
 
   applyClean(on) {
     const screen = $('#s-player');
+    const cinema = this.cinemaSite;
     if (on) {
       const mark = (list, id) => list?.forEach((x) => { x.on = x.id === id; });
       this.controls = new VideoControls($('#stage'), this.page, {
         noPip: true,
         siteName: Player.source?.site || '',
-        siteMenu: () => this.setCleanWanted(false),
+        // Cinema mode is Sahra's full screen: the full-screen button, Escape and a double click leave it.
+        ...(cinema ? { full: true, onFull: (full) => { if (!full) this.setCleanWanted(false); } } : { siteMenu: () => this.setCleanWanted(false) }),
         tracks: {
           subs: () => this.tracks?.subs || [],
           audio: () => (this.tracks?.audio?.length > 1 ? this.tracks.audio : []),
@@ -608,9 +632,54 @@ class WebAdapter {
     } else {
       this.controls?.destroy();
       this.controls = null;
+      this.epBtns = null;
     }
     screen.classList.toggle('clean', on);
+    screen.classList.toggle('cinema', on && !!cinema);
     this.toPage('wt-clean', on);
+    if (cinema) { this.toPage('wt-cinema', on); this.paintEps(); }
+  }
+
+  /** A ready site that has a cinema mode (Stardima): the episode or film, alone on the screen. */
+  get cinemaSite() { return !!(typeof readySite === 'function' && readySite(Player.source?.platform)?.cinema); }
+
+  /** Cinema mode on a ready site: "Next episode" and the list of episodes, from the episode page's own links. */
+  paintEps() {
+    const c = this.controls;
+    if (!c || !this.cinemaSite) return;
+    for (const b of this.epBtns || []) b.remove();
+    c.ui.querySelector('.vp-eps')?.remove();
+    this.epBtns = [];
+    const e = this.eps;
+    if (!e) return;
+    const go = (x) => { if (x?.href) { this.setCleanWanted(true); this.view.loadURL(x.href); } };
+    const list = c.addButton('list', t('ep.list'), () => this.toggleEps());
+    this.epBtns.push(list);
+    const nx = e.list[e.cur + 1];
+    if (e.cur >= 0 && nx) this.epBtns.push(c.addButton('next', `${t('ep.next')} · ${nx.label || t('ep.episode', { n: nx.n || e.cur + 2 })}`, () => go(nx), { before: list }));
+    this.goEp = go;
+  }
+
+  toggleEps() {
+    const c = this.controls, e = this.eps;
+    if (!c || !e) return;
+    const old = c.ui.querySelector('.vp-eps');
+    if (old) return old.remove();
+    const items = e.list.map((x, i) => {
+      const on = i === e.cur;
+      return el('button', { class: 'vp-ep' + (on ? ' on' : ''), type: 'button', 'aria-current': on ? 'true' : 'false', onclick: (ev) => { ev.stopPropagation(); if (!on) this.goEp(x); } },
+        el('span', { class: 'vp-ep-n num' }, String(x.n || i + 1)),
+        el('span', { class: 'vp-ep-t' }, x.label || t('ep.episode', { n: x.n || i + 1 })),
+        on ? el('span', { class: 'vp-ep-now' }, t('ep.now')) : null);
+    });
+    const listEl = el('div', { class: 'vp-eps-list' }, ...items);
+    const panel = el('div', { class: 'vp-eps', role: 'dialog', 'aria-label': t('ep.list') },
+      el('div', { class: 'vp-eps-head' }, el('b', {}, e.title || Player.source?.title || ''), el('span', { class: 'muted' }, t('ep.count', { n: e.list.length })),
+        el('button', { class: 'vp-btn', type: 'button', 'aria-label': t('common.close'), title: t('common.close'), onclick: (ev) => { ev.stopPropagation(); panel.remove(); } }, icon('i-x'))),
+      listEl);
+    panel.addEventListener('click', (ev) => ev.stopPropagation());
+    c.ui.append(panel);
+    listEl.querySelector('.on')?.scrollIntoView({ block: 'center' });
   }
 
   get isNetflix() { return /netflix\.com$/i.test(hostOf(this.view.getURL?.() || '')); }
@@ -663,7 +732,7 @@ class WebAdapter {
   destroy() {
     clearTimeout(this.watchdog); this.siteFull?.(false);
     if (this.controls) { this.controls.destroy(); this.controls = null; }
-    $('#s-player').classList.remove('clean');
+    $('#s-player').classList.remove('clean', 'cinema');
     App.showClean?.(false, false);
     for (const x of this.tabs || []) x.view.remove();
     this.tabs = [];

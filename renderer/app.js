@@ -16,8 +16,8 @@ const PLATFORMS = [
 ];
 const siteOf = (h) => String(h || '').toLowerCase().split('.').slice(-2).join('.');
 const PLATFORM_SITES = { 'amazon.com': 'prime', 'shahid.net': 'shahid' };
-/** The streaming platform a web address belongs to (its own site, or a sign-in site it uses), if any. */
-const platformOf = (url) => { const s = siteOf(hostOf(url)); return PLATFORMS.find((p) => siteOf(hostOf(p.url)) === s || PLATFORM_SITES[s] === p.id) || null; };
+/** The streaming platform (or ready site) a web address belongs to (its own site, or a sign-in site it uses), if any. */
+const platformOf = (url) => { const s = siteOf(hostOf(url)); return [...PLATFORMS, ...READY_SITES].find((p) => siteOf(hostOf(p.url)) === s || PLATFORM_SITES[s] === p.id) || null; };
 const platformIcon = (p) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostOf(p.url))}&sz=128`;
 const TITLES = { streaming:'screen.streaming', music: 'screen.music',link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
 
@@ -380,8 +380,9 @@ const App = {
     if (name === 'playlists') this.renderAccounts();
     if (name === 'settings') this.renderSettings();
     if (name === 'link') this.pullSavedLinks();
+    // Until Ready sites has been seen once, Any link opens on it (it is new); then on the link box.
     // Phones: no automatic keyboard over half the screen; the Paste button and the box are a tap away.
-    if (name === 'link' && !document.documentElement.classList.contains('touch')) setTimeout(() => $('#linkInput').focus(), 80);
+    if (name === 'link') this.linkTab(settings.get().readySeen ? 'link' : 'ready');
     if (name === 'together' && Room.inRoom) this.toggleDrawer(true);
   },
 
@@ -530,6 +531,7 @@ const App = {
     this.renderTogetherBar();
     this.renderCorner();
     this.renderSideRecent();
+    this.markReadyNew();
     // Fetch the streaming platforms' icons while the start screen is idle, so that tab opens complete.
     if (!this.iconsWarm) {
       this.iconsWarm = true;
@@ -2069,7 +2071,10 @@ const App = {
       ? { kind: 'media', url, title: decodeURIComponent(url.split('/').pop().split('?')[0]) || url, live: /\.m3u8/i.test(url) ? undefined : false }
       : { kind: 'web', url, title: name || hostOf(url).replace(/^www\./, '') };
     const pf = source.kind === 'web' && platformOf(url);
-    if (pf) { source.platform = pf.id; source.site = pf.name; if (!name) source.title = pf.name; }
+    if (pf) {
+      const site = pf.nameAr && settings.get().lang === 'ar' ? pf.nameAr : pf.name;
+      source.platform = pf.id; source.site = site; if (!name) source.title = site;
+    }
     // Phones: some platforms only play in their own app (Android decides; see window.sahra.platformApp).
     if (pf && window.sahra.platformApp) {
       window.sahra.platformApp(pf.id, url).then((opened) => {
@@ -2081,7 +2086,51 @@ const App = {
     this.startPlayback(source.kind, source, { url, live: source.live, ...resume });
   },
 
+  // ---------- "Any link": a link of your own, or a ready site ----------
+  /** Show one of the link screen's two tabs. The first visit to Ready sites takes the "New" marks away. */
+  linkTab(which) {
+    const ready = which === 'ready';
+    for (const b of $$('#linkTabs .tab')) { const on = b.dataset.linkTab === which; b.classList.toggle('active', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); }
+    $('#readyPane').classList.toggle('hidden', !ready);
+    $('#linkPane').classList.toggle('hidden', ready);
+    if (ready) {
+      this.renderReady();
+      if (!settings.get().readySeen) settings.set({ readySeen: true });
+    } else if (!document.documentElement.classList.contains('touch')) setTimeout(() => $('#linkInput').focus(), 80);
+    this.markReadyNew();
+  },
+
+  /** "New" on the Ready sites tab and on the Any link card, until Ready sites has been opened once. */
+  markReadyNew() {
+    const fresh = !settings.get().readySeen;
+    $('#readyNew')?.classList.toggle('hidden', !fresh);
+    $('#linkCardNew')?.classList.toggle('hidden', !fresh);
+  },
+
+  renderReady() {
+    const key = settings.get().lang;
+    if (this.readyKey === key) return;
+    this.readyKey = key;
+    const ar = key === 'ar';
+    $('#readyGrid').replaceChildren(...READY_SITES.map((p, i) => {
+      const name = ar && p.nameAr ? p.nameAr : p.name;
+      const mark = el('span', { class: 'st-mark' }, el('span', { class: 'st-initial', 'aria-hidden': 'true' }, name.slice(0, 1)));
+      const img = el('img', { src: platformIcon(p), alt: '', decoding: 'async', draggable: 'false', onerror: () => img.remove() });
+      img.addEventListener('load', () => mark.classList.add('has-icon'), { once: true });
+      mark.append(img);
+      if (img.complete && img.naturalWidth) mark.classList.add('has-icon');
+      const tile = el('button', { class: 'stream-tile ready-tile', type: 'button', 'data-site': p.id, title: name, onclick: () => this.openLink(p.url) },
+        el('span', { class: 'st-art' }, mark,
+          el('span', { class: 'st-badge' }, t('stream.arabic')),
+          el('span', { class: 'st-open', 'aria-hidden': 'true' }, icon('i-play'), t('rs.open'))),
+        el('span', { class: 'st-text' }, el('b', {}, name), el('small', {}, t(p.sub))));
+      return el('div', { class: 'stream-item', role: 'listitem', style: `--b1:${p.b1};--b2:${p.b2};--i:${i}` }, tile);
+    }));
+  },
+
   bindLink() {
+    for (const b of $$('#linkTabs .tab')) b.addEventListener('click', () => this.linkTab(b.dataset.linkTab));
+    this.markReadyNew();
     $('#linkForm').addEventListener('submit', (e) => { e.preventDefault(); this.openLink($('#linkInput').value); $('#linkInput').value = ''; });
     $('#linkPaste').addEventListener('click', async () => {
       try { const txt = (await navigator.clipboard.readText()).trim(); if (txt) { $('#linkInput').value = txt; this.openLink(txt); $('#linkInput').value = ''; } else toast(t('link.clipEmpty')); }
@@ -2154,10 +2203,12 @@ const App = {
     if (!btn) return;
     btn.classList.toggle('hidden', !ready);
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    const label = on ? t('clean.off', { name: Player.source?.site || '' }) : t('clean.on');
+    // A ready site with cinema mode: the switch is its full screen.
+    const cinema = !!Player.adapter?.cinemaSite;
+    const label = cinema ? t(on ? 'rs.cinemaOff' : 'rs.cinema') : on ? t('clean.off', { name: Player.source?.site || '' }) : t('clean.on');
     const span = btn.querySelector('span');
     if (span.textContent !== label) span.textContent = label;
-    btn.title = on ? '' : t('clean.title');
+    btn.title = on ? '' : t(cinema ? 'rs.cinemaTitle' : 'clean.title');
     btn.classList.toggle('btn-primary', !on);
     btn.classList.toggle('btn-glass', on);
   },
