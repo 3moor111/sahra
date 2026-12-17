@@ -522,7 +522,7 @@ const YTWatch = {
         el('div', { class: 'ytw-cm-top' }, el('b', { class: x.creator ? 'creator' : '', dir: 'auto' }, x.author), x.verified ? icon('i-check', 'ic ytw-v') : null, el('small', { class: 'muted' }, x.when), x.pinned ? el('small', { class: 'muted ytw-pin' }, t('ytw.pinned')) : null),
         txt, readMore,
         el('div', { class: 'ytw-cm-meta muted' }, icon('i-like', 'ic sm'), el('span', { class: 'num' }, x.likes || ''), x.hearted ? el('span', { class: 'ytw-heart', title: t('ytw.hearted') }, icon('i-heart-fill', 'ic sm')) : null),
-        !reply && x.repliesToken && x.replies ? el('button', { class: 'ytw-rep-btn', type: 'button', onclick: () => this.drawerReplies(x) }, el('span', {}, t('ytw.replies', { n: x.replies })), icon('i-chevron-down', 'ic sm')) : null));
+        !reply && x.repliesToken && x.replies ? el('button', { class: 'ytw-rep-btn', type: 'button', onclick: (e) => this.drawerReplies(x, e.currentTarget) }, el('span', {}, t('ytw.replies', { n: x.replies })), icon('i-chevron-down', 'ic sm')) : null));
   },
   /** Remember the comments list as it stands, to show it again after replies or when the drawer reopens. */
   keepView() {

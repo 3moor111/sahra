@@ -1315,7 +1315,8 @@ class MusicAdapter {
     this.tabs = el('div', { class: 'seg' },
       el('button', { class: 'tab active', type: 'button', 'data-t': 'lyrics', onclick: () => this.showTab('lyrics') }, 'Lyrics'),
       el('button', { class: 'tab', type: 'button', 'data-t': 'next', onclick: () => this.showTab('next') }, t('ml.upNext')),
-      el('button', { class: 'tab', type: 'button', 'data-t': 'queue', onclick: () => this.showTab('queue') }, t('ml.queueTab'), this.qCount = el('i', { class: 'np-qcount hidden' })));
+      el('button', { class: 'tab', type: 'button', 'data-t': 'queue', onclick: () => this.showTab('queue') }, t('ml.queueTab'), this.qCount = el('i', { class: 'np-qcount hidden' })),
+      el('button', { class: 'tab', type: 'button', 'data-t': 'comments', onclick: () => this.showTab('comments') }, t('ytw.comments')));
     // Phones and narrow windows: the lyrics and queue under the song fold away and open when you want them
     // (closed at first; your choice stays from song to song). Wide screens keep the panel beside the song.
     this.foldBtn = el('button', { class: 'np-fold', type: 'button', onclick: () => this.setPanelOpen(!this.root.classList.contains('panel-open')) }, icon('i-chevron-down'));
@@ -1508,6 +1509,7 @@ class MusicAdapter {
     this.loadLyricOffset();
     this.loadLyrics();
     this.renderQueue();
+    this.renderComments();
     Room.setSource(this.src); // the room follows the new song, as after Music.start()
     this.update({});
   }
@@ -1716,11 +1718,112 @@ class MusicAdapter {
     if (this.narrow() && !this.root.classList.contains('panel-open')) this.setPanelOpen(true);
     this.tab = t;
     $$('.tab', this.tabs).forEach((b) => b.classList.toggle('active', b.dataset.t === t));
+    if (t === 'comments') return this.renderComments();
     t === 'lyrics' ? this.renderLyrics() : this.renderQueue();
   }
 
+  /** YouTube Music's comments for what is playing. A song and its official music video each have their own,
+   *  as in YouTube Music: a Song / Video switch when both exist, starting on the one playing. */
+  async renderComments() {
+    if (this.tab !== 'comments') return;
+    const song = this.src;
+    const id = song.videoId;
+    const here = () => this.root.isConnected && this.tab === 'comments' && this.src.videoId === id;
+    const head = el('div', { class: 'np-cm-head' });
+    const list = el('div', { class: 'np-cm-list' }, App.spinner());
+    this.panel.replaceChildren(el('div', { class: 'np-cm' }, head, list));
+    this.panel.scrollTop = 0;
+    if (!id || !window.sahra?.ytWeb || typeof YTWatch === 'undefined') return list.replaceChildren(el('p', { class: 'np-note' }, t('yt.loadError')));
+    const pair = await YTM.pair(song);
+    if (!here()) return;
+    const sides = [{ videoId: id, type: pair.type || 'song' }];
+    if (pair.other) sides.push(pair.other);
+    sides.sort((a, b) => (a.type === 'song' ? 0 : 1) - (b.type === 'song' ? 0 : 1));
+    this.cmSide = this.cmSide?.of === id ? this.cmSide : { of: id, videoId: id, sort: 0 };
+    // Comments come as YouTube's own page shows them; times in them (1:20) move the song there.
+    const view = Object.create(YTWatch);
+    view.seek = (sec) => { if (sec >= 0 && this.cmSide.videoId === id) this.seekTo(sec); };
+    view.drawerReplies = (x, btn) => this.cmReplies(view, x, btn);
+    const load = async () => {
+      const side = this.cmSide;
+      const sortRow = el('div', { class: 'np-cm-sort' });
+      head.replaceChildren(
+        sides.length > 1 ? el('div', { class: 'np-cm-sides seg' }, sides.map((x) => el('button', { class: 'tab' + (x.videoId === side.videoId ? ' active' : ''), type: 'button',
+          onclick: () => { if (x.videoId === this.cmSide.videoId) return; this.cmSide = { of: id, videoId: x.videoId, sort: 0 }; load(); } }, t(x.type === 'song' ? 'ml.cmSong' : 'ml.cmVideo')))) : null,
+        sortRow);
+      list.replaceChildren(App.spinner());
+      const j = await YouTube.webCached('next:' + side.videoId, 30 * 60000, 'next', { videoId: side.videoId }).catch(() => null);
+      if (!here() || this.cmSide !== side) return;
+      const d = j ? YTParse.watch(j) : null;
+      if (!d) return list.replaceChildren(el('p', { class: 'np-note' }, t('yt.loadError')));
+      if (!d.commentsToken) return list.replaceChildren(el('p', { class: 'np-note' }, t('ytw.commentsOff')));
+      const first = await YTWatch.fetchComments(d.commentsToken);
+      if (!here() || this.cmSide !== side) return;
+      const count = YTWatch.countOnly(first?.count || d.commentsCount || '');
+      const show = (c) => {
+        if (!c) return list.replaceChildren(el('p', { class: 'np-note' }, t('yt.loadError')));
+        if (!c.items.length) return list.replaceChildren(el('p', { class: 'np-note' }, t('ytw.noComments')));
+        list.replaceChildren(...c.items.map((x) => view.comment(x)));
+        this.cmMore(list, c.more, () => here() && this.cmSide === side, (x) => view.comment(x));
+      };
+      sortRow.replaceChildren(count ? el('span', { class: 'muted num' }, count) : el('span'),
+        ...(first?.sort?.length > 1 ? first.sort.map((s, i) => el('button', { class: 'ytw-chip' + (side.sort === i ? ' on' : ''), type: 'button', onclick: async () => {
+          if (side.sort === i) return;
+          side.sort = i;
+          sortRow.querySelectorAll('.ytw-chip').forEach((b, k) => b.classList.toggle('on', k === i));
+          list.replaceChildren(App.spinner());
+          const c = await YTWatch.fetchComments(s.token);
+          if (here() && this.cmSide === side && side.sort === i) show(c);
+        } }, i === 0 ? t('ytw.top') : t('ytw.newest'))) : []));
+      show(first);
+    };
+    load();
+  }
+
+  /** Loads the next comments when the end of the list scrolls into view. */
+  cmMore(list, token, still, draw) {
+    if (!token) return;
+    const mark = el('div', { class: 'ytw-dr-end' });
+    list.append(mark);
+    const io = new IntersectionObserver(async (es) => {
+      if (!es.some((x) => x.isIntersecting)) return;
+      io.disconnect();
+      mark.replaceChildren(App.spinner());
+      const r = await YTWatch.fetchComments(token);
+      mark.remove();
+      if (!still()) return;
+      if (r?.items?.length) list.append(...r.items.map(draw));
+      this.cmMore(list, r?.more || '', still, draw);
+    }, { root: this.panel, rootMargin: '400px' });
+    io.observe(mark);
+  }
+
+  /** A comment's replies, opened under it. */
+  async cmReplies(view, x, btn) {
+    const node = btn?.closest('.ytw-cm');
+    if (!node) return;
+    const body = node.querySelector('.ytw-cm-body');
+    const open = body.querySelector('.np-cm-replies');
+    if (open) { open.remove(); btn.classList.remove('open'); return; }
+    btn.classList.add('open');
+    const box = el('div', { class: 'np-cm-replies' }, App.spinner());
+    body.append(box);
+    const r = await YTWatch.fetchComments(x.repliesToken);
+    box.replaceChildren(...(r?.items?.length ? r.items.map((y) => view.comment(y, true)) : [el('p', { class: 'np-note' }, t('yt.loadError'))]));
+    let tok = r?.more || '';
+    const more = () => tok ? el('button', { class: 'ytw-rep-btn', type: 'button', onclick: async (e) => {
+      e.currentTarget.replaceWith(App.spinner());
+      const n = await YTWatch.fetchComments(tok);
+      box.querySelector('.spinner')?.remove();
+      tok = n?.more || '';
+      if (n?.items?.length) box.append(...n.items.map((y) => view.comment(y, true)));
+      const m = more(); if (m) box.append(m);
+    } }, el('span', {}, t('ytw.moreReplies'))) : null;
+    const m = more(); if (m) box.append(m);
+  }
+
   async loadLyrics() {
-    this.panel.replaceChildren(el('p', { class: 'np-note' }, 'Looking for lyrics…'));
+    if (this.tab === 'lyrics') this.panel.replaceChildren(el('p', { class: 'np-note' }, 'Looking for lyrics…'));
     const ly = await YTM.lyrics(this.src);
     if (!this.root.isConnected) return;
     this.lyrics = ly;
