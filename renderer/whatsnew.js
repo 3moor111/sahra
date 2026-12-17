@@ -10,6 +10,11 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.1.4': {
+      items: [
+        { a: 'signed', ar: ['ادخل على التلفزيون بكود QR', 'التلفزيون بيعرض كود، امسحه من موبايلك (الإعدادات ← حسابك ← دخّل تلفزيون بكود QR) والتلفزيون يدخل على حسابك على طول.'], en: ['Sign in on the TV with a QR code', 'The TV shows a code. Scan it on your phone (Settings > Your account > Sign in a TV with a QR code) and the TV signs in to your account.'] },
+      ],
+    },
     '1.1.3': {
       items: [
         { a: 'account', ar: ['نفس الحاجة على كل أجهزتك', 'المفضلة واللايكات والبلايليستات وآخر اللي سمعته وقايمتي في IPTV بقوا زي بعض على كل جهاز فاتح حسابك.'], en: ['The same on all your devices', 'Favourites, likes, playlists, songs played lately and your IPTV list now match on every device signed in to your account.'] },
