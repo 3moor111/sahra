@@ -60,7 +60,7 @@ async function tap(fnBody, what) {
   if (!r) { log('NOT FOUND', what); return null; }
   await wait(400);
   await click(r.x, r.y, `${what} «${r.text}»`);
-  return r.text;
+  return r.text || true;
 }
 async function until(code, ms, what) {
   const end = Date.now() + ms;
@@ -190,6 +190,7 @@ async function run() {
   await js(`App.back()`);
   await wait(2500);
   log('after back', await js('App.screen'));
+  if (await js(`App.screen !== 'stardima'`)) { await js(`App.go('stardima')`); await wait(1500); }
 
   // A series: its page with seasons and episodes, then an episode.
   await tap(`() => document.querySelector('#sdTabs [data-sd="series"]')`, 'Series tab');

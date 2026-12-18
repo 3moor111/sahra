@@ -149,11 +149,13 @@ const Stardima = {
       strip);
   },
   card(item, i) {
-    const img = (item.poster || '').replace(/"/g, '%22');
     const fact = item.facts?.find((f) => /مدبلج|مترجم/.test(f)) || item.year || '';
+    // Some of the site's posters are missing on its server: then its wide picture, then the name.
+    const pics = [item.poster, item.backdrop].filter(Boolean);
+    const img = pics.length ? el('img', { class: 'sd-pic', src: pics[0], alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { pics.shift(); if (pics.length) e.target.src = pics[0]; else e.target.replaceWith(el('span', { class: 'sd-noimg' }, item.title)); } }) : el('span', { class: 'sd-noimg' }, item.title);
     return el('button', { class: 'poster-card sd-card' + (item.members ? ' sd-members' : ''), type: 'button', title: item.title, style: `--i:${i}`, onclick: () => this.openTitle(item) },
-      el('div', { class: 'poster-img', style: img ? `background-image:url("${img}")` : '' },
-        img ? null : item.title,
+      el('div', { class: 'poster-img' },
+        img,
         item.members ? el('span', { class: 'badge badge-gold poster-rating', title: t('sd.membersT') }, icon('i-star'), t('sd.members')) : null,
         el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
       el('span', { class: 'poster-name' }, item.title),
@@ -340,11 +342,13 @@ const Stardima = {
     this.playing = run;
     return this.tryServers(run, 0, at);
   },
-  async tryServers(run, from, at) {
+  /** expect: the video playing when a server change was asked (onDead, the Server button). If the viewer has
+   *  left it meanwhile, no other server starts. */
+  async tryServers(run, from, at, expect) {
     for (let i = from; i < run.servers.length; i++) {
       if (this.playing !== run) return;
-      const m = await this.resolve(run.hash, run.servers[i]).catch((e) => { console.warn('Stardima server', run.servers[i].name, e); return null; });
-      if (this.playing !== run) return;
+      const m = await this.resolve(run.hash, run.servers[i]).catch((e) => { console.warn('Stardima server', run.servers[i].name, e.message || e); return null; });
+      if (this.playing !== run || (expect && Player.source !== expect)) return;
       if (!m) continue;
       run.i = i;
       return this.start(run, m, at);
@@ -376,7 +380,7 @@ const Stardima = {
       if (this.playing !== run || Player.source !== source) return;
       if (run.i + 1 < run.servers.length) {
         toast(t('sd.nextServer'), 4000);
-        this.tryServers(run, run.i + 1, pos).catch((e) => this.failed(e));
+        this.tryServers(run, run.i + 1, pos, source).catch((e) => this.failed(e));
       } else toast(t('sd.allFailed'), 7000);
     };
     App.startPlayback('media', source, { url: m.url, hls: m.kind === 'hls', onDead }, at > 5 ? at : 0);
@@ -393,7 +397,7 @@ const Stardima = {
         const at = Player.adapter?.video?.currentTime || 0;
         const next = (run.i + 1) % run.servers.length;
         toast(t('sd.switching', { name: run.servers[next].name }), 3000);
-        this.tryServers(run, next, at).catch(() => this.tryServers(run, 0, at).catch((e) => this.failed(e)));
+        this.tryServers(run, next, at, source).catch(() => this.tryServers(run, 0, at, source).catch((e) => this.failed(e)));
       });
     }
     const nav = run.nav;

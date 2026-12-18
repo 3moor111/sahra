@@ -1016,7 +1016,7 @@ const STARDIMA_HOSTS = /(^|\.)(stardima\.com|hyperwatching\.com|uqload\.[a-z]{2,
 appHandle('stardima:get', async (_e, { url, json, referer } = {}) => {
   let u;
   try { u = new URL(url); } catch { throw new Error('bad address'); }
-  if (u.protocol !== 'https:' || !STARDIMA_HOSTS.test(u.hostname)) throw new Error('not a Stardima address');
+  if (u.protocol !== 'https:' || !STARDIMA_HOSTS.test(u.hostname)) throw new Error('not a Stardima address: ' + u.hostname);
   const headers = { 'Accept-Language': 'ar,en;q=0.8', Accept: json ? 'application/json, text/plain, */*' : 'text/html,application/xhtml+xml,*/*;q=0.8' };
   if (json) headers['X-Requested-With'] = 'XMLHttpRequest';
   if (referer && /^https:\/\//.test(referer)) headers.Referer = referer;

@@ -2846,3 +2846,6 @@ html.touch .home-slide-arrow { display: none; }
   .sd-eps { grid-template-columns: 1fr; }
   .sd-title .hero-poster { display: none; }
 }
+.sd-card .sd-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sd-card .sd-noimg { padding: 12px; text-align: center; font-size: 13px; color: var(--muted); }
+.sd-card .poster-rating, .sd-card .poster-play { z-index: 1; }
