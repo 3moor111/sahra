@@ -46,6 +46,8 @@ const WEB_PARTITION = 'persist:web'; // YouTube / Netflix / websites keep their 
 const ACCOUNTS_FILE = () => path.join(app.getPath('userData'), 'accounts.json');
 let win;
 const PopupPolicy = require('./popup-policy.js');
+// The live check of ready sites (probe/live-probe.js, .github/workflows/live-check.yml); never in the installed app.
+if (process.env.SAHRA_PROBE) { try { require('./probe/live-probe.js')(); } catch (e) { console.warn('probe:', e.message); } }
 const AUTH_HOSTS = /(^|\.)(accounts\.google\.com|google\.com|youtube\.com|appleid\.apple\.com|facebook\.com|login\.microsoftonline\.com|login\.live\.com)$/;
 let pendingSourceId = null;
 

@@ -1,0 +1,42 @@
+# A live check of the ready sites inside the real Sahra window on Windows (probe/live-probe.js): Sahra
+# opens Any link > Ready sites > Stardima and clicks through it like a viewer. The log, the screens and the
+# page HTML are uploaded as the "live-check" download of the run. Nothing is built or published.
+name: Live check
+
+on:
+  push:
+    branches: ['claude/stardima-ready-site']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stardima:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run Sahra and click through Stardima
+        shell: bash
+        run: npx electron . --no-sandbox || true
+        timeout-minutes: 12
+        env:
+          SAHRA_PROBE: '1'
+          SAHRA_PROBE_SITE: stardima
+          SAHRA_PROBE_OUT: ${{ github.workspace }}/probe-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-check
+          path: probe-out
+          retention-days: 7
