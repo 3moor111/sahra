@@ -58,6 +58,26 @@ Same server order as playing (best picture first). Saved in `Videos\Sahra`:
 The Downloads tab shows progress, Stop, Play (the computer's video player), Show in folder, Delete.
 Android: not yet.
 
+## 4b. What a viewer expects on every ready site
+
+Things Omar asked for once Stardima worked; build them in from the start next time:
+- Arrows on every row and on the top carousel (`RowArrows.wire`, shown without hovering).
+- The site's own filters (language, free or members, categories, status) as chips above each list. Read
+  them from the list page's form so new categories show up by themselves; pass them as the list's query.
+- Suggestions under the search box while typing (300 ms after the last key, keyboard Up/Down/Enter/Escape),
+  one row per title even when the site lists it twice.
+- A title with nothing to play yet says so on its page ("not out yet"), never a play error.
+
+## 4c. A site's side sections (Stardima's cartoon songs)
+
+`music.stardima.com` is a separate React app. Its data is plain JSON: `/api/songs` (every song: YouTube id,
+duration, list, likes, plays, date, credits), `/api/playlists` (its lists), `/api/songs/<id>/lyrics`
+(karaoke words as LRC). The songs are YouTube videos, so Sahra lists them in its own screen (newest, most
+liked, most played, lists, sort, search as you type) and plays them in **Sahra's music player**, which
+already has the queue, shuffle, repeat, like, playlists and offline. The player's Lyrics tab gets the site's
+own synced words through a small hook on `YTM.lyrics`. Anything that needs an account on the site (like,
+comment, edit karaoke, suggest a song) is left out; Sahra's own like and playlists stand in for it.
+
 ## 5. Test it live before handing it over
 
 `.github/workflows/live-check.yml` runs Sahra on Windows with `SAHRA_PROBE=1` (`probe/live-probe.js`): real
