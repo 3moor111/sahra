@@ -112,6 +112,9 @@ async function run() {
   await wait(9000);
   await js(`setInterval(() => document.querySelector('#whatsNew')?.remove(), 400)`);
   await snap('start');
+  if (await js(`App.screen === 'auth'`)) { await tap(`() => document.querySelector('#authOffline')`, 'Continue without an account'); await wait(2500); }
+  await js(`setInterval(() => document.querySelector('#whatsNew')?.remove(), 400)`);
+  log('screen', await js('App.screen'));
 
   // Any link > Ready sites > Stardima.
   await tap(`() => document.querySelector('[data-pick="link"]')`, 'Any link card');
