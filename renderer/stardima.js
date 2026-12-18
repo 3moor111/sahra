@@ -158,7 +158,7 @@ const Stardima = {
     const fact = item.facts?.find((f) => /مدبلج|مترجم/.test(f)) || item.year || '';
     // Some of the site's posters are missing on its server: then its wide picture, then the name.
     const pics = [item.poster, item.backdrop].filter(Boolean);
-    const img = pics.length ? el('img', { class: 'sd-pic', src: pics[0], alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { pics.shift(); if (pics.length) e.target.src = pics[0]; else e.target.replaceWith(el('span', { class: 'sd-noimg' }, item.title)); } }) : el('span', { class: 'sd-noimg' }, item.title);
+    const img = pics.length ? el('img', { class: 'sd-pic', src: pics[0], alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { pics.shift(); if (pics.length) e.target.src = pics[0]; else this.posterFromPage(item, e.target); } }) : el('span', { class: 'sd-noimg' }, item.title);
     return el('button', { class: 'poster-card sd-card' + (item.members ? ' sd-members' : ''), type: 'button', title: item.title, style: `--i:${i}`, onclick: () => this.openTitle(item) },
       el('div', { class: 'poster-img' },
         img,
@@ -166,6 +166,18 @@ const Stardima = {
         el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
       el('span', { class: 'poster-name' }, item.title),
       fact ? el('small', { class: 'sd-fact' }, fact) : null);
+  },
+  /** A card whose pictures are missing on the site's server: the title's own page usually has a working one. */
+  async posterFromPage(item, img) {
+    const name = el('span', { class: 'sd-noimg' }, item.title);
+    img.replaceWith(name);
+    try {
+      const d = StardimaCore.details(await this.text(item.url), item.url);
+      const pic = d.poster || d.backdrop;
+      if (!pic || pic === item.poster || pic === item.backdrop) return;
+      const good = el('img', { class: 'sd-pic', src: pic, alt: '', decoding: 'async', onerror: () => good.replaceWith(name) });
+      good.addEventListener('load', () => name.isConnected && name.replaceWith(good), { once: true });
+    } catch {}
   },
   grid(items, more) {
     const g = el('div', { class: 'grid sd-grid' }, items.map((it, i) => this.card(it, i)));
@@ -442,6 +454,7 @@ const Stardima = {
 
   // ---------- Downloads: the same video file Sahra plays, saved in the computer's Videos\Sahra ----------
   saving: new Map(), // id -> the download's latest state
+  savePrefer: null, // a server's name to try first (the live check uses it)
   async saveMovie(info) {
     const playUrl = info.play || `${StardimaCore.BASE}/play/${info.id}`;
     toast(t('sd.saveStarting'), 4000);
@@ -459,13 +472,13 @@ const Stardima = {
       await this.saveVideo(video, { title: `${show.info.title} - ${t('ep.episode', { n: e.number })}`, image: show.info.poster, page });
     } catch (err) { this.saveFailed(err); }
   },
-  /** The servers in the order best for saving: one plain mp4 file first, then the piece lists. */
+  /** The same server order as playing (the best picture first). */
   async saveVideo(videoUrl, info) {
     const hash = StardimaCore.hashOf(videoUrl);
     if (!hash) throw new Error('no video');
     const vp = StardimaCore.videoPage(await this.text(`${StardimaCore.VIDEO_HOST}/watch/${hash}`, { referer: StardimaCore.BASE + '/' }));
     const servers = StardimaCore.orderServers(vp.servers);
-    const order = [...servers.filter((s) => /mixdrop/i.test(s.name)), ...servers.filter((s) => !/mixdrop/i.test(s.name))];
+    const order = this.savePrefer ? [...servers.filter((s) => s.name.toLowerCase() === this.savePrefer), ...servers.filter((s) => s.name.toLowerCase() !== this.savePrefer)] : servers;
     for (const s of order) {
       const m = await this.resolve(hash, s).catch(() => null);
       if (!m) continue;

@@ -1097,17 +1097,50 @@ async function sdHls(j, url, referer, out) {
   } finally { fs.closeSync(fd); }
   return { tmp, file };
 }
+// One mp4 file. Video servers slow each connection down, so a file that allows it comes in 8 MB parts,
+// four at a time, each written at its own place in the file.
 async function sdMp4(j, url, referer, out) {
-  const res = await sdFetch(url, referer, j.ctrl.signal);
   const file = out + '.mp4', tmp = file + '.part';
-  j.unit = 'bytes'; j.total = Number(res.headers.get('content-length')) || 0; j.got = 0; sdTell(j);
-  const ws = fs.createWriteStream(tmp);
+  const res = await sdFetch(url, referer, j.ctrl.signal);
+  const total = Number(res.headers.get('content-length')) || 0;
+  j.unit = 'bytes'; j.total = total; j.got = 0; sdTell(j);
   let last = 0;
+  const tick = (n) => { j.got += n; if (Date.now() - last > 700) { last = Date.now(); sdTell(j); } };
+  if (total > 16e6 && /bytes/i.test(res.headers.get('accept-ranges') || '')) {
+    try { await res.body.cancel(); } catch {}
+    const fd = fs.openSync(tmp, 'w');
+    try {
+      const SIZE = 8 * 1024 * 1024, parts = [];
+      for (let a = 0; a < total; a += SIZE) parts.push([a, Math.min(total, a + SIZE) - 1]);
+      let next = 0;
+      const worker = async () => {
+        while (next < parts.length) {
+          const [a, b] = parts[next++];
+          for (let k = 1; ; k++) {
+            let at = a;
+            try {
+              const r = await session.fromPartition(WEB_PARTITION).fetch(url, { headers: { ...(referer ? { Referer: referer } : {}), Range: `bytes=${a}-${b}` }, signal: j.ctrl.signal });
+              if (r.status !== 206) throw new Error('HTTP ' + r.status);
+              for await (const c of r.body) { const buf = Buffer.from(c); fs.writeSync(fd, buf, 0, buf.length, at); at += buf.length; tick(buf.length); }
+              if (at !== b + 1) throw new Error('short part');
+              break;
+            } catch (e) {
+              j.got -= at - a;
+              if (j.ctrl.signal.aborted || k >= 4) throw e;
+              await new Promise((r) => setTimeout(r, 1500 * k));
+            }
+          }
+        }
+      };
+      await Promise.all([worker(), worker(), worker(), worker()]);
+    } finally { fs.closeSync(fd); }
+    return { tmp, file };
+  }
+  const ws = fs.createWriteStream(tmp);
   try {
     for await (const chunk of res.body) {
       if (!ws.write(chunk)) await new Promise((r) => ws.once('drain', r));
-      j.got += chunk.length;
-      if (Date.now() - last > 700) { last = Date.now(); sdTell(j); }
+      tick(chunk.length);
     }
   } finally { await new Promise((r) => ws.end(r)); }
   return { tmp, file };

@@ -46,7 +46,7 @@ async function pics(where) {
     if (!n) break;
     await wait(500);
   }
-  const bad = await js(`[...document.querySelectorAll('#sdBody img')].filter((im) => { const r = im.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0 && (!im.complete || !im.naturalWidth); }).map((im) => (im.complete ? 'broken ' : 'loading ') + im.src).slice(0, 8)`);
+  const bad = await js(`[...document.querySelectorAll('#sdBody img')].filter((im) => { const r = im.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0 && r.left < innerWidth && r.right > 0 && (!im.complete || !im.naturalWidth); }).map((im) => (im.complete ? 'broken ' : 'loading ') + im.src).slice(0, 8)`);
   const blank = await js(`document.querySelectorAll('#sdBody .sd-noimg').length`);
   log('PICTURES', where, 'not shown:', bad, 'name-only cards:', blank);
 }
@@ -170,6 +170,8 @@ async function run() {
   const films = await until(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length`, 30000, 'films');
   log('FILMS cards', films);
   await pics('films');
+  await wait(4000);
+  log('FILMS name-only cards after a look at their pages', await js(`document.querySelectorAll('#sdBody .sd-noimg').length`));
   await snap('films');
   if (await tap(`() => document.querySelector('#sdBody .sd-more')`, 'Show more')) {
     await until(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length > ${films || 0}`, 20000, 'more films');
@@ -254,6 +256,7 @@ async function run() {
   if (filmPage) {
     await js(`Stardima.show({ view: 'title', url: ${JSON.stringify(filmPage)} })`);
     await until(`document.querySelector('#sdBody .sd-save')`, 30000, 'film download button');
+    await js(`Stardima.savePrefer = 'mixdrop'`); // the film from the one-file server, the episode from the first server
     await tap(`() => document.querySelector('#sdBody .sd-save')`, 'download the film');
     await wait(1500);
     log('TOAST', await toasts());
