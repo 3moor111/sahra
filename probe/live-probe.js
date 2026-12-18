@@ -180,6 +180,10 @@ async function run() {
     const t0 = Date.now(); try { const n = await Stardima.homeView(); return { ok: true, from: Stardima.homeFrom, nodes: n.length, rows: n[n.length - 1]?.querySelectorAll?.('.row').length, cards: n[n.length - 1]?.querySelectorAll?.('.poster-card').length, pics: n[n.length - 1]?.querySelectorAll?.('.poster-card img').length, ms: Date.now() - t0 }; } catch (e) { return { ok: false, err: e.message, ms: Date.now() - t0 }; } })()`));
 
   log('DRAWN LINKS', await js(`(() => { const d = Stardima.cache.get('r:' + StardimaCore.BASE + '/')?.res; if (!d) return 'none'; const r = StardimaCore.fromLinks(d.rows); return { why: d.why, ms: d.ms, links: d.links, rawRows: d.rows.length, rows: r.length, cards: r.reduce((a, x) => a + x.items.length, 0), withPic: r.reduce((a, x) => a + x.items.filter((i) => i.poster).length, 0), first: r[0] && (r[0].title + ' / ' + r[0].items.slice(0, 3).map((i) => i.title).join(' | ')), drawnScan: StardimaCore.scan(d.html) }; })()`));
+  for (const [name, url, json] of [['home.html', '/', false], ['aflam-json.txt', '/aflam', true], ['aflam-page.html', '/aflam', false], ['mosalsalat-json.txt', '/mosalsalat', true], ['newrelases-json.txt', '/newrelases', true]]) {
+    const r = await js(`window.sahra.stardimaGet(StardimaCore.BASE + ${JSON.stringify(url)}, { json: ${json} }).then((r) => ({ status: r.status, url: r.url, text: r.text })).catch((e) => ({ status: 0, text: String(e) }))`);
+    if (r) { fs.writeFileSync(path.join(OUT, name), `${r.status} ${r.url}\n` + r.text); log('SAVED', name, r.status, Math.round(String(r.text).length / 1024) + ' KB', String(r.text).slice(0, 120).replace(/\s+/g, ' ')); }
+  }
   log('PAGE SCAN', await js(`window.sahra.stardimaGet(StardimaCore.BASE + '/', {}).then((r) => r.status + ' ' + StardimaCore.scan(r.text))`));
 
   // The first row's arrow, as a viewer does with the mouse.
