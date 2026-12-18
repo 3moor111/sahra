@@ -12,6 +12,7 @@ const Stardima = {
   cache: new Map(), // address -> { at, text }
   CACHE_MS: 10 * 60 * 1000,
   playing: null, // { servers, i, hash, info } of the video playing
+  START_WAIT: 20000, // a server's video that hasn't started by then gives way to the next server
 
   ar() { return settings.get().lang === 'ar'; },
   body() { return $('#sdBody'); },
@@ -388,6 +389,13 @@ const Stardima = {
     App.startPlayback('media', source, { url: m.url, hls: m.kind === 'hls', onDead }, at > 5 ? at : 0);
     if (Player.source !== source) return;
     this.controls(run, source);
+    // A server whose video never starts (its video host not answering): after a while the next one takes over.
+    const v = Player.adapter?.video;
+    if (!v) return;
+    let moved = false, from = null;
+    const tick = () => { if (from == null) from = v.currentTime; else if (v.currentTime > from + 0.3) { moved = true; v.removeEventListener('timeupdate', tick); } };
+    v.addEventListener('timeupdate', tick);
+    setTimeout(() => { if (!moved && Player.source === source && this.playing === run) onDead(at); }, this.START_WAIT);
   },
   /** The player's own buttons for Stardima: change server, and the next episode. */
   controls(run, source) {
@@ -460,7 +468,7 @@ Object.assign(I18N.ar, {
   'sd.results': 'نتايج "{q}"', 'sd.noResults': 'مفيش نتايج. جرّب اسم تاني أو اكتبه بالإنجليزي.', 'sd.resume': 'كمّل من {t}', 'sd.fromStart': 'من الأول',
   'sd.firstEp': 'شغّل الحلقة الأولى', 'sd.continueEp': 'كمّل الحلقة {n}', 'sd.noEpisodes': 'الحلقات مش ظاهرة دلوقتي.', 'sd.lastWatched': 'آخر حلقة',
   'sd.preparing': 'بجهّز الفيديو…', 'sd.playFail': 'الفيديو مفتحش. جرّب تاني بعد شوية.', 'sd.allFailed': 'ولا سيرفر من سيرفرات الفيديو اشتغل دلوقتي. جرّب تاني بعد شوية.',
-  'sd.nextServer': 'السيرفر وقف، بجرّب اللي بعده…', 'sd.server': 'السيرفر', 'sd.switching': 'بغيّر لـ {name}…',
+  'sd.nextServer': 'السيرفر ده مش بيرد، بجرّب اللي بعده…', 'sd.server': 'السيرفر', 'sd.switching': 'بغيّر لـ {name}…',
   'sd.failT': 'ستارديما مش بترد دلوقتي', 'sd.failS': 'اتأكد إن النت شغال وجرّب تاني.', 'sd.retry': 'جرّب تاني',
   'sd.notHereT': 'ستارديما مش جاهزة على الجهاز ده لسه', 'sd.notHereS': 'حدّث سهرة لآخر نسخة.',
 });
@@ -471,7 +479,7 @@ Object.assign(I18N.en, {
   'sd.results': 'Results for "{q}"', 'sd.noResults': 'Nothing found. Try another name, or in English.', 'sd.resume': 'Resume from {t}', 'sd.fromStart': 'From the start',
   'sd.firstEp': 'Play episode 1', 'sd.continueEp': 'Continue episode {n}', 'sd.noEpisodes': 'Episodes aren\'t showing right now.', 'sd.lastWatched': 'Last watched',
   'sd.preparing': 'Getting the video ready…', 'sd.playFail': 'The video didn\'t open. Try again in a bit.', 'sd.allFailed': 'None of the video servers is working right now. Try again in a bit.',
-  'sd.nextServer': 'The server stopped, trying the next one…', 'sd.server': 'Server', 'sd.switching': 'Switching to {name}…',
+  'sd.nextServer': 'This server isn\'t answering, trying the next one…', 'sd.server': 'Server', 'sd.switching': 'Switching to {name}…',
   'sd.failT': 'Stardima isn\'t answering right now', 'sd.failS': 'Check your connection and try again.', 'sd.retry': 'Try again',
   'sd.notHereT': 'Stardima isn\'t ready on this device yet', 'sd.notHereS': 'Update Sahra to the newest version.',
 });

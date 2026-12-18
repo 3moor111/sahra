@@ -39,6 +39,17 @@ async function snap(name) {
   try { const im = await win.webContents.capturePage(); fs.writeFileSync(path.join(OUT, `${n}-${name}.png`), im.toPNG()); fs.writeFileSync(path.join(OUT, `${n}-${name}.jpg`), im.resize({ width: 1000 }).toJPEG(60)); } catch (e) { log('snap failed', e.message); }
   log('SNAP', `${n}-${name}`);
 }
+// Waits for the pictures on screen, then notes any that are still loading or broken, with their address.
+async function pics(where) {
+  for (let i = 0; i < 20; i++) {
+    const n = await js(`[...document.querySelectorAll('#sdBody img')].filter((im) => !im.complete).length`);
+    if (!n) break;
+    await wait(500);
+  }
+  const bad = await js(`[...document.querySelectorAll('#sdBody img')].filter((im) => { const r = im.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0 && (!im.complete || !im.naturalWidth); }).map((im) => (im.complete ? 'broken ' : 'loading ') + im.src).slice(0, 8)`);
+  const blank = await js(`document.querySelectorAll('#sdBody .sd-noimg').length`);
+  log('PICTURES', where, 'not shown:', bad, 'name-only cards:', blank);
+}
 const js = (code) => win.webContents.executeJavaScript(code, true).catch((e) => { log('js failed', e.message); return null; });
 
 // A real (trusted) mouse click at x, y of the window.
@@ -135,6 +146,7 @@ async function run() {
   log('HOME', { screen: await js('App.screen'), cards: home, rows: await js(`[...document.querySelectorAll('#sdBody .row h3')].map((h) => h.firstChild?.textContent + ' (' + h.closest('.row').querySelectorAll('.poster-card').length + ')')`),
     hero: await js(`document.querySelector('.sd-hero .hero-title')?.textContent`), arrows: await js(`document.querySelectorAll('#sdBody .row-arrow').length`) });
   await wait(2500);
+  await pics('home');
   await snap('home');
 
   // The first row's arrow, as a viewer does with the mouse.
@@ -157,6 +169,7 @@ async function run() {
   await tap(`() => document.querySelector('#sdTabs [data-sd="movies"]')`, 'Films tab');
   const films = await until(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length`, 30000, 'films');
   log('FILMS cards', films);
+  await pics('films');
   await snap('films');
   if (await tap(`() => document.querySelector('#sdBody .sd-more')`, 'Show more')) {
     await until(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length > ${films || 0}`, 20000, 'more films');

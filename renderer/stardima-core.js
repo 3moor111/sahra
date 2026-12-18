@@ -274,8 +274,9 @@ const StardimaCore = (() => {
     return null;
   }
 
-  /** The servers in the order Sahra tries them: the ones whose video plays straight in Sahra's player first. */
-  const SERVER_ORDER = ['uqload', 'lulustream', 'mixdrop', 'streamhg', 'savefiles'];
+  /** The servers in the order Sahra tries them: the ones whose video played straight in Sahra's player in the
+   *  live checks first (Uqload 1080p, Mixdrop 720p); Lulustream's video host often doesn't answer. */
+  const SERVER_ORDER = ['uqload', 'mixdrop', 'lulustream', 'streamhg', 'savefiles'];
   function orderServers(servers) {
     const rank = (s) => { const i = SERVER_ORDER.indexOf(String(s.name).toLowerCase()); return i < 0 ? SERVER_ORDER.length : i; };
     return [...servers].sort((a, b) => rank(a) - rank(b));

@@ -104,7 +104,7 @@ test('the video page: its servers, best first', () => {
   const v = S.videoPage(fx('video-page.html'));
   assert.strictEqual(v.hash, '1edh4gWyVAY5');
   assert.deepStrictEqual(v.servers.map((s) => s.name), ['Lulustream', 'Uqload', 'Mixdrop', 'Savefiles', 'Streamhg']);
-  assert.deepStrictEqual(S.orderServers(v.servers).map((s) => s.name).slice(0, 3), ['Uqload', 'Lulustream', 'Mixdrop']);
+  assert.deepStrictEqual(S.orderServers(v.servers).map((s) => s.name).slice(0, 3), ['Uqload', 'Mixdrop', 'Lulustream']);
   assert.strictEqual(S.hashOf('https://v2.hyperwatching.com/watch/1edh4gWyVAY5'), '1edh4gWyVAY5');
   assert.strictEqual(S.serverUrlAddress('1edh4gWyVAY5', '2985624'), 'https://v2.hyperwatching.com/embed/1edh4gWyVAY5/server/2985624/url');
 });
