@@ -1026,7 +1026,9 @@ function sdSession() {
 const sdChallenged = (res, text) => (res.status === 403 || res.status === 503 || res.status === 429)
   && (/challenge/i.test(res.headers.get('cf-mitigated') || '') || /challenge-platform|cf-chl|Just a moment|Attention Required/i.test(text || ''));
 const sdPassing = new Map(); // origin -> promise
-function sdPass(url) {
+// content: wait for the site's real page (links to films or series), for a check that answers 200 and
+// builds the page with its own script instead of Cloudflare's usual 403.
+function sdPass(url, content) {
   const origin = new URL(url).origin;
   if (sdPassing.has(origin)) return sdPassing.get(origin);
   const p = new Promise((resolve) => {
@@ -1042,8 +1044,8 @@ function sdPass(url) {
     const timer = setInterval(async () => {
       if (w.isDestroyed()) return finish(false);
       const t = Date.now() - start;
-      const busy = await w.webContents.executeJavaScript(`/challenge-platform|cf-chl|Just a moment|Attention Required/i.test(document.documentElement.innerHTML.slice(0, 20000)) || !document.body`, true).catch(() => true);
-      if (!busy && !w.webContents.isLoading() && t > 1500) return finish(true);
+      const busy = await w.webContents.executeJavaScript(content ? `!document.querySelector('a[href*="/movie/"], a[href*="/tvshow/"], a[href*="/play/"]')` : `/challenge-platform|cf-chl|Just a moment|Attention Required/i.test(document.documentElement.innerHTML.slice(0, 20000)) || !document.body`, true).catch(() => true);
+      if (!busy && !w.webContents.isLoading() && t > 1500) { if (content) diag('stardima: page after its own script:', w.webContents.getURL()); return finish(true); }
       if (!shown && t > 12000) { shown = true; w.setTitle('ستارديما بتتأكد إنك مش روبوت'); w.show(); w.focus(); }
       if (t > 120000) finish(false);
     }, 1000);
@@ -1058,6 +1060,7 @@ async function sdGet(u, headers, signal) {
   const text = await res.text();
   return { res, text };
 }
+appHandle('stardima:pass', (_e, url) => { const u = new URL(url); if (u.protocol !== 'https:' || !STARDIMA_HOSTS.test(u.hostname)) throw new Error('not a Stardima address'); return sdPass(u.toString(), true); });
 appHandle('stardima:get', async (_e, { url, json, referer } = {}) => {
   let u;
   try { u = new URL(url); } catch { throw new Error('bad address'); }

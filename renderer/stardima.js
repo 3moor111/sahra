@@ -109,6 +109,7 @@ const Stardima = {
     const why = String(e?.message || e || '').replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
     return el('div', { class: 'empty' }, el('b', {}, t('sd.failT')), el('span', {}, t(why === 'site check' ? 'sd.checkS' : 'sd.failS')),
       why && why !== 'site check' ? el('small', { class: 'muted sd-why' }, why) : null,
+      e?.detail ? el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: (ev) => { navigator.clipboard.writeText(e.detail).then(() => { ev.target.textContent = t('sd.copied'); }).catch(() => {}); } }, t('sd.copyDetail')) : null,
       el('button', { class: 'btn btn-white btn-sm', type: 'button', onclick: () => { this.cache.clear(); this.render(); } }, t('sd.retry')));
   },
   notHere() {
@@ -117,8 +118,30 @@ const Stardima = {
 
   // ---------- Pages ----------
   async homeView() {
-    const h = StardimaCore.home(await this.text(StardimaCore.BASE + '/'));
-    if (!h.rows.length && !h.hero.length) throw new Error('empty home');
+    let res = await this.get(StardimaCore.BASE + '/');
+    let h = StardimaCore.home(res.text);
+    if (!h.rows.length && !h.hero.length && window.sahra.stardimaPass) {
+      // A page that builds itself with its own script (a site check): run it once in a hidden window, then ask again.
+      this.cache.delete('h:' + StardimaCore.BASE + '/');
+      if (await window.sahra.stardimaPass(StardimaCore.BASE + '/').catch(() => false)) {
+        res = await this.get(StardimaCore.BASE + '/', { fresh: true });
+        h = StardimaCore.home(res.text);
+      }
+    }
+    if (!h.rows.length && !h.hero.length) {
+      // The home page came back in a shape Sahra doesn't know: the rows come from the site's lists instead.
+      this.cache.delete('h:' + StardimaCore.BASE + '/');
+      const which = ['series', 'movies', 'new'];
+      const lists = await Promise.all(which.map((w) => this.get(StardimaCore.listAddress(w, 1), { json: true }).then((r) => StardimaCore.list(r.text)).catch(() => null)));
+      which.forEach((w, i) => { if (lists[i]?.items.length) h.rows.push({ title: t('sd.tab.' + w), items: lists[i].items }); });
+      if (!h.rows.length) {
+        const title = (String(res.text).match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
+        let where = ''; try { const u = new URL(res.url); where = u.hostname + u.pathname; } catch {}
+        const e = new Error(`empty home · HTTP ${res.status} · ${where} · ${StardimaCore.text(title).slice(0, 60)} · ${Math.round(String(res.text).length / 1024)} KB`);
+        e.detail = `${res.status} ${res.url}\n` + String(res.text).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, '').replace(/\s+/g, ' ').slice(0, 3000);
+        throw e;
+      }
+    }
     const out = [];
     if (h.hero.length) out.push(this.hero(h.hero));
     const rows = el('div', { class: 'rows sd-rows' + (h.hero.length ? '' : ' no-hero') });
@@ -583,6 +606,7 @@ Object.assign(I18N.ar, {
   'sd.dlStop': 'وقّف', 'sd.dlOpen': 'شغّل', 'sd.dlShow': 'وريني مكانه', 'sd.dlDelete': 'امسح الملف', 'sd.dlFolder': 'افتح الفولدر',
   'sd.dlWhere': 'التحميلات بتتحفظ كملفات فيديو في Videos > Sahra على الكمبيوتر، وبتشتغل على أي برنامج فيديو.',
   'sd.dlNoneT': 'مفيش تحميلات لسه', 'sd.dlNoneS': 'دوس "تحميل" في صفحة أي فيلم، أو زرار التحميل جنب أي حلقة.', 'sd.dlNotHere': 'التحميل شغال في سهرة على الكمبيوتر بس دلوقتي.',
+  'sd.copyDetail': 'انسخ التفاصيل لـ Claude', 'sd.copied': 'اتنسخت',
   'sd.checkS': 'ستارديما طلبت تتأكد إنك مش روبوت، والتأكيد مكملش. دوس "جرّب تاني"، ولو فتح شباك صغير لستارديما كمّل التأكيد فيه.',
   'sd.nextServer': 'السيرفر ده مش بيرد، بجرّب اللي بعده…', 'sd.server': 'السيرفر', 'sd.switching': 'بغيّر لـ {name}…',
   'sd.failT': 'ستارديما مش بترد دلوقتي', 'sd.failS': 'اتأكد إن النت شغال وجرّب تاني.', 'sd.retry': 'جرّب تاني',
@@ -596,6 +620,7 @@ Object.assign(I18N.en, {
   'sd.firstEp': 'Play episode 1', 'sd.continueEp': 'Continue episode {n}', 'sd.noEpisodes': 'Episodes aren\'t showing right now.', 'sd.lastWatched': 'Last watched',
   'sd.preparing': 'Getting the video ready…', 'sd.playFail': 'The video didn\'t open. Try again in a bit.', 'sd.allFailed': 'None of the video servers is working right now. Try again in a bit.',
   'sd.nextServer': 'This server isn\'t answering, trying the next one…', 'sd.server': 'Server', 'sd.switching': 'Switching to {name}…',
+  'sd.copyDetail': 'Copy the details for Claude', 'sd.copied': 'Copied',
   'sd.checkS': 'Stardima asked to check you\'re not a robot, and the check didn\'t finish. Press Try again: if a small Stardima window opens, finish the check in it.',
   'sd.failT': 'Stardima isn\'t answering right now', 'sd.failS': 'Check your connection and try again.', 'sd.retry': 'Try again',
   'sd.tab.downloads': 'Downloads', 'sd.save': 'Download', 'sd.saveEp': 'Download this episode', 'sd.saveStarting': 'Getting the video file ready to download…',

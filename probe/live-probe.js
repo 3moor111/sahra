@@ -172,6 +172,12 @@ async function run() {
   await pics('home');
   await snap('home');
 
+  // A home page that comes back without its rows (as on one viewer's PC): Sahra runs the page once in a
+  // hidden window, then asks again.
+  log('EMPTY HOME test', await js(`(async () => { const k = 'h:' + StardimaCore.BASE + '/';
+    Stardima.cache.set(k, { at: Date.now(), res: { status: 200, url: StardimaCore.BASE + '/', text: '<html><head><title>test</title></head><body></body></html>' } });
+    const t0 = Date.now(); try { const n = await Stardima.homeView(); return { ok: true, nodes: n.length, rows: n[n.length - 1]?.querySelectorAll?.('.row').length, ms: Date.now() - t0 }; } catch (e) { return { ok: false, err: e.message, ms: Date.now() - t0 }; } })()`));
+
   // The first row's arrow, as a viewer does with the mouse.
   await js(`document.querySelector('#sdBody .rows')?.scrollIntoView({ block: 'start', behavior: 'instant' })`);
   await wait(800);
