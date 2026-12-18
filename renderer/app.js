@@ -19,7 +19,7 @@ const PLATFORM_SITES = { 'amazon.com': 'prime', 'shahid.net': 'shahid' };
 /** The streaming platform (or ready site) a web address belongs to (its own site, or a sign-in site it uses), if any. */
 const platformOf = (url) => { const s = siteOf(hostOf(url)); return [...PLATFORMS, ...READY_SITES].find((p) => siteOf(hostOf(p.url)) === s || PLATFORM_SITES[s] === p.id) || null; };
 const platformIcon = (p) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostOf(p.url))}&sz=128`;
-const TITLES = { streaming:'screen.streaming', music: 'screen.music',link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
+const TITLES = { stardima: 'sd.title', streaming:'screen.streaming', music: 'screen.music',link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
 
 const App = {
   accounts: [],
@@ -356,6 +356,8 @@ const App = {
     if (this.screen === 'music' && typeof Music !== 'undefined' && Music.back()) return;
     // In YouTube, Back steps back through its pages (a channel, search, Shorts) before it leaves YouTube.
     if (this.screen === 'youtube' && YouTube.back()) return;
+    // In Stardima, Back steps back through its pages (a title, a list, search) before it leaves.
+    if (this.screen === 'stardima' && typeof Stardima !== 'undefined' && Stardima.back()) return;
     // A video played from a page with "Play video only": Back returns to that page.
     if (this.screen === 'player' && this.isFoundPlayback()) return this.stop();
     // Leaving a film, an episode, a channel or a page with Back (Escape, the phone's Back) stops it, the same as the
@@ -376,6 +378,7 @@ const App = {
     if (name === 'streaming') { this.renderStreaming(); this.loadStreamLogins(); }
     if (name === 'music') Music.enter();
     if (name === 'youtube') YouTube.enter(); else YouTube.leave?.();
+    if (name === 'stardima' && typeof Stardima !== 'undefined') Stardima.enter();
     if (name === 'screen') this.loadScreenSources();
     if (name === 'playlists') this.renderAccounts();
     if (name === 'settings') this.renderSettings();
@@ -1201,6 +1204,7 @@ const App = {
       this.startPlayback('media', s, { url, live: s.live }, !s.live && h.position > 5 ? h.position : 0);
     } else if (s.kind === 'music') Music.play([{ ...s }], 0);
     else if (s.yt) YouTube.play({ videoId: s.yt, title: s.title, thumb: s.image });
+    else if (s.platform === 'stardima' && typeof Stardima !== 'undefined') Stardima.openUrl(s.url, h.position > 5 && !(h.duration && h.position > h.duration - 120) ? { resumeAt: h.position } : undefined);
     else if (s.url) this.openLink(s.url, s.platform ? s.title : undefined, s.platform && h.position > 5 ? { resumeAt: h.position, resumeDur: h.duration } : undefined);
   },
 
@@ -1251,7 +1255,7 @@ const App = {
       if (st.time < 5) return;
       const dur = Player.adapter.video ? Player.adapter.video.duration : (page.duration ?? st.duration);
       if (!(dur >= 300)) return; // trailers, previews and adverts that play on the platform's pages are not saved
-      Account.saveProgress({ kind: 'web', url: page.url, title: page.title, image: page.image || undefined, platform: page.platform, site: page.site }, st.time, dur).catch(() => {});
+      Account.saveProgress({ kind: 'web', url: page.url, title: page.title, image: page.image || undefined, platform: page.platform, site: page.site, ...(page.season ? { season: page.season, number: page.number } : {}) }, st.time, dur).catch(() => {});
       return;
     }
     // A plain pasted web page (no YouTube video, nothing found playing on it) belongs to Recent links only.
@@ -2065,6 +2069,8 @@ const App = {
     let url = String(raw || '').trim();
     if (!url) return;
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    // Stardima opens as Sahra's own Stardima screens (stardima.js), never as the site's pages with their ads.
+    if (typeof Stardima !== 'undefined' && /^https?:\/\/([^/]+\.)?stardima\.com(\/|$)/i.test(url)) { this.rememberLink(url, name); return Stardima.openUrl(url, resume); }
     this.rememberLink(url, name);
     let path = url; try { path = new URL(url).pathname; } catch {}
     const source = MEDIA_EXT.test(path) // the file type of the address itself, not of a link inside its query

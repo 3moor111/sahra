@@ -1,0 +1,126 @@
+// Stardima inside Sahra: the readers of the site's pages and answers (renderer/stardima-core.js), on pages
+// saved from the live site in December 2026 (test/fixtures/stardima).
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const S = require('../renderer/stardima-core.js');
+
+const fx = (f) => fs.readFileSync(path.join(__dirname, 'fixtures', 'stardima', f), 'utf8');
+
+test('addresses: films, series, episodes and player pages', () => {
+  assert.deepStrictEqual(S.route('https://www.stardima.com/movie/6b20410a788bb'), { kind: 'movie', id: '6b20410a788bb' });
+  assert.deepStrictEqual(S.route('https://www.stardima.com/tvshow/6b218e4c8399e'), { kind: 'show', id: '6b218e4c8399e' });
+  assert.deepStrictEqual(S.route('https://www.stardima.com/tvshow/6b218e4c8399e/play/107992'), { kind: 'episode', id: '6b218e4c8399e', ep: '107992' });
+  assert.deepStrictEqual(S.route('/play/6b20410a788bb'), { kind: 'play', id: '6b20410a788bb' });
+  assert.strictEqual(S.route('https://stake.com/sports/home'), null);
+  assert.strictEqual(S.route('https://a.stardima.com/assets/ui/live'), null);
+});
+
+test('home: the top slides and the rows with their cards', () => {
+  const h = S.home(fx('home.html'));
+  assert.ok(h.hero.length >= 3, 'slides');
+  const s = h.hero[0];
+  assert.strictEqual(s.title, 'ويستوريا العصا والسيف');
+  assert.strictEqual(s.kind, 'show');
+  assert.match(s.backdrop, /^https:\/\/image\.tmdb\.org\/t\/p\/w1280\//);
+  assert.match(s.poster, /^https:\/\//);
+  assert.strictEqual(s.year, '2024');
+  assert.ok(s.story.length > 40 && !s.story.includes('**'));
+  const names = h.rows.map((r) => r.title);
+  for (const n of ['مسلسلات', 'أفلام', 'الرائج']) assert.ok(names.includes(n), n);
+  const films = h.rows.find((r) => r.title === 'أفلام');
+  assert.ok(films.items.length >= 10);
+  for (const c of films.items) {
+    assert.strictEqual(c.kind, 'movie');
+    assert.match(c.url, /^https:\/\/www\.stardima\.com\/movie\//);
+    assert.ok(c.title && c.poster, c.url);
+  }
+  const series = h.rows.find((r) => r.title === 'مسلسلات');
+  assert.ok(series.items.every((c) => c.kind === 'show'));
+  // Each card once per row, and no card with an empty name.
+  for (const r of h.rows) assert.strictEqual(new Set(r.items.map((c) => c.url)).size, r.items.length);
+  // A few are for members only (the site's "exclusive" mark).
+  assert.ok(h.rows.flatMap((r) => r.items).some((c) => c.members));
+  assert.ok(h.rows.flatMap((r) => r.items).filter((c) => !c.members).length > 30);
+});
+
+test('lists and search: the JSON answers', () => {
+  const l = S.list(fx('series-p2.json'));
+  assert.strictEqual(l.page, 2);
+  assert.ok(l.last > 100);
+  assert.strictEqual(l.items.length, 15);
+  assert.ok(l.items.every((c) => c.kind === 'show' && c.poster && c.title));
+  const s = S.list(fx('search.json'));
+  assert.ok(s.items.length >= 5);
+  assert.ok(s.items.some((c) => c.kind === 'movie'));
+  assert.ok(s.items[0].title.includes('سبونج'));
+  assert.deepStrictEqual(S.list('not json'), { items: [], page: 1, last: 1 });
+  assert.strictEqual(S.listAddress('movies', 2), 'https://www.stardima.com/aflam?page=2');
+  assert.strictEqual(S.listAddress('series', 1, { language: 'dub', category: 'all' }), 'https://www.stardima.com/mosalsalat?language=dub');
+  assert.strictEqual(S.searchAddress(' سبونج '), 'https://www.stardima.com/search?query=%D8%B3%D8%A8%D9%88%D9%86%D8%AC');
+});
+
+test("a title's page: picture, year, story and the play link", () => {
+  const m = S.details(fx('movie.html'), 'https://www.stardima.com/movie/6b20410a788bb');
+  assert.strictEqual(m.kind, 'movie');
+  assert.strictEqual(m.title, 'باتمان: سقوط الفارس الجزء ١: سقوط الفارس');
+  assert.strictEqual(m.year, '2026');
+  assert.strictEqual(m.lang, 'مترجم');
+  assert.strictEqual(m.rating, '9');
+  assert.strictEqual(m.play, 'https://www.stardima.com/play/6b20410a788bb');
+  assert.match(m.backdrop, /w1280/);
+  const s = S.details(fx('show.html'), 'https://www.stardima.com/tvshow/6b218e4c8399e');
+  assert.strictEqual(s.kind, 'show');
+  assert.strictEqual(s.title, 'ويستوريا العصا والسيف');
+  assert.strictEqual(s.lang, 'مدبلج فصحى');
+  assert.strictEqual(s.play, 'https://www.stardima.com/tvshow/6b218e4c8399e/play/107992');
+  assert.ok(!s.story.includes('**'));
+});
+
+test('player pages: the video page, and a series’ seasons', () => {
+  const m = S.playPage(fx('movie-play.html'));
+  assert.strictEqual(m.video, 'https://v2.hyperwatching.com/watch/1edh4gWyVAY5');
+  const e = S.playPage(fx('show-play.html'));
+  assert.strictEqual(e.video, 'https://v2.hyperwatching.com/watch/hPwZPRkftxlu');
+  assert.deepStrictEqual(e.seasons.map((x) => x.id), ['4472']);
+  assert.match(e.seasons[0].name, /S01/);
+  assert.strictEqual(e.season, '4472');
+  assert.strictEqual(e.episode, '107992');
+  assert.strictEqual(e.number, 1);
+});
+
+test("a season's episodes", () => {
+  const s = S.season(fx('season.json'));
+  assert.strictEqual(s.series, '6b218e4c8399e');
+  assert.ok(s.episodes.length >= 6);
+  assert.deepStrictEqual(s.episodes[1], { id: '107993', number: 2, title: 'As Though Undaunted', raw: 'Wistoria - Wand And Sword - S01e02 - As Though Undaunted [1080P]', video: 'https://v2.hyperwatching.com/watch/xAVY9C8QMmCO', members: false });
+  assert.strictEqual(S.cleanEpisodeTitle('Show - S01E05 - Episode 5'), '');
+  assert.strictEqual(S.cleanEpisodeTitle('سبونج بوب الحلقة 3'), '');
+  assert.strictEqual(S.seasonAddress(4472), 'https://www.stardima.com/series/season/4472?X-Requested-With=XMLHttpRequest');
+});
+
+test('the video page: its servers, best first', () => {
+  const v = S.videoPage(fx('video-page.html'));
+  assert.strictEqual(v.hash, '1edh4gWyVAY5');
+  assert.deepStrictEqual(v.servers.map((s) => s.name), ['Lulustream', 'Uqload', 'Mixdrop', 'Savefiles', 'Streamhg']);
+  assert.deepStrictEqual(S.orderServers(v.servers).map((s) => s.name).slice(0, 3), ['Uqload', 'Lulustream', 'Mixdrop']);
+  assert.strictEqual(S.hashOf('https://v2.hyperwatching.com/watch/1edh4gWyVAY5'), '1edh4gWyVAY5');
+  assert.strictEqual(S.serverUrlAddress('1edh4gWyVAY5', '2985624'), 'https://v2.hyperwatching.com/embed/1edh4gWyVAY5/server/2985624/url');
+});
+
+test("a server's page: the wrapper taken off, and the video file found inside", () => {
+  assert.strictEqual(S.serverPage(fx('server-lulu.json')), 'https://lulustream.com/e/g334fge09cbk');
+  assert.strictEqual(S.serverPage(fx('server-mixdrop.json')), 'https://mixdrop.ag/e/owwkp97vavnrkv');
+  assert.strictEqual(S.serverPage('{"watch_url":"https:\\/\\/uqload.vc\\/embed-1q6pqthksndx.html"}'), 'https://uqload.vc/embed-1q6pqthksndx.html');
+  const uq = S.mediaIn(fx('server-uqload.html'));
+  assert.strictEqual(uq.kind, 'hls');
+  assert.match(uq.url, /^https:\/\/strm9\.uqload\.vc\/hls2\/.+master\.m3u8\?t=/);
+  const lu = S.mediaIn(fx('server-lulu.html'));
+  assert.strictEqual(lu.kind, 'hls');
+  assert.match(lu.url, /master\.m3u8/);
+  const md = S.mediaIn(fx('server-mixdrop.html'));
+  assert.strictEqual(md.kind, 'file');
+  assert.match(md.url, /^https:\/\/[a-z0-9]+\.mxcontent\.net\/v2\/owwkp97vavnrkv\.mp4\?/);
+  assert.strictEqual(S.mediaIn('<html>nothing</html>'), null);
+});

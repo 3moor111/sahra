@@ -372,6 +372,18 @@
     // "Play video only": the native website view reports plain video streams it loads (SahraWeb.java).
     onMediaFound: (fn) => mediaFound.push(fn),
     // The page goes as Referer to the stream and to every host its pieces came from, like the desktop.
+    // Stardima inside Sahra (renderer/stardima.js): the site's pages, its video page and the video servers'
+    // pages, asked through Android's native HTTP with the phone's browser name (only these sites, only reading).
+    stardimaGet: async (url, { json, referer } = {}) => {
+      const u = new URL(url);
+      if (u.protocol !== 'https:' || !/(^|\.)(stardima\.com|hyperwatching\.com|uqload\.[a-z]{2,4}|lulustream\.com|luluvdo\.com|luplaylu\.com|tnmr\.org|mixdrop\.[a-z]{2,4}|mxdrop\.[a-z]{2,4}|mxcontent\.net|savefiles\.com|hgcloud\.to|streamhg\.[a-z]{2,4})$/i.test(u.hostname)) throw new Error('not a Stardima address');
+      const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TV)\b/g, '');
+      const headers = { 'User-Agent': ua, 'Accept-Language': 'ar,en;q=0.8', Accept: json ? 'application/json, text/plain, */*' : 'text/html,application/xhtml+xml,*/*;q=0.8' };
+      if (json) headers['X-Requested-With'] = 'XMLHttpRequest';
+      if (referer && /^https:\/\//.test(referer)) headers.Referer = referer;
+      const r = await P().CapacitorHttp.request({ url: u.toString(), method: 'GET', headers, responseType: 'text', connectTimeout: 20000, readTimeout: 25000 });
+      return { status: r.status, url: r.url || u.toString(), text: typeof r.data === 'string' ? r.data : JSON.stringify(r.data ?? '') };
+    },
     mediaPrepare: async (info) => {
       await P().SahraNative.mediaPrepare(info);
       for (const h of lastMediaHosts) await P().SahraNative.mediaPrepare({ url: 'https://' + h + '/', referer: info.referer || info.url });

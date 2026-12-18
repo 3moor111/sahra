@@ -384,6 +384,9 @@ const Account = {
     // Every episode of a series shares one entry: Continue watching keeps one place per title.
     const series = typeof HistoryCore !== 'undefined' && HistoryCore.seriesKey(source);
     if (series) return series;
+    // Stardima: every episode of a series shares one row too (the series' address in its episode's page).
+    const sd = source.platform === 'stardima' && String(source.url || '').match(/stardima\.com\/tvshow\/([^/?#]+)\/play\//);
+    if (sd) return `web:stardima:show:${sd[1]}`;
     if (source.kind === 'iptv') return `iptv:${source.host || ''}:${source.streamType}:${source.streamId || source.title}`;
     if (source.kind === 'web' || source.kind === 'media') return `${source.kind}:${source.url}`;
     if (source.kind === 'music') return `music:${source.videoId}`;

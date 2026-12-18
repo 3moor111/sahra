@@ -1,0 +1,471 @@
+/* Stardima inside Sahra: the site rebuilt as Sahra's own screens. Home (the top picks and the site's rows),
+ * Films, Series, Newly added, search, a title's page with its seasons and episodes, and playback in Sahra's
+ * own player. Nothing of the site's pages is ever shown, so none of its ads, pop-ups or betting pages can
+ * open: Sahra reads the site's data (stardima-core.js turns it into plain lists), finds the video file
+ * inside the video server's page, and plays that file alone.
+ * Playing: the title's player page → its video page (v2.hyperwatching.com) → the servers in Sahra's order →
+ * the first server whose video file answers → Sahra's player. When a server's video stops, the next server
+ * takes over from the same minute. Continue watching keeps the title's page, so it opens again here. */
+const Stardima = {
+  page: null, // the page showing: { view: 'home'|'list'|'search'|'title', ... }
+  pages: [], // the pages before it, for Back
+  cache: new Map(), // address -> { at, text }
+  CACHE_MS: 10 * 60 * 1000,
+  playing: null, // { servers, i, hash, info } of the video playing
+
+  ar() { return settings.get().lang === 'ar'; },
+  body() { return $('#sdBody'); },
+  available() { return !!window.sahra?.stardimaGet; },
+
+  // ---------- Reading the site ----------
+  async get(url, { json, referer, fresh } = {}) {
+    const key = (json ? 'j:' : 'h:') + url;
+    const c = !fresh && this.cache.get(key);
+    if (c && Date.now() - c.at < this.CACHE_MS) return c.res;
+    const res = await window.sahra.stardimaGet(url, { json, referer });
+    if (!res || res.status >= 400) throw new Error(`HTTP ${res?.status || 0}`);
+    if (!/\/(embed|watch)\//.test(url) && !/uqload|lulu|mixdrop|mxdrop|savefiles|hgcloud|streamhg|tnmr|mxcontent/.test(url)) this.cache.set(key, { at: Date.now(), res });
+    return res;
+  },
+  async text(url, opts) { return (await this.get(url, opts)).text; },
+
+  // ---------- Header and moving between pages ----------
+  bind() {
+    if (this.bound) return;
+    this.bound = true;
+    for (const b of $$('#sdTabs button')) b.addEventListener('click', () => this.tab(b.dataset.sd));
+    const box = $('#sdSearch');
+    box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this.searchFor(box.value); } });
+    box.addEventListener('search', () => { if (!box.value.trim() && this.page?.view === 'search') this.back(); });
+    $('#sdBack').addEventListener('click', () => { if (!this.back()) App.back(); });
+  },
+  enter() {
+    this.bind();
+    if (!this.available()) return this.notHere();
+    if (!this.page) this.show({ view: 'home' }, { root: true });
+  },
+  /** Back inside Stardima: true when it moved back a page. */
+  back() {
+    if (!this.pages.length) return false;
+    this.page = this.pages.pop();
+    this.render({ back: true });
+    return true;
+  },
+  show(page, { root } = {}) {
+    if (root) this.pages = [];
+    else if (this.page) this.pages.push({ ...this.page, scroll: this.body()?.scrollTop || 0 });
+    this.page = page;
+    this.render();
+  },
+  tab(which) {
+    $('#sdSearch').value = '';
+    if (which === 'home') this.show({ view: 'home' }, { root: true });
+    else this.show({ view: 'list', which, n: 1 }, { root: true });
+  },
+  searchFor(q) {
+    q = String(q || '').trim();
+    if (!q) return;
+    $('#sdSearch').value = q;
+    $('#sdSearch').blur();
+    if (App.screen !== 'stardima') App.go('stardima');
+    this.show({ view: 'search', q, n: 1 }, { root: this.page?.view === 'search' && !this.pages.length });
+  },
+  markTab() {
+    const v = this.page?.view, which = v === 'home' ? 'home' : v === 'list' ? this.page.which : '';
+    $$('#sdTabs button').forEach((b) => b.classList.toggle('active', b.dataset.sd === which));
+  },
+
+  async render({ back } = {}) {
+    const body = this.body(), p = this.page;
+    if (!body || !p) return;
+    this.markTab();
+    const token = (this.token = {});
+    body.replaceChildren(this.loading());
+    body.scrollTop = 0;
+    try {
+      const nodes = p.view === 'home' ? await this.homeView()
+        : p.view === 'list' ? await this.listView(p)
+          : p.view === 'search' ? await this.searchView(p)
+            : await this.titleView(p);
+      if (this.token !== token) return;
+      body.replaceChildren(...[].concat(nodes).filter(Boolean));
+      for (const s of $$('.strip', body)) RowArrows.wire(s);
+      if (back && p.scroll) body.scrollTop = p.scroll;
+    } catch (e) {
+      if (this.token !== token) return;
+      body.replaceChildren(this.problem(e));
+    }
+  },
+  loading() { return el('div', { class: 'loading-block' }, App.spinner()); },
+  problem(e) {
+    console.warn('Stardima', e);
+    return el('div', { class: 'empty' }, el('b', {}, t('sd.failT')), el('span', {}, t('sd.failS')),
+      el('button', { class: 'btn btn-white btn-sm', type: 'button', onclick: () => { this.cache.clear(); this.render(); } }, t('sd.retry')));
+  },
+  notHere() {
+    this.body()?.replaceChildren(el('div', { class: 'empty' }, el('b', {}, t('sd.notHereT')), el('span', {}, t('sd.notHereS'))));
+  },
+
+  // ---------- Pages ----------
+  async homeView() {
+    const h = StardimaCore.home(await this.text(StardimaCore.BASE + '/'));
+    if (!h.rows.length && !h.hero.length) throw new Error('empty home');
+    const out = [];
+    if (h.hero.length) out.push(this.hero(h.hero));
+    const rows = el('div', { class: 'rows sd-rows' + (h.hero.length ? '' : ' no-hero') });
+    for (const r of h.rows) rows.append(this.row(r.title, r.items, r.sub));
+    out.push(rows);
+    return out;
+  },
+  hero(slides) {
+    let i = 0;
+    const box = el('section', { class: 'hero sd-hero' });
+    const dots = el('div', { class: 'sd-dots' }, slides.map((_, n) => el('button', { type: 'button', 'aria-label': String(n + 1), onclick: () => { i = n; paint(); restart(); } })));
+    const paint = () => {
+      const s = slides[i];
+      box.replaceChildren(
+        el('div', { class: 'hero-bg', style: s.backdrop ? `background-image:url("${s.backdrop.replace(/"/g, '%22')}")` : '' }),
+        s.poster ? el('div', { class: 'hero-poster', style: `background-image:url("${s.poster.replace(/"/g, '%22')}")` }) : null,
+        el('div', { class: 'hero-text' },
+          el('h1', { class: 'hero-title' }, s.title),
+          el('div', { class: 'meta' }, el('span', { class: 'badge' }, t(s.kind === 'movie' ? 'sd.movie' : 'sd.show')), ...s.facts.slice(0, 3).map((f) => el('span', {}, f))),
+          s.story ? el('p', { class: 'hero-plot' }, s.story) : null,
+          el('div', { class: 'hero-actions' },
+            el('button', { class: 'btn btn-white', type: 'button', onclick: () => this.openTitle(s, { autoplay: true }) }, icon('i-play'), t(s.kind === 'movie' ? 'sd.watch' : 'sd.watchShow')),
+            el('button', { class: 'btn btn-glass', type: 'button', onclick: () => this.openTitle(s) }, icon('i-info'), t('sd.more')))),
+        dots);
+      $$('button', dots).forEach((d, n) => d.classList.toggle('on', n === i));
+    };
+    let timer;
+    const restart = () => { clearInterval(timer); timer = slides.length > 1 && setInterval(() => { if (!box.isConnected) return clearInterval(timer); i = (i + 1) % slides.length; paint(); }, 9000); };
+    paint();
+    restart();
+    return box;
+  },
+  row(title, items, sub) {
+    const strip = el('div', { class: 'strip' }, items.map((it, i) => this.card(it, i)));
+    return el('section', { class: 'row' },
+      el('div', { class: 'row-head' }, el('h3', {}, title, sub ? el('small', { class: 'sd-sub' }, sub) : null)),
+      strip);
+  },
+  card(item, i) {
+    const img = (item.poster || '').replace(/"/g, '%22');
+    const fact = item.facts?.find((f) => /مدبلج|مترجم/.test(f)) || item.year || '';
+    return el('button', { class: 'poster-card sd-card' + (item.members ? ' sd-members' : ''), type: 'button', title: item.title, style: `--i:${i}`, onclick: () => this.openTitle(item) },
+      el('div', { class: 'poster-img', style: img ? `background-image:url("${img}")` : '' },
+        img ? null : item.title,
+        item.members ? el('span', { class: 'badge badge-gold poster-rating', title: t('sd.membersT') }, icon('i-star'), t('sd.members')) : null,
+        el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
+      el('span', { class: 'poster-name' }, item.title),
+      fact ? el('small', { class: 'sd-fact' }, fact) : null);
+  },
+  grid(items, more) {
+    const g = el('div', { class: 'grid sd-grid' }, items.map((it, i) => this.card(it, i)));
+    if (!more) return [g];
+    const btn = el('button', { class: 'btn btn-glass sd-more', type: 'button' }, t('sd.loadMore'));
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        const r = await more();
+        g.append(...r.items.map((it, i) => this.card(it, i)));
+        if (r.page >= r.last) btn.remove();
+      } catch { toast(t('sd.failS')); }
+      btn.disabled = false;
+    });
+    return [g, el('div', { class: 'sd-more-wrap' }, btn)];
+  },
+  async listView(p) {
+    let n = 1;
+    const ask = async (page) => StardimaCore.list((await this.get(StardimaCore.listAddress(p.which, page), { json: true })).text);
+    const r = await ask(1);
+    if (!r.items.length) throw new Error('empty list');
+    const more = r.last > 1 ? async () => { const x = await ask(++n); return x; } : null;
+    return [el('div', { class: 'browse-head' }, el('h2', {}, t('sd.tab.' + p.which))), ...this.grid(r.items, more)];
+  },
+  async searchView(p) {
+    let n = 1;
+    const ask = async (page) => StardimaCore.list((await this.get(StardimaCore.searchAddress(p.q, page), { json: true })).text);
+    const r = await ask(1);
+    const head = el('div', { class: 'browse-head' }, el('h2', {}, t('sd.results', { q: p.q })));
+    if (!r.items.length) return [head, el('div', { class: 'empty' }, t('sd.noResults'))];
+    return [head, ...this.grid(r.items, r.last > 1 ? () => ask(++n) : null)];
+  },
+
+  // ---------- A title's page: its picture, story, seasons and episodes ----------
+  openTitle(item, { autoplay } = {}) {
+    if (App.screen !== 'stardima') App.go('stardima');
+    this.show({ view: 'title', url: item.url, item, autoplay });
+  },
+  async titleView(p) {
+    const d = StardimaCore.details(await this.text(p.url), p.url);
+    const item = p.item || {};
+    const title = d.title || item.title || '';
+    const backdrop = d.backdrop || item.backdrop || '';
+    const poster = d.poster || item.poster || '';
+    const info = { kind: d.kind, id: d.id, title, poster, backdrop, url: p.url, play: d.play, members: item.members };
+    const actions = el('div', { class: 'hero-actions sd-actions' });
+    const head = el('section', { class: 'hero sd-title' },
+      el('div', { class: 'hero-bg', style: backdrop ? `background-image:url("${backdrop.replace(/"/g, '%22')}")` : '' }),
+      poster ? el('div', { class: 'hero-poster', style: `background-image:url("${poster.replace(/"/g, '%22')}")` }) : null,
+      el('div', { class: 'hero-text' },
+        el('h1', { class: 'hero-title' }, title),
+        el('div', { class: 'meta' },
+          el('span', { class: 'badge' }, t(d.kind === 'movie' ? 'sd.movie' : 'sd.show')),
+          d.year ? el('span', {}, d.year) : null, d.lang ? el('span', {}, d.lang) : null,
+          d.rating ? el('span', { class: 'badge badge-gold' }, icon('i-star'), d.rating) : null,
+          item.members ? el('span', { class: 'badge badge-gold' }, t('sd.members')) : null),
+        d.story ? el('p', { class: 'hero-plot sd-plot' }, d.story) : null,
+        actions));
+    const out = [head];
+    if (d.kind === 'movie') {
+      const saved = this.savedFor(p.url, d.id, 'movie');
+      if (saved) {
+        actions.append(el('button', { class: 'btn btn-white', type: 'button', onclick: () => this.playMovie(info, saved.position) }, icon('i-play'), t('sd.resume', { t: fmtTime(saved.position) })),
+          el('button', { class: 'btn btn-glass', type: 'button', onclick: () => this.playMovie(info, 0) }, t('sd.fromStart')));
+      } else actions.append(el('button', { class: 'btn btn-white', type: 'button', onclick: () => this.playMovie(info, 0) }, icon('i-play'), t('sd.watch')));
+      if (p.autoplay) { p.autoplay = false; setTimeout(() => this.playMovie(info, saved ? saved.position : 0), 0); }
+      return out;
+    }
+    // A series: its seasons come from its player page, the episodes from each season's answer.
+    const pp = d.play ? StardimaCore.playPage(await this.text(d.play)) : { seasons: [] };
+    const seasons = pp.seasons.length ? pp.seasons : pp.season ? [{ id: pp.season, name: t('ep.season', { n: 1 }) }] : [];
+    if (!seasons.length) { actions.append(el('span', { class: 'muted' }, t('sd.noEpisodes'))); return out; }
+    const saved = this.savedFor(p.url, d.id, 'show');
+    const savedEp = saved && StardimaCore.route(saved.source?.url || '')?.ep;
+    const eps = el('div', { class: 'sd-eps' });
+    const chips = el('div', { class: 'chip-row sd-seasons' });
+    const shows = { info, seasons };
+    const pick = async (sid) => {
+      $$('button', chips).forEach((c) => c.classList.toggle('active', c.dataset.id === sid));
+      eps.replaceChildren(this.loading());
+      try {
+        const s = await this.season(sid);
+        eps.replaceChildren(...(s.episodes.length ? s.episodes.map((e, i) => this.episodeCard(shows, sid, s.episodes, i, savedEp)) : [el('div', { class: 'muted' }, t('sd.noEpisodes'))]));
+        const cur = eps.querySelector('.sd-ep.now');
+        if (cur) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
+      } catch (e) { eps.replaceChildren(this.problem(e)); }
+    };
+    let startSeason = seasons[0].id;
+    if (saved?.source?.season && seasons.some((s) => s.id === saved.source.season)) startSeason = saved.source.season;
+    for (const s of seasons) chips.append(el('button', { class: 'chip', type: 'button', 'data-id': s.id, onclick: () => pick(s.id) }, s.name));
+    out.push(el('section', { class: 'sd-episodes' },
+      el('div', { class: 'row-head' }, el('h3', {}, t('ep.list')), seasons.length > 1 ? null : el('span', { class: 'muted' }, seasons[0].name)),
+      seasons.length > 1 ? chips : null, eps));
+    // The main button: carry on from the episode left, or play the first one.
+    if (savedEp) {
+      actions.append(el('button', { class: 'btn btn-white', type: 'button', onclick: () => this.resumeEpisode(shows, saved) }, icon('i-play'), t('sd.continueEp', { n: saved.source.number || '' })));
+    } else {
+      actions.append(el('button', { class: 'btn btn-white', type: 'button', onclick: async () => {
+        const s = await this.season(seasons[0].id).catch(() => null);
+        const i = s?.episodes.findIndex((e) => !e.members) ?? -1;
+        if (i >= 0) this.playEpisode(shows, seasons[0].id, s.episodes, i, 0); else toast(t('sd.membersT'));
+      } }, icon('i-play'), t('sd.firstEp')));
+    }
+    pick(startSeason);
+    if (p.autoplay) { p.autoplay = false; setTimeout(() => actions.querySelector('.btn-white')?.click(), 0); }
+    return out;
+  },
+  async season(id) { return StardimaCore.season((await this.get(StardimaCore.seasonAddress(id), { json: true })).text); },
+  episodeCard(show, sid, list, i, savedEp) {
+    const e = list[i];
+    const now = String(savedEp || '') === e.id;
+    return el('button', { class: 'sd-ep' + (e.members ? ' sd-members' : '') + (now ? ' now' : ''), type: 'button', onclick: () => (e.members ? toast(t('sd.membersT'), 5000) : this.playEpisode(show, sid, list, i, 0)) },
+      el('span', { class: 'sd-ep-num' }, String(e.number)),
+      el('span', { class: 'sd-ep-text' }, el('b', {}, t('ep.episode', { n: e.number })), e.title ? el('small', {}, e.title) : null),
+      e.members ? el('span', { class: 'badge badge-gold' }, t('sd.members')) : now ? el('span', { class: 'badge' }, t('sd.lastWatched')) : icon('i-play'));
+  },
+
+  /** What Continue watching saved for this title (the newest), or null. */
+  savedFor(url, id, kind) {
+    const list = (typeof Account !== 'undefined' && Account.history) || [];
+    const match = (h) => {
+      const r = StardimaCore.route(h.source?.url || '');
+      if (!r) return false;
+      if (kind === 'movie') return (r.kind === 'play' || r.kind === 'movie') && r.id === id;
+      return (r.kind === 'episode' || r.kind === 'show') && r.id === id;
+    };
+    const h = list.find(match);
+    if (!h || !(h.position > 5)) return null;
+    if (kind === 'movie' && h.duration && h.position > h.duration - 120) return null; // finished
+    return h;
+  },
+
+  // ---------- Playing ----------
+  async playMovie(info, at) {
+    if (info.members) return toast(t('sd.membersT'), 5000);
+    const playUrl = info.play || `${StardimaCore.BASE}/play/${info.id}`;
+    this.busy(true);
+    try {
+      const pp = StardimaCore.playPage(await this.text(playUrl));
+      if (!pp.video) throw new Error('no video page');
+      await this.playVideo(pp.video, { title: info.title, image: info.poster, page: playUrl }, at);
+    } catch (e) { this.failed(e); }
+    this.busy(false);
+  },
+  async playEpisode(show, sid, list, i, at) {
+    const e = list[i];
+    if (!e) return;
+    if (e.members) return toast(t('sd.membersT'), 5000);
+    const page = `${StardimaCore.BASE}/tvshow/${show.info.id}/play/${e.id}`;
+    const title = `${show.info.title} · ${t('ep.episode', { n: e.number })}`;
+    this.busy(true);
+    try {
+      let video = e.video;
+      if (!video) video = StardimaCore.playPage(await this.text(page)).video;
+      const nav = { show, sid, list, i };
+      await this.playVideo(video, { title, image: show.info.poster, page, season: sid, number: e.number }, at, nav);
+    } catch (err) { this.failed(err); }
+    this.busy(false);
+  },
+  async resumeEpisode(show, saved) {
+    const r = StardimaCore.route(saved.source.url);
+    const sid = saved.source.season || show.seasons[0]?.id;
+    const s = await this.season(sid).catch(() => null);
+    const i = s ? s.episodes.findIndex((e) => e.id === r.ep) : -1;
+    if (i < 0) return this.openUrl(saved.source.url, { resumeAt: saved.position });
+    const done = saved.duration && saved.position > saved.duration - 120;
+    if (done && s.episodes[i + 1]) return this.playEpisode(show, sid, s.episodes, i + 1, 0);
+    this.playEpisode(show, sid, s.episodes, i, done ? 0 : saved.position);
+  },
+
+  /** A video page (v2.hyperwatching.com) → its servers → the first video file that answers → Sahra's player. */
+  async playVideo(videoUrl, info, at, nav) {
+    const hash = StardimaCore.hashOf(videoUrl);
+    if (!hash) throw new Error('no video');
+    const vp = StardimaCore.videoPage(await this.text(`${StardimaCore.VIDEO_HOST}/watch/${hash}`, { referer: StardimaCore.BASE + '/' }));
+    const servers = StardimaCore.orderServers(vp.servers);
+    if (!servers.length) throw new Error('no servers');
+    if (!info.image && vp.poster) info.image = vp.poster;
+    const run = { hash, servers, info, nav, token: {} };
+    this.playing = run;
+    return this.tryServers(run, 0, at);
+  },
+  async tryServers(run, from, at) {
+    for (let i = from; i < run.servers.length; i++) {
+      if (this.playing !== run) return;
+      const m = await this.resolve(run.hash, run.servers[i]).catch((e) => { console.warn('Stardima server', run.servers[i].name, e); return null; });
+      if (this.playing !== run) return;
+      if (!m) continue;
+      run.i = i;
+      return this.start(run, m, at);
+    }
+    throw new Error('no server played');
+  },
+  /** One server: its page → the video file inside it, checked that it answers. { url, kind, referer } or null. */
+  async resolve(hash, server) {
+    const j = await this.text(StardimaCore.serverUrlAddress(hash, server.id), { json: true, referer: `${StardimaCore.VIDEO_HOST}/watch/${hash}` });
+    const pageUrl = StardimaCore.serverPage(j);
+    if (!pageUrl) return null;
+    const pg = await this.get(pageUrl, { referer: `${StardimaCore.VIDEO_HOST}/` });
+    const m = StardimaCore.mediaIn(pg.text);
+    if (!m) return null;
+    const referer = new URL(pg.url || pageUrl).origin + '/';
+    if (m.kind === 'hls') {
+      const list = await this.get(m.url, { referer }).catch(() => null);
+      if (!list || !/#EXTM3U/.test(list.text)) return null;
+    }
+    return { ...m, referer, server: server.name };
+  },
+  async start(run, m, at) {
+    await window.sahra.mediaPrepare({ url: m.url, referer: m.referer, domain: true });
+    const { info } = run;
+    const site = this.ar() ? 'ستارديما' : 'Stardima';
+    const source = { kind: 'media', url: m.url, title: info.title, image: info.image || undefined, referer: m.referer,
+      page: { url: info.page, title: info.title, image: info.image || undefined, platform: 'stardima', site, season: info.season, number: info.number } };
+    const onDead = (pos) => {
+      if (this.playing !== run || Player.source !== source) return;
+      if (run.i + 1 < run.servers.length) {
+        toast(t('sd.nextServer'), 4000);
+        this.tryServers(run, run.i + 1, pos).catch((e) => this.failed(e));
+      } else toast(t('sd.allFailed'), 7000);
+    };
+    App.startPlayback('media', source, { url: m.url, hls: m.kind === 'hls', onDead }, at > 5 ? at : 0);
+    if (Player.source !== source) return;
+    this.controls(run, source);
+  },
+  /** The player's own buttons for Stardima: change server, and the next episode. */
+  controls(run, source) {
+    const c = Player.adapter?.controls;
+    if (!c) return;
+    if (run.servers.length > 1) {
+      c.addButton('list', `${t('sd.server')} · ${run.servers[run.i].name}`, () => {
+        if (Player.source !== source) return;
+        const at = Player.adapter?.video?.currentTime || 0;
+        const next = (run.i + 1) % run.servers.length;
+        toast(t('sd.switching', { name: run.servers[next].name }), 3000);
+        this.tryServers(run, next, at).catch(() => this.tryServers(run, 0, at).catch((e) => this.failed(e)));
+      });
+    }
+    const nav = run.nav;
+    if (!nav) return;
+    const nx = nav.list.slice(nav.i + 1).findIndex((e) => !e.members);
+    if (nx < 0) return;
+    const ni = nav.i + 1 + nx, ne = nav.list[ni];
+    const go = () => { if (Player.source === source) this.playEpisode(nav.show, nav.sid, nav.list, ni, 0); };
+    c.addButton('next', `${t('ep.next')} · ${t('ep.episode', { n: ne.number })}`, go);
+    // Near the end the next episode is offered; when this one ends it starts by itself.
+    const v = Player.adapter.video;
+    v?.addEventListener('ended', () => { if (Player.source === source) { toast(`${t('ep.next')} · ${t('ep.episode', { n: ne.number })}`, 3000); setTimeout(go, 2500); } }, { once: true });
+  },
+  busy(on) {
+    clearTimeout(this.busyTimer);
+    if (on) this.busyTimer = setTimeout(() => toast(t('sd.preparing'), 8000), 250);
+  },
+  failed(e) {
+    console.warn('Stardima play', e);
+    toast(t(/no server played|no servers/.test(String(e?.message)) ? 'sd.allFailed' : 'sd.playFail'), 7000);
+  },
+
+  // ---------- A stardima.com address opened from anywhere (Continue watching, a pasted link) ----------
+  async openUrl(url, resume) {
+    const r = StardimaCore.route(url);
+    App.go('stardima');
+    this.bind();
+    if (!this.available()) return this.notHere();
+    if (!this.page) this.show({ view: 'home' }, { root: true });
+    if (!r) return;
+    const at = resume?.resumeAt || 0;
+    if (r.kind === 'movie' || r.kind === 'show') return this.show({ view: 'title', url: `${StardimaCore.BASE}/${r.kind === 'movie' ? 'movie' : 'tvshow'}/${r.id}` });
+    this.busy(true);
+    try {
+      if (r.kind === 'play') {
+        const pp = StardimaCore.playPage(await this.text(url));
+        await this.playVideo(pp.video, { title: pp.title || '', page: url }, at);
+      } else {
+        const showUrl = `${StardimaCore.BASE}/tvshow/${r.id}`;
+        const d = StardimaCore.details(await this.text(showUrl), showUrl);
+        const pp = StardimaCore.playPage(await this.text(url));
+        const seasons = pp.seasons.length ? pp.seasons : [{ id: pp.season, name: '' }];
+        const show = { info: { kind: 'show', id: r.id, title: d.title, poster: d.poster, backdrop: d.backdrop, url: showUrl, play: d.play }, seasons };
+        const s = await this.season(pp.season);
+        const i = s.episodes.findIndex((e) => e.id === r.ep);
+        if (i < 0) await this.playVideo(pp.video, { title: d.title, image: d.poster, page: url }, at);
+        else await this.playEpisode(show, pp.season, s.episodes, i, at);
+      }
+    } catch (e) { this.failed(e); }
+    this.busy(false);
+  },
+};
+
+Object.assign(I18N.ar, {
+  'sd.title': 'ستارديما', 'sd.tab.home': 'الرئيسية', 'sd.tab.movies': 'أفلام', 'sd.tab.series': 'مسلسلات', 'sd.tab.new': 'المضاف حديثًا',
+  'sd.search': 'دوّر في ستارديما', 'sd.movie': 'فيلم', 'sd.show': 'مسلسل', 'sd.watch': 'شاهد', 'sd.watchShow': 'شاهد الحلقات', 'sd.more': 'التفاصيل',
+  'sd.members': 'للمشتركين', 'sd.membersT': 'ده للمشتركين في ستارديما بس، ومش هيشتغل هنا.', 'sd.loadMore': 'اعرض أكتر',
+  'sd.results': 'نتايج "{q}"', 'sd.noResults': 'مفيش نتايج. جرّب اسم تاني أو اكتبه بالإنجليزي.', 'sd.resume': 'كمّل من {t}', 'sd.fromStart': 'من الأول',
+  'sd.firstEp': 'شغّل الحلقة الأولى', 'sd.continueEp': 'كمّل الحلقة {n}', 'sd.noEpisodes': 'الحلقات مش ظاهرة دلوقتي.', 'sd.lastWatched': 'آخر حلقة',
+  'sd.preparing': 'بجهّز الفيديو…', 'sd.playFail': 'الفيديو مفتحش. جرّب تاني بعد شوية.', 'sd.allFailed': 'ولا سيرفر من سيرفرات الفيديو اشتغل دلوقتي. جرّب تاني بعد شوية.',
+  'sd.nextServer': 'السيرفر وقف، بجرّب اللي بعده…', 'sd.server': 'السيرفر', 'sd.switching': 'بغيّر لـ {name}…',
+  'sd.failT': 'ستارديما مش بترد دلوقتي', 'sd.failS': 'اتأكد إن النت شغال وجرّب تاني.', 'sd.retry': 'جرّب تاني',
+  'sd.notHereT': 'ستارديما مش جاهزة على الجهاز ده لسه', 'sd.notHereS': 'حدّث سهرة لآخر نسخة.',
+});
+Object.assign(I18N.en, {
+  'sd.title': 'Stardima', 'sd.tab.home': 'Home', 'sd.tab.movies': 'Films', 'sd.tab.series': 'Series', 'sd.tab.new': 'Newly added',
+  'sd.search': 'Search Stardima', 'sd.movie': 'Film', 'sd.show': 'Series', 'sd.watch': 'Watch', 'sd.watchShow': 'Watch episodes', 'sd.more': 'Details',
+  'sd.members': 'Members', 'sd.membersT': 'This is for Stardima members only and doesn\'t play here.', 'sd.loadMore': 'Show more',
+  'sd.results': 'Results for "{q}"', 'sd.noResults': 'Nothing found. Try another name, or in English.', 'sd.resume': 'Resume from {t}', 'sd.fromStart': 'From the start',
+  'sd.firstEp': 'Play episode 1', 'sd.continueEp': 'Continue episode {n}', 'sd.noEpisodes': 'Episodes aren\'t showing right now.', 'sd.lastWatched': 'Last watched',
+  'sd.preparing': 'Getting the video ready…', 'sd.playFail': 'The video didn\'t open. Try again in a bit.', 'sd.allFailed': 'None of the video servers is working right now. Try again in a bit.',
+  'sd.nextServer': 'The server stopped, trying the next one…', 'sd.server': 'Server', 'sd.switching': 'Switching to {name}…',
+  'sd.failT': 'Stardima isn\'t answering right now', 'sd.failS': 'Check your connection and try again.', 'sd.retry': 'Try again',
+  'sd.notHereT': 'Stardima isn\'t ready on this device yet', 'sd.notHereS': 'Update Sahra to the newest version.',
+});

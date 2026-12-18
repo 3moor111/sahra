@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html lang="en" dir="rtl">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="csrf-token" content="b8t51ecgGbhwkldBMUuQ0xc7v13BQYPqQQkTSQFv">
+ <title>Wistoria - Wand And Sword - S01e01 - Like A Lone Sword [1080P] - </title>
+ <meta name="description" content="">
+ <meta name="keywords" content="swordplay, magic, promise, based on manga, dungeon, childhood friends, shounen, anime, high fantasy, magic school, fantasy, adventure, teen fantasy, Wistoria, ويستوريا">
+ <meta property="og:title" content="ويستوريا العصا والسيف - Wistoria - Wand And Sword S01 الحلقة 1">
+ <meta property="og:description" content="عندما تعرضت البشرية للاضطهاد على يد أعداء غامضين يُعرفون باسم **الأوصياء السماويين**، اتحد خمسة سحرة استثنائيين لهزيمتهم. وبسبب الخوف من عودتهم، قام هؤلاء السحر... - شاهد الآن ويستوريا العصا والسيف - Wistoria - Wand And Sword S01 الحلقة 1 على ستاردima.">
+ <meta property="og:image" content="https://image.tmdb.org/t/p/w500/v8gkKx1BvD3AH0MjwgCPbHTwxPE.jpg">
+ <link rel="icon" type="image/png" href="https://stardima.com/storage/branding/jIilPBoS046PwawHgt3EWYa1cj01pTgbEvumphDs.png">
+ <link rel="preload" as="image" href="https://stardima.com/storage/branding/mvH3ZNfqfrmbAy03MftbtcJ7vaVENPnX1PtLWGvF.png">
+ <title>Wistoria - Wand And Sword - S01e01 - Like A Lone Sword [1080P] - </title>
+ <!-- Histats.com START (aync)-->
+ <noscript><a href="/" target="_blank"><img src="//sstatic1.histats.com/0.gif?4960884&101"
+ alt="counter create hit" border="0"></a></noscript>
+ <!-- Histats.com END -->
+ <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+ <link
+ href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Noto+Kufi+Arabic:wght@100..900&display=swap"
+ rel="stylesheet">
+ <link href="https://fonts.googleapis.com/css2?family=Playpen+Sans+Arabic:wght@100..800&display=swap"
+ rel="stylesheet">
+ <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+ <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+ <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap" rel="stylesheet">
+ <!-- Tailwind Config -->
+</head>
+<body class="bg-body text-arabic">
+ <div id="toast-container" class="fixed top-4 right-4 left-4 max-w-xl mx-auto z-[9999] space-y-4">
+ </div>
+ <!-- Share Modal / Bottom Sheet -->
+ <div id="share-modal-overlay" class="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm z-50 hidden"></div>
+ <div id="share-modal"
+ class="fixed bottom-0 left-0 right-0 bg-gray-800 text-white rounded-t-2xl shadow-lg z-50 transform translate-y-full transition-transform duration-300 ease-in-out">
+ <div class="p-4">
+ <!-- Modal Handle -->
+ <div class="w-12 h-1.5 bg-gray-600 rounded-full mx-auto mb-4"></div>
+ <!-- Title -->
+ <h3 class="text-center font-semibold text-gray-300 mb-5">شارك هذا العرض</h3>
+ <!-- Horizontally Scrolling Social Icons -->
+ <div id="social-icons-container" class="flex items-center space-x-6 overflow-x-auto pb-4 px-2">
+ <!-- Social links will be dynamically generated here -->
+ </div>
+ <hr class="border-gray-700 my-4">
+ <!-- Action Buttons (e.g., Copy Link) -->
+ <div id="action-buttons-container" class="px-2">
+ <!-- Action buttons like "Copy Link" will be generated here -->
+ </div>
+ <!-- Cancel Button -->
+ <button id="close-share-modal"
+ class="mt-6 w-full bg-gray-700 text-white font-bold py-3 rounded-xl hover:bg-gray-600 transition-colors">
+ إلغاء
+ </button>
+ </div>
+ </div>
+ <div id="library-modal"
+ class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-75 backdrop-blur-sm font-arabic">
+ <!-- Modal Content -->
+ <div id="library-modal-content"
+ class="bg-gray-800 rounded-xl shadow-2xl w-full max-w-md mx-auto transform transition-all opacity-0 -translate-y-10">
+ <form id="library-form" class="p-6">
+ <input type="hidden" name="_token" value="b8t51ecgGbhwkldBMUuQ0xc7v13BQYPqQQkTSQFv" autocomplete="off"> <input type="hidden" name="video_id" id="modal_video_id">
+ <input type="hidden" name="episode_id" id="modal_episode_id">
+ <!-- Modal Header -->
+ <div class="flex justify-between items-center mb-6">
+ <h3 class="text-xl font-bold text-white">أضف إلى مكتبتك</h3>
+ <button type="button" id="close-modal-btn"
+ class="text-gray-400 hover:text-white transition-colors">
+ </button>
+ </div>
+ <!-- Status Message Area -->
+ <div id="modal-status" class="mb-4 text-center text-sm font-semibold hidden"></div>
+ <!-- Library Options -->
+ <div class="space-y-3">
+ <label class="library-option block cursor-pointer">
+ <input type="radio" name="type" value="favorites" class="hidden peer" checked>
+ <div
+ class="flex items-center gap-4 p-4 bg-gray-700/50 rounded-lg border-2 border-transparent peer-checked:border-green-500 transition-colors">
+ <span
+ class="icon-circle flex-shrink-0 flex items-center justify-center w-10 h-10 bg-gray-600 text-gray-300 rounded-full transition-all">
+ </span>
+ <span class="text-white font-semibold">المفضلة</span>
+ </div>
+ </label>
+ <label class="library-option block cursor-pointer">
+ <input type="radio" name="type" value="watch_later" class="hidden peer">
+ <div
+ class="flex items-center gap-4 p-4 bg-gray-700/50 rounded-lg border-2 border-transparent peer-checked:border-green-500 transition-colors">
+ <span
+ class="icon-circle flex-shrink-0 flex items-center justify-center w-10 h-10 bg-gray-600 text-gray-300 rounded-full transition-all">
+ </span>
+ <span class="text-white font-semibold">المشاهدة لاحقًا</span>
+ </div>
+ </label>
+ <label class="library-option block cursor-pointer">
+ <input type="radio" name="type" value="watching_now" class="hidden peer">
+ <div
+ class="flex items-center gap-4 p-4 bg-gray-700/50 rounded-lg border-2 border-transparent peer-checked:border-green-500 transition-colors">
+ <span
+ class="icon-circle flex-shrink-0 flex items-center justify-center w-10 h-10 bg-gray-600 text-gray-300 rounded-full transition-all">
+ </span>
+ <span class="text-white font-semibold">أشاهده حاليًا</span>
+ </div>
+ </label>
+ </div>
+ <!-- Modal Footer -->
+ <div class="mt-8">
+ <button type="submit" id="library-submit-btn"
+ class="w-full text-center px-4 py-3 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-800 focus:ring-green-500 transition-colors disabled:opacity-50">
+ حفظ في المكتبة
+ </button>
+ </div>
+ </form>
+ </div>
+ </div>
+ <div id="auth-modal-overlay"
+ class="fixed inset-0 bg-black bg-opacity-80 flex font-family items-center justify-center z-50 hidden">
+ <div class="relative bg-card text-gray-300 p-10 rounded-2xl shadow-lg w-[480px]">
+ <!-- Close Button -->
+ <button id="close-auth-modal"
+ class="absolute top-6 left-6 text-gray-500 hover:text-white transition-colors">
+ </button>
+ <!-- Header -->
+ <div class="text-center mb-8">
+ <h1 class="text-3xl font-bold text-white mb-3">تسجيل الدخول أو إنشاء حساب</h1>
+ <p class="text-sm text-gray-400">
+ استخدم حساب جوجل الخاص بك للوصول الفوري إلى سجل المشاهدة والمفضلة على جميع أجهزتك.
+ </p>
+ </div>
+ <!-- Google Login Button -->
+ <div class="mt-8">
+ <a href="https://www.stardima.com/auth/google/redirect"
+ class="w-full flex items-center justify-center gap-3 bg-white text-gray-800 font-semibold py-3 px-4 rounded-lg hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-card focus:ring-white transition-all transform hover:scale-105">
+ متابعة باستخدام جوجل
+ </a>
+ </div>
+ </div>
+ </div>
+ <div class="bg-body">
+ <meta property="og:type" content="video.episode">
+ <meta property="og:video" content="https://v2.hyperwatching.com/watch/hPwZPRkftxlu">
+ <script type="application/ld+json" id="jsonld-data">
+{
+ "@context": "https://schema.org",
+ "@type": "TVEpisode",
+ "partOfSeries": {
+ "@type": "TVSeries",
+ "name": "Wistoria - Wand And Sword - S01e01 - Like A Lone Sword [1080P] - "
+ },
+ "partOfSeason": {
+ "@type": "TVSeason",
+ "name": "Wistoria - Wand And Sword S01",
+ "seasonNumber": 1
+ },
+ "name": "ويستوريا العصا والسيف - Wistoria - Wand And Sword S01 الحلقة 1",
+ "episodeNumber": 1,
+ "description": "",
+ "thumbnailUrl": [
+ "https://image.tmdb.org/t/p/w500/v8gkKx1BvD3AH0MjwgCPbHTwxPE.jpg"
+ ],
+ "uploadDate": "2026-12-15T19:00:37+00:00",
+ "embedUrl": "https://v2.hyperwatching.com/watch/hPwZPRkftxlu"
+}
+</script>
+ <header id="mainHeader" class="sticky top-0 z-50 transition-all duration-300">
+ <!-- Desktop Header -->
+ <div class="container mx-auto px-4 py-5 hidden lg:flex items-center justify-between gap-4">
+ <!-- Logo -->
+ <div class="flex items-center">
+ <a href="https://www.stardima.com"
+ class="px-4 py-3 transition-colors text-white hover:text-green-400">
+ <h1 class="text-3xl font-logo text-green-400 ">
+ STARDIMA
+ </h1>
+ </a>
+ </div>
+ <!-- Desktop Navigation -->
+ <nav class="flex items-center gap-6 font-family font-bold ">
+ <a href="https://www.stardima.com/newrelases"
+ class="flex items-center px-4 py-3 transition-colors hover:text-green-400 text-white">
+ <i class="fas fa-fire mx-2"></i> <!-- ICON -->
+ المضاف حديثا
+ </a>
+ <a href="https://www.stardima.com/aflam"
+ class="flex items-center px-4 py-3 hover:text-green-400 transition-colors text-white">
+ <i class="fas fa-film mx-2"></i> <!-- ICON -->
+ أفلام
+ </a>
+ <a href="https://www.stardima.com/mosalsalat"
+ class="flex items-center px-4 py-3 hover:text-green-400 transition-colors text-white">
+ <i class="fas fa-tv mx-2"></i> <!-- ICON -->
+ مسلسلات
+ </a>
+<a href="https://music.stardima.com/"
+ class="flex items-center px-4 py-3 hover:text-green-400 transition-colors text-white">
+ <span class="relative flex items-center justify-center mx-2">
+ <i class="fas fa-music text-pink-400 animate-bounce"></i>
+ <span class="absolute -top-2 -right-2 flex h-2 w-2">
+ <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+ <span class="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+ </span>
+ </span>
+ أغاني كرتون
+</a>
+ </nav>
+ <!-- Desktop Search Bar -->
+ <div
+ class="flex flex-1 max-w-md relative font-family font-bold items-center bg-card/80 backdrop-blur-md rounded-lg overflow-hidden border border-gray-700">
+ <input type="search" id="desktopSearchInput" placeholder="بحث..."
+ class="w-full pr-10 pl-20 py-2 bg-transparent text-white placeholder-gray-400 focus:outline-none focus:ring-0 focus:border-green-400">
+ <div class="absolute right-3 top-1/2 transform -translate-y-1/2">
+ </div>
+ <button id="desktopSearchButton"
+ class="absolute left-2 top-1/2 transform -translate-y-1/2 px-3 py-1 bg-green-500 text-white text-sm rounded hover:bg-green-600 transition-colors">
+ بحث
+ </button>
+ <div id="desktopSuggestionsList"
+ class="absolute top-full left-0 w-full bg-gray-800 border border-gray-700 rounded-lg shadow-lg z-10 mt-1 hidden">
+ </div>
+ </div>
+ <a href="https://www.stardima.com/membership"
+ class="bg-green-600 hover:bg-green-700 text-white text-sm font-medium py-2 px-4 rounded-md flex items-center gap-2">
+ <span>STARDIMA VIP</span>
+ </a>
+ <!-- Desktop User Actions -->
+ <div class="flex items-center gap-2 font-family font-bold">
+ <div class="relative group">
+ <button class="p-2 text-white hover:text-green-400 transition-colors flex items-center gap-2">
+ تسجيل الدخول / اشتراك
+ </button>
+ <div
+ class="absolute top-full left-0 mt-2 w-64 p-4 bg-card border border-gray-800 rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 text-center">
+ <a href="https://www.stardima.com/community" class="block w-full px-4 py-2 mb-2 text-sm text-green-400 hover:bg-gray-700 rounded transition">المتابعون والأعضاء · One2Auth</a>
+ <p class="text-sm mb-4 text-white">قم بتسجيل الدخول إلى المحتوى الرائج.</p>
+ <a href="https://www.stardima.com/login"
+ class="block w-full px-4 py-2 text-sm text-center
+ bg-green-500 text-white rounded
+ hover:bg-green-600 transition-colors duration-200">
+ تسجيل الدخول
+ </a>
+ </div>
+ </div>
+ </div>
+ </div>
+ <!-- Mobile Top Bar -->
+ <div class="lg:hidden container mx-auto px-4 py-3 flex items-center justify-between">
+ <a href="https://www.stardima.com"
+ class="px-4 py-3 transition-colors text-white hover:text-green-400">
+ <h1 class="text-2xl font-logo text-green-400 ">
+ STARDIMA
+ </h1>
+ </a>
+ <button id="mobileSearchBtn" class="p-2 text-white hover:text-green-400 transition-colors">
+ </button>
+ </div>
+ <!-- Mobile Search Overlay -->
+ <div id="mobileSearchContainer"
+ class="fixed top-0 left-0 w-full h-full bg-body/95 backdrop-blur-sm p-4 transform -translate-y-full transition-transform duration-300 z-[60]">
+ <div class="flex items-center gap-2 mt-2 relative"> 
+ <!-- Input + Search Button -->
+ <div class="flex flex-grow items-center gap-2">
+ <input type="search" id="mobileSearchInput" placeholder="بحث..."
+ class="w-full px-4 py-2 bg-card border border-gray-700 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-green-400">
+ <button id="mobilePerformSearchButton"
+ class="px-4 py-2 bg-green-500 text-white text-sm rounded-lg hover:bg-green-600 transition-colors whitespace-nowrap">
+ بحث
+ </button>
+ </div>
+ <!-- Close Button -->
+ <button id="closeMobileSearch" class="p-2 text-white">
+ </button>
+ <!-- Suggestions -->
+ <div id="mobileSuggestionsList"
+ class="absolute top-full left-0 w-full bg-gray-800 border border-gray-700 rounded-lg shadow-lg z-10 mt-1 hidden">
+ </div>
+ </div>
+ </div>
+ <!-- Bottom Navigation Bar -->
+ <nav id="bottom-nav"
+ class="lg:hidden font-family fixed bottom-0 left-0 right-0 h-16 bg-body/80 backdrop-blur-lg border-t border-gray-800 z-40 flex justify-around items-center text-white">
+ <a href="https://www.stardima.com"
+ class="flex flex-col items-center justify-center transition-colors hover:text-green-400 ">
+ <i class="fas fa-grip-horizontal text-lg mb-1"></i>
+ <span class="text-xs font-medium">الرئيسية</span>
+ </a>
+ <a href="https://www.stardima.com/newrelases"
+ class="flex flex-col items-center justify-center transition-colors hover:text-green-400 ">
+ <i class="fas fa-fire text-lg mb-1"></i>
+ <span class="text-xs font-medium">المضاف</span>
+ </a>
+ <a href="https://www.stardima.com/aflam"
+ class="flex flex-col items-center justify-center transition-colors hover:text-green-400 text-white">
+ <i class="fas fa-film text-lg mb-1"></i>
+ <span class="text-xs font-medium">أفلام</span>
+ </a>
+ <a href="https://www.stardima.com/mosalsalat"
+ class="flex flex-col items-center justify-center transition-colors hover:text-green-400 text-white">
+ <i class="fas fa-tv text-lg mb-1"></i>
+ <span class="text-xs font-medium">مسلسلات</span>
+ </a>
+<a href="https://music.stardima.com/"
+ class="flex flex-col items-center justify-center transition-colors hover:text-green-400 text-white">
+ <span class="relative">
+ <i class="fas fa-music text-lg mb-1 animate-bounce text-pink-400"></i>
+ <span class="absolute -top-1 -right-1 flex h-2 w-2">
+ <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+ <span class="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+ </span>
+ </span>
+ <span class="text-xs font-medium">أغاني</span>
+</a>
+ <button id="more-menu-btn"
+ class="flex flex-col items-center justify-center transition-colors hover:text-green-400">
+ <i class="fas fa-bars text-lg mb-1"></i>
+ <span class="text-xs font-medium">المزيد</span>
+ </button>
+ </nav>
+ <!-- "More" Menu Panel -->
+ <div id="more-menu-panel"
+ class="lg:hidden fixed bottom-0 left-0 right-0 bg-card border-t border-gray-800 z-50 transform translate-y-full transition-transform duration-300 ease-in-out">
+ <div class="p-4">
+ <div class="flex justify-between items-center mb-4">
+ <h3 class="font-bold text-white">القائمة</h3>
+ <button id="close-more-menu" class="p-1 text-white text-2xl leading-none">×</button>
+ </div>
+ <nav class="flex flex-col font-family font-bold">
+ <a href="https://www.stardima.com/membership"
+ class="block w-full mb-3 px-4 py-2
+ bg-green-600 hover:bg-green-700
+ text-white text-sm font-medium
+ rounded-md flex items-center justify-center gap-2
+ transition-colors duration-200">
+ <span>STARDIMA VIP</span>
+ </a>
+ <div class="mb-4 text-center">
+ <p class="text-sm mb-3 text-white">سجّل دخولك للوصول إلى مكتبتك الخاصة ومتابعة محتواك المفضل.</p>
+ <a href="https://www.stardima.com/login"
+ class="flex items-center justify-center gap-2
+ w-full px-4 py-2
+ bg-white hover:bg-gray-100
+ text-gray-800 text-sm font-medium
+ rounded-md shadow-md
+ transition duration-200">
+ <!-- أيقونة مستخدم (يمكن تغييره لأيقونة Google-style أو أيقونة شخصية) -->
+ <span>ابدأ رحلتك مع ستارديما</span>
+ </a>
+ </div>
+ <a href="https://www.stardima.com/community" class="block p-3 text-white hover:text-green-400">المتابعون والأعضاء · One2Auth</a>
+ <hr class="border-gray-700 my-2">
+ </nav>
+ </div>
+ </div>
+ <!-- Overlay -->
+ <div id="menu-overlay" class="lg:hidden fixed inset-0 bg-black/60 z-40 hidden"></div>
+</header>
+<div data-ui-slot="ad_6d41ff85"></div>
+ <body class="w-full min-h-screen bg-background text-foreground ">
+ <div id="cinema-overlay"></div>
+ <div class="container mx-auto p-4 lg:p-8">
+ <!-- Main Layout -->
+ <div class="main-content flex flex-col lg:grid lg:grid-cols-12 lg:gap-8">
+ <!-- Video Player -->
+ <div class="order-1 lg:order-2 lg:col-span-8 xl:col-span-9 mt-8 lg:mt-0">
+ <div class="relative p-1 overflow-hidden">
+ <section id="video-section" class="relative h-80 md:h-[720px] overflow-hidden z-20">
+ <div id="video-player-container" class="w-full h-full">
+ <iframe src="https://v2.hyperwatching.com/watch/hPwZPRkftxlu" class="w-full h-full" frameborder="0"
+ allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+ allowfullscreen>
+ </iframe>
+ </div>
+ </section>
+ </div>
+ </div>
+ <!-- Episodes Sidebar -->
+ <div id="episodes-sidebar" class="order-2 lg:order-1 col-span-12 lg:col-span-4 xl:col-span-3 h-[720px]">
+ <div data-ui-slot="ad_48860dfe"></div>
+ <div
+ class="all-episodes flex flex-col h-full bg-[#18181b] text-white overflow-hidden border border-gray-700/50">
+ <!-- Header -->
+ <div class="all-episodes-head text-center font-bold text-lg p-3 border-b border-gray-700/50 shrink-0">
+ جميع الحلقات
+ </div>
+ <!-- Season Dropdown (only shows if there are multiple seasons) -->
+ <div class="p-3 border-b border-gray-700/50 shrink-0" x-data="{ open: false }">
+ <div class="relative">
+ <button @click="open = !open"
+ class="w-full flex items-center justify-between px-4 py-2.5 bg-gray-900/60 hover:bg-gray-800/80 rounded-lg text-white transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-amber-500">
+ <span id="current-season-dropdown-text" class="font-semibold">
+ الموسم Wistoria - Wand And Sword S01
+ </span>
+ </button>
+ <div x-show="open" @click.away="open = false" x-transition
+ class="absolute top-full left-0 mt-2 w-full bg-gray-800 rounded-lg shadow-lg z-50
+ max-h-64 overflow-y-auto overflow-x-hidden">
+ <a href="#" @click.prevent="open = false"
+ class="block px-4 py-3 text-sm text-gray-300 hover:bg-amber-500 hover:text-white transition-colors duration-150 season-item"
+ data-season-id="4472" data-season-number="Wistoria - Wand And Sword S01">
+ الموسم Wistoria - Wand And Sword S01
+ </a>
+ </div>
+ </div>
+ </div>
+ <!-- Episodes List (populated by JavaScript) -->
+ <ul id="episodes-list-container" class="all-episodes-list flex-grow overflow-y-auto custom-scrollbar"
+ data-initial-season-id="4472" data-initial-episode-id="107992">
+ </ul>
+ <!-- Search Box -->
+ <div class="search-in-episodes-list p-3 border-t border-gray-700/50 shrink-0">
+ <div class="relative">
+ <input type="text" id="episode-search-input"
+ class="w-full bg-gray-900/70 border-2 border-transparent focus:border-amber-500 rounded-md py-2 px-3 text-white placeholder-gray-500 focus:outline-none transition-colors text-right"
+ placeholder="البحث برقم الحلقة...">
+ </div>
+ </div>
+</div>
+ </div>
+ </div>
+ </div>
+ <!-- Video Controls Section -->
+ <section class="bg-black">
+ <div
+ class="flex items-center justify-center md:justify-start gap-3 pt-4 flex-wrap max-w-screen-2xl mx-auto p-2 md:px-10 ">
+ <div class="flex items-center space-x-2"> 
+ <button title="المفضلة (يتطلب تسجيل الدخول)"
+ onclick="alert('يجب تسجيل الدخول أولاً لإضافة الحلقات إلى المفضلة.')"
+ class="p-3 rounded-full text-gray-600">
+ <i class="far fa-heart text-xl"></i>
+ </button>
+ <span id="guest-like-count" class="text-gray-400 text-lg font-bold">0</span>
+ </div>
+ <button id="cinema-toggle"
+ class="open-library-modal-btn flex items-center text-white justify-center w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 transition-colors transform hover:scale-110"
+ title="وضع السينما">
+ <i class="fas fa-video text-xl cinema-icon-enter"></i>
+ </button>
+ <button id="add-to-library-btn" data-video-id="4202"
+ data-episode-id="" 
+ class="open-library-modal-btn flex items-center text-white justify-center w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 transition-colors transform hover:scale-110"
+ title="أضف للقائمة">
+ </button>
+ </div>
+ </section>
+ <div class="hide-when-cinema">
+ <div class="max-w-screen-2xl mx-auto">
+ <main class="px-4 md:px-10 ">
+ <!-- Video Player -->
+ <div class="lg:grid lg:grid-cols-12 lg:gap-8">
+ <!-- Left Column: Video Player and Info -->
+ <div class="lg:col-span-8">
+ <!-- Info Section -->
+ <div class="mt-6">
+ <div class="flex justify-between items-start mb-4">
+ <div>
+ <span class="text-sm text-orange-400 font-semibold">
+ الحلقة <span id="current-episode-number">1</span>
+ </span>
+ <a href="https://www.stardima.com/tvshow/4202">
+ <h2 class="text-white text-3xl md:text-4xl font-bold mt-1">
+ ويستوريا العصا والسيف
+ </h2>
+ </a>
+ <div class="flex items-center gap-4 text-gray-400 mt-2 text-sm">
+ <span>12
+ حلقة</span>
+ <span>|</span>
+ <div class="info-item font-semibold">
+ مدبلج فصحى
+</div>
+ <span>|</span>
+ <!-- Views and Ratings -->
+ <span id="video-views-display">5,728
+ مشاهدة</span>
+ </div>
+ </div>
+ </div>
+ <p class="text-gray-300 leading-relaxed mb-6">
+ عندما تعرضت البشرية للاضطهاد على يد أعداء غامضين يُعرفون باسم **الأوصياء السماويين**، اتحد خمسة سحرة استثنائيين لهزيمتهم. وبسبب الخوف من عودتهم، قام هؤلاء السحرة الأقوياء، المعروفون باسم **ماجيا فاندر**، ببناء قبة سحرية وبرج ضخم لاحتوائهم. منذ ذلك الحين، أُوكلت مهمة مراقبة القبة، من قمة **برج السحرة**، إلى أقوى خمسة سحرة في كل جيل.
+ </p>
+ <!-- Extra Info -->
+ <div class="space-y-3 text-sm">
+ </div>
+ <!-- Genres -->
+ <div class="flex flex-wrap gap-2 mt-4">
+ <a href="https://www.stardima.com/search?tag=swordplay"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ swordplay
+ </a>
+ <a href="https://www.stardima.com/search?tag=magic"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ magic
+ </a>
+ <a href="https://www.stardima.com/search?tag=promise"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ promise
+ </a>
+ <a href="https://www.stardima.com/search?tag=based%20on%20manga"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ based on manga
+ </a>
+ <a href="https://www.stardima.com/search?tag=dungeon"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ dungeon
+ </a>
+ <a href="https://www.stardima.com/search?tag=childhood%20friends"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ childhood friends
+ </a>
+ <a href="https://www.stardima.com/search?tag=shounen"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ shounen
+ </a>
+ <a href="https://www.stardima.com/search?tag=anime"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ anime
+ </a>
+ <a href="https://www.stardima.com/search?tag=high%20fantasy"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ high fantasy
+ </a>
+ <a href="https://www.stardima.com/search?tag=magic%20school"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ magic school
+ </a>
+ <a href="https://www.stardima.com/search?tag=fantasy"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ fantasy
+ </a>
+ <a href="https://www.stardima.com/search?tag=adventure"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ adventure
+ </a>
+ <a href="https://www.stardima.com/search?tag=teen%20fantasy"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ teen fantasy
+ </a>
+ <a href="https://www.stardima.com/search?tag=Wistoria"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ Wistoria
+ </a>
+ <a href="https://www.stardima.com/search?tag=%D9%88%D9%8A%D8%B3%D8%AA%D9%88%D8%B1%D9%8A%D8%A7"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ ويستوريا
+ </a>
+ </div>
+ </div>
+ </div>
+ </div>
+ </main>
+ </div>
+ <div class="w-full py-8">
+ <div class="w-full relative group/carousel">
+ <!--
+ FIXED: The header now has its own padding to align with the other page content.
+ -->
+ <div class="px-4 md:px-8 mb-4">
+ <h2 class="text-white text-xl md:text-2xl font-bold text-right font-family">المزيد من هذا</h2>
+ <h4 class="text-gray-400 text-md text-right font-arabic">استمتع باختياراتنا اليومية من أحدث وأفضل العروض!</h4>
+ </div>
+ <!-- Embla Carousel -->
+ <div class="embla embla-pinned-top" id="embla-pinned-top">
+ <div class="embla__viewport overflow-hidden">
+ <div class="embla__container flex items-start px-4 md:px-8">
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/zKoVuDIkhFVjbhoGAi7vxUgrKRz.jpg"
+ alt="Poster for شريفة كالي في الغرب المتوحش"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/69dcee34476dd"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">شريفة كالي في الغرب المتوحش</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>غير مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ تدور أحداث الفيلم حول مأمور أطفال يتمحور حول مأمور القطط الذي تتمثل مهمته في ضمان أن تظل مدينة نيس والزوايا الودية هي المدينة الأكثر ودية في الغرب.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="شريفة كالي في الغرب المتوحش">
+ <a href="https://www.stardima.com/tvshow/69dcee34476dd"
+ class="hover:text-orange-400 transition-colors">
+ شريفة كالي في الغرب المتوحش
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="/storage/posters/the-secret-saturdays-portrait.jpg"
+ alt="Poster for The Secret Saturdays"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/6a3e16ccc0339"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">The Secret Saturdays</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ تدور أحداث المسلسل حول عائلة &quot;ساترديز&quot; المكونة من الأب &quot;دوك&quot;، الأم &quot;درو&quot;، والابن الصغير &quot;زاك&quot; البالغ من العمر 11 عاماً. تعمل هذه العائلة في مجال علم الحيوانات الخفية (Cryptozoology)، وهي منظمة سرية تسعى لحماية المخلوقات الأسطورية والنادرة (مثل التنانين، والمخلوقات الغريبة) وحمايتها من أيدي الأشرار، وفي نفس الوقت إخفاء وجودها عن البشر لمنع الذعر. العدو الرئيسي للعائلة هو الشرير &quot;في في أرغوست&quot; الذي يسعى للسيطرة على هذه المخلوقات وقواها الخارقة.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="The Secret Saturdays">
+ <a href="https://www.stardima.com/tvshow/6a3e16ccc0339"
+ class="hover:text-orange-400 transition-colors">
+ The Secret Saturdays
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/kdrFZBJrvs5wS16Z57rsuZWLZni.jpg"
+ alt="Poster for أولي تائه"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/6912202a71f80"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">أولي تائه</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ أرنب مرقع ذو آذان مرنة وذكريات غامضة يشرع في رحلة ملحمية للعثور على أفضل صديق له - الصبي الصغير الذي يحبه بشدة
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="أولي تائه">
+ <a href="https://www.stardima.com/tvshow/6912202a71f80"
+ class="hover:text-orange-400 transition-colors">
+ أولي تائه
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/lUVkMFiBXlOW78hT2lCp2FTwYlz.jpg"
+ alt="Poster for مورينيو وفريق المميزين"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/6910aa006b279"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">مورينيو وفريق المميزين</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ استجابةً لتحدٍّ ما، وافق أليكس وأصدقاؤه على مواجهة فريق شاركس المهيب والمنظم في مباراة كرة قدم. ما لا يعلمه أحد هو أن جوزيه مورينيو يشاهد هذه المباراة... وهذا ما سيُحدث فرقًا كبيرًا. من هذا اليوم فصاعدًا، سيزداد التنافس بين الفريقين، وسيدفع فريق شاركس إلى القتال للفوز، سعيًا لإثبات تفوقه بكل الوسائل. أبطالنا، على الرغم من كونهم هواة، يتمتعون بنقاط قوة ناتجة عن جهد وعمل وموهبة، ولكنها قبل كل شيء نتيجة لروح رياضية عظيمة توحدهم، وقد تكون حاسمة في النهاية. لكل منهم خصوصية يستغلها لصالح الفريق، ويعملون معًا بطريقة متجانسة ومثالية. بمرور الوقت، وبعد العديد من المغامرات والمصائب، سنكتشف ما إذا كان التدريب البدني الشاق، والتنظيم الصارم لهيكل النادي، واللعب القذر، كافيين للتغلب على الجهد والتفاني والعمل، وقبل كل شيء التواضع. دون أن نتخيل، ستتغير حياة أليكس وأصدقائه. مع الجهد والتفاني والعمل والتواضع هل سيتمكن هؤلاء الأصدقاء من أن يصبحوا... مميزين؟
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="مورينيو وفريق المميزين">
+ <a href="https://www.stardima.com/tvshow/6910aa006b279"
+ class="hover:text-orange-400 transition-colors">
+ مورينيو وفريق المميزين
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/kwydiMHadEEZoC44CHe301l64wh.jpg"
+ alt="Poster for Swashbuckle"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/69cd6f0c80fb7"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">Swashbuckle</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>غير مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ انضم إلى فريق سواشبكلرز الشباب والشجعان وهم يتصدون لقراصنة مشاغبين وقبطان صارم بغية الفوز بمجوهرات قيمة لصندوق الكنز الخاص بهم.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="Swashbuckle">
+ <a href="https://www.stardima.com/tvshow/69cd6f0c80fb7"
+ class="hover:text-orange-400 transition-colors">
+ Swashbuckle
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/7cI2d6rbitqeUmDMXvkDcgxNiDu.jpg"
+ alt="Poster for هكذا اسماء الله الحسنى"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/6999d38fe4256"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">هكذا اسماء الله الحسنى</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ معسكر صيفي يهدف إلى مساعدة الأطفال على التخلص من إدمان الشاشات والإفراط في استخدام الإنترنت، وتعزيز تفاعلهم مع الحياة الواقعية وتعليمهم قيمة الوقت واستثماره، مع تطبيق معاني أسماء الله الحسنى في حياة المسلم.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="هكذا اسماء الله الحسنى">
+ <a href="https://www.stardima.com/tvshow/6999d38fe4256"
+ class="hover:text-orange-400 transition-colors">
+ هكذا اسماء الله الحسنى
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/xpHwEeattFtP2YhozENNrK5NYmC.jpg"
+ alt="Poster for Kamen Rider Saber"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/6a404344efacf"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">Kamen Rider Saber</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ تدور أحداث القصة حول توما كامياما (Touma Kamiyama)، وهو روائي شاب وشغوف يمتلك مكتبة لبيع الكتب. يعاني توما من أحلام غامضة متكررة حول عالم خيالي وفارس ينقذه.تتحول هذه الأحلام إلى حقيقة عندما تهاجم وحوش تُدعى &quot;الميغيد&quot; (Megid) المدينة، وتقوم بدمج أجزاء من العالم الحقيقي مع عالم خيالي يُعرف باسم &quot;Wonder World&quot;. يجد توما نفسه وسط هذه المعركة، ويتمكن من سحب سيف سحري أسطوري ليتحول إلى Kamen Rider Saber (فارس السيف) لحماية كتاب القوة المطلقة وإنقاذ العالم.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="Kamen Rider Saber">
+ <a href="https://www.stardima.com/tvshow/6a404344efacf"
+ class="hover:text-orange-400 transition-colors">
+ Kamen Rider Saber
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="/storage/posters/aldynasorat-alkshaf-portrait.jpg"
+ alt="Poster for الديناصورات الكشافة"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/69c561f353aa3"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">الديناصورات الكشافة</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ في حب المغامرات والاكتشافات كل يوم مغامرة جديد واكتشاف غريب في جزيرة يملئها الكثير من الديناصورات هل تعرفون من هم, انهم الديناصورات الكشافة الممتعة.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="الديناصورات الكشافة">
+ <a href="https://www.stardima.com/tvshow/69c561f353aa3"
+ class="hover:text-orange-400 transition-colors">
+ الديناصورات الكشافة
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/jMytrQ5xhpKGAUWHfUcfS8kQSnf.jpg"
+ alt="Poster for Star Falls"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/694a7a36c3e7b"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">Star Falls</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ 🌟🏡 عندما يطرق نجم هوليوودي باب منزلها... تبدأ المغامرة! 🎬💫
+&quot;صوفيا&quot;، مراهقة طموحة، تضع خطة جريئة عندما تكتشف أن النجم الهوليوودي الشهير &quot;كريج بروكس&quot; سيصور فيلمًا في مدينتها! 🎥✨ تقنعه هو وعائلته بالانتقال للعيش في منزلها، لكن ليس فقط من أجل الشهرة أو الإثارة... بل لديها هدف سري! 😏💘
+💕💍 هل ستنجح خطتها في جعل النجم يقع في حب والدتها؟ أم أن الأمور ستنحرف عن مسارها وتتحول حياتها إلى سلسلة من المواقف الكوميدية والمفاجآت غير المتوقعة؟ 🤯😂
+🔥 استعد لجرعة من الضحك، الحب، والفوضى في مغامرة عائلية لا تُنسى! 🚀🎉
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="Star Falls">
+ <a href="https://www.stardima.com/tvshow/694a7a36c3e7b"
+ class="hover:text-orange-400 transition-colors">
+ Star Falls
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/meYfCt447x2Kw2FWbRsUX1Lrg6Z.jpg"
+ alt="Poster for المحارب كودي"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/6901f0935561e"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">المحارب كودي</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ أثناء زيارته لقرية عائلته في الصين، يكتشف كودي، البالغ من العمر تسع سنوات، أنه المرشح التالي ليصبح مدافع القرية! لحسن الحظ، يحظى كودي بمساعدة جده المعلم لي، وابنة عمه المحققة الخارقة مي، والنمر الجبان غوجي. كما يمتلكون سلاحًا سريًا: التنين الياقوتي، الذي يستخدمونه لمواجهة أبطال الفنون القتالية الخارقين!
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="المحارب كودي">
+ <a href="https://www.stardima.com/tvshow/6901f0935561e"
+ class="hover:text-orange-400 transition-colors">
+ المحارب كودي
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/9xw24fJwPYJX65sRmKPNrJwU0l9.jpg"
+ alt="Poster for أنا والأقزام السبعة"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/6960f401c42de"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">أنا والأقزام السبعة</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ كلنا نعرف قصة سنو وايت، الفتاة الجميلة الشجاعة، ونعرف الأقزام السبعة الذين أنقذوها من الملكة الشريرة.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="أنا والأقزام السبعة">
+ <a href="https://www.stardima.com/tvshow/6960f401c42de"
+ class="hover:text-orange-400 transition-colors">
+ أنا والأقزام السبعة
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/yJuGk6qX3X0GXfvJYZCZHB9xTZK.jpg"
+ alt="Poster for حكايا مخيفة من عالم غريم"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/video-66"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">حكايا مخيفة من عالم غريم</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ اتبع هانسيل وجريتل وهما يخرجان من قصتهما الخاصة إلى قصة متعرجة وذكية شريرة مليئة بالمفاجآت الغريبة - والمخيفة.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="حكايا مخيفة من عالم غريم">
+ <a href="https://www.stardima.com/tvshow/video-66"
+ class="hover:text-orange-400 transition-colors">
+ حكايا مخيفة من عالم غريم
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="/storage/posters/mghamrat-flab-gak-kaml-bdon-hthf-portrait.png"
+ alt="Poster for مغامرات فلاب جاك"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/6925c994c1406"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">مغامرات فلاب جاك</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ فتًى يافع تربّى في جوف حوت ناطق، يبحر صوب &quot;جزيرة السكاكر&quot; الساحرة، يصحبه القبطان كنَكلز، قرصانٌ عجوز قاسي الملامح.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="مغامرات فلاب جاك">
+ <a href="https://www.stardima.com/tvshow/6925c994c1406"
+ class="hover:text-orange-400 transition-colors">
+ مغامرات فلاب جاك
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/wm0VJo2BNmArWcK5mjcnBb0zmph.jpg"
+ alt="Poster for وداعاً ماركو"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/69bbcfa7d99b4"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">وداعاً ماركو</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ ينطلق ماركو في مغامرة إلى الأرجنتين لإيجاد والدته المريضة التي لم يسمع عنها أي خبر منذ فترة.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="وداعاً ماركو">
+ <a href="https://www.stardima.com/tvshow/69bbcfa7d99b4"
+ class="hover:text-orange-400 transition-colors">
+ وداعاً ماركو
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/plkIkNr0ZuG7KPHlSQNPtcU5Lgm.jpg"
+ alt="Poster for هانك زيبزر"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/68e39b6249b02"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">هانك زيبزر</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ تدور أحداث المسلسل حول (هانك زيبزر)، ذلك الشاب الذي يكافح في المدرسة للتغلب على مشكلة تعثره في القراءة.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="هانك زيبزر">
+ <a href="https://www.stardima.com/tvshow/68e39b6249b02"
+ class="hover:text-orange-400 transition-colors">
+ هانك زيبزر
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/tudDAbEVIaspLstRQ747nVhP6Oh.jpg"
+ alt="Poster for الصياد الجريء"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/694d57d18f1b9"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">الصياد الجريء</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ تدور احداث القصة حول ولد اسمه ساري توفيت والدتة ويعيش مع والده في العاصمة لكن سرعان ما قرر الوالد أن ينتقل الى الريف ولكن عارض ساري هذا الأمر بشدة لكن سرعان ما استسلم للواقع.
+عندما انتقل ساري ووالده الى الريف تم تسجيل ساري في مدرسة القرية وهناك تعرف على صديقين وهما غنا وشراع وهما يمارسان الصيد و لقد نالت فكرة ممارسة الصيد اعجاب ساري وأصبح يمارسها مع الصديقين.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="الصياد الجريء">
+ <a href="https://www.stardima.com/tvshow/694d57d18f1b9"
+ class="hover:text-orange-400 transition-colors">
+ الصياد الجريء
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/5meA7Ik8h9t2Bd3VR7Pw85pXECV.jpg"
+ alt="Poster for شارع 101 مرقش ومرقش"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/video-39"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">شارع 101 مرقش ومرقش</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ دولي وديلين كلبان مرقشان المسؤلان عن 101 كلب مرقش في مغامرة كبيرة تتبعهم بالكثير من المشاكل
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="شارع 101 مرقش ومرقش">
+ <a href="https://www.stardima.com/tvshow/video-39"
+ class="hover:text-orange-400 transition-colors">
+ شارع 101 مرقش ومرقش
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/uj5T6wiodO7eISC6LWk1dDNt6L8.jpg"
+ alt="Poster for إيلا بيلا بينجو"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/68d6e52063741"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">إيلا بيلا بينجو</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ يتناول العمل قصة الفتاة المختلفة إيلا بيلا بينجو، والتي تنطلق في سلسلة من المغامرات والقصص التي تتخللها الفكاهة والمرح والتي تُحكى عن حياتها وعن أصدقائها.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="إيلا بيلا بينجو">
+ <a href="https://www.stardima.com/tvshow/68d6e52063741"
+ class="hover:text-orange-400 transition-colors">
+ إيلا بيلا بينجو
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/wfH3z5k1VYqvBa6hCoDxTJlVW4.jpg"
+ alt="Poster for LEGO Marvel Super Heroes - Black Panther: Trouble in Wakanda"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/69109e45851b2"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">LEGO Marvel Super Heroes - Black Panther: Trouble in Wakanda</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ عندما يصل ثانوس الجبار ويهدد بتدمير الأرض، يهبّ النمر الأسود للتحرك! لكن للأسف، تُسبب بطولاته مشاكل لموطنه واكاندا.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="LEGO Marvel Super Heroes - Black Panther: Trouble in Wakanda">
+ <a href="https://www.stardima.com/tvshow/69109e45851b2"
+ class="hover:text-orange-400 transition-colors">
+ LEGO Marvel Super Heroes - Black Panther: Trouble in Wakanda
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <img src="https://image.tmdb.org/t/p/w500/8cZfTI1IoAI8kqem5gRVaAUkQa2.jpg"
+ alt="Poster for دراغون بوستر"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/tvshow/694271ef6d32c"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">دراغون بوستر</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span> موسم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ آرثا بين، صبي الإسطبل يصبح معززًا للتنين، بطلًا لحماية العالم من حرب التنين والبشر الوشيكة وتوحيد البشر والتنين إلى الأبد.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="دراغون بوستر">
+ <a href="https://www.stardima.com/tvshow/694271ef6d32c"
+ class="hover:text-orange-400 transition-colors">
+ دراغون بوستر
+ </a>
+ </h4>
+ </div>
+ </div>
+ </div>
+ </div>
+ </div>
+ <button
+ class="hidden embla__button embla__prev disabled:opacity-0 absolute right-0 top-0 h-full w-16 items-center justify-center bg-gradient-to-l from-body via-body/80 to-transparent opacity-0 group-hover/carousel:opacity-100 transition-opacity duration-300 z-10">
+ </button>
+ <button
+ class="hidden embla__button embla__next disabled:opacity-0 absolute left-0 top-0 h-full w-16 flex items-center justify-center bg-gradient-to-r from-body via-body/80 to-transparent opacity-0 group-hover/carousel:opacity-100 transition-opacity duration-300 z-10">
+ </button>
+</div>
+ </div>
+ </div>
+</body>
+ </div>
+<!-- Histats.com START (aync)-->
+<noscript><a href="/" target="_blank"><img src="//sstatic1.histats.com/0.gif?5056819&101" alt="free website stats program" border="0"></a></noscript>
+<!-- Histats.com END -->
+ <!-- Histats.com START (aync)-->
+<noscript><a href="/" target="_blank"><img src="//sstatic1.histats.com/0.gif?4812404&101" alt="hit counters" border="0"></a></noscript>
+<!-- Histats.com END -->
+ <!-- Footer -->
+ <footer class="relative overflow-hidden pt-16 mt-auto text-center bg-body "
+ role="contentinfo">
+ <div class="container mx-auto px-4 pb-8">
+ <!-- Logo -->
+ <!-- Description -->
+ <p class="text-gray-400 text-lg leading-relaxed mb-6 max-w-2xl mx-auto font-bold">
+ ستارديما هو موقعك المفضل لمشاهدة وتحميل مسلسلات وأفلام الكرتون والأنمي المدبلجة بالعربية بأفضل جودة وبشكل
+ مجاني وآمن.
+ </p>
+ <p class="text-gray-400 text-lg leading-relaxed mb-6 max-w mx-auto">
+ Disclaimer: This site does not
+store any files on its server. All contents are provided by non-affiliated third
+parties
+ </p>
+ <!-- Social icons -->
+ <ul class="flex justify-center gap-4 mb-8">
+ </ul>
+ <div class="border-t border-zinc-700 pt-6">
+ <p class="text-sm text-gray-500">
+ جميع الحقوق محفوظة © 2026 - ستارديما | STARDIMA شاهد جميع الكرتون والأنمي مدبلج ومترجم أونلاين
+ </p>
+ <p class="text-xs text-gray-600 mt-2">
+ </p>
+ </div>
+ </div>
+ </footer>
+ <!-- إعلانان عائمان (يسار + يمين) كاملان -->
+<!-- الإعلان العائم الأيسر -->
+<div id="floating-container-left" class="floating-container">
+ <div class="floating-btn" data-url="https://stardima.app/stardima/">
+ <div class="icon-circle">
+ <img src="https://stardima.app/wp-content/uploads/2025/11/photo_2025-12-05_23-38-31.jpg">
+ </div>
+ </div>
+ <div class="label-strip">تطبيق ستارديما</div>
+</div>
+<button class="close-floating close-left" data-side="left">×</button>
+<!-- الإعلان العائم الأيمن -->
+<div id="floating-container-right" class="floating-container">
+ <div class="floating-btn" data-url="https://telegram.me/addlist/JV_IXeBslz5mMjc8">
+ <div class="icon-circle">
+ <img src="https://stardima.app/telegram.webp">
+ </div>
+ </div><div class="label-strip">تلغرام ستارديما</div>
+ </div>
+<button class="close-floating close-right" data-side="right">×</button>
+</body>
+</html>

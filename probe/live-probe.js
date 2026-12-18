@@ -1,15 +1,15 @@
-// A live check of a ready site inside the real Sahra window, for the "Live check" workflow
+// A live check of Stardima inside the real Sahra window, for the "Live check" workflow
 // (.github/workflows/live-check.yml). It runs only when Sahra is started with SAHRA_PROBE set, and is not
-// part of the installed app. It opens Any link > Ready sites > the site, then acts like a viewer with real
-// mouse clicks: the home page, a show, its play page, clicks on the player (where ads hide their links), a
-// server, the episode list. Every page the view goes to, every tab or window something tries to open, every
-// request stopped and every screen is written to SAHRA_PROBE_OUT (log.txt, NN-name.png, page HTML).
-const { app, BrowserWindow, webContents, session } = require('electron');
+// part of the installed app. It opens Any link > Ready sites > Stardima and uses Sahra's own Stardima screens
+// like a viewer, with real mouse clicks: home and its rows, Films, Series, search, a film played to the
+// end of its first minute, a series' episode, the server switch. It writes what it sees to
+// SAHRA_PROBE_OUT (log.txt and screens), and notes every web page view or window that opens (there should
+// be none) and every request to an ad host.
+const { app, BrowserWindow, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
 const OUT = process.env.SAHRA_PROBE_OUT || path.join(process.cwd(), 'probe-out');
-const SITE = process.env.SAHRA_PROBE_SITE || 'stardima';
 fs.mkdirSync(OUT, { recursive: true });
 const t0 = Date.now();
 const logFile = path.join(OUT, 'log.txt');
@@ -20,6 +20,7 @@ function log(...a) {
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let shot = 0;
+let win;
 
 // The run's files, printed into the job's log in pieces (gzip + base64 between ==FILE name== and ==END==),
 // because the log is where the results can be read back from.
@@ -33,221 +34,197 @@ function dumpToLog() {
     console.log('==END==');
   }
 }
-async function snap(win, guest, name) {
+async function snap(name) {
   const n = String(++shot).padStart(2, '0');
-  try { fs.writeFileSync(path.join(OUT, `${n}-${name}.png`), (await win.webContents.capturePage()).toPNG()); } catch (e) { log('snap window failed', e.message); }
-  try { const im = await win.webContents.capturePage(); fs.writeFileSync(path.join(OUT, `${n}-${name}.jpg`), im.resize({ width: 900 }).toJPEG(55)); } catch {}
-  log('SNAP', `${n}-${name}`, guest && !guest.isDestroyed() ? guest.getURL() : '');
+  try { const im = await win.webContents.capturePage(); fs.writeFileSync(path.join(OUT, `${n}-${name}.png`), im.toPNG()); fs.writeFileSync(path.join(OUT, `${n}-${name}.jpg`), im.resize({ width: 1000 }).toJPEG(60)); } catch (e) { log('snap failed', e.message); }
+  log('SNAP', `${n}-${name}`);
 }
+const js = (code) => win.webContents.executeJavaScript(code, true).catch((e) => { log('js failed', e.message); return null; });
 
-const js = (wc, code) => wc.executeJavaScript(code, true).catch((e) => { log('js failed', e.message); return null; });
-
-// A real (trusted) mouse click at x, y of a view.
-async function click(wc, x, y, what) {
+// A real (trusted) mouse click at x, y of the window.
+async function click(x, y, what) {
   x = Math.round(x); y = Math.round(y);
   log('CLICK', what, x, y);
+  const wc = win.webContents;
   wc.sendInputEvent({ type: 'mouseMove', x, y });
-  await wait(120);
+  await wait(150);
   wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
   await wait(80);
   wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+  await wait(500);
+}
+// Clicks the first element a test finds (scrolled into view first). Returns its text, or null.
+async function tap(fnBody, what) {
+  const r = await js(`(() => { const el = (${fnBody})(); if (!el) return null; el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, text: (el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 80) }; })()`);
+  if (!r) { log('NOT FOUND', what); return null; }
   await wait(400);
+  await click(r.x, r.y, `${what} «${r.text}»`);
+  return r.text;
 }
-async function wheel(wc, x, y, dy) { wc.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: 0, deltaY: -dy, canScroll: true }); await wait(600); }
-
-// The rectangle of the first element matching a test, in the view's coordinates (scrolled into view first).
-async function rectOf(wc, fnBody) {
-  return js(wc, `(() => { const el = (${fnBody})(); if (!el) return null; el.scrollIntoView({ block: 'center', inline: 'center' });
-    const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, text: (el.textContent || el.href || '').trim().slice(0, 60), href: el.href || '' }; })()`);
+async function until(code, ms, what) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { const v = await js(code); if (v) return v; await wait(700); }
+  log('TIMED OUT waiting for', what);
+  return null;
 }
+const toasts = () => js(`document.querySelector('#toast')?.textContent || ''`);
 
-async function savePage(guest, name) {
-  const html = await js(guest, 'document.documentElement.outerHTML');
-  if (html) fs.writeFileSync(path.join(OUT, `page-${name}.html`), html);
-}
-
-function watchGuest(guest) {
-  log('VIEW attached', guest.id, guest.getURL());
-  guest.on('did-start-navigation', (d) => { if (!d.isSameDocument) log(d.isMainFrame ? 'NAV start (page)' : 'nav start (frame)', d.url.slice(0, 160)); });
-  guest.on('will-navigate', (d) => log('NAV asked by page', (d.url || '').slice(0, 160)));
-  guest.on('will-redirect', (d) => { if (d.isMainFrame) log('NAV redirect', (d.url || '').slice(0, 160)); });
-  guest.on('did-navigate', (_e, url) => log('PAGE now', url.slice(0, 160)));
-  guest.on('did-fail-load', (_e, code, desc, url, main) => { if (main) log('page load failed', code, desc, url.slice(0, 120)); });
-  guest.on('did-create-window', (w) => log('WINDOW opened', w.webContents.getURL()));
-  guest.on('console-message', (d) => { const m = d.message || ''; if (/sahra|ready|refused|blocked/i.test(m)) log('console', m.slice(0, 200)); });
-}
-
-
-// The raw pages the site sends (before any script runs), saved for the Sahra screens' parsers and tests.
-// Each is asked twice: by plain Node fetch with a browser's User-Agent (as the Android app would ask) and
-// through the web session's Chromium network stack, to see which one the site answers.
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
-async function grab(name, url, headers = {}) {
-  const out = {};
-  for (const [how, f] of [['node', () => fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'ar,en;q=0.8', ...headers } })],
-    ['net', () => session.fromPartition('persist:web').fetch(url, { headers: { 'Accept-Language': 'ar,en;q=0.8', ...headers } })]]) {
-    try {
-      const r = await f();
-      const text = await r.text();
-      out[how] = { status: r.status, len: text.length, url: r.url };
-      if (how === 'node' || !out.node || out.node.status !== 200) fs.writeFileSync(path.join(OUT, `raw-${name}.${/json/.test(r.headers.get('content-type') || '') ? 'json' : 'html'}`), text);
-    } catch (e) { out[how] = { error: e.message }; }
+// Waits for the player to play: the video's time moving on. Logs what played and from where.
+async function watchPlayback(label) {
+  const start = Date.now();
+  let last = -1, moved = 0, info = null;
+  while (Date.now() - start < 75000) {
+    info = await js(`(() => { const v = Player.adapter?.video; const p = Stardima.playing;
+      return { screen: App.screen, kind: Player.kind, title: Player.source?.title, host: (() => { try { return new URL(Player.source?.url).hostname; } catch { return ''; } })(),
+        time: v ? +v.currentTime.toFixed(1) : null, dur: v && Number.isFinite(v.duration) ? Math.round(v.duration) : null, w: v?.videoWidth || 0, h: v?.videoHeight || 0, paused: v?.paused, err: v?.error?.code || null,
+        server: p && p.servers[p.i] ? p.servers[p.i].name : '', servers: p ? p.servers.map((s) => s.name) : [], buttons: [...document.querySelectorAll('#stage .vp-btn, #stage button')].map((b) => b.getAttribute('aria-label') || b.title || '').filter(Boolean).slice(0, 20) }; })()`);
+    if (info && info.time != null && info.time > last + 0.5 && last >= 0) moved++;
+    if (info && info.time != null) last = info.time;
+    if (moved >= 4 && info.time > 8) break;
+    await wait(2000);
   }
-  log('RAW', name, url, out);
-  try { return fs.readFileSync(path.join(OUT, `raw-${name}.html`), 'utf8'); } catch { try { return fs.readFileSync(path.join(OUT, `raw-${name}.json`), 'utf8'); } catch { return ''; } }
-}
-async function fetchStage() {
-  // Each video server's own page, as Sahra would open it: is the video's file address in it?
-  const pages = {
-    lulu: 'https://lulustream.com/e/g334fge09cbk',
-    uqload: 'https://uqload.vc/embed-1q6pqthksndx.html',
-    mixdrop: 'https://mixdrop.ag/e/owwkp97vavnrkv',
-    savefiles: 'https://savefiles.com/e/ochzmmh5y4fj',
-    streamhg: 'https://hgcloud.to/e/4gp6wsxmgcjb',
-    iimag: 'https://iimag.top/embed2/?id=https%3A%2F%2Flulustream.com%2Fe%2Fg334fge09cbk',
-  };
-  for (const [name, url] of Object.entries(pages)) {
-    const html = await grab('srv-' + name, url, { Referer: 'https://v2.hyperwatching.com/' });
-    const media = [...new Set((html.match(/https?:[^"'\s<>\\]+\.(m3u8|mp4)[^"'\s<>\\]*/gi) || []))].slice(0, 5);
-    log('SERVER', name, 'len', html.length, 'packed', /eval\(function\(p,a,c,k,e,d\)/.test(html), 'media', media, 'jwplayer', /jwplayer|sources\s*:/i.test(html));
-    // Unpack Dean Edwards' packer (p,a,c,k,e,d) if present, to see the player setup.
-    const m = html.match(/eval\(function\(p,a,c,k,e,d\)\{[\s\S]*?\}\('([\s\S]*?)',(\d+),(\d+),'([\s\S]*?)'\.split\('\|'\)/);
-    if (m) {
-      let [, pp, aa, cc, kk] = m; aa = +aa; cc = +cc; const k = kk.split('|');
-      const e = (c) => (c < aa ? '' : e(Math.floor(c / aa))) + ((c = c % aa) > 35 ? String.fromCharCode(c + 29) : c.toString(36));
-      while (cc--) if (k[cc]) pp = pp.replace(new RegExp('\\b' + e(cc) + '\\b', 'g'), k[cc]);
-      fs.writeFileSync(path.join(OUT, `unpacked-${name}.js`), pp);
-      log('UNPACKED', name, (pp.match(/https?:[^"'\s<>\\]+\.(m3u8|mp4)[^"'\s<>\\]*/gi) || []).slice(0, 3));
-      const f = (pp.match(/https?:[^"'\s<>\\]+\.m3u8[^"'\s<>\\]*/i) || [])[0];
-      if (f) {
-        for (const [tag, h] of [['noref', {}], ['ref', { Referer: new URL(url).origin + '/' }]]) {
-          try { const r = await session.fromPartition('persist:web').fetch(f, { headers: h }); const t = await r.text(); log('M3U8', name, tag, r.status, t.slice(0, 300).replace(/\n/g, ' | ')); } catch (er) { log('M3U8 fail', name, tag, er.message); }
-        }
-      }
-    }
-  }
+  log(`PLAYBACK ${label}`, info, 'moved', moved, 'toast', await toasts());
+  log(moved >= 4 ? `OK ${label} plays` : `!! ${label} did not play`);
+  return moved >= 4;
 }
 
 async function run() {
-  log('probe start', SITE, process.platform, process.versions.electron);
-  try { await fetchStage(); } catch (e) { log('fetch stage failed', e.stack || e.message); }
-  if (!process.env.SAHRA_PROBE_WALK) { dumpToLog(); log('probe done'); return; }
-  const allReq = fs.createWriteStream(path.join(OUT, 'requests.tsv'));
-  const ses = session.fromPartition('persist:web');
-  ses.webRequest.onCompleted({ urls: ['http://*/*', 'https://*/*'] }, (d) => allReq.write(`ok\t${d.statusCode}\t${d.resourceType}\t${d.url.slice(0, 300)}\n`));
-  ses.webRequest.onErrorOccurred({ urls: ['http://*/*', 'https://*/*'] }, (d) => allReq.write(`err\t${d.error}\t${d.resourceType}\t${d.url.slice(0, 300)}\n`));
+  log('probe start', process.platform, process.versions.electron);
+  // Every web page view or window that opens during the check (Stardima should open none), and every
+  // request to an ad host the site uses.
+  const ADS = /(^|\.)(a\.stardima\.com|stake\.com|bauval\.org|abscloud\.org|gaffprismed\.com|fubbedcubes\.com|4xfreedom\.com|dcengg\.org|doubleclick\.net|googlesyndication\.com|popads\.net|adsterra|propellerads)/i;
+  app.on('web-contents-created', (_e, wc) => { log('!! NEW VIEW/WINDOW', wc.getType()); wc.once('did-start-navigation', (d) => log('!! it goes to', String(d.url).slice(0, 160))); });
+  const hosts = {};
+  for (const ses of [session.defaultSession, session.fromPartition('persist:web')]) {
+    ses.webRequest.onCompleted({ urls: ['http://*/*', 'https://*/*'] }, (d) => {
+      let h = ''; try { h = new URL(d.url).hostname; } catch {}
+      hosts[h] = (hosts[h] || 0) + 1;
+      if (ADS.test(h)) log('!! AD REQUEST', d.url.slice(0, 160));
+      if (d.statusCode >= 400 && !/supabase|github|googleapis|gstatic|tmdb/.test(h)) log('http', d.statusCode, d.url.slice(0, 160));
+    });
+  }
 
-  let win;
   for (let i = 0; i < 120 && !win; i++) { win = BrowserWindow.getAllWindows().find((w) => /renderer[\\/]index\.html/.test(w.webContents.getURL())); if (!win) await wait(500); }
   if (!win) { log('no Sahra window'); return; }
-  log('window', win.webContents.getURL());
+  try { win.setSize(1366, 820); win.center(); } catch {}
+  win.webContents.on('console-message', (d) => { const m = d.message || ''; if (/stardima|error|failed/i.test(m)) log('console', m.slice(0, 240)); });
   await wait(9000);
-  await js(win.webContents, `setInterval(() => document.querySelector('#whatsNew')?.remove(), 400)`);
-  await snap(win, null, 'start');
+  await js(`setInterval(() => document.querySelector('#whatsNew')?.remove(), 400)`);
+  await snap('start');
 
-  // Any link > Ready sites > the site.
-  await js(win.webContents, `document.querySelector('[data-pick="link"]')?.click()`);
+  // Any link > Ready sites > Stardima.
+  await tap(`() => document.querySelector('[data-pick="link"]')`, 'Any link card');
   await wait(1500);
-  await js(win.webContents, `document.querySelector('[data-link-tab="ready"]')?.click()`);
+  await tap(`() => document.querySelector('[data-link-tab="ready"]')`, 'Ready sites tab');
   await wait(1500);
-  await snap(win, null, 'ready-sites');
-  const before = new Set(webContents.getAllWebContents().map((w) => w.id));
-  const opened = await js(win.webContents, `(() => { const b = document.querySelector('[data-site="${SITE}"]'); if (b) b.click(); return !!b; })()`);
-  log('ready tile clicked', opened);
+  await snap('ready-sites');
+  await tap(`() => document.querySelector('[data-site="stardima"]')`, 'Stardima tile');
+  const home = await until(`App.screen === 'stardima' && document.querySelectorAll('#sdBody .poster-card').length`, 40000, 'Stardima home');
+  log('HOME', { screen: await js('App.screen'), cards: home, rows: await js(`[...document.querySelectorAll('#sdBody .row h3')].map((h) => h.firstChild?.textContent + ' (' + h.closest('.row').querySelectorAll('.poster-card').length + ')')`),
+    hero: await js(`document.querySelector('.sd-hero .hero-title')?.textContent`), arrows: await js(`document.querySelectorAll('#sdBody .row-arrow').length`) });
+  await wait(2500);
+  await snap('home');
 
-  let guest;
-  for (let i = 0; i < 60 && !guest; i++) {
-    guest = webContents.getAllWebContents().find((w) => !before.has(w.id) && w.getType() === 'webview');
-    if (!guest) await wait(500);
+  // The first row's arrow, as a viewer does with the mouse.
+  await js(`document.querySelector('#sdBody .rows')?.scrollIntoView({ block: 'start', behavior: 'instant' })`);
+  await wait(800);
+  const firstRow = `document.querySelector('#sdBody .row .strip')`;
+  await js(`(() => { const s = ${firstRow}; const r = s.getBoundingClientRect(); window.__sdRow = s; return true; })()`);
+  const rr = await js(`(() => { const s = ${firstRow}; const r = s.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  if (rr) {
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(rr.x), y: Math.round(rr.y) });
+    await wait(600);
+    const before = await js(`Math.abs(${firstRow}.scrollLeft)`);
+    await tap(`() => document.querySelector('#sdBody .row .row-arrow.next')`, 'row arrow next');
+    await wait(1200);
+    log('ROW ARROW moved the row', before, '->', await js(`Math.abs(${firstRow}.scrollLeft)`));
+    await snap('home-row-arrow');
   }
-  if (!guest) { log('no site view appeared'); await snap(win, null, 'no-view'); return; }
-  watchGuest(guest);
-  // New tabs Sahra opens for the site (web:open-tab) become new views: watch those too.
-  app.on('web-contents-created', (_e, wc) => { if (wc.getType() === 'webview') { log('NEW VIEW (tab) created'); wc.once('did-start-navigation', (d) => log('NEW VIEW goes to', d.url.slice(0, 160))); } });
 
-  await wait(14000);
-  await snap(win, guest, 'home');
-  await savePage(guest, 'home');
+  // Films, and "Show more".
+  await tap(`() => document.querySelector('#sdTabs [data-sd="movies"]')`, 'Films tab');
+  const films = await until(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length`, 30000, 'films');
+  log('FILMS cards', films);
+  await snap('films');
+  if (await tap(`() => document.querySelector('#sdBody .sd-more')`, 'Show more')) {
+    await until(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length > ${films || 0}`, 20000, 'more films');
+    log('FILMS after more', await js(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length`));
+  }
 
-  // Scroll the home page and look at the rows.
-  for (let i = 0; i < 3; i++) await wheel(guest, 600, 400, 500);
-  await wait(1500);
-  await snap(win, guest, 'home-scrolled');
-  const arrows = await js(guest, `document.querySelectorAll('.sahra-arw').length + ' arrows, ' + document.querySelectorAll('.sahra-arw:not([hidden])').length + ' shown'`);
-  log('ROW ARROWS', arrows);
-  const rows = await js(guest, `[...document.querySelectorAll('body *')].filter((e) => e.scrollWidth > e.clientWidth + 24 && e.clientWidth > 160 && e.clientHeight > 40).slice(0, 15).map((e) => e.tagName + '.' + String(e.className).slice(0, 60) + ' ox=' + getComputedStyle(e).overflowX + ' sw=' + e.scrollWidth + ' cw=' + e.clientWidth)`);
-  log('WIDE BOXES', rows);
-  const sliders = await js(guest, `[...document.querySelectorAll('[class*="swiper"], [class*="slick"], [class*="carousel"], [class*="splide"], [class*="owl"]')].slice(0, 10).map((e) => e.tagName + '.' + String(e.className).slice(0, 80))`);
-  log('SLIDERS', sliders);
+  // Search.
+  const q = await js(`(() => { const n = [...document.querySelectorAll('#sdBody .poster-name')].map((x) => x.textContent.trim()).find((x) => x.split(' ')[0].length > 2); return n ? n.split(' ')[0] : 'كونان'; })()`);
+  await tap(`() => document.querySelector('#sdSearch')`, 'search box');
+  await js(`(() => { const b = document.querySelector('#sdSearch'); b.value = ${JSON.stringify(q)}; return true; })()`);
+  win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
+  win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+  const found = await until(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length || (document.querySelector('#sdBody .empty') && -1)`, 30000, 'search');
+  log('SEARCH', q, '->', found, await js(`document.querySelector('#sdBody .browse-head h2')?.textContent`));
+  await snap('search');
 
-  // Click on the page's empty spots, as a viewer does: ad scripts catch the first click anywhere.
-  await click(guest, 300, 300, 'empty spot on home');
+  // A film: its page, then Watch.
+  await tap(`() => document.querySelector('#sdTabs [data-sd="movies"]')`, 'Films tab');
+  await until(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length`, 30000, 'films');
+  await tap(`() => [...document.querySelectorAll('#sdBody .sd-grid .poster-card')].find((c) => !c.classList.contains('sd-members'))`, 'a film');
+  await until(`document.querySelector('#sdBody .sd-title .hero-title')?.textContent`, 30000, 'film page');
+  log('FILM PAGE', await js(`({ title: document.querySelector('.sd-title .hero-title')?.textContent, meta: document.querySelector('.sd-title .meta')?.textContent, story: (document.querySelector('.sd-title .hero-plot')?.textContent || '').slice(0, 80), buttons: [...document.querySelectorAll('.sd-actions button')].map((b) => b.textContent) })`));
+  await snap('film-page');
+  await tap(`() => document.querySelector('.sd-actions .btn-white')`, 'Watch');
+  await until(`App.screen === 'player'`, 60000, 'player');
   await wait(3000);
-  await snap(win, guest, 'after-home-click');
-
-  // A show.
-  if (!/stardima\.com/.test(guest.getURL())) { log('view left the site, going back'); guest.goBack(); await wait(6000); }
-  let r = await rectOf(guest, `() => [...document.querySelectorAll('a[href*="/tvshow/"]')].find((a) => a.offsetWidth > 60 && a.offsetHeight > 60)`);
-  log('show link', r);
-  if (r) { await click(guest, r.x, r.y, 'a show'); await wait(10000); }
-  await snap(win, guest, 'show');
-  await savePage(guest, 'show');
-
-  // Play.
-  r = await rectOf(guest, `() => [...document.querySelectorAll('a[href*="/play"]')].find((a) => a.offsetWidth > 40)`);
-  log('play link', r);
-  if (r) { await click(guest, r.x, r.y, 'play button'); await wait(12000); }
-  await snap(win, guest, 'play');
-  await savePage(guest, 'play');
-  await wait(10000);
-  await snap(win, guest, 'play-later');
-  log('frames', guest.mainFrame.framesInSubtree.map((f) => f.url.slice(0, 120)));
-
-  // Clicks on the player, where ad layers catch clicks.
-  const pr = await rectOf(guest, `() => [...document.querySelectorAll('iframe')].sort((a, b) => b.offsetWidth * b.offsetHeight - a.offsetWidth * a.offsetHeight)[0]`);
-  log('player frame', pr);
-  if (pr) {
-    for (let i = 0; i < 4; i++) {
-      await click(guest, pr.x - pr.w * 0.2 + i * 40, pr.y - pr.h * 0.2 + i * 30, `player click ${i + 1}`);
-      await wait(4000);
-      await snap(win, guest, `player-click-${i + 1}`);
-      if (!/stardima\.com/.test(guest.getURL())) { log('!! VIEW LEFT THE SITE', guest.getURL()); guest.goBack(); await wait(6000); }
-    }
-    // A server button inside the player frame.
-    const pf = guest.mainFrame.framesInSubtree.find((f) => /hyperwatching/.test(f.url));
-    if (pf) {
-      const inner = await pf.executeJavaScript(`(() => { const b = [...document.querySelectorAll('a, button, div, li')].find((e) => /lulustream/i.test(e.textContent || '') && e.offsetWidth > 60 && e.offsetHeight < 140);
-        if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, text: b.textContent.trim().slice(0, 40) }; })()`).catch((e) => { log('frame js failed', e.message); return null; });
-      log('server button', inner);
-      if (inner) {
-        const fr = await rectOf(guest, `() => [...document.querySelectorAll('iframe')].find((f) => /hyperwatching/.test(f.src))`);
-        if (fr) { await click(guest, fr.x - fr.w / 2 + inner.x, fr.y - fr.h / 2 + inner.y, 'server Lulustream'); await wait(15000); await snap(win, guest, 'server'); }
-        // Press play in the middle of the player.
-        if (fr) { await click(guest, fr.x, fr.y, 'play in player'); await wait(15000); await snap(win, guest, 'playing'); }
-      }
-    }
+  await snap('film-starting');
+  await watchPlayback('film');
+  await snap('film-playing');
+  // Each server of this film: does Sahra find its video file?
+  log('SERVERS', await js(`(async () => { const p = Stardima.playing; if (!p) return null; const out = {};
+    for (const s of p.servers) { try { const m = await Stardima.resolve(p.hash, s); out[s.name] = m ? m.kind + ' ' + new URL(m.url).hostname : 'no video'; } catch (e) { out[s.name] = 'error ' + e.message; } } return out; })()`));
+  // The server switch button.
+  if (await tap(`() => [...document.querySelectorAll('#stage button')].find((b) => /السيرفر|Server/.test(b.getAttribute('aria-label') || b.title || ''))`, 'server switch')) {
+    await wait(8000);
+    await watchPlayback('film after server switch');
+    await snap('film-other-server');
   }
-  if (!/stardima\.com/.test(guest.getURL())) log('!! VIEW LEFT THE SITE', guest.getURL());
-  log('views open', webContents.getAllWebContents().filter((w) => w.getType() === 'webview').map((w) => w.getURL().slice(0, 100)));
-  await snap(win, guest, 'end');
+  await js(`App.back()`);
+  await wait(2500);
+  log('after back', await js('App.screen'));
+
+  // A series: its page with seasons and episodes, then an episode.
+  await tap(`() => document.querySelector('#sdTabs [data-sd="series"]')`, 'Series tab');
+  await until(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length`, 30000, 'series');
+  await snap('series');
+  await tap(`() => [...document.querySelectorAll('#sdBody .sd-grid .poster-card')].find((c) => !c.classList.contains('sd-members'))`, 'a series');
+  const eps = await until(`document.querySelectorAll('#sdBody .sd-ep').length`, 40000, 'episodes');
+  log('SERIES PAGE', await js(`({ title: document.querySelector('.sd-title .hero-title')?.textContent, seasons: [...document.querySelectorAll('.sd-seasons .chip')].map((c) => c.textContent), episodes: document.querySelectorAll('.sd-ep').length, members: document.querySelectorAll('.sd-ep.sd-members').length, buttons: [...document.querySelectorAll('.sd-actions button')].map((b) => b.textContent) })`));
+  await snap('series-page');
+  if (await js(`document.querySelectorAll('.sd-seasons .chip').length > 1`)) {
+    await tap(`() => document.querySelectorAll('.sd-seasons .chip')[1]`, 'second season');
+    await until(`document.querySelector('.sd-seasons .chip.active') === document.querySelectorAll('.sd-seasons .chip')[1] && document.querySelectorAll('#sdBody .sd-ep').length`, 20000, 'second season episodes');
+    log('SEASON 2 episodes', await js(`document.querySelectorAll('#sdBody .sd-ep').length`));
+    await snap('series-season-2');
+    await tap(`() => document.querySelectorAll('.sd-seasons .chip')[0]`, 'first season');
+    await until(`document.querySelectorAll('#sdBody .sd-ep').length`, 20000, 'first season episodes');
+  }
+  if (eps) {
+    await tap(`() => [...document.querySelectorAll('#sdBody .sd-ep')].filter((e) => !e.classList.contains('sd-members'))[1] || document.querySelector('#sdBody .sd-ep:not(.sd-members)')`, 'an episode');
+    await until(`App.screen === 'player'`, 60000, 'player');
+    await wait(3000);
+    await watchPlayback('episode');
+    await snap('episode-playing');
+    log('NEXT EPISODE button', await js(`[...document.querySelectorAll('#stage button')].map((b) => b.getAttribute('aria-label') || b.title || '').find((x) => /التالية|Next episode/.test(x)) || null`));
+  }
+  // Continue watching keeps the episode (saved every 15 s once it has played).
+  await wait(16000);
+  log('HISTORY', await js(`(Account.history || []).filter((h) => h.source?.platform === 'stardima').map((h) => ({ key: h.key, title: h.title, url: h.source.url, pos: h.position }))`));
+  await js(`App.back()`);
+  await wait(2000);
+  await snap('end');
+  log('HOSTS', Object.entries(hosts).sort((a, b) => b[1] - a[1]).slice(0, 50).map(([k, n]) => `${n} ${k}`));
   try { fs.copyFileSync(path.join(app.getPath('userData'), 'diagnostics.log'), path.join(OUT, 'diagnostics.log')); } catch {}
-  allReq.end();
-  await wait(500);
-  // Which hosts the pages asked for, most first (to see the site's own data service and its ad networks).
-  try {
-    const hosts = {};
-    for (const l of fs.readFileSync(path.join(OUT, 'requests.tsv'), 'utf8').split('\n')) {
-      const f = l.split('\t'); if (f.length < 4) continue;
-      let h = ''; try { h = new URL(f[3]).hostname; } catch {}
-      const k = `${h} ${f[2]} ${f[0] === 'ok' ? '' : f[1]}`; hosts[k] = (hosts[k] || 0) + 1;
-    }
-    log('HOSTS', Object.entries(hosts).sort((a, b) => b[1] - a[1]).slice(0, 80).map(([k, n]) => `${n} ${k}`));
-  } catch (e) { log('hosts failed', e.message); }
   dumpToLog();
   log('probe done');
 }
 
 module.exports = () => {
   app.whenReady().then(() => run().catch((e) => log('probe error', e.stack || e.message)).finally(() => setTimeout(() => app.exit(0), 1500)));
-  setTimeout(() => { log('probe timeout'); app.exit(0); }, 8 * 60 * 1000);
+  setTimeout(() => { log('probe timeout'); try { dumpToLog(); } catch {} app.exit(0); }, 10 * 60 * 1000);
 };

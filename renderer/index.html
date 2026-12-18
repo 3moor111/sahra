@@ -309,6 +309,22 @@
         <div class="tv-body browse-mode" id="ytBody"></div>
       </section>
 
+      <!-- ============ STARDIMA (stardima.js): the site rebuilt as Sahra's own screens ============ -->
+      <section class="screen" id="s-stardima">
+        <header class="tv-nav">
+          <button class="back" id="sdBack" type="button" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
+          <b class="tv-section sd-brand" data-i18n="sd.title">Stardima</b>
+          <nav class="tv-tabs" id="sdTabs">
+            <button class="active" data-sd="home" type="button" data-i18n="sd.tab.home">Home</button>
+            <button data-sd="movies" type="button" data-i18n="sd.tab.movies">Films</button>
+            <button data-sd="series" type="button" data-i18n="sd.tab.series">Series</button>
+            <button data-sd="new" type="button" data-i18n="sd.tab.new">Newly added</button>
+          </nav>
+          <label class="tv-search"><svg class="ic"><use href="#i-search"/></svg><input id="sdSearch" type="search" placeholder="Search Stardima" data-i18n-ph="sd.search" autocomplete="off" /></label>
+        </header>
+        <div class="tv-body browse-mode sd-body" id="sdBody"></div>
+      </section>
+
       <!-- ============ STREAMING PLATFORMS ============ -->
       <section class="screen" id="s-streaming">
         <header class="tv-nav">
@@ -729,6 +745,8 @@
   <script src="youtube.js"></script>
   <script src="yt-watch.js"></script>
   <script src="yt-screens.js"></script>
+  <script src="stardima-core.js"></script>
+  <script src="stardima.js"></script>
   <script src="wrapped-core.js"></script>
   <script src="activity.js"></script>
   <script src="wrapped.js"></script>

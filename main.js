@@ -314,7 +314,7 @@ app.whenReady().then(widevineReady).then(() => {
   session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
     if (!/^https?:/.test(details.url)) return cb({});
     // A video taken from a website: its servers expect the site as origin, Sahra's player is a file page.
-    if (mediaHosts.has(hostOf(details.url))) {
+    if (mediaRef(hostOf(details.url))) {
       const h = {};
       for (const [k, v] of Object.entries(details.responseHeaders || {})) if (!/^access-control-allow-(origin|credentials)$/i.test(k)) h[k] = v;
       return cb({ responseHeaders: { ...h, 'Access-Control-Allow-Origin': ['*'] } });
@@ -327,7 +327,7 @@ app.whenReady().then(widevineReady).then(() => {
   });
   session.defaultSession.webRequest.onBeforeSendHeaders((details, cb) => {
     const h = details.requestHeaders;
-    const ref = mediaHosts.get(hostOf(details.url));
+    const ref = mediaRef(hostOf(details.url));
     if (ref) { h['User-Agent'] = chromeUA(); h.Referer = ref; h.Origin = new URL(ref).origin; }
     else if (/^https?:/.test(details.url)) h['User-Agent'] = 'IPTVSmartersPlayer';
     cb({ requestHeaders: h });
@@ -979,6 +979,8 @@ async function setupAdblock(ses) {
 // services) is offered to the window so it can play in Sahra's own player.
 const FoundMedia = require('./renderer/found-media.js');
 const mediaHosts = new Map(); // host -> referer, for requests made by Sahra's player
+const mediaDomains = new Map(); // domain -> referer, for a video whose parts come from many hosts of one domain
+const mediaRef = (host) => { if (mediaHosts.has(host)) return mediaHosts.get(host); for (const [d, r] of mediaDomains) if (host === d || host.endsWith('.' + d)) return r; return undefined; };
 const pageMediaHosts = new Map(); // webContentsId -> Set(host) of media files the page loaded
 const NO_SNIFF = /(^|\.)(googlevideo\.com|youtube\.com|ytimg\.com|nflxvideo\.net|netflix\.com|primevideo\.com|aiv-cdn\.net|media-amazon\.com|disneyplus\.com|bamgrid\.com|dssott\.com|shahid\.net|mbc\.net)$/;
 function setupSniffer(ses) {
@@ -1007,10 +1009,32 @@ function setupSniffer(ses) {
     win?.webContents.send('media:found', { url: d.url, kind: isHls ? 'hls' : isAudio ? 'audio' : 'file', page, referer: d.referrer || page, wcId: d.webContentsId, size: total || undefined });
   });
 }
+// Stardima inside Sahra (renderer/stardima.js): the site's pages and data, its video page and the video
+// servers' pages are read here, through the web session's own network (the site's guard turns away plain
+// requests that don't come from a real browser). Only these hosts, and only reading (GET).
+const STARDIMA_HOSTS = /(^|\.)(stardima\.com|hyperwatching\.com|uqload\.[a-z]{2,4}|lulustream\.com|luluvdo\.com|luplaylu\.com|tnmr\.org|mixdrop\.[a-z]{2,4}|mxdrop\.[a-z]{2,4}|mxcontent\.net|savefiles\.com|hgcloud\.to|streamhg\.[a-z]{2,4})$/i;
+appHandle('stardima:get', async (_e, { url, json, referer } = {}) => {
+  let u;
+  try { u = new URL(url); } catch { throw new Error('bad address'); }
+  if (u.protocol !== 'https:' || !STARDIMA_HOSTS.test(u.hostname)) throw new Error('not a Stardima address');
+  const headers = { 'Accept-Language': 'ar,en;q=0.8', Accept: json ? 'application/json, text/plain, */*' : 'text/html,application/xhtml+xml,*/*;q=0.8' };
+  if (json) headers['X-Requested-With'] = 'XMLHttpRequest';
+  if (referer && /^https:\/\//.test(referer)) headers.Referer = referer;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25000);
+  try {
+    const res = await session.fromPartition(WEB_PARTITION).fetch(u.toString(), { headers, signal: ctrl.signal });
+    return { status: res.status, url: res.url || u.toString(), text: await res.text() };
+  } finally { clearTimeout(timer); }
+});
+
 // Before Sahra's player opens a found video: send the page as referer to every media host it used.
-appHandle('media:prepare', (_e, { url, referer, wcId }) => {
+appHandle('media:prepare', (_e, { url, referer, wcId, domain }) => {
   const ref = referer || url;
   mediaHosts.set(hostOf(url), ref);
+  // domain: the video's other parts come from other servers of the same company (Stardima's video servers
+  // hand out a list on one host and its pieces on another), so the whole domain gets the page as referer.
+  if (domain) { const d = hostOf(url).split('.').slice(-2).join('.'); if (d.includes('.')) mediaDomains.set(d, ref); }
   for (const h of pageMediaHosts.get(wcId) || []) mediaHosts.set(h, ref);
   return true;
 });

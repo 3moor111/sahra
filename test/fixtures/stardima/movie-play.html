@@ -1,0 +1,1461 @@
+<!DOCTYPE html>
+<html lang="en" dir="rtl">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="csrf-token" content="b8t51ecgGbhwkldBMUuQ0xc7v13BQYPqQQkTSQFv">
+ <title>باتمان: سقوط الفارس الجزء ١: سقوط الفارس</title>
+ <meta name="description" content="دُمِّرَ مصحّ أركام، وانطلق جميع نزلائه في مدينة غوثام. وبينما يسارع باتمان للقبض على بعضٍ من ألد أعدائه، يُدفع إلى أقصى حدود قدراته الجسدية والعقلية، ويخوض مواجهةً أخيرةً مع تهديدٍ جديد: الرجل الملقب بـ&quot;بين&quot;.">
+ <meta name="keywords" content="asylum, superhero, based on comic, masked vigilante, hero&#039;s fall">
+ <meta property="og:title" content="باتمان: سقوط الفارس الجزء ١: سقوط الفارس">
+ <meta property="og:description" content="دُمِّرَ مصحّ أركام، وانطلق جميع نزلائه في مدينة غوثام. وبينما يسارع باتمان للقبض على بعضٍ من ألد أعدائه، يُدفع إلى أقصى حدود قدراته الجسدية والعقلية، ويخوض مواجهةً أخيرةً مع تهديدٍ جديد: الرجل الملقب بـ&quot;بين&quot;.">
+ <meta property="og:image" content="https://image.tmdb.org/t/p/w500/5jUjHuUUn87iH7FovZDh0q6XvMp.jpg">
+ <link rel="icon" type="image/png" href="https://stardima.com/storage/branding/jIilPBoS046PwawHgt3EWYa1cj01pTgbEvumphDs.png">
+ <link rel="preload" as="image" href="https://stardima.com/storage/branding/mvH3ZNfqfrmbAy03MftbtcJ7vaVENPnX1PtLWGvF.png">
+ <title>باتمان: سقوط الفارس الجزء ١: سقوط الفارس</title>
+ <!-- Histats.com START (aync)-->
+ <noscript><a href="/" target="_blank"><img src="//sstatic1.histats.com/0.gif?4960884&101"
+ alt="counter create hit" border="0"></a></noscript>
+ <!-- Histats.com END -->
+ <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+ <link
+ href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Noto+Kufi+Arabic:wght@100..900&display=swap"
+ rel="stylesheet">
+ <link href="https://fonts.googleapis.com/css2?family=Playpen+Sans+Arabic:wght@100..800&display=swap"
+ rel="stylesheet">
+ <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+ <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+ <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap" rel="stylesheet">
+ <!-- Tailwind Config -->
+</head>
+<body class="bg-body text-arabic">
+ <div id="toast-container" class="fixed top-4 right-4 left-4 max-w-xl mx-auto z-[9999] space-y-4">
+ </div>
+ <!-- Share Modal / Bottom Sheet -->
+ <div id="share-modal-overlay" class="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm z-50 hidden"></div>
+ <div id="share-modal"
+ class="fixed bottom-0 left-0 right-0 bg-gray-800 text-white rounded-t-2xl shadow-lg z-50 transform translate-y-full transition-transform duration-300 ease-in-out">
+ <div class="p-4">
+ <!-- Modal Handle -->
+ <div class="w-12 h-1.5 bg-gray-600 rounded-full mx-auto mb-4"></div>
+ <!-- Title -->
+ <h3 class="text-center font-semibold text-gray-300 mb-5">شارك هذا العرض</h3>
+ <!-- Horizontally Scrolling Social Icons -->
+ <div id="social-icons-container" class="flex items-center space-x-6 overflow-x-auto pb-4 px-2">
+ <!-- Social links will be dynamically generated here -->
+ </div>
+ <hr class="border-gray-700 my-4">
+ <!-- Action Buttons (e.g., Copy Link) -->
+ <div id="action-buttons-container" class="px-2">
+ <!-- Action buttons like "Copy Link" will be generated here -->
+ </div>
+ <!-- Cancel Button -->
+ <button id="close-share-modal"
+ class="mt-6 w-full bg-gray-700 text-white font-bold py-3 rounded-xl hover:bg-gray-600 transition-colors">
+ إلغاء
+ </button>
+ </div>
+ </div>
+ <div id="library-modal"
+ class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-75 backdrop-blur-sm font-arabic">
+ <!-- Modal Content -->
+ <div id="library-modal-content"
+ class="bg-gray-800 rounded-xl shadow-2xl w-full max-w-md mx-auto transform transition-all opacity-0 -translate-y-10">
+ <form id="library-form" class="p-6">
+ <input type="hidden" name="_token" value="b8t51ecgGbhwkldBMUuQ0xc7v13BQYPqQQkTSQFv" autocomplete="off"> <input type="hidden" name="video_id" id="modal_video_id">
+ <input type="hidden" name="episode_id" id="modal_episode_id">
+ <!-- Modal Header -->
+ <div class="flex justify-between items-center mb-6">
+ <h3 class="text-xl font-bold text-white">أضف إلى مكتبتك</h3>
+ <button type="button" id="close-modal-btn"
+ class="text-gray-400 hover:text-white transition-colors">
+ </button>
+ </div>
+ <!-- Status Message Area -->
+ <div id="modal-status" class="mb-4 text-center text-sm font-semibold hidden"></div>
+ <!-- Library Options -->
+ <div class="space-y-3">
+ <label class="library-option block cursor-pointer">
+ <input type="radio" name="type" value="favorites" class="hidden peer" checked>
+ <div
+ class="flex items-center gap-4 p-4 bg-gray-700/50 rounded-lg border-2 border-transparent peer-checked:border-green-500 transition-colors">
+ <span
+ class="icon-circle flex-shrink-0 flex items-center justify-center w-10 h-10 bg-gray-600 text-gray-300 rounded-full transition-all">
+ </span>
+ <span class="text-white font-semibold">المفضلة</span>
+ </div>
+ </label>
+ <label class="library-option block cursor-pointer">
+ <input type="radio" name="type" value="watch_later" class="hidden peer">
+ <div
+ class="flex items-center gap-4 p-4 bg-gray-700/50 rounded-lg border-2 border-transparent peer-checked:border-green-500 transition-colors">
+ <span
+ class="icon-circle flex-shrink-0 flex items-center justify-center w-10 h-10 bg-gray-600 text-gray-300 rounded-full transition-all">
+ </span>
+ <span class="text-white font-semibold">المشاهدة لاحقًا</span>
+ </div>
+ </label>
+ <label class="library-option block cursor-pointer">
+ <input type="radio" name="type" value="watching_now" class="hidden peer">
+ <div
+ class="flex items-center gap-4 p-4 bg-gray-700/50 rounded-lg border-2 border-transparent peer-checked:border-green-500 transition-colors">
+ <span
+ class="icon-circle flex-shrink-0 flex items-center justify-center w-10 h-10 bg-gray-600 text-gray-300 rounded-full transition-all">
+ </span>
+ <span class="text-white font-semibold">أشاهده حاليًا</span>
+ </div>
+ </label>
+ </div>
+ <!-- Modal Footer -->
+ <div class="mt-8">
+ <button type="submit" id="library-submit-btn"
+ class="w-full text-center px-4 py-3 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-800 focus:ring-green-500 transition-colors disabled:opacity-50">
+ حفظ في المكتبة
+ </button>
+ </div>
+ </form>
+ </div>
+ </div>
+ <div id="auth-modal-overlay"
+ class="fixed inset-0 bg-black bg-opacity-80 flex font-family items-center justify-center z-50 hidden">
+ <div class="relative bg-card text-gray-300 p-10 rounded-2xl shadow-lg w-[480px]">
+ <!-- Close Button -->
+ <button id="close-auth-modal"
+ class="absolute top-6 left-6 text-gray-500 hover:text-white transition-colors">
+ </button>
+ <!-- Header -->
+ <div class="text-center mb-8">
+ <h1 class="text-3xl font-bold text-white mb-3">تسجيل الدخول أو إنشاء حساب</h1>
+ <p class="text-sm text-gray-400">
+ استخدم حساب جوجل الخاص بك للوصول الفوري إلى سجل المشاهدة والمفضلة على جميع أجهزتك.
+ </p>
+ </div>
+ <!-- Google Login Button -->
+ <div class="mt-8">
+ <a href="https://www.stardima.com/auth/google/redirect"
+ class="w-full flex items-center justify-center gap-3 bg-white text-gray-800 font-semibold py-3 px-4 rounded-lg hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-card focus:ring-white transition-all transform hover:scale-105">
+ متابعة باستخدام جوجل
+ </a>
+ </div>
+ </div>
+ </div>
+ <div class="bg-body">
+ <meta property="og:type" content="video.other">
+ <meta property="og:title" content="باتمان: سقوط الفارس الجزء ١: سقوط الفارس">
+ <meta property="og:description" content="دُمِّرَ مصحّ أركام، وانطلق جميع نزلائه في مدينة غوثام. وبينما يسارع باتمان للقبض على بعضٍ من ألد أعدائه، يُدفع إلى أقصى حدود قدراته الجسدية والعقلية، ويخوض مواجهةً أخيرةً مع تهديدٍ جديد: الرجل الملقب بـ&quot;بين&quot;.">
+ <meta property="og:image" content="https://image.tmdb.org/t/p/w500/5jUjHuUUn87iH7FovZDh0q6XvMp.jpg">
+ <meta property="og:url" content="https://www.stardima.com/play/6b20410a788bb">
+ <meta property="og:video" content="https://v2.hyperwatching.com/watch/1edh4gWyVAY5">
+ <meta property="og:video:type" content="text/html">
+ <meta property="og:video:width" content="1280">
+ <meta property="og:video:height" content="720">
+ <meta name="twitter:card" content="player">
+ <meta name="twitter:title" content="باتمان: سقوط الفارس الجزء ١: سقوط الفارس">
+ <meta name="twitter:description" content="دُمِّرَ مصحّ أركام، وانطلق جميع نزلائه في مدينة غوثام. وبينما يسارع باتمان للقبض على بعضٍ من ألد أعدائه، يُدفع إلى أقصى حدود قدراته الجسدية والعقلية، ويخوض مواجهةً أخيرةً مع تهديدٍ جديد: الرجل الملقب بـ&quot;بين&quot;.">
+ <meta name="twitter:image" content="https://image.tmdb.org/t/p/w500/5jUjHuUUn87iH7FovZDh0q6XvMp.jpg">
+ <meta name="twitter:player" content="https://v2.hyperwatching.com/watch/1edh4gWyVAY5">
+ <meta name="twitter:player:width" content="1280">
+ <meta name="twitter:player:height" content="720">
+ <script type="application/ld+json">
+ {
+ "@context": "https://schema.org",
+ "@type": "VideoObject",
+ "name": "باتمان: سقوط الفارس الجزء ١: سقوط الفارس",
+ "description": "دُمِّرَ مصحّ أركام، وانطلق جميع نزلائه في مدينة غوثام. وبينما يسارع باتمان للقبض على بعضٍ من ألد أعدائه، يُدفع إلى أقصى حدود قدراته الجسدية والعقلية، ويخوض مواجهةً أخيرةً مع تهديدٍ جديد: الرجل الملقب بـ\"بين\".",
+ "thumbnailUrl": [
+ "https://image.tmdb.org/t/p/w500/5jUjHuUUn87iH7FovZDh0q6XvMp.jpg"
+ ],
+ "uploadDate": "2026-12-14T19:18:34+00:00",
+ "duration": "PT5M30S",
+ "contentUrl": "https://v2.hyperwatching.com/download/1edh4gWyVAY5",
+ "embedUrl": "https://v2.hyperwatching.com/watch/1edh4gWyVAY5",
+ "publisher": {
+ "@type": "Organization",
+ "name": "ستارديما | STARDIMA شاهد جميع الكرتون والأنمي مدبلج ومترجم أونلاين",
+ "logo": {
+ "@type": "ImageObject",
+ "url": "https://stardima.com/storage/branding/mvH3ZNfqfrmbAy03MftbtcJ7vaVENPnX1PtLWGvF.png",
+ "width": 600,
+ "height": 60
+ }
+ },
+ "interactionStatistic": {
+ "@type": "InteractionCounter",
+ "interactionType": {
+ "@type": "WatchAction"
+ },
+ "userInteractionCount": 2744
+ },
+ "transcript": "دُمِّرَ مصحّ أركام، وانطلق جميع نزلائه في مدينة غوثام. وبينما يسارع باتمان للقبض على بعضٍ من ألد أعدائه، يُدفع إلى أقصى حدود قدراته الجسدية والعقلية، ويخوض مواجهةً أخيرةً مع تهديدٍ جديد: الرجل الملقب بـ\"بين\"."
+}
+ </script>
+ <header id="mainHeader" class="sticky top-0 z-50 transition-all duration-300">
+ <!-- Desktop Header -->
+ <div class="container mx-auto px-4 py-5 hidden lg:flex items-center justify-between gap-4">
+ <!-- Logo -->
+ <div class="flex items-center">
+ <a href="https://www.stardima.com"
+ class="px-4 py-3 transition-colors text-white hover:text-green-400">
+ <h1 class="text-3xl font-logo text-green-400 ">
+ STARDIMA
+ </h1>
+ </a>
+ </div>
+ <!-- Desktop Navigation -->
+ <nav class="flex items-center gap-6 font-family font-bold ">
+ <a href="https://www.stardima.com/newrelases"
+ class="flex items-center px-4 py-3 transition-colors hover:text-green-400 text-white">
+ <i class="fas fa-fire mx-2"></i> <!-- ICON -->
+ المضاف حديثا
+ </a>
+ <a href="https://www.stardima.com/aflam"
+ class="flex items-center px-4 py-3 hover:text-green-400 transition-colors text-white">
+ <i class="fas fa-film mx-2"></i> <!-- ICON -->
+ أفلام
+ </a>
+ <a href="https://www.stardima.com/mosalsalat"
+ class="flex items-center px-4 py-3 hover:text-green-400 transition-colors text-white">
+ <i class="fas fa-tv mx-2"></i> <!-- ICON -->
+ مسلسلات
+ </a>
+<a href="https://music.stardima.com/"
+ class="flex items-center px-4 py-3 hover:text-green-400 transition-colors text-white">
+ <span class="relative flex items-center justify-center mx-2">
+ <i class="fas fa-music text-pink-400 animate-bounce"></i>
+ <span class="absolute -top-2 -right-2 flex h-2 w-2">
+ <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+ <span class="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+ </span>
+ </span>
+ أغاني كرتون
+</a>
+ </nav>
+ <!-- Desktop Search Bar -->
+ <div
+ class="flex flex-1 max-w-md relative font-family font-bold items-center bg-card/80 backdrop-blur-md rounded-lg overflow-hidden border border-gray-700">
+ <input type="search" id="desktopSearchInput" placeholder="بحث..."
+ class="w-full pr-10 pl-20 py-2 bg-transparent text-white placeholder-gray-400 focus:outline-none focus:ring-0 focus:border-green-400">
+ <div class="absolute right-3 top-1/2 transform -translate-y-1/2">
+ </div>
+ <button id="desktopSearchButton"
+ class="absolute left-2 top-1/2 transform -translate-y-1/2 px-3 py-1 bg-green-500 text-white text-sm rounded hover:bg-green-600 transition-colors">
+ بحث
+ </button>
+ <div id="desktopSuggestionsList"
+ class="absolute top-full left-0 w-full bg-gray-800 border border-gray-700 rounded-lg shadow-lg z-10 mt-1 hidden">
+ </div>
+ </div>
+ <a href="https://www.stardima.com/membership"
+ class="bg-green-600 hover:bg-green-700 text-white text-sm font-medium py-2 px-4 rounded-md flex items-center gap-2">
+ <span>STARDIMA VIP</span>
+ </a>
+ <!-- Desktop User Actions -->
+ <div class="flex items-center gap-2 font-family font-bold">
+ <div class="relative group">
+ <button class="p-2 text-white hover:text-green-400 transition-colors flex items-center gap-2">
+ تسجيل الدخول / اشتراك
+ </button>
+ <div
+ class="absolute top-full left-0 mt-2 w-64 p-4 bg-card border border-gray-800 rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 text-center">
+ <a href="https://www.stardima.com/community" class="block w-full px-4 py-2 mb-2 text-sm text-green-400 hover:bg-gray-700 rounded transition">المتابعون والأعضاء · One2Auth</a>
+ <p class="text-sm mb-4 text-white">قم بتسجيل الدخول إلى المحتوى الرائج.</p>
+ <a href="https://www.stardima.com/login"
+ class="block w-full px-4 py-2 text-sm text-center
+ bg-green-500 text-white rounded
+ hover:bg-green-600 transition-colors duration-200">
+ تسجيل الدخول
+ </a>
+ </div>
+ </div>
+ </div>
+ </div>
+ <!-- Mobile Top Bar -->
+ <div class="lg:hidden container mx-auto px-4 py-3 flex items-center justify-between">
+ <a href="https://www.stardima.com"
+ class="px-4 py-3 transition-colors text-white hover:text-green-400">
+ <h1 class="text-2xl font-logo text-green-400 ">
+ STARDIMA
+ </h1>
+ </a>
+ <button id="mobileSearchBtn" class="p-2 text-white hover:text-green-400 transition-colors">
+ </button>
+ </div>
+ <!-- Mobile Search Overlay -->
+ <div id="mobileSearchContainer"
+ class="fixed top-0 left-0 w-full h-full bg-body/95 backdrop-blur-sm p-4 transform -translate-y-full transition-transform duration-300 z-[60]">
+ <div class="flex items-center gap-2 mt-2 relative"> 
+ <!-- Input + Search Button -->
+ <div class="flex flex-grow items-center gap-2">
+ <input type="search" id="mobileSearchInput" placeholder="بحث..."
+ class="w-full px-4 py-2 bg-card border border-gray-700 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-green-400">
+ <button id="mobilePerformSearchButton"
+ class="px-4 py-2 bg-green-500 text-white text-sm rounded-lg hover:bg-green-600 transition-colors whitespace-nowrap">
+ بحث
+ </button>
+ </div>
+ <!-- Close Button -->
+ <button id="closeMobileSearch" class="p-2 text-white">
+ </button>
+ <!-- Suggestions -->
+ <div id="mobileSuggestionsList"
+ class="absolute top-full left-0 w-full bg-gray-800 border border-gray-700 rounded-lg shadow-lg z-10 mt-1 hidden">
+ </div>
+ </div>
+ </div>
+ <!-- Bottom Navigation Bar -->
+ <nav id="bottom-nav"
+ class="lg:hidden font-family fixed bottom-0 left-0 right-0 h-16 bg-body/80 backdrop-blur-lg border-t border-gray-800 z-40 flex justify-around items-center text-white">
+ <a href="https://www.stardima.com"
+ class="flex flex-col items-center justify-center transition-colors hover:text-green-400 ">
+ <i class="fas fa-grip-horizontal text-lg mb-1"></i>
+ <span class="text-xs font-medium">الرئيسية</span>
+ </a>
+ <a href="https://www.stardima.com/newrelases"
+ class="flex flex-col items-center justify-center transition-colors hover:text-green-400 ">
+ <i class="fas fa-fire text-lg mb-1"></i>
+ <span class="text-xs font-medium">المضاف</span>
+ </a>
+ <a href="https://www.stardima.com/aflam"
+ class="flex flex-col items-center justify-center transition-colors hover:text-green-400 text-white">
+ <i class="fas fa-film text-lg mb-1"></i>
+ <span class="text-xs font-medium">أفلام</span>
+ </a>
+ <a href="https://www.stardima.com/mosalsalat"
+ class="flex flex-col items-center justify-center transition-colors hover:text-green-400 text-white">
+ <i class="fas fa-tv text-lg mb-1"></i>
+ <span class="text-xs font-medium">مسلسلات</span>
+ </a>
+<a href="https://music.stardima.com/"
+ class="flex flex-col items-center justify-center transition-colors hover:text-green-400 text-white">
+ <span class="relative">
+ <i class="fas fa-music text-lg mb-1 animate-bounce text-pink-400"></i>
+ <span class="absolute -top-1 -right-1 flex h-2 w-2">
+ <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+ <span class="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+ </span>
+ </span>
+ <span class="text-xs font-medium">أغاني</span>
+</a>
+ <button id="more-menu-btn"
+ class="flex flex-col items-center justify-center transition-colors hover:text-green-400">
+ <i class="fas fa-bars text-lg mb-1"></i>
+ <span class="text-xs font-medium">المزيد</span>
+ </button>
+ </nav>
+ <!-- "More" Menu Panel -->
+ <div id="more-menu-panel"
+ class="lg:hidden fixed bottom-0 left-0 right-0 bg-card border-t border-gray-800 z-50 transform translate-y-full transition-transform duration-300 ease-in-out">
+ <div class="p-4">
+ <div class="flex justify-between items-center mb-4">
+ <h3 class="font-bold text-white">القائمة</h3>
+ <button id="close-more-menu" class="p-1 text-white text-2xl leading-none">×</button>
+ </div>
+ <nav class="flex flex-col font-family font-bold">
+ <a href="https://www.stardima.com/membership"
+ class="block w-full mb-3 px-4 py-2
+ bg-green-600 hover:bg-green-700
+ text-white text-sm font-medium
+ rounded-md flex items-center justify-center gap-2
+ transition-colors duration-200">
+ <span>STARDIMA VIP</span>
+ </a>
+ <div class="mb-4 text-center">
+ <p class="text-sm mb-3 text-white">سجّل دخولك للوصول إلى مكتبتك الخاصة ومتابعة محتواك المفضل.</p>
+ <a href="https://www.stardima.com/login"
+ class="flex items-center justify-center gap-2
+ w-full px-4 py-2
+ bg-white hover:bg-gray-100
+ text-gray-800 text-sm font-medium
+ rounded-md shadow-md
+ transition duration-200">
+ <!-- أيقونة مستخدم (يمكن تغييره لأيقونة Google-style أو أيقونة شخصية) -->
+ <span>ابدأ رحلتك مع ستارديما</span>
+ </a>
+ </div>
+ <a href="https://www.stardima.com/community" class="block p-3 text-white hover:text-green-400">المتابعون والأعضاء · One2Auth</a>
+ <hr class="border-gray-700 my-2">
+ </nav>
+ </div>
+ </div>
+ <!-- Overlay -->
+ <div id="menu-overlay" class="lg:hidden fixed inset-0 bg-black/60 z-40 hidden"></div>
+</header>
+<div data-ui-slot="ad_6d41ff85"></div>
+ <body class="w-full min-h-screen bg-background text-foreground ">
+ <div id="cinema-overlay"></div>
+ <!-- Hero Section -->
+ <section id="video-section" class="relative h-80 md:h-[700px] overflow-hidden">
+ <!-- Background Gradient -->
+ <div class="absolute inset-0 bg-black z-0"></div>
+ <!-- Video Iframe (fills entire section) -->
+ <div class="absolute inset-0 z-10">
+ <div id="video-player-container" class="w-full h-full">
+ <iframe src="https://v2.hyperwatching.com/watch/1edh4gWyVAY5" class="w-full h-full" frameborder="0"
+ allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+ allowfullscreen>
+ </iframe>
+ </div>
+ </div>
+ </section>
+ <!-- Video Controls Section -->
+ <section class="bg-black">
+ <div data-ui-slot="ad_48860dfe"></div>
+ <div
+ class="flex items-center justify-center md:justify-start gap-3 pt-4 flex-wrap max-w-screen-2xl mx-auto p-2 md:px-10 ">
+ </button>
+ <button id="cinema-toggle"
+ class="open-library-modal-btn flex items-center text-white justify-center w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 transition-colors transform hover:scale-110"
+ title="وضع السينما">
+ <i class="fas fa-video text-xl cinema-icon-enter"></i>
+ </button>
+ <button data-video-id="4196"
+ class="open-library-modal-btn flex items-center text-white justify-center w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 transition-colors transform hover:scale-110"
+ title="أضف للقائمة">
+ </button>
+ </div>
+ </section>
+ <div class="hide-when-cinema">
+ <div class="max-w-screen-2xl mx-auto">
+ <main class="px-4 md:px-10 ">
+ <div class="lg:grid lg:grid-cols-12 lg:gap-8">
+ <!-- Left Column: Video Info (now always full width on mobile, 8 cols on desktop) -->
+ <div class="lg:col-span-12"> 
+ <!-- Info Section -->
+ <div class="mt-6">
+ <div class="flex justify-between items-start mb-4">
+ <div>
+ <a href="https://www.stardima.com/movie/4196">
+ <h2 class="text-white text-3xl md:text-4xl font-bold mt-1">
+ باتمان: سقوط الفارس الجزء ١: سقوط الفارس
+ </h2>
+ </a>
+ <div class="flex items-center gap-4 text-gray-400 mt-2 text-sm">
+ <span>مترجم</span>
+ <span>|</span>
+ <!-- Views and Ratings -->
+ <span id="video-views-display">2,744
+ مشاهدة</span>
+ </div>
+ </div>
+ </div>
+ <p class="text-gray-300 leading-relaxed mb-6">
+ دُمِّرَ مصحّ أركام، وانطلق جميع نزلائه في مدينة غوثام. وبينما يسارع باتمان للقبض على بعضٍ من ألد أعدائه، يُدفع إلى أقصى حدود قدراته الجسدية والعقلية، ويخوض مواجهةً أخيرةً مع تهديدٍ جديد: الرجل الملقب بـ&quot;بين&quot;.
+ </p>
+ <!-- Extra Info -->
+ <div class="space-y-3 text-sm">
+ <div class="flex gap-4">
+ <span class="w-20 font-semibold text-gray-400">اللغة</span>
+ <span class="text-gray-200">en</span>
+ </div>
+ </div>
+ <!-- Genres -->
+ <div class="flex flex-wrap gap-2 mt-4">
+ <a href="https://www.stardima.com/search?tag=asylum"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ asylum
+ </a>
+ <a href="https://www.stardima.com/search?tag=superhero"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ superhero
+ </a>
+ <a href="https://www.stardima.com/search?tag=based%20on%20comic"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ based on comic
+ </a>
+ <a href="https://www.stardima.com/search?tag=masked%20vigilante"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ masked vigilante
+ </a>
+ <a href="https://www.stardima.com/search?tag=hero%27s%20fall"
+ class="px-3 py-1 rounded-full text-sm font-medium bg-gray-700 text-white hover:bg-green-600 transition">
+ hero&#039;s fall
+ </a>
+ </div>
+ </div>
+ </div>
+ </div>
+ </main>
+ </div>
+ <div class="w-full py-8">
+ <div class="w-full relative group/carousel">
+ <!--
+ FIXED: The header now has its own padding to align with the other page content.
+ -->
+ <div class="px-4 md:px-8 mb-4">
+ <h2 class="text-white text-xl md:text-2xl font-bold text-right font-family">مقترحات</h2>
+ <h4 class="text-gray-400 text-md text-right font-arabic">اكتشف الجديد والمثير الذي نرشحه لك يومياً!</h4>
+ </div>
+ <!-- Embla Carousel -->
+ <div class="embla embla-pinned-top" id="embla-pinned-top">
+ <div class="embla__viewport overflow-hidden">
+ <div class="embla__container flex items-start px-4 md:px-8">
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/4YmdndBO3cJ76kehGyIuT2C172X.jpg"
+ alt="Poster for أسطورة مريدا"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/6948002f094f2"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">أسطورة مريدا</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ غير مصيرك.
+ تدور أحداث شجاع في المرتفعات الاسكتلندية الغامضة ، حيث ميريدا هي أميرة مملكة يحكمها الملك فيرغوس والملكة إلينور. ابنة جامحة ورامية بارعة ، تتحدى ميريدا ذات يوم عادة مقدسة للأرض وتجلب الاضطرابات عن غير قصد إلى المملكة. في محاولة لوضع الأمور في نصابها الصحيح ، تبحث ميريدا عن امرأة حكيمة عجوز غريبة الأطوار وتمنح أمنية مشؤومة. كما أن البحث عن مسعى ميريدا - والعمل كإغاثة كوميدية - هو أمراء المملكة الثلاثة: اللورد ماكجوفين الهائل ، واللورد ماكنتوش العابس ، واللورد دينجوال البغيض.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="أسطورة مريدا">
+ <a href="https://www.stardima.com/movie/6948002f094f2"
+ class="hover:text-orange-400 transition-colors">
+ أسطورة مريدا
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/qq6oYKmloB5yxOEUn6gm6esdag2.jpg"
+ alt="Poster for الحمم البركانية"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/69958748a0951"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">الحمم البركانية</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ قصة حب بين جزيرتين استوائيتين تقعان في قلب المحيط منذ ملايين السنين... عُرضت بالتزامن مع فيلم &quot;قلبا وقالبا&quot;
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="الحمم البركانية">
+ <a href="https://www.stardima.com/movie/69958748a0951"
+ class="hover:text-orange-400 transition-colors">
+ الحمم البركانية
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="/storage/posters/lygho-dy-sy-shazam-alshr-oalohosh-portrait-1767832373.jpg"
+ alt="Poster for ليغو دي سي: شازام - السحر والوحوش"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/6959244d33d36"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">ليغو دي سي: شازام - السحر والوحوش</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ تدور أحداث الفيلم حول البطل الخارق شازام الذي يُعرض عليه أن ينضم إلى رابطة العدالة، وتتعرض رابطة العدالة لخطر جسيم من قبل جمعية الوحوش التي تحاول الهجوم عليهم.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="ليغو دي سي: شازام - السحر والوحوش">
+ <a href="https://www.stardima.com/movie/6959244d33d36"
+ class="hover:text-orange-400 transition-colors">
+ ليغو دي سي: شازام - السحر والوحوش
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/qdEhhPYsfIeWSNTfzHShHOkDfDD.jpg"
+ alt="Poster for The Death and Return of Superman"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/6970f4da87ef6"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">The Death and Return of Superman</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ يتم الآن تقديم فيلم وفاة سوبرمان وحكم سوبرمان كفيلم رسوم متحركة غير مختصر ومتواصل مدته أكثر من ساعتين. كن شاهدًا على المعركة التي لا هوادة فيها بين رابطة العدالة وقوة فضائية لا يمكن إيقافها تُعرف فقط باسم يوم القيامة، وهي المعركة التي لا يستطيع إنهاءها إلا سوبرمان والتي ستغير وجه ميتروبوليس إلى الأبد.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="The Death and Return of Superman">
+ <a href="https://www.stardima.com/movie/6970f4da87ef6"
+ class="hover:text-orange-400 transition-colors">
+ The Death and Return of Superman
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/91o854WcptbixlbqybQTzz5BeIv.jpg"
+ alt="Poster for A Girl Named Willow"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/video-164"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">A Girl Named Willow</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ ورثت ويلو غابةً ومنزلًا وسحرًا من عمتها الكبرى ألوينا. عليها أن تجد ثلاث فتيات أخريات يتمتعن بمواهب سحرية لإنقاذ الغابة. على الأقل، لديها الثعلب روفوس بجانبها.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="A Girl Named Willow">
+ <a href="https://www.stardima.com/movie/video-164"
+ class="hover:text-orange-400 transition-colors">
+ A Girl Named Willow
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/i7BazJnt8U2kySGOWVBeUpCD7NK.jpg"
+ alt="Poster for مطر من نار"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/699efcae6ac32"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">مطر من نار</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ عام ١٩٤٥. كل شيء يسير كالمعتاد في مدينة فوكوكا. بعض المناطق في اليابان قد احترقت بنيران الحرب، لكن هنا يسود الهدوء والسكينة. المدرسة لا تزال مفتوحة، والأولاد يلعبون ألعاب الحرب في أوقات فراغهم. دايتشي وصديقه قائدا فرقتين متنافستين. في أحد الأيام، تظهر فتاة جديدة في الصف - يوريكو، فتاة تم إجلاؤها من طوكيو. يوريكو تأخذ الحياة على محمل الجد، ولها أسبابها الوجيهة - فقد انتهت طفولتها بعد فقدان أحبائها في القصف. يتعرف الأطفال على بعضهم البعض ويصبحون أصدقاء. هم، مثل بقية سكان المدينة، لا يعلمون بعد أن حياتهم ستنقسم في ١٩ يونيو إلى &quot;ما قبل&quot; و&quot;ما بعد&quot;.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="مطر من نار">
+ <a href="https://www.stardima.com/movie/699efcae6ac32"
+ class="hover:text-orange-400 transition-colors">
+ مطر من نار
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/nrTnHdza19bagccAj9LX5VCsU7g.jpg"
+ alt="Poster for الماتريكس"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/69a5f8e280930"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">الماتريكس</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ يدرك أحد قراصنة الكمبيوتر أن ما يعتبره معظم الناس واقعًا هو في الحقيقة محاكاة يتم إنشاؤها بواسطة آلات، فينضم إلى المتمردين ليتحرر.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="الماتريكس">
+ <a href="https://www.stardima.com/movie/69a5f8e280930"
+ class="hover:text-orange-400 transition-colors">
+ الماتريكس
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/lA9wFnUOwPabUuYqL2Sp2Ivyl7O.jpg"
+ alt="Poster for Finnick"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/6980e9032b9ef"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">Finnick</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ يتناول العمل قصة فتاة مراهقة تُدعى كريستين، تعيش في منزل عائلتها بشكل طبيعي حتى تبدأ في رؤية وحش أليف يُدعى فينيك بالمنزل، وتنطلق في رحلة استكشاف عالمه الغريب.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="Finnick">
+ <a href="https://www.stardima.com/movie/6980e9032b9ef"
+ class="hover:text-orange-400 transition-colors">
+ Finnick
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="/storage/posters/zotrobolys-2-portrait.jpg"
+ alt="Poster for زوتروبوليس ٢"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/697a1a5e69cfc"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">زوتروبوليس ٢</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ ينطلق المحققان جودي وتيك في مطاردة مشوّقة بعدما يصل إلى زوتروبوليس زاحف غامض يُحدث فوضى عارمة ويقلب عالم الثدييات رأسًا على عقب.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="زوتروبوليس ٢">
+ <a href="https://www.stardima.com/movie/697a1a5e69cfc"
+ class="hover:text-orange-400 transition-colors">
+ زوتروبوليس ٢
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/w1byH6nWJIEDDrRuOC2XfeaHnTP.jpg"
+ alt="Poster for الرجل المائي"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/691df238c898c"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">الرجل المائي</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ نصف آدمي ونصف أطلنطي، آرثر كاري في رحلة حياته. لم تجبره فقط على اكتشاف من هو، بل ليكتشف إن كان يستحق يكون ... ملكاً.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="الرجل المائي">
+ <a href="https://www.stardima.com/movie/691df238c898c"
+ class="hover:text-orange-400 transition-colors">
+ الرجل المائي
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/3KPtpop8tDAVGs7Fu1NFi4DHavN.jpg"
+ alt="Poster for Risto Räppääjä ja väärä Vincent"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/6a0569ef05e90"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">Risto Räppääjä ja väärä Vincent</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ تتلقى &quot;راوها&quot;، عمة ريستو، نبوءة تفيد بأن شخصًا مقربًا منها هو عبقري.تعثر راوها على لوحة رسمها ريستو، فتعتقد أنه تجسيد جديد للفنان الشهير فينسنت فان جوخ بسبب شعره الأحمر واستخدامه الجريء للألوان.تقرر العمة عرض الرسومات على مدير متحف الفنون، الذي يعرض أخذ ريستو إلى منزله لتعليم الرسم.يختفي ريستو عند مدير المتحف، مما يثير شكوك أصدقائه &quot;نيلي&quot; و&quot;لينارت&quot;.تتسارع الأحداث بالتزامن مع اكتشاف مسودة لوحة حقيقية ضائعة لفان جوخ في فنلندا، وتبدأ مغامرة غامضة لحل اللغز
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="Risto Räppääjä ja väärä Vincent">
+ <a href="https://www.stardima.com/movie/6a0569ef05e90"
+ class="hover:text-orange-400 transition-colors">
+ Risto Räppääjä ja väärä Vincent
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/wMI6kmQz0WstAMyIdg0vmStlCXL.jpg"
+ alt="Poster for المحقق كونان 28 - ومضات من الماضي"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/692b77d9b1b76"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">المحقق كونان 28 - ومضات من الماضي</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ في هذا الفيلم، يعود كونان إيدوغاوا ليواجه لغزًا جديدًا يرتبط مباشرة بماضي شخصيات رئيسية في القصة. الأحداث تبدأ مع جريمة غامضة تتعلق بشخص يُعرف بـ&quot;ذو العين الواحدة&quot;، حيث تتشابك خيوط القضية مع ذكريات قديمة مرتبطة بالشرطة اليابانية وأحداث لم تُكشف من قبل.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="المحقق كونان 28 - ومضات من الماضي">
+ <a href="https://www.stardima.com/movie/692b77d9b1b76"
+ class="hover:text-orange-400 transition-colors">
+ المحقق كونان 28 - ومضات من الماضي
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/nraDLgc7haib6Gr9yXkcvblZEac.jpg"
+ alt="Poster for لعبة جيري"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/697e8473f0fc4"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">لعبة جيري</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ يلعب جيري، وهو رجل عجوز، لعبة شطرنج في الحديقة طوال اليوم ضد نفسه. ولكن بطريقة ما، يبدأ بالخسارة أمام خصمه الأكثر حيوية. ولكن ما إن تنتهي اللعبة حتى يقلب جيري الطاولة.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="لعبة جيري">
+ <a href="https://www.stardima.com/movie/697e8473f0fc4"
+ class="hover:text-orange-400 transition-colors">
+ لعبة جيري
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/cmW3OY1W1wwjpYEWZu1jJlOcZ56.jpg"
+ alt="Poster for LEGO Frozen: Operation Puffins"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/692b00ec028f1"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">LEGO Frozen: Operation Puffins</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ بعد أحداث فيلم &quot;فروزن&quot;، ترغب آنا وإلسا في بدء حياة جديدة في أريندل، وجعل القلعة أكثر راحة. وبينما يكافحان للتحرر من قيود التقاليد، يُخطط دوق ويسلتون لمنزلهما الحبيب، إلى جانب سرب من طيور البفن المُخيفة.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="LEGO Frozen: Operation Puffins">
+ <a href="https://www.stardima.com/movie/692b00ec028f1"
+ class="hover:text-orange-400 transition-colors">
+ LEGO Frozen: Operation Puffins
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/nJmIZo7qX4iTACcBJdKh3qJ2Tyh.jpg"
+ alt="Poster for باربي فيريتوبيا: سحر قوس قزح"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/692ae169f158a"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">باربي فيريتوبيا: سحر قوس قزح</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ من سلسلة أفلام باربي، فيه تذهب (إيلينا) إلى مدرسة الحوريات الراقصة لتشارك في مهرجان الربيع، لكن تظهر الشريرة (لافيرنا) الذي تحاول أن تفسد الأمر، وتمنع الحوريات من إقامة حفلهن الراقص، والمعروف باسم مهرجان قوس قزح، تحاول (إيلينا) منع الصراعات بين الطالبات من أجل أن يتحدن في مواجهة (لافيرنا) الشريرة.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="باربي فيريتوبيا: سحر قوس قزح">
+ <a href="https://www.stardima.com/movie/692ae169f158a"
+ class="hover:text-orange-400 transition-colors">
+ باربي فيريتوبيا: سحر قوس قزح
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/cgjyUL2STLzjOGb3mXePXpNNC1O.jpg"
+ alt="Poster for دينيس المشاغب في عيد الميلاد"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/69fce9725641d"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">دينيس المشاغب في عيد الميلاد</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ تدور أحداث الفيلم حول الصبي الصغير المشاكس دينيس والذي يتسبب في عديد من المتاعب لجاره السيد ويلسون ، ولكن دينيس يحاول إصلاح الموقف فيما بعد ، إلا أن كل محاولاته تتسبب في المزيد من الأسى للسيد ويلسون.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="دينيس المشاغب في عيد الميلاد">
+ <a href="https://www.stardima.com/movie/69fce9725641d"
+ class="hover:text-orange-400 transition-colors">
+ دينيس المشاغب في عيد الميلاد
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="/storage/posters/tsharly-ks-laab-portrait-1767832663.jpg"
+ alt="Poster for تشارلي قصة لعبة"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/694805b6df730"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">تشارلي قصة لعبة</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ استعد لمغامرة مرحة ومليئة بالمرح حيث يقوم Caden البالغ من العمر 10 سنوات مع صديقه المقرب والمسترد الذهبي تشارلي بحماية متجر ألعاب والده وأعظم اختراع من المتنمرين في المدينة.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="تشارلي قصة لعبة">
+ <a href="https://www.stardima.com/movie/694805b6df730"
+ class="hover:text-orange-400 transition-colors">
+ تشارلي قصة لعبة
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="/storage/posters/krom-portrait-1771626515.jpg"
+ alt="Poster for كرومة"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/6998dfe918394"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">كرومة</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ يروي الفيلم قصة طفل يولد وهو يمتلك في جعبته موهبة متميزة، لكنه يقرر الانتقال بسبب تربص الجميع به على أثر هذه الموهبة، وينجح في تكوين صداقات جديدة ليعيش الحياة التي طالما تمناها.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="كرومة">
+ <a href="https://www.stardima.com/movie/6998dfe918394"
+ class="hover:text-orange-400 transition-colors">
+ كرومة
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/zZmL9ZYMlXliuNwznjb1INawgYx.jpg"
+ alt="Poster for أمير بيوريا: أيل عيد الميلاد"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/6a85c855ba2a1"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">أمير بيوريا: أيل عيد الميلاد</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ لم يفوّت &quot;تيدي&quot; &quot;مهرجان الأضواء&quot; قطّ، ولكن الثلج يتساقط على صالة البولينغ! لا داعي للقلق، فـ&quot;إميل&quot; يصرّ على أن موظ عيد الميلاد سينقذ الموقف.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="أمير بيوريا: أيل عيد الميلاد">
+ <a href="https://www.stardima.com/movie/6a85c855ba2a1"
+ class="hover:text-orange-400 transition-colors">
+ أمير بيوريا: أيل عيد الميلاد
+ </a>
+ </h4>
+ </div>
+ </div>
+ <div
+ class="embla__slide flex-shrink-0 w-[180px] lg:w-[280px] md:w-[280px] flex flex-col px-1 lg:px-2">
+ <div class="relative w-full aspect-[2/3] group/item font-family overflow-hidden rounded-lg">
+ <div class="absolute top-2 left-2 z-20" title="محتوى مجاني">
+ <span
+ class="inline-flex items-center rounded-full bg-green-500/10 backdrop-blur-md px-2.5 py-1 text-xs font-semibold text-green-300 ring-1 ring-inset ring-green-500/20">
+ مجاني
+ </span>
+ </div>
+ <img src="https://image.tmdb.org/t/p/w500/ytRQhXg2OZJ1KmJZ5goUiLELdSo.jpg"
+ alt="Poster for Digimon Adventure 02: The Beginning"
+ class="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+ onerror="this.onerror=null;this.src='https://placehold.co/280x420/18181b/3f3f46?text=Error';">
+ <a href="https://www.stardima.com/movie/6978e9fad7388"
+ class="absolute inset-0 bg-gray-900/80 backdrop-blur-sm flex flex-col p-4 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300 ease-in-out">
+ <div class="flex-grow flex flex-col text-white text-right z-10">
+ <div class="flex-grow">
+ <h3 class="font-bold text-base mb-1">Digimon Adventure 02: The Beginning</h3>
+ <div
+ class="flex items-center justify-start gap-x-3 text-[11px] text-gray-300 mb-2 rtl:flex-row-reverse rtl:justify-end">
+ <span>فيلم</span>
+ <span>•</span>
+ <span>مكتمل</span>
+ </div>
+ <p class="text-gray-400 text-xs leading-relaxed h-20 overflow-hidden">
+ بينما يسعى دايسكي ومياكو وإيوري وتاكاشي وتاكاشي والبقية للتعاون مع شركاؤهم من أبطال الديجتال، يظهر شاب غامض يُدعى (رودي أوادا) مدعيًا أنه أول إنسان يتعاون مع أبطال الديجتال، مما يُعجل بفوضى كبيرة.
+ </p>
+ </div>
+ <div class="flex items-center justify-end gap-x-3 mt-auto">
+ <button aria-label="Play"
+ class="w-8 h-8 flex items-center justify-center rounded-full bg-orange-600/50 hover:bg-orange-600 transition-colors">
+ </button>
+ </div>
+ </div>
+ </a>
+ </div>
+ <div class="mt-3 text-right px-1">
+ <h4 class="text-white text-base font-bold truncate" title="Digimon Adventure 02: The Beginning">
+ <a href="https://www.stardima.com/movie/6978e9fad7388"
+ class="hover:text-orange-400 transition-colors">
+ Digimon Adventure 02: The Beginning
+ </a>
+ </h4>
+ </div>
+ </div>
+ </div>
+ </div>
+ </div>
+ <button
+ class="hidden embla__button embla__prev disabled:opacity-0 absolute right-0 top-0 h-full w-16 items-center justify-center bg-gradient-to-l from-body via-body/80 to-transparent opacity-0 group-hover/carousel:opacity-100 transition-opacity duration-300 z-10">
+ </button>
+ <button
+ class="hidden embla__button embla__next disabled:opacity-0 absolute left-0 top-0 h-full w-16 flex items-center justify-center bg-gradient-to-r from-body via-body/80 to-transparent opacity-0 group-hover/carousel:opacity-100 transition-opacity duration-300 z-10">
+ </button>
+</div>
+ </div>
+ </div>
+</body>
+ </div>
+<!-- Histats.com START (aync)-->
+<noscript><a href="/" target="_blank"><img src="//sstatic1.histats.com/0.gif?5056819&101" alt="free website stats program" border="0"></a></noscript>
+<!-- Histats.com END -->
+ <!-- Histats.com START (aync)-->
+<noscript><a href="/" target="_blank"><img src="//sstatic1.histats.com/0.gif?4812404&101" alt="hit counters" border="0"></a></noscript>
+<!-- Histats.com END -->
+ <!-- Footer -->
+ <footer class="relative overflow-hidden pt-16 mt-auto text-center bg-body "
+ role="contentinfo">
+ <div class="container mx-auto px-4 pb-8">
+ <!-- Logo -->
+ <!-- Description -->
+ <p class="text-gray-400 text-lg leading-relaxed mb-6 max-w-2xl mx-auto font-bold">
+ ستارديما هو موقعك المفضل لمشاهدة وتحميل مسلسلات وأفلام الكرتون والأنمي المدبلجة بالعربية بأفضل جودة وبشكل
+ مجاني وآمن.
+ </p>
+ <p class="text-gray-400 text-lg leading-relaxed mb-6 max-w mx-auto">
+ Disclaimer: This site does not
+store any files on its server. All contents are provided by non-affiliated third
+parties
+ </p>
+ <!-- Social icons -->
+ <ul class="flex justify-center gap-4 mb-8">
+ </ul>
+ <div class="border-t border-zinc-700 pt-6">
+ <p class="text-sm text-gray-500">
+ جميع الحقوق محفوظة © 2026 - ستارديما | STARDIMA شاهد جميع الكرتون والأنمي مدبلج ومترجم أونلاين
+ </p>
+ <p class="text-xs text-gray-600 mt-2">
+ </p>
+ </div>
+ </div>
+ </footer>
+ <!-- إعلانان عائمان (يسار + يمين) كاملان -->
+<!-- الإعلان العائم الأيسر -->
+<div id="floating-container-left" class="floating-container">
+ <div class="floating-btn" data-url="https://stardima.app/stardima/">
+ <div class="icon-circle">
+ <img src="https://stardima.app/wp-content/uploads/2025/11/photo_2025-12-05_23-38-31.jpg">
+ </div>
+ </div>
+ <div class="label-strip">تطبيق ستارديما</div>
+</div>
+<button class="close-floating close-left" data-side="left">×</button>
+<!-- الإعلان العائم الأيمن -->
+<div id="floating-container-right" class="floating-container">
+ <div class="floating-btn" data-url="https://telegram.me/addlist/JV_IXeBslz5mMjc8">
+ <div class="icon-circle">
+ <img src="https://stardima.app/telegram.webp">
+ </div>
+ </div><div class="label-strip">تلغرام ستارديما</div>
+ </div>
+<button class="close-floating close-right" data-side="right">×</button>
+</body>
+</html>
