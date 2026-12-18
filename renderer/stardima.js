@@ -5,9 +5,13 @@
  * inside the video server's page, and plays that file alone.
  * Playing: the title's player page → its video page (v2.hyperwatching.com) → the servers in Sahra's order →
  * the first server whose video file answers → Sahra's player. When a server's video stops, the next server
- * takes over from the same minute. Continue watching keeps the title's page, so it opens again here. */
+ * takes over from the same minute. Continue watching keeps the title's page, so it opens again here.
+ * Cartoon songs: the songs of music.stardima.com, listed in Sahra and played in Sahra's own music player, with
+ * the site's own karaoke words (synced line by line) in the player's Lyrics tab. */
 const Stardima = {
-  page: null, // the page showing: { view: 'home'|'list'|'search'|'title', ... }
+  page: null, // the page showing: { view: 'home'|'list'|'search'|'title'|'songs'|'downloads', ... }
+  songIds: new Map(), // a song's YouTube id -> its id on the songs site, for its karaoke words
+  songsPaint: null, // repaints the songs page's list as the search box changes
   pages: [], // the pages before it, for Back
   cache: new Map(), // address -> { at, text }
   CACHE_MS: 10 * 60 * 1000,
@@ -41,7 +45,10 @@ const Stardima = {
     for (const b of $$('#sdTabs button')) b.addEventListener('click', () => this.tab(b.dataset.sd));
     const box = $('#sdSearch');
     this.suggestWire(box);
-    box.addEventListener('search', () => { if (!box.value.trim() && this.page?.view === 'search') this.back(); });
+    box.addEventListener('search', () => {
+      if (this.page?.view === 'songs') return this.songsFilter(box.value);
+      if (!box.value.trim() && this.page?.view === 'search') this.back();
+    });
     $('#sdBack').addEventListener('click', () => { if (!this.back()) App.back(); });
   },
   /** Suggestions under the search box while typing, from the site's own search. */
@@ -54,7 +61,11 @@ const Stardima = {
     const mark = () => $$('.sd-sug', list).forEach((b, n) => b.classList.toggle('on', n === at));
     const pick = (it) => { close(); box.blur(); if (App.screen !== 'stardima') App.go('stardima'); this.openTitle(it); };
     const paint = (q, found) => {
-      items = found.slice(0, 8);
+      // The site lists some titles more than once: one row each, the one with a picture first.
+      const seen = new Set();
+      items = [...found].sort((a, b) => !!b.poster - !!a.poster)
+        .filter((it) => { const k = [it.kind, it.title, it.year].join('|'); if (seen.has(k)) return false; seen.add(k); return true; })
+        .sort((a, b) => found.indexOf(a) - found.indexOf(b)).slice(0, 8);
       at = -1;
       if (!items.length) return close();
       list.replaceChildren(
@@ -66,6 +77,7 @@ const Stardima = {
       list.classList.remove('hidden');
     };
     const ask = async () => {
+      if (this.page?.view === 'songs') { close(); return this.songsFilter(box.value); }
       const q = box.value.trim(), mine = ++seq;
       if (q.length < 2) return close();
       try {
@@ -109,10 +121,12 @@ const Stardima = {
     $('#sdSearch').value = '';
     if (which === 'home') this.show({ view: 'home' }, { root: true });
     else if (which === 'downloads') this.show({ view: 'downloads' }, { root: true });
+    else if (which === 'songs') this.show({ view: 'songs' }, { root: true });
     else this.show({ view: 'list', which, n: 1 }, { root: true });
   },
   searchFor(q) {
     q = String(q || '').trim();
+    if (this.page?.view === 'songs' && App.screen === 'stardima') return this.songsFilter(q);
     if (!q) return;
     $('#sdSearch').value = q;
     $('#sdSearch').blur();
@@ -120,8 +134,11 @@ const Stardima = {
     this.show({ view: 'search', q, n: 1 }, { root: this.page?.view === 'search' && !this.pages.length });
   },
   markTab() {
-    const v = this.page?.view, which = v === 'home' || v === 'downloads' ? v : v === 'list' ? this.page.which : '';
+    const v = this.page?.view, which = v === 'home' || v === 'downloads' || v === 'songs' ? v : v === 'list' ? this.page.which : '';
     $$('#sdTabs button').forEach((b) => b.classList.toggle('active', b.dataset.sd === which));
+    const box = $('#sdSearch');
+    if (box) box.placeholder = t(v === 'songs' ? 'sd.songsSearch' : 'sd.search');
+    if (v !== 'songs') this.songsPaint = null;
   },
 
   async render({ back } = {}) {
@@ -136,6 +153,7 @@ const Stardima = {
         : p.view === 'list' ? await this.listView(p)
           : p.view === 'search' ? await this.searchView(p)
             : p.view === 'downloads' ? await this.downloadsView()
+            : p.view === 'songs' ? await this.songsView(p)
             : await this.titleView(p);
       if (this.token !== token) return;
       body.replaceChildren(...[].concat(nodes).filter(Boolean));
@@ -329,6 +347,112 @@ const Stardima = {
     for (const k of Object.keys(f)) if (!f[k] || f[k] === 'all') delete f[k];
     this.page = { ...this.page, filter: f, n: 1 };
     this.render();
+  },
+  // ---------- Cartoon songs (music.stardima.com) ----------
+  async songsView(p) {
+    const C = StardimaCore;
+    const [all, lists] = await Promise.all([
+      this.get(C.songsAddress(), { json: true }).then((r) => C.songs(r.text)),
+      this.get(C.playlistsAddress(), { json: true }).then((r) => C.playlists(r.text)).catch(() => []),
+    ]);
+    if (!all.length) throw new Error('no songs');
+    this.hookLyrics();
+    for (const x of all) if (x.lyrics) this.songIds.set(x.videoId, x.id);
+    const listName = (id) => lists.find((l) => l.id === id)?.name || '';
+    const from = t('sd.songsTitle');
+    const track = (x) => ({ videoId: x.videoId, title: x.title, artist: t('sd.songsBy'), album: listName(x.playlist), art: x.art, duration: x.duration });
+    const play = (songs, i) => { if (typeof Music !== 'undefined') Music.play(songs.map(track), i, { keep: true, from }); };
+    const shuffle = (songs) => { if (typeof Music !== 'undefined') Music.playShuffled(songs.map(track), { from }); };
+    const sorts = {
+      new: (a, b) => b.added - a.added,
+      liked: (a, b) => b.likes - a.likes || b.plays - a.plays,
+      played: (a, b) => b.plays - a.plays || b.likes - a.likes,
+      name: (a, b) => a.title.localeCompare(b.title, 'ar'),
+    };
+    const n = (x) => Number(x || 0).toLocaleString(this.ar() ? 'ar-EG' : 'en');
+    const card = (x, i, row) => el('button', { class: 'sd-song-card', type: 'button', title: x.title, style: `--i:${i}`, onclick: () => play(row, i) },
+      el('div', { class: 'sd-song-pic' },
+        el('img', { src: x.pic, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }),
+        x.duration ? el('span', { class: 'sd-song-dur num' }, x.duration) : null,
+        el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
+      el('span', { class: 'sd-song-name' }, x.title),
+      el('small', { class: 'sd-song-stats' }, el('span', { title: t('sd.songPlays') }, icon('i-headset'), n(x.plays)), el('span', { title: t('sd.songLikes') }, icon('i-heart'), n(x.likes))));
+    const strip = (title, row) => el('section', { class: 'row' },
+      el('div', { class: 'row-head' }, el('h3', {}, title)),
+      el('div', { class: 'strip sd-song-strip' }, row.map((x, i) => card(x, i, row))));
+    const chip = (label, on, onclick) => el('button', { class: 'chip' + (on ? ' active' : ''), type: 'button', 'aria-pressed': String(on), onclick }, label);
+
+    const head = el('div', { class: 'browse-head sd-songs-head' },
+      el('div', { class: 'sd-songs-title' }, el('h2', {}, t('sd.tab.songs')), el('small', { class: 'muted' }, t('sd.songsAbout'))),
+      el('div', { class: 'sd-songs-actions' },
+        el('button', { class: 'btn btn-white btn-sm', type: 'button', onclick: () => play(pick(), 0) }, icon('i-play'), t('sd.playAll')),
+        el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => shuffle(pick()) }, icon('i-shuffle'), t('sd.shuffleAll'))));
+    const listChips = el('div', { class: 'chip-row sd-song-lists', role: 'group', 'aria-label': t('sd.songsLists') });
+    const about = el('p', { class: 'muted sd-song-about' });
+    const rows = el('div', { class: 'rows sd-rows sd-song-rows' });
+    const listHead = el('div', { class: 'sd-song-listhead' });
+    const listBox = el('ol', { class: 'song-list sd-song-list' });
+    const pick = () => {
+      const base = p.list ? all.filter((x) => x.playlist === p.list) : all;
+      return C.findSongs(base, p.q || '').sort(sorts[p.sort] || sorts.new);
+    };
+    const paint = () => {
+      listChips.replaceChildren(chip(t('sd.all'), !p.list, () => { p.list = ''; paint(); }),
+        ...lists.filter((l) => all.some((x) => x.playlist === l.id)).map((l) => chip(l.name, p.list === l.id, () => { p.list = l.id; paint(); })));
+      const chosen = lists.find((l) => l.id === p.list);
+      about.textContent = chosen?.about || '';
+      about.classList.toggle('hidden', !chosen?.about);
+      // The site's own rows, when nothing is picked or searched.
+      const plain = !p.list && !(p.q || '').trim();
+      rows.replaceChildren(...(plain ? [
+        strip(t('sd.songsNew'), all.slice().sort(sorts.new).slice(0, 16)),
+        strip(t('sd.songsLiked'), all.slice().sort(sorts.liked).slice(0, 16)),
+        strip(t('sd.songsPlayed'), all.slice().sort(sorts.played).slice(0, 16)),
+      ] : []));
+      rows.classList.toggle('hidden', !plain);
+      for (const st of $$('.strip', rows)) RowArrows.wire(st);
+      const l = pick();
+      const title = p.q?.trim() ? t('sd.results', { q: p.q.trim() }) : chosen?.name || t('sd.songsAll');
+      listHead.replaceChildren(
+        el('h3', {}, title, el('small', { class: 'sd-sub' }, t('sd.songsCount', { n: n(l.length) }))),
+        el('div', { class: 'chip-row sd-song-sorts', role: 'group', 'aria-label': t('sd.sortBy') },
+          ...['new', 'liked', 'played', 'name'].map((k) => chip(t('sd.sort.' + k), (p.sort || 'new') === k, () => { p.sort = k; paint(); }))));
+      const now = (typeof Player !== 'undefined' && Player.source?.videoId) || '';
+      listBox.replaceChildren(...l.map((x, i) => Music.songRow(track(x), i, () => play(l, i), now === x.videoId, null, { addQueue: true })));
+      empty.classList.toggle('hidden', !!l.length);
+      listBox.classList.toggle('hidden', !l.length);
+    };
+    const empty = el('div', { class: 'empty hidden' }, el('b', {}, t('sd.noSongsT')), el('span', {}, t('sd.noSongsS')),
+      el('button', { class: 'btn btn-white btn-sm', type: 'button', onclick: () => { p.q = ''; p.list = ''; $('#sdSearch').value = ''; paint(); } }, t('sd.clearFilters')));
+    const box = $('#sdSearch');
+    if (box && p.q && box.value !== p.q) box.value = p.q;
+    this.songsPaint = () => { if (this.page === p) paint(); };
+    paint();
+    return [head, listChips, about, rows, el('section', { class: 'sd-song-all' }, listHead, listBox, empty)];
+  },
+  /** The search box on the songs page filters the list as you type. */
+  songsFilter(q) {
+    if (this.page?.view !== 'songs') return;
+    this.page.q = String(q || '');
+    if (this.songsPaint) this.songsPaint(); else this.render();
+  },
+  /** The player's Lyrics tab: a song from the songs site shows the site's own karaoke words. */
+  hookLyrics() {
+    if (this.lyricsHooked || typeof YTM === 'undefined') return;
+    this.lyricsHooked = true;
+    const before = YTM.lyrics.bind(YTM);
+    YTM.lyrics = (track) => {
+      const id = track?.videoId && this.songIds.get(track.videoId);
+      if (!id) return before(track);
+      const key = 'ly:' + track.videoId;
+      if (!YTM.cache.has(key)) {
+        YTM.cache.set(key, this.get(StardimaCore.songLyricsAddress(id), { json: true })
+          .then((r) => { const lrc = StardimaCore.songLyrics(r.text); return lrc ? { lines: YTM.parseLrc(lrc), plain: '', wordSynced: false, source: 'stardima' } : null; })
+          .catch(() => null)
+          .then((ly) => { if (ly) return ly; YTM.cache.delete(key); this.songIds.delete(track.videoId); return before(track); }));
+      }
+      return YTM.cache.get(key);
+    };
   },
   async searchView(p) {
     let n = 1;
@@ -716,6 +840,13 @@ const Stardima = {
 };
 
 Object.assign(I18N.ar, {
+  'sd.tab.songs': 'أغاني الكرتون', 'sd.songsTitle': 'أغاني الكرتون من ستارديما', 'sd.songsBy': 'ستارديما',
+  'sd.songsAbout': 'شارات الكرتون من موقع نوستالجيا ستارديما، وكلماتها ماشية مع الأغنية زي الكاريوكي في تبويب الكلمات.',
+  'sd.playAll': 'شغّل الكل', 'sd.shuffleAll': 'عشوائي', 'sd.songsLists': 'قوائم الأغاني', 'sd.songsSearch': 'دوّر في الأغاني',
+  'sd.songsNew': 'أحدث الشارات المضافة', 'sd.songsLiked': 'الأكثر إعجابًا', 'sd.songsPlayed': 'الأكثر استماعًا', 'sd.songsAll': 'كل الأغاني',
+  'sd.songsCount': '{n} أغنية', 'sd.sortBy': 'الترتيب', 'sd.sort.new': 'الأحدث', 'sd.sort.liked': 'الأكثر إعجابًا', 'sd.sort.played': 'الأكثر استماعًا', 'sd.sort.name': 'بالاسم',
+  'sd.songPlays': 'مرات الاستماع على الموقع', 'sd.songLikes': 'الإعجابات على الموقع',
+  'sd.noSongsT': 'مفيش أغاني بالشكل ده', 'sd.noSongsS': 'جرّب كلمة تانية أو قائمة تانية.',
   'sd.title': 'ستارديما', 'sd.tab.home': 'الرئيسية', 'sd.tab.movies': 'أفلام', 'sd.tab.series': 'مسلسلات', 'sd.tab.new': 'المضاف حديثًا',
   'sd.search': 'دوّر في ستارديما', 'sd.movie': 'فيلم', 'sd.show': 'مسلسل', 'sd.watch': 'شاهد', 'sd.watchShow': 'شاهد الحلقات', 'sd.more': 'التفاصيل',
   'sd.members': 'للمشتركين', 'sd.membersT': 'ده للمشتركين في ستارديما بس، ومش هيشتغل هنا.', 'sd.loadMore': 'اعرض أكتر',
@@ -741,6 +872,13 @@ Object.assign(I18N.ar, {
   'sd.notHereT': 'ستارديما مش جاهزة على الجهاز ده لسه', 'sd.notHereS': 'حدّث سهرة لآخر نسخة.',
 });
 Object.assign(I18N.en, {
+  'sd.tab.songs': 'Cartoon songs', 'sd.songsTitle': 'Stardima cartoon songs', 'sd.songsBy': 'Stardima',
+  'sd.songsAbout': 'Cartoon theme songs from Stardima\'s nostalgia site, with karaoke words that follow the song in the Lyrics tab.',
+  'sd.playAll': 'Play all', 'sd.shuffleAll': 'Shuffle', 'sd.songsLists': 'Song lists', 'sd.songsSearch': 'Search the songs',
+  'sd.songsNew': 'Newly added theme songs', 'sd.songsLiked': 'Most liked', 'sd.songsPlayed': 'Most played', 'sd.songsAll': 'All songs',
+  'sd.songsCount': '{n} songs', 'sd.sortBy': 'Order', 'sd.sort.new': 'Newest', 'sd.sort.liked': 'Most liked', 'sd.sort.played': 'Most played', 'sd.sort.name': 'By name',
+  'sd.songPlays': 'Plays on the site', 'sd.songLikes': 'Likes on the site',
+  'sd.noSongsT': 'No songs like that', 'sd.noSongsS': 'Try another word or another list.',
   'sd.title': 'Stardima', 'sd.tab.home': 'Home', 'sd.tab.movies': 'Films', 'sd.tab.series': 'Series', 'sd.tab.new': 'Newly added',
   'sd.search': 'Search Stardima', 'sd.movie': 'Film', 'sd.show': 'Series', 'sd.watch': 'Watch', 'sd.watchShow': 'Watch episodes', 'sd.more': 'Details',
   'sd.members': 'Members', 'sd.membersT': 'This is for Stardima members only and doesn\'t play here.', 'sd.loadMore': 'Show more',

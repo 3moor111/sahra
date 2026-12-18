@@ -2909,4 +2909,32 @@ html:not(.touch) #s-stardima .row-arrow.on:hover { opacity: 1; }
   .sd-clear { margin-inline: 16px; }
   .sd-hero-arrow { display: none; }
 }
+/* Stardima cartoon songs */
+.sd-songs-head { display: flex; flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.sd-songs-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sd-songs-title small { max-width: 620px; line-height: 1.5; }
+.sd-songs-actions { display: flex; gap: 8px; }
+.sd-songs-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+.sd-song-lists { padding: 4px 48px 10px; flex-wrap: wrap; }
+.sd-song-about { padding: 0 48px 8px; margin: 0; font-size: 13px; }
+.sd-song-strip { gap: 16px; }
+.sd-song-card { flex: 0 0 auto; width: 240px; display: flex; flex-direction: column; gap: 6px; text-align: start; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; scroll-snap-align: start; }
+.sd-song-pic { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: rgb(var(--fg-rgb) / 0.06); transition: transform var(--mid) var(--ease), box-shadow var(--mid); }
+.sd-song-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sd-song-card:hover .sd-song-pic, .sd-song-card:focus-visible .sd-song-pic { transform: scale(1.04); box-shadow: 0 16px 34px -14px rgba(0,0,0,0.9); }
+.sd-song-card:hover .poster-play, .sd-song-card:focus-visible .poster-play { opacity: 1; }
+.sd-song-card:hover .poster-play span { transform: none; }
+.sd-song-dur { position: absolute; inset-inline-end: 8px; bottom: 8px; padding: 2px 7px; border-radius: 6px; background: rgba(0,0,0,0.75); color: #fff; font-size: 12px; }
+.sd-song-name { font-weight: 600; font-size: 14px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sd-song-stats { display: flex; gap: 12px; font-size: 12px; opacity: .7; }
+.sd-song-stats span { display: inline-flex; align-items: center; gap: 4px; }
+.sd-song-stats .ic { width: 13px; height: 13px; }
+.sd-song-all { padding: 8px 48px 40px; }
+.sd-song-listhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 10px 0 8px; }
+.sd-song-listhead h3 { margin: 0; display: flex; align-items: baseline; gap: 10px; }
+.sd-song-sorts { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .sd-song-lists, .sd-song-about, .sd-song-all { padding-inline: 16px; }
+  .sd-song-card { width: 200px; }
+}
 .sd-why { font-size: 12px; opacity: .7; direction: ltr; unicode-bidi: plaintext; max-width: 520px; word-break: break-word; }

@@ -14,6 +14,12 @@
  *  - v2.hyperwatching.com/embed/<hash>/server/<id>/url  one server's own page ({ watch_url }).
  *  - the server's page (Uqload, Lulustream, Mixdrop…) packs the player's setup with "p,a,c,k,e,d"; the
  *    unpacked setup holds the video's address (an .m3u8 or .mp4).
+ * The cartoon songs (music.stardima.com, "نوستالجيا كرتون ستارديما"), seen December 2026:
+ *  - /api/songs                   every song as JSON: id, title, youtubeId, durationSeconds, playlistId,
+ *                                 likesCount, playsCount, createdAt, visible, lyricsVisible, credits…
+ *  - /api/playlists               its four lists: [{ id, name, description }].
+ *  - /api/songs/<id>/lyrics       a song's karaoke words, synced line by line: { lyrics: "[mm:ss.xx]line\n…" }.
+ *  The songs themselves are YouTube videos, so they play in Sahra's own music player.
  * No DOM and no network here: it runs in node tests (test/stardima-core.test.js). Every reader returns
  * empty answers rather than failing when the site changes its pages. */
 const StardimaCore = (() => {
@@ -415,7 +421,59 @@ const StardimaCore = (() => {
   const searchAddress = (q, page = 1) => `${BASE}/search?query=${encodeURIComponent(String(q || '').trim())}${page > 1 ? '&page=' + page : ''}`;
   const seasonAddress = (id) => `${BASE}/series/season/${id}?X-Requested-With=XMLHttpRequest`;
 
-  return { BASE, VIDEO_HOST, route, cardsIn, cardsLoose, fromLinks, scan, filters, home, list, fromJson, details, playPage, season, cleanEpisodeTitle, videoPage, hashOf, serverUrlAddress, serverPage, unpack, mediaIn, orderServers, listAddress, searchAddress, seasonAddress, text, unescape };
+  // ---------- The cartoon songs (music.stardima.com) ----------
+  const SONGS = 'https://music.stardima.com';
+  const songsAddress = () => SONGS + '/api/songs';
+  const playlistsAddress = () => SONGS + '/api/playlists';
+  const songLyricsAddress = (id) => SONGS + '/api/songs/' + encodeURIComponent(String(id)) + '/lyrics';
+  const songPage = (id) => SONGS + '/song/' + encodeURIComponent(String(id));
+  const parse = (t) => { try { return typeof t === 'string' ? JSON.parse(t) : t; } catch { return null; } };
+  const clock = (sec) => { sec = Math.max(0, Math.round(Number(sec) || 0)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
+  /** Arabic written loosely: no diacritics or stretching, one alef, ى as ي, ة as ه, so a search finds the song
+   * however it is spelled. */
+  const loose = (x) => String(x || '').toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  /** Every song the site shows, newest first. */
+  const songs = (t) => {
+    const a = parse(t);
+    if (!Array.isArray(a)) return [];
+    const out = [];
+    for (const x of a) {
+      const vid = String(x?.youtubeId || '').trim();
+      if (!x || x.visible === false || !/^[\w-]{6,20}$/.test(vid) || !x.id) continue;
+      const sec = Number(x.durationSeconds) || Number(x.duration) || 0;
+      const people = [];
+      for (const c of [].concat(x.credits || [])) if (c?.name && c.role !== 'approved_by' && !people.includes(c.name)) people.push(c.name);
+      out.push({
+        id: String(x.id), videoId: vid, title: text(x.title) || vid,
+        art: 'https://i.ytimg.com/vi/' + vid + '/hqdefault.jpg',
+        pic: 'https://i.ytimg.com/vi/' + vid + '/mqdefault.jpg',
+        seconds: sec, duration: sec ? clock(sec) : '',
+        playlist: String(x.playlistId || ''), plays: Number(x.playsCount) || 0, likes: Number(x.likesCount) || 0,
+        added: Date.parse(x.createdAt) || 0, lyrics: x.lyricsVisible !== false, people,
+      });
+    }
+    return out.sort((p, q) => q.added - p.added);
+  };
+  const playlists = (t) => {
+    const a = parse(t);
+    return Array.isArray(a) ? a.filter((p) => p && p.id && p.name).map((p) => ({ id: String(p.id), name: text(p.name), about: text(p.description) })) : [];
+  };
+  /** A song's synced words (LRC text), or '' when it has none. */
+  const songLyrics = (t) => {
+    const o = parse(t);
+    const l = typeof o?.lyrics === 'string' ? o.lyrics : '';
+    return /\[\d+:\d+/.test(l) ? l : '';
+  };
+  /** The songs that match a search: every word of it, in the title or the names of who wrote or sent it. */
+  const findSongs = (list, q) => {
+    const words = loose(q).split(' ').filter(Boolean);
+    if (!words.length) return list.slice();
+    return list.filter((s) => { const hay = loose(s.title + ' ' + s.people.join(' ')); return words.every((w) => hay.includes(w)); });
+  };
+
+  return { SONGS, songsAddress, playlistsAddress, songLyricsAddress, songPage, songs, playlists, songLyrics, findSongs, loose, BASE, VIDEO_HOST, route, cardsIn, cardsLoose, fromLinks, scan, filters, home, list, fromJson, details, playPage, season, cleanEpisodeTitle, videoPage, hashOf, serverUrlAddress, serverPage, unpack, mediaIn, orderServers, listAddress, searchAddress, seasonAddress, text, unescape };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = StardimaCore;

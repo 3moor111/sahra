@@ -426,6 +426,37 @@ async function run() {
   for (const f of sizes || []) { try { const st = fs.statSync(f); const head = Buffer.alloc(12); const fd = fs.openSync(f, 'r'); fs.readSync(fd, head, 0, 12, 0); fs.closeSync(fd); log('SAVED FILE', path.basename(f), Math.round(st.size / 1e6) + ' MB', 'starts', head.toString('hex'), 'check', checkVideo(f, st.size)); } catch (e) { log('SAVED FILE unreadable', e.message); } }
   log('STOP + DELETE', await js(`(async () => { const D = window.sahra.stardimaDownloads; const l = await D.list(); for (const j of l) { if (j.state === 'run') await D.stop(j.id); if (j.file) await D.remove(j.file); } await new Promise((r) => setTimeout(r, 2500)); return (await D.list()).map((j) => j.state + ' ' + (j.file || '')); })()`));
   await snap('end');
+  // Cartoon songs: the tab, its rows and lists, a search as you type, a song played with the site's karaoke words.
+  try {
+    if (await js(`App.screen !== 'stardima'`)) { await js(`App.go('stardima')`); await wait(1500); }
+    await tap(`() => document.querySelector('#sdTabs [data-sd="songs"]')`, 'songs tab');
+    const songRows = await until(`!document.querySelector('#sdBody .loading-block') && document.querySelectorAll('#sdBody .sd-song-list .song-li').length`, 45000, 'songs');
+    log('SONGS', songRows, 'songs', await js(`({ rows: [...document.querySelectorAll('#sdBody .sd-song-rows .row h3')].map((h) => h.textContent + ' ' + h.closest('.row').querySelectorAll('.sd-song-card').length), lists: [...document.querySelectorAll('#sdBody .sd-song-lists .chip')].map((c) => c.textContent), sorts: [...document.querySelectorAll('#sdBody .sd-song-sorts .chip')].map((c) => c.textContent), placeholder: document.querySelector('#sdSearch').placeholder, problem: document.querySelector('#sdBody .empty')?.textContent || '' })`));
+    await snap('songs');
+    if (await tap(`() => document.querySelectorAll('#sdBody .sd-song-lists .chip')[2]`, 'a song list')) {
+      await wait(600);
+      log('SONGS list', await js(`document.querySelector('#sdBody .sd-song-listhead h3')?.textContent + ' | rows hidden: ' + document.querySelector('#sdBody .sd-song-rows').classList.contains('hidden') + ' | about: ' + document.querySelector('#sdBody .sd-song-about').textContent`));
+      await tap(`() => document.querySelectorAll('#sdBody .sd-song-sorts .chip')[2]`, 'most played');
+      await wait(400);
+      log('SONGS most played first', await js(`[...document.querySelectorAll('#sdBody .sd-song-list .song-text b')].slice(0, 3).map((b) => b.textContent)`));
+      await tap(`() => document.querySelectorAll('#sdBody .sd-song-lists .chip')[0]`, 'all songs');
+      await wait(400);
+    }
+    await tap(`() => document.querySelector('#sdSearch')`, 'search box');
+    for (const ch of [...'ماوكلي']) { win.webContents.sendInputEvent({ type: 'char', keyCode: ch }); await wait(120); }
+    await wait(900);
+    log('SONGS search', await js(`({ shown: document.querySelectorAll('#sdBody .sd-song-list .song-li').length, first: document.querySelector('#sdBody .sd-song-list .song-text b')?.textContent, dropdown: !document.querySelector('#sdSuggest').classList.contains('hidden') })`));
+    await snap('songs-search');
+    await tap(`() => document.querySelector('#sdBody .sd-song-list .song-row')`, 'play the song');
+    await wait(8000);
+    log('SONG playing', await js(`({ video: Player.source?.videoId, kind: Player.source?.kind, title: Player.source?.title, queue: Music.queue.length, from: Music.from, time: Math.round(Player.adapter?.state?.()?.time || document.querySelector('video, audio')?.currentTime || 0) })`));
+    log('SONG lyrics', await js(`(async () => { const ly = await YTM.lyrics(Music.current); return ly ? { source: ly.source, lines: ly.lines.length, first: ly.lines.find((l) => l.line)?.line, at: ly.lines.find((l) => l.line)?.t } : null; })()`));
+    await snap('song-playing');
+    await js(`(() => { try { Player.stop?.(); } catch {} })()`);
+    await js(`document.querySelector('#sdSearch').value = ''`);
+    await wait(1000);
+  } catch (e) { log('SONGS failed', String(e.stack || e)); }
+
   log('HOSTS', Object.entries(hosts).sort((a, b) => b[1] - a[1]).slice(0, 50).map(([k, n]) => `${n} ${k}`));
   try { fs.copyFileSync(path.join(app.getPath('userData'), 'diagnostics.log'), path.join(OUT, 'diagnostics.log')); } catch {}
   dumpToLog();

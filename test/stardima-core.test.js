@@ -207,3 +207,32 @@ test('search suggestions that come back as a plain list give cards', () => {
   assert.equal(r.items[0].title, 'كونان');
   assert.ok(r.items[0].poster.includes('x.jpg'));
 });
+
+test('cartoon songs: the list, its four lists, a search and a song\'s karaoke words', () => {
+  const list = S.songs(fx('songs.json'));
+  assert.equal(list.length, 3); // the hidden song and the one with no video are left out
+  assert.deepStrictEqual(list.map((x) => x.id), ['1797440543525', '1794691222822', '1791536303047']); // newest first
+  const m = list[0];
+  assert.equal(m.videoId, '1Rm9s0u5L78');
+  assert.equal(m.duration, '3:02');
+  assert.equal(m.playlist, 'sad');
+  assert.equal(m.plays, 11);
+  assert.ok(m.art.includes('/vi/1Rm9s0u5L78/'));
+  assert.deepStrictEqual(m.people, ['Jsr671 Gs']); // who sent it, not the admin who approved it
+  assert.deepStrictEqual(list[2].people, ['Jsr671 Gs', 'Rachidi Anass']);
+  const pl = S.playlists(fx('playlists.json'));
+  assert.deepStrictEqual(pl.map((p) => p.id), ['classics', 'adventure', 'sad', 'user-playlist']);
+  assert.ok(pl[0].about.length > 10);
+  // Search as people type it: no hamza, ى for ي, letters stretched, the name of who wrote the words.
+  assert.deepStrictEqual(S.findSongs(list, 'اهلا').map((x) => x.id), ['1791536303047']);
+  assert.deepStrictEqual(S.findSongs(list, 'مـاوكلى').map((x) => x.id), ['1797440543525']);
+  assert.deepStrictEqual(S.findSongs(list, 'rachidi').map((x) => x.id), ['1791536303047']);
+  assert.equal(S.findSongs(list, '').length, 3);
+  assert.equal(S.findSongs(list, 'لا يوجد').length, 0);
+  const lrc = S.songLyrics(fx('song-lyrics.json'));
+  assert.ok(lrc.startsWith('[00:22.82]في الغابة'));
+  assert.equal(S.songLyrics('{"lyrics":""}'), '');
+  assert.equal(S.songLyrics('<!doctype html>'), '');
+  assert.equal(S.songLyricsAddress('179'), 'https://music.stardima.com/api/songs/179/lyrics');
+  assert.equal(S.songsAddress(), 'https://music.stardima.com/api/songs');
+});
