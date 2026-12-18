@@ -98,43 +98,49 @@ async function grab(name, url, headers = {}) {
 }
 async function fetchStage() {
   const B = 'https://www.stardima.com';
-  const home = await grab('home', B + '/');
-  await grab('mosalsalat', B + '/mosalsalat');
-  await grab('aflam', B + '/aflam');
-  await grab('aflam-p2', B + '/aflam?page=2');
-  await grab('newrelases', B + '/newrelases');
-  await grab('search-json', B + '/search?query=' + encodeURIComponent('سبونج'), { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' });
-  await grab('search-page', B + '/search?query=' + encodeURIComponent('سبونج'));
-  const show = (home.match(/href="(?:https:\/\/www\.stardima\.com)?(\/tvshow\/[a-z0-9]+)"/i) || [])[1];
-  if (show) {
-    const sh = await grab('show', B + show);
-    const seasons = [...new Set([...sh.matchAll(/href="(?:https:\/\/www\.stardima\.com)?(\/tvshow\/[a-z0-9]+\/season\/[^"]+)"/gi)].map((m) => m[1]))];
-    log('seasons links', seasons.slice(0, 5));
-    if (seasons[1]) await grab('show-season2', B + seasons[1]);
-    const ep = (sh.match(/href="(?:https:\/\/www\.stardima\.com)?(\/tvshow\/[a-z0-9]+\/play\/[^"]+)"/i) || [])[1];
-    if (ep) {
-      const ph = await grab('show-play', B + ep);
-      const emb = (ph.match(/<iframe[^>]+src="(https?:[^"]+)"/i) || [])[1];
-      log('episode embed', emb);
-      if (emb) await grab('embed-episode', emb, { Referer: B + '/' });
+  const XR = { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' };
+  await grab('aflam-p2-json', B + '/aflam?page=2', XR);
+  await grab('mosalsalat-json', B + '/mosalsalat?page=1', XR);
+  await grab('newrelases-json', B + '/newrelases?page=2', XR);
+  await grab('season-json', B + '/series/season/4472?X-Requested-With=XMLHttpRequest', XR);
+  await grab('episode-json', B + '/series/episode/107993', XR);
+  // A series with more than one season: look through the series list for one.
+  const ms = await grab('mosalsalat-p2-json', B + '/mosalsalat?page=2', XR);
+  try {
+    const multi = JSON.parse(ms).videos.find((v) => /^[2-9]/.test(String(v.seasons_count)));
+    log('multi-season series', multi && multi.url, multi && multi.seasons_count);
+    if (multi) {
+      const sh = await grab('show-multi', multi.url);
+      const play = (sh.match(/href="(https:\/\/www\.stardima\.com\/tvshow\/[^"]+\/play\/\d+)"/) || [])[1];
+      if (play) await grab('show-multi-play', play);
     }
+  } catch (e) { log('multi failed', e.message); }
+  // The video page's servers, and where each one points.
+  const H = 'https://v2.hyperwatching.com';
+  const hash = '1edh4gWyVAY5';
+  const page = await grab('hw-watch', `${H}/watch/${hash}`, { Referer: B + '/' });
+  let servers = [];
+  const dp = (page.match(/data-page="([^"]+)"/) || [])[1];
+  if (dp) {
+    const un = dp.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#039;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+    try { servers = JSON.parse(un).props.video.servers || []; } catch (e) { log('data-page parse failed', e.message); }
   }
-  await grab('movie', B + '/movie/6b20410a788bb');
-  const mp = await grab('movie-play', B + '/play/6b20410a788bb');
-  const emb = (mp.match(/<iframe[^>]+src="(https?:[^"]+)"/i) || [])[1];
-  log('movie embed', emb);
-  if (emb) {
-    const eh = await grab('embed-movie', emb, { Referer: B + '/' });
-    const srv = [...eh.matchAll(/(?:data-(?:src|url|link|embed)|href)="(https?:[^"]+)"/gi)].map((m) => m[1]).filter((u) => !/hyperwatching/.test(u)).slice(0, 12);
-    log('servers in embed', srv);
-    const lulu = srv.find((u) => /lulu|luluvdo/.test(u));
-    if (lulu) await grab('server-lulu', lulu, { Referer: emb });
+  log('servers', servers.map((s) => s.name + ':' + s.id));
+  const ref = { Referer: `${H}/watch/${hash}`, 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json, text/plain, */*' };
+  for (const sv of servers) {
+    const t = await grab(`hw-url-${sv.name}`, `${H}/embed/${hash}/server/${sv.id}/url`, ref);
+    let u = ''; try { const j = JSON.parse(t); u = j.url || j.embed_url || j.link || (j.data && j.data.url) || ''; } catch { u = (t.match(/https?:\/\/[^"'\s<]+/) || [])[0] || ''; }
+    log('server url', sv.name, u);
+    if (u) await grab(`srv-${sv.name}`, u, { Referer: H + '/' });
   }
+  await grab('hw-download', `${H}/download/${hash}`, { Referer: `${H}/watch/${hash}` });
+  await grab('hw-proxy', `${H}/stream/proxy/${hash}`, { Referer: `${H}/watch/${hash}` });
 }
 
 async function run() {
   log('probe start', SITE, process.platform, process.versions.electron);
   try { await fetchStage(); } catch (e) { log('fetch stage failed', e.stack || e.message); }
+  if (!process.env.SAHRA_PROBE_WALK) { dumpToLog(); log('probe done'); return; }
   const allReq = fs.createWriteStream(path.join(OUT, 'requests.tsv'));
   const ses = session.fromPartition('persist:web');
   ses.webRequest.onCompleted({ urls: ['http://*/*', 'https://*/*'] }, (d) => allReq.write(`ok\t${d.statusCode}\t${d.resourceType}\t${d.url.slice(0, 300)}\n`));
