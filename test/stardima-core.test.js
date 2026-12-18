@@ -182,3 +182,28 @@ test("links on Stardima's other addresses are read and asked at www.stardima.com
   assert.equal(C.route('https://stardima.com.evil.example/movie/x'), null);
   assert.equal(C.route('https://evilstardima.com/movie/x'), null);
 });
+
+test("the site's filters are read from its films page, and a filter goes into the list address", () => {
+  const C = require('../renderer/stardima-core.js');
+  const fs = require('fs');
+  const path = require('path');
+  const f = C.filters(fs.readFileSync(path.join(__dirname, 'fixtures/stardima/films-page.html'), 'utf8'));
+  const by = Object.fromEntries(f.map((g) => [g.name, g]));
+  assert.deepEqual(by.language.options.map((o) => o.value), ['all', 'sub', 'dub']);
+  assert.deepEqual(by.premium.options.map((o) => o.value), ['all', 'paid', 'free']);
+  assert.ok(by.category.options.length > 20);
+  assert.ok(by.category.options.every((o) => o.value && o.label));
+  const u = new URL(C.listAddress('movies', 2, { language: 'dub', category: 'all', premium: 'free' }));
+  assert.equal(u.searchParams.get('language'), 'dub');
+  assert.equal(u.searchParams.get('premium'), 'free');
+  assert.equal(u.searchParams.get('category'), null);
+  assert.equal(u.searchParams.get('page'), '2');
+});
+
+test('search suggestions that come back as a plain list give cards', () => {
+  const C = require('../renderer/stardima-core.js');
+  const r = C.list(JSON.stringify([{ title: 'كونان', url: 'https://www.stardima.com/tvshow/abc', image: 'https://www.stardima.com/storage/x.jpg', year: 2020 }]));
+  assert.equal(r.items.length, 1);
+  assert.equal(r.items[0].title, 'كونان');
+  assert.ok(r.items[0].poster.includes('x.jpg'));
+});

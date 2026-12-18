@@ -240,6 +240,21 @@ async function run() {
     log('ROW ARROW moved the row', before, '->', await js(`Math.abs(${firstRow}.scrollLeft)`));
     await snap('home-row-arrow');
   }
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
+  await wait(600);
+  log('ROW ARROWS showing with no mouse over them', await js(`[...document.querySelectorAll('#sdBody .row-arrow.on')].filter((b) => +getComputedStyle(b).opacity > .5).length + ' of ' + document.querySelectorAll('#sdBody .row-arrow.on').length`));
+  await js(`document.querySelector('#sdBody')?.scrollTo({ top: 0, behavior: 'instant' })`);
+  await wait(500);
+  const heroAt = `[...document.querySelectorAll('#sdBody .sd-dots button')].findIndex((b) => b.classList.contains('on'))`;
+  const h0 = await js(heroAt);
+  if (await tap(`() => document.querySelector('#sdBody .sd-hero-arrow.next')`, 'hero arrow next')) {
+    await wait(900);
+    const h1 = await js(heroAt);
+    await tap(`() => document.querySelector('#sdBody .sd-hero-arrow.prev')`, 'hero arrow prev');
+    await wait(900);
+    log('HERO ARROWS', h0, '-> next', h1, '-> prev', await js(heroAt), 'of', await js(`document.querySelectorAll('#sdBody .sd-dots button').length`));
+    await snap('home-hero-arrow');
+  } else log('HERO ARROWS', 'none');
 
   // Films, and "Show more".
   await tap(`() => document.querySelector('#sdTabs [data-sd="movies"]')`, 'Films tab');
@@ -252,6 +267,63 @@ async function run() {
   if (await tap(`() => document.querySelector('#sdBody .sd-more')`, 'Show more')) {
     await until(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length > ${films || 0}`, 20000, 'more films');
     log('FILMS after more', await js(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length`));
+  }
+
+  // The site's filters: language, free or members, categories.
+  log('FILTERS', await js(`[...document.querySelectorAll('#sdBody .sd-filters [role=group]')].map((g) => g.getAttribute('aria-label') + ': ' + g.querySelectorAll('.chip').length)`));
+  await snap('films-filters');
+  const firstFilm = () => js(`document.querySelector('#sdBody .sd-grid .poster-name')?.textContent || document.querySelector('#sdBody .empty b')?.textContent || ''`);
+  const f0 = await firstFilm();
+  for (const [what, pickChip] of [
+    ['dubbed', `[...document.querySelectorAll('#sdBody .sd-filter-group .chip')].find((c) => /مدبلج/.test(c.textContent))`],
+    ['free', `[...document.querySelectorAll('#sdBody .sd-filter-group .chip')].find((c) => /مجاني/.test(c.textContent))`],
+    ['a category', `document.querySelectorAll('#sdBody .sd-cat-strip .chip')[3]`],
+  ]) {
+    const name = await js(`(${pickChip})?.textContent || ''`);
+    if (!await tap(`() => ${pickChip}`, 'filter ' + what)) continue;
+    await until(`!document.querySelector('#sdBody .loading-block') && (document.querySelectorAll('#sdBody .sd-grid .poster-card').length || document.querySelector('#sdBody .empty'))`, 30000, 'filtered films');
+    log('FILTER', what, name, '->', await js(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length`), 'cards, first:', await firstFilm(), '(before:', f0 + ')', 'filter:', JSON.stringify(await js(`Stardima.page?.filter`)));
+  }
+  await snap('films-filtered');
+  if (await tap(`() => document.querySelector('#sdBody .sd-clear')`, 'clear filters')) {
+    await until(`!document.querySelector('#sdBody .loading-block') && document.querySelectorAll('#sdBody .sd-grid .poster-card').length`, 30000, 'films again');
+    log('FILTERS cleared ->', await js(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length`), 'first:', await firstFilm());
+  }
+
+  // Suggestions while typing, before Enter.
+  const sq = await js(`(() => { const n = [...document.querySelectorAll('#sdBody .poster-name')].map((x) => x.textContent.trim()).find((x) => x.split(' ')[0].length > 2); return n ? n.split(' ')[0] : 'كونان'; })()`);
+  await tap(`() => document.querySelector('#sdSearch')`, 'search box');
+  for (const ch of [...sq]) { win.webContents.sendInputEvent({ type: 'char', keyCode: ch }); await wait(120); }
+  const sugs = await until(`document.querySelectorAll('#sdSuggest:not(.hidden) .sd-sug:not(.sd-sug-all)').length`, 15000, 'suggestions');
+  log('SUGGESTIONS', sq, '->', sugs, await js(`[...document.querySelectorAll('#sdSuggest .sd-sug b')].slice(0, 4).map((b) => b.textContent)`));
+  await snap('search-suggestions');
+  if (sugs) {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Down' });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Down' });
+    await wait(300);
+    const want = await js(`document.querySelector('#sdSuggest .sd-sug.on b')?.textContent`);
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+    await until(`document.querySelector('#sdBody .sd-title .hero-title')?.textContent`, 30000, 'title from a suggestion');
+    log('SUGGESTION opened', want, '->', await js(`document.querySelector('#sdBody .sd-title .hero-title')?.textContent`));
+  }
+  await js(`(() => { const b = document.querySelector('#sdSearch'); b.value = ''; b.blur(); return true; })()`);
+  await tap(`() => document.querySelector('#sdTabs [data-sd="movies"]')`, 'Films tab');
+  await until(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length`, 30000, 'films');
+
+  // Titles that aren't out yet: look through the films for one with no video, and open it.
+  const notOut = await js(`(async () => { const items = StardimaCore.list((await Stardima.get(StardimaCore.listAddress('movies', 1), { json: true })).text).items.concat(StardimaCore.list((await Stardima.get(StardimaCore.listAddress('movies', 2), { json: true })).text).items);
+    for (const it of items) { try { const d = StardimaCore.details(await Stardima.text(it.url)); const pp = StardimaCore.playPage(await Stardima.text(d.play || StardimaCore.BASE + '/play/' + it.id));
+      let none = !pp.video; if (!none) { const h = StardimaCore.hashOf(pp.video); const vp = h ? StardimaCore.videoPage(await Stardima.text(StardimaCore.VIDEO_HOST + '/watch/' + h, { referer: StardimaCore.BASE + '/' })) : { servers: [] }; none = !vp.servers.length; }
+      if (none) return it; } catch (e) {} } return null; })()`);
+  log('NOT OUT film found', notOut && notOut.title);
+  if (notOut) {
+    await js(`Stardima.openTitle(${JSON.stringify(notOut)})`);
+    const shown = await until(`document.querySelector('#sdBody .sd-notout b')?.textContent`, 40000, 'not out note');
+    log('NOT OUT note', shown, '| buttons left:', await js(`[...document.querySelectorAll('.sd-actions button')].map((b) => b.textContent)`));
+    await snap('not-out');
+    await js(`Stardima.back()`);
+    await wait(1500);
   }
 
   // Search.
@@ -295,6 +367,7 @@ async function run() {
   // A series: its page with seasons and episodes, then an episode.
   await tap(`() => document.querySelector('#sdTabs [data-sd="series"]')`, 'Series tab');
   await until(`document.querySelectorAll('#sdBody .sd-grid .poster-card').length`, 30000, 'series');
+  log('SERIES FILTERS', await js(`[...document.querySelectorAll('#sdBody .sd-filters [role=group]')].map((g) => g.getAttribute('aria-label') + ': ' + [...g.querySelectorAll('.chip')].map((c) => c.textContent).slice(0, 6).join('/'))`));
   await snap('series');
   await tap(`() => [...document.querySelectorAll('#sdBody .sd-grid .poster-card')].find((c) => !c.classList.contains('sd-members'))`, 'a series');
   const eps = await until(`document.querySelectorAll('#sdBody .sd-ep').length`, 40000, 'episodes');

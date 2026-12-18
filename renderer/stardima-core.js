@@ -227,7 +227,9 @@ const StardimaCore = (() => {
         return { items: c.length ? c : cardsLoose(d), page: 1, last: 1 };
       }
     }
-    const items = (Array.isArray(d?.videos) ? d.videos : []).map(fromJson).filter(Boolean);
+    // The search box's suggestions come as a plain array ({ title, url, image, year, quality }).
+    const raw = Array.isArray(d) ? d.map((v) => v && ({ ...v, poster_url: v.poster_url || v.image })) : Array.isArray(d?.videos) ? d.videos : [];
+    const items = raw.map(fromJson).filter(Boolean);
     const p = d?.pagination || {};
     return { items, page: +p.current_page || 1, last: +p.last_page || 1 };
   }
@@ -380,6 +382,28 @@ const StardimaCore = (() => {
     return [...servers].sort((a, b) => rank(a) - rank(b));
   }
 
+  /** A list page's filters (films, series): [{ name, title, options: [{ value, label }] }], read from the
+   *  page's own filter panel, so new categories show up by themselves. "all" is each group's first option. */
+  function filters(html) {
+    html = String(html || '');
+    const out = [];
+    const heads = [...html.matchAll(/<h3[^>]*>\s*([^<]{1,40}?)\s*<\/h3>/gi)];
+    heads.forEach((h, i) => {
+      const seg = html.slice(h.index, i + 1 < heads.length ? heads[i + 1].index : h.index + 40000);
+      const opts = [...seg.matchAll(/<input\s[^>]*type="radio"[^>]*>\s*<label[^>]*>[\s\S]*?<\/label>/gi)].map((m) => {
+        const tag = m[0].slice(0, m[0].indexOf('>') + 1);
+        const at = (n) => (tag.match(new RegExp('\\b' + n + '="([^"]*)"', 'i')) || [])[1] || '';
+        return { name: at('name'), value: at('value'), label: text(m[0].slice(tag.length)) };
+      }).filter((o) => /^[a-z_]{2,20}$/i.test(o.name) && /^[a-z0-9_-]{1,60}$/i.test(o.value) && o.label);
+      if (!opts.length) return;
+      const name = opts[0].name;
+      if (out.some((g) => g.name === name)) return;
+      const options = opts.filter((o) => o.name === name).map(({ value, label }) => ({ value, label }));
+      if (options.length > 1) out.push({ name, title: text(h[1]), options });
+    });
+    return out;
+  }
+
   /** The address to ask a list's page n (films, series, new): JSON when asked with X-Requested-With. */
   const LISTS = { movies: '/aflam', series: '/mosalsalat', new: '/newrelases' };
   const listAddress = (which, page = 1, filter = {}) => {
@@ -391,7 +415,7 @@ const StardimaCore = (() => {
   const searchAddress = (q, page = 1) => `${BASE}/search?query=${encodeURIComponent(String(q || '').trim())}${page > 1 ? '&page=' + page : ''}`;
   const seasonAddress = (id) => `${BASE}/series/season/${id}?X-Requested-With=XMLHttpRequest`;
 
-  return { BASE, VIDEO_HOST, route, cardsIn, cardsLoose, fromLinks, scan, home, list, fromJson, details, playPage, season, cleanEpisodeTitle, videoPage, hashOf, serverUrlAddress, serverPage, unpack, mediaIn, orderServers, listAddress, searchAddress, seasonAddress, text, unescape };
+  return { BASE, VIDEO_HOST, route, cardsIn, cardsLoose, fromLinks, scan, filters, home, list, fromJson, details, playPage, season, cleanEpisodeTitle, videoPage, hashOf, serverUrlAddress, serverPage, unpack, mediaIn, orderServers, listAddress, searchAddress, seasonAddress, text, unescape };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = StardimaCore;
