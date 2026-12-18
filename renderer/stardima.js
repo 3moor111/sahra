@@ -372,7 +372,7 @@ const Stardima = {
     const n = (x) => Number(x || 0).toLocaleString(this.ar() ? 'ar-EG' : 'en');
     const card = (x, i, row) => el('button', { class: 'sd-song-card', type: 'button', title: x.title, style: `--i:${i}`, onclick: () => play(row, i) },
       el('div', { class: 'sd-song-pic' },
-        el('img', { src: x.pic, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }),
+        el('img', { src: x.pic, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onerror: (e) => { if (e.target.src !== x.art) e.target.src = x.art; } }),
         x.duration ? el('span', { class: 'sd-song-dur num' }, x.duration) : null,
         el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
       el('span', { class: 'sd-song-name' }, x.title),
@@ -389,7 +389,7 @@ const Stardima = {
         el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => shuffle(pick()) }, icon('i-shuffle'), t('sd.shuffleAll'))));
     const listChips = el('div', { class: 'chip-row sd-song-lists', role: 'group', 'aria-label': t('sd.songsLists') });
     const about = el('p', { class: 'muted sd-song-about' });
-    const rows = el('div', { class: 'rows sd-rows sd-song-rows' });
+    const rows = el('div', { class: 'sd-song-rows' });
     const listHead = el('div', { class: 'sd-song-listhead' });
     const listBox = el('ol', { class: 'song-list sd-song-list' });
     const pick = () => {

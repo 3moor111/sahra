@@ -448,7 +448,7 @@ const StardimaCore = (() => {
       out.push({
         id: String(x.id), videoId: vid, title: text(x.title) || vid,
         art: 'https://i.ytimg.com/vi/' + vid + '/hqdefault.jpg',
-        pic: 'https://i.ytimg.com/vi/' + vid + '/mqdefault.jpg',
+        pic: /^https:\/\/(img\.youtube\.com|i\.ytimg\.com)\//.test(String(x.thumbnail || '')) ? String(x.thumbnail) : 'https://i.ytimg.com/vi/' + vid + '/hqdefault.jpg',
         seconds: sec, duration: sec ? clock(sec) : '',
         playlist: String(x.playlistId || ''), plays: Number(x.playsCount) || 0, likes: Number(x.likesCount) || 0,
         added: Date.parse(x.createdAt) || 0, lyrics: x.lyricsVisible !== false, people,

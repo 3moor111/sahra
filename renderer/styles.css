@@ -2917,6 +2917,7 @@ html:not(.touch) #s-stardima .row-arrow.on:hover { opacity: 1; }
 .sd-songs-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
 .sd-song-lists { padding: 4px 48px 10px; flex-wrap: wrap; }
 .sd-song-about { padding: 0 48px 8px; margin: 0; font-size: 13px; }
+.sd-song-rows { display: flex; flex-direction: column; gap: 26px; padding-top: 10px; }
 .sd-song-strip { gap: 16px; }
 .sd-song-card { flex: 0 0 auto; width: 240px; display: flex; flex-direction: column; gap: 6px; text-align: start; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; scroll-snap-align: start; }
 .sd-song-pic { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: rgb(var(--fg-rgb) / 0.06); transition: transform var(--mid) var(--ease), box-shadow var(--mid); }
