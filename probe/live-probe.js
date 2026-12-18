@@ -81,6 +81,29 @@ async function until(code, ms, what) {
 }
 const toasts = () => js(`document.querySelector('#toast')?.textContent || ''`);
 
+// A saved video file looked over: an mp4's top boxes (it needs its index, moov), or a .ts's packets
+// (188 bytes each, every one starting with 0x47) at 40 places through the file.
+function checkVideo(f, size) {
+  const fd = fs.openSync(f, 'r');
+  try {
+    if (/\.mp4$/i.test(f)) {
+      const boxes = []; let at = 0; const h = Buffer.alloc(16);
+      while (at < size && boxes.length < 50) {
+        fs.readSync(fd, h, 0, 16, at);
+        let len = h.readUInt32BE(0); const type = h.toString('latin1', 4, 8);
+        if (len === 1) len = Number(h.readBigUInt64BE(8)); else if (len === 0) len = size - at;
+        if (len < 8) return 'broken box at ' + at;
+        boxes.push(type); at += len;
+      }
+      return (boxes.includes('moov') ? 'ok ' : 'NO INDEX ') + boxes.join(',') + (at === size ? '' : ' (ends off by ' + (at - size) + ')');
+    }
+    if (size % 188) return 'size not whole packets';
+    const b = Buffer.alloc(188 * 4); let bad = 0;
+    for (let k = 0; k < 40; k++) { const pos = Math.floor((size / 188 - 4) * k / 40) * 188; fs.readSync(fd, b, 0, b.length, pos); for (let i = 0; i < 4; i++) if (b[i * 188] !== 0x47) bad++; }
+    return bad ? bad + ' bad packets of 160' : 'ok 160 packets';
+  } finally { fs.closeSync(fd); }
+}
+
 // Waits for the player to play: the video's time moving on. Logs what played and from where.
 async function watchPlayback(label) {
   const start = Date.now();
@@ -274,7 +297,7 @@ async function run() {
   }
   await snap('downloads');
   const sizes = await js(`window.sahra.stardimaDownloads.list().then((l) => l.filter((j) => j.state === 'done' && j.file).map((j) => j.file))`);
-  for (const f of sizes || []) { try { const st = fs.statSync(f); const head = Buffer.alloc(12); const fd = fs.openSync(f, 'r'); fs.readSync(fd, head, 0, 12, 0); fs.closeSync(fd); log('SAVED FILE', path.basename(f), Math.round(st.size / 1e6) + ' MB', 'starts', head.toString('hex')); } catch (e) { log('SAVED FILE unreadable', e.message); } }
+  for (const f of sizes || []) { try { const st = fs.statSync(f); const head = Buffer.alloc(12); const fd = fs.openSync(f, 'r'); fs.readSync(fd, head, 0, 12, 0); fs.closeSync(fd); log('SAVED FILE', path.basename(f), Math.round(st.size / 1e6) + ' MB', 'starts', head.toString('hex'), 'check', checkVideo(f, st.size)); } catch (e) { log('SAVED FILE unreadable', e.message); } }
   log('STOP + DELETE', await js(`(async () => { const D = window.sahra.stardimaDownloads; const l = await D.list(); for (const j of l) { if (j.state === 'run') await D.stop(j.id); if (j.file) await D.remove(j.file); } await new Promise((r) => setTimeout(r, 2500)); return (await D.list()).map((j) => j.state + ' ' + (j.file || '')); })()`));
   await snap('end');
   log('HOSTS', Object.entries(hosts).sort((a, b) => b[1] - a[1]).slice(0, 50).map(([k, n]) => `${n} ${k}`));

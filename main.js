@@ -1035,7 +1035,7 @@ const sdJobs = new Map(); // id -> { id, name, file, state, got, total, unit, er
 let sdJobN = 0;
 const sdFolder = () => path.join(app.getPath('videos'), 'Sahra');
 const sdSafe = (s) => String(s || 'video').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'video';
-const sdPublic = (j) => ({ id: j.id, name: j.name, file: j.file, state: j.state, got: j.got, total: j.total, unit: j.unit, error: j.error, image: j.image, page: j.page });
+const sdPublic = (j) => ({ id: j.id, name: j.name, file: j.file, size: j.size, state: j.state, got: j.got, total: j.total, unit: j.unit, error: j.error, image: j.image, page: j.page });
 function sdTell(j) { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('stardima:dl', sdPublic(j)); }
 async function sdFetch(url, referer, signal, tries = 3) {
   const u = new URL(url);
@@ -1157,7 +1157,7 @@ appHandle('stardima:download', (_e, { url, hls, referer, name, image, page } = {
     try {
       r = await (hls ? sdHls(j, url, referer, out) : sdMp4(j, url, referer, out));
       fs.renameSync(r.tmp, r.file);
-      j.file = r.file; j.state = 'done'; j.got = j.total;
+      j.file = r.file; j.state = 'done'; j.got = j.total; try { j.size = fs.statSync(r.file).size; } catch {}
     } catch (e) {
       j.state = j.ctrl.signal.aborted ? 'stopped' : 'fail'; j.error = String(e.message || e);
       if (r?.tmp) fs.rmSync(r.tmp, { force: true });
