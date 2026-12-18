@@ -157,6 +157,7 @@ function createWindow() {
     // on the same site opens in the same view; ad pop-ups and pop-unders are dropped.
     popupHandler(wc);
     honestForChecks(wc);
+    readySiteLock(wc);
     // Streaming platforms keep their sign-in in cookies or in the page's own storage (WATCH IT keeps a token
     // there). Write both to disk soon after each page change and every minute while one is open, so a
     // sign-in is never lost if Sahra is closed suddenly.
@@ -207,12 +208,44 @@ function honestForChecks(wc) {
   });
 }
 
+// Ready sites (Any link > Ready sites, popup-policy.js readyNav): the page itself never moves to an ad
+// page or another site, whatever the page, a frame inside it or a server redirect tries. Moves Sahra makes
+// (opening the site, the next episode) are not affected, and frames inside the page (the video players)
+// keep working as their sites made them.
+function readySiteLock(wc) {
+  let pageMove = ''; // the address the page itself last asked to move to
+  let byPage = false; // the main page's current move was started by the page (not by Sahra)
+  wc.on('will-navigate', (e, legacyUrl) => {
+    const url = (e && e.url) || legacyUrl || '';
+    if (e && e.isMainFrame === false) return;
+    if (PopupPolicy.readyNav({ from: wc.getURL(), to: url, gesture: gestures.get(wc.id) })) { pageMove = url; return; }
+    e.preventDefault();
+    diag('ready site: stopped a move to', hostOf(url) || '?');
+  });
+  wc.on('did-start-navigation', (d, legacyUrl, _inPlace, legacyMain) => {
+    const url = (d && d.url) || legacyUrl || '';
+    const main = d && typeof d.isMainFrame === 'boolean' ? d.isMainFrame : !!legacyMain;
+    if (!main || (d && d.isSameDocument)) return;
+    byPage = (!!pageMove && url === pageMove) || !!(d && d.initiator);
+    pageMove = '';
+  });
+  wc.on('will-redirect', (e, legacyUrl, _inPlace, legacyMain) => {
+    const url = (e && e.url) || legacyUrl || '';
+    const main = e && typeof e.isMainFrame === 'boolean' ? e.isMainFrame : !!legacyMain;
+    if (!main || !byPage) return;
+    if (PopupPolicy.readyRedirect({ from: wc.getURL(), to: url })) return;
+    e.preventDefault();
+    diag('ready site: stopped a redirect to', hostOf(url) || '?');
+  });
+}
+
 // The person's last click or key in each website view, sent by webview-preload.js (any frame), so the
 // pop-up rule can tell a window they asked for from one a page opened on its own.
-const gestures = new Map(); // webContents id -> { at, href }
-ipcMain.on('web:gesture', (e, href) => {
+const gestures = new Map(); // webContents id -> { at, href, top }
+ipcMain.on('web:gesture', (e, href, top) => {
   if (!fromWebview(e) && !popupWins.has(e.sender.id)) return;
-  gestures.set(e.sender.id, { at: Date.now(), href: typeof href === 'string' ? href.slice(0, 2048) : '' });
+  // top: false when the click was inside a frame of the page (a video player, where ads hide behind overlays).
+  gestures.set(e.sender.id, { at: Date.now(), href: typeof href === 'string' ? href.slice(0, 2048) : '', top: top !== false });
 });
 const popupWins = new Set(); // webContents ids of pop-up windows Sahra opened for a website
 

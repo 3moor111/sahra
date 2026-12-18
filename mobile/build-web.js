@@ -32,7 +32,9 @@ for (const f of ['android.js', 'android.css', 'webview-inject.js']) fs.copyFileS
 // The same ad rules and in-page ad sweep as the desktop app (popup-policy.js, webview-preload.js):
 // the rules go to the native view as a file, and the sweep is added to the script that runs in every page.
 const PopupPolicy = require(path.join(root, 'popup-policy.js'));
-const rules = { ad: PopupPolicy.AD_HOSTS.source, adult: PopupPolicy.ADULT_WORDS, label: PopupPolicy.AD_LABEL.source, keep: PopupPolicy.KEEP_HOSTS.source };
+const rules = { ad: PopupPolicy.AD_HOSTS.source, adult: PopupPolicy.ADULT_WORDS, label: PopupPolicy.AD_LABEL.source, keep: PopupPolicy.KEEP_HOSTS.source,
+  // Ready sites (SahraWeb.java readyMove): their views stay on the site, its players and file hosts.
+  ready: PopupPolicy.READY_SITES.map((r) => ({ id: r.id, site: r.site.source, extra: r.extra.source })) };
 fs.writeFileSync(path.join(out, 'sahra-adrules.json'), JSON.stringify(rules));
 const pre = fs.readFileSync(path.join(root, 'webview-preload.js'), 'utf8');
 const A = '// ---- ad sweep start', B = '// ---- ad sweep end ----';
@@ -48,6 +50,18 @@ fs.appendFileSync(path.join(out, 'webview-inject.js'), `
   const ipcRenderer = { invoke: async () => (${JSON.stringify(rules)}) };
   const webFrame = { executeJavaScript: (code) => (0, eval)(code) };
 ${sweep}
+})();
+`);
+// Arrows on rows that scroll sideways, on the ready sites' own pages (copied from webview-preload.js).
+const RA = '// ---- row arrows start ----', RB = '// ---- row arrows end ----';
+if (!pre.includes(RA) || !pre.includes(RB)) throw new Error('webview-preload.js changed: cannot find the row arrows');
+const rowArrows = pre.slice(pre.indexOf('\n', pre.indexOf(RA)) + 1, pre.indexOf(RB));
+fs.appendFileSync(path.join(out, 'webview-inject.js'), `
+// Ready sites: arrows on rows that scroll sideways (copied from webview-preload.js by mobile/build-web.js).
+(() => {
+${rowArrows}
+  const READY = ${JSON.stringify(PopupPolicy.READY_SITES.map((r) => r.site.source))};
+  if (window.top === window && READY.some((s) => new RegExp(s, 'i').test(location.hostname))) sahraRowArrows();
 })();
 `);
 // WATCH IT's Continue watching opens the show's page, as on the desktop (webview-preload.js).

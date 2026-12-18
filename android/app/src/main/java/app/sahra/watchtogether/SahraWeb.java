@@ -75,6 +75,8 @@ public class SahraWeb extends Plugin {
     // The desktop app's ad and adult-site rules (popup-policy.js), written by mobile/build-web.js.
     private Pattern adHosts;
     private String[] adultWords = new String[0];
+    // Ready sites (Any link > Ready sites, popup-policy.js READY_SITES): { the site's own pages, its players and file hosts }.
+    private final java.util.List<Pattern[]> readySites = new java.util.ArrayList<>();
 
     @Override
     public void load() {
@@ -87,10 +89,33 @@ public class SahraWeb extends Plugin {
             JSONArray a = r.getJSONArray("adult");
             adultWords = new String[a.length()];
             for (int i = 0; i < a.length(); i++) adultWords[i] = a.getString(i);
+            JSONArray rs = r.optJSONArray("ready");
+            if (rs != null) for (int i = 0; i < rs.length(); i++) {
+                org.json.JSONObject o = rs.getJSONObject(i);
+                readySites.add(new Pattern[] { Pattern.compile(o.getString("site"), Pattern.CASE_INSENSITIVE), Pattern.compile(o.getString("extra"), Pattern.CASE_INSENSITIVE) });
+            }
         } catch (Exception e) { adHosts = null; }
     }
 
     private boolean isAd(String host) { return host != null && (ADS.matcher(host).find() || (adHosts != null && adHosts.matcher(host).find())); }
+    private Pattern[] readyOf(String host) {
+        if (host == null) return null;
+        for (Pattern[] r : readySites) if (r[0].matcher(host).find() || r[1].matcher(host).find()) return r;
+        return null;
+    }
+    private static boolean inFamily(Pattern[] r, String host) { return host != null && (r[0].matcher(host).find() || r[1].matcher(host).find()); }
+    /** Ready sites (popup-policy.js readyNav): may this view's page move to `to`? Other sites' pages always may. */
+    private boolean readyMove(String fromUrl, Uri to, boolean asked) {
+        String fh = Uri.parse(fromUrl == null ? "" : fromUrl).getHost();
+        Pattern[] r = readyOf(fh);
+        if (r == null) return true;
+        String th = to.getHost();
+        if (th == null || isAd(th) || isAdult(th)) return false;
+        if (inFamily(r, th)) return true;
+        if (r[0].matcher(fh).find()) return false; // from the site's own pages: never to another site
+        return asked; // from a player or file host: a tapped link or its server's redirect
+    }
+
     private boolean isAdult(String host) {
         if (host == null) return false;
         String h = host.toLowerCase();
@@ -311,7 +336,10 @@ public class SahraWeb extends Plugin {
                 }
                 @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                     String sch = r.getUrl().getScheme();
-                    return sch != null && !sch.startsWith("http") && !sch.equals("about") && !sch.equals("data") && !sch.equals("blob"); // app links (intent:, market:) stay out
+                    if (sch != null && !sch.startsWith("http") && !sch.equals("about") && !sch.equals("data") && !sch.equals("blob")) return true; // app links (intent:, market:) stay out
+                    // A ready site's page never moves to an ad page or another site (popup-policy.js readyNav).
+                    if (r.isForMainFrame() && sch != null && sch.startsWith("http") && !readyMove(w.url, r.getUrl(), r.isRedirect() || r.hasGesture())) return true;
+                    return false;
                 }
             });
             w.setWebChromeClient(new WebChromeClient() {
@@ -343,6 +371,8 @@ public class SahraWeb extends Plugin {
                             boolean bad = th == null || isAd(th) || (isAdult(th) && !isAdult(from.getHost()));
                             if (bad) { /* an ad or adult page: dropped */ }
                             else if (AUTH.matcher(th).find()) w.loadUrl(to.toString()); // sign-in windows stay in the same view
+                            else if (readyOf(from.getHost()) != null && !inFamily(readyOf(from.getHost()), th)
+                                && (readyOf(from.getHost())[0].matcher(from.getHost()).find() || !user)) { /* a ready site opens only its own pages, players and file hosts */ }
                             else if (user) { JSObject x = new JSObject(); x.put("url", to.toString()); emit(id, "open-tab", x); } // a tapped link: a tab, as in a browser
                             else if (site(th).equals(site(from.getHost()))) w.loadUrl(to.toString());
                             p.destroy();

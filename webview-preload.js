@@ -24,7 +24,9 @@ try {
 const gesture = (e) => {
   if (!e.isTrusted) return;
   const a = e.target?.closest?.('a[href]');
-  try { ipcRenderer.send('web:gesture', a ? a.href : ''); } catch {}
+  let top = false;
+  try { top = window === window.top; } catch {}
+  try { ipcRenderer.send('web:gesture', a ? a.href : '', top); } catch {}
 };
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, gesture, true);
 
@@ -653,6 +655,91 @@ ipcRenderer.on('wt-cinema', (_e, on) => cinemaSet(on));
 // From the page that holds this frame only, never from a frame inside it or another window.
 if (!TOP) addEventListener('message', (e) => { if (e.source === window.parent && e.data && typeof e.data.__sahraCinema === 'boolean') cinemaSet(e.data.__sahraCinema); });
 
+// ---------- Ready sites: arrows on rows that scroll sideways ----------
+// A row of posters or channels that scrolls sideways can't be moved with a mouse wheel, and its end can't
+// be reached. Each such row gets Sahra's round ‹ › buttons at its sides; each press moves it most of a
+// screen. A button shows only while there is more that way. Right-to-left rows are handled. Pages of
+// ready sites only (top page). mobile/build-web.js copies this part into the Android page script.
+// ---- row arrows start ----
+function sahraRowArrows() {
+  if (window.__sahraArrows || !document.documentElement) return;
+  window.__sahraArrows = true;
+  const st = document.createElement('style');
+  st.textContent = '.sahra-arw{position:absolute;z-index:30;width:38px;height:38px;margin:0;padding:0;border-radius:50%;'
+    + 'border:1px solid rgba(244,238,228,.28);background:rgba(11,11,14,.84);color:#f4eee4;font:700 22px/1 system-ui,sans-serif;'
+    + 'display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 12px rgba(0,0,0,.55);transform:translateY(-50%)}'
+    + '.sahra-arw:hover{background:#d42d25;border-color:#d42d25}.sahra-arw[hidden]{display:none!important}';
+  (document.head || document.documentElement).append(st);
+  const rows = new Set();
+  const isRow = (el) => {
+    if (el.clientWidth < 160 || el.scrollWidth <= el.clientWidth + 24 || el.clientHeight < 40) return false;
+    const ox = getComputedStyle(el).overflowX;
+    return (ox === 'auto' || ox === 'scroll') && !!el.querySelector('a, img, picture, [style*="background"]');
+  };
+  const place = (row) => {
+    const { el, l, r } = row;
+    const host = el.parentElement;
+    if (!el.isConnected || !host) { l.remove(); r.remove(); rows.delete(row); return; }
+    const max = el.scrollWidth - el.clientWidth, x = Math.abs(el.scrollLeft);
+    const rtl = getComputedStyle(el).direction === 'rtl';
+    // How far it can still go to the left and to the right (in a right-to-left row the start is on the right).
+    const leftMore = rtl ? x < max - 2 : x > 2, rightMore = rtl ? x > 2 : x < max - 2;
+    const fits = max <= 2 || el.clientWidth < 160;
+    l.hidden = fits || !leftMore;
+    r.hidden = fits || !rightMore;
+    const top = el.offsetParent === host ? el.offsetTop : el.offsetTop - host.offsetTop;
+    const left = el.offsetParent === host ? el.offsetLeft : el.offsetLeft - host.offsetLeft;
+    const mid = (top + el.offsetHeight / 2) + 'px';
+    l.style.top = r.style.top = mid;
+    l.style.left = (left + 6) + 'px';
+    r.style.left = (left + el.offsetWidth - 44) + 'px';
+  };
+  const add = (el) => {
+    if ([...rows].some((x) => x.el === el)) return;
+    const host = el.parentElement;
+    if (!host) return;
+    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    const mk = (dir) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sahra-arw';
+      b.textContent = dir < 0 ? '‹' : '›';
+      b.setAttribute('aria-label', dir < 0 ? 'Left' : 'Right');
+      b.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        el.scrollBy({ left: dir * Math.max(160, el.clientWidth * 0.8), behavior: 'smooth' });
+      });
+      for (const ev of ['pointerdown', 'mousedown', 'touchstart']) b.addEventListener(ev, (e) => e.stopPropagation());
+      host.append(b);
+      return b;
+    };
+    const row = { el, l: mk(-1), r: mk(1) };
+    rows.add(row);
+    el.addEventListener('scroll', () => place(row), { passive: true });
+    place(row);
+  };
+  const scan = () => {
+    if (!document.body) return;
+    for (const el of document.body.querySelectorAll('div, ul, ol, section, nav, main, aside, article')) {
+      if (!el.classList.contains('sahra-arw') && isRow(el)) add(el);
+    }
+    for (const row of [...rows]) place(row);
+  };
+  let pending = 0;
+  const soon = () => { if (!pending) pending = setTimeout(() => { pending = 0; scan(); }, 800); };
+  const start = () => {
+    scan();
+    new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true });
+    addEventListener('resize', soon);
+    addEventListener('load', soon);
+  };
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start, { once: true }) : start();
+}
+// ---- row arrows end ----
+// The ready sites' own pages (keep in step with popup-policy.js READY_SITES).
+const READY_SITE_PAGE = /(^|\.)stardima\.com$/i;
+if (TOP && READY_SITE_PAGE.test(location.hostname)) sahraRowArrows();
+
 // ---------- Ready sites: Stardima ----------
 // The site's own pages, as they are, without its app and Telegram bubbles, its VIP (app) promotion and the
 // Google search bar over its own search. On a play page it tells Sahra which episode is on (for Continue
@@ -675,7 +762,8 @@ if (TOP && /(^|\.)stardima\.com$/i.test(location.hostname)) {
     }
   };
 
-  const playPage = () => /^\/(tvshow|movie)\/[^/]+\/play(\/|$)/.test(location.pathname);
+  // A film plays at /play/<id>, an episode at /tvshow/<id>/play/<episode>.
+  const playPage = () => /^\/((tvshow|movie)\/[^/]+\/)?play(\/|$)/.test(location.pathname);
   const meta = (n) => document.querySelector(`meta[property="${n}"], meta[name="${n}"]`)?.content || '';
   const tidy = (t) => String(t || '').replace(/\s+/g, ' ').replace(/\s*[|\-–—]\s*(stardima|ستارديما|ستار ديما)[^|]*$/i, '').replace(/^(stardima|ستارديما)\s*[|\-–—]\s*/i, '').trim();
   const showTitle = () => {

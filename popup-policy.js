@@ -35,6 +35,21 @@ function isCaptcha(url) {
 
 const GESTURE_MS = 1500;
 
+// Ready sites (Any link > Ready sites, renderer/util.js READY_SITES): a site Sahra opens like an app. Its
+// view stays on the site itself and the few outside hosts it really uses (its video players and the file
+// hosts its download page links to). Everything else (ad pages, redirect chains, "you won" and
+// "verify you are human" pages) is stopped, even after a click, because ads inside a player frame are
+// links the person did click. docs/ready-sites-template.md says how to add a site.
+//   site  : the site's own pages
+//   extra : its players and file hosts (their pages may still move on to a link the person clicked)
+const READY_SITES = [
+  {
+    id: 'stardima',
+    site: /(^|\.)stardima\.com$/i,
+    extra: /(^|\.)(hyperwatching\.com|lulustream\.com|luluvdo\.com|lulu\.st|uqload\.[a-z]{2,4}|mixdrop\.[a-z]{2,4}|mxdrop\.[a-z]{2,4}|savefiles\.com|hgcloud\.to|streamhg\.[a-z]{2,4}|ddownload\.com)$/i,
+  },
+];
+
 /** Registrable-looking part of a host name: "www.netflix.com" -> "netflix.com", "x.co.uk" -> "x.co.uk". */
 function siteOf(host) {
   const p = String(host || '').toLowerCase().split('.').filter(Boolean);
@@ -45,12 +60,51 @@ function siteOf(host) {
 
 function hostOf(url) { try { return new URL(url).hostname.toLowerCase(); } catch { return ''; } }
 
+/** The ready site a page belongs to (its own pages or one of its players and file hosts), or null. */
+function readyOf(url) {
+  const h = hostOf(url);
+  return (h && READY_SITES.find((r) => r.site.test(h) || r.extra.test(h))) || null;
+}
+const inFamily = (r, url) => { const h = hostOf(url); return !!h && (r.site.test(h) || r.extra.test(h)); };
+const onSite = (r, url) => { const h = hostOf(url); return !!h && r.site.test(h); };
+const recentTopClick = (gesture, to, now) => !!gesture && gesture.top !== false && now - gesture.at <= GESTURE_MS
+  && !!gesture.href && hostOf(gesture.href) === hostOf(to);
+
+/**
+ * May a ready site's view move its whole page to `to` (a link, a form, the page's own script)?
+ * Pages of other sites always may (true). Called before each move the page starts (main.js will-navigate).
+ */
+function readyNav({ from, to, gesture = null, now = Date.now() }) {
+  const r = readyOf(from);
+  if (!r) return true;
+  if (!/^https?:/i.test(to || '')) return false; // app links, javascript:, data: pages
+  const h = hostOf(to);
+  if (!h || AD_HOSTS.test(h) || isAdult(h)) return false;
+  if (inFamily(r, to)) return true;
+  // From the site's own pages: never to another site.
+  if (onSite(r, from)) return false;
+  // From one of its players or file hosts: only the very link the person clicked in the page itself.
+  return recentTopClick(gesture, to, now);
+}
+
+/** May a server send a ready site's page on to `to` (main.js will-redirect, for moves the page started)? */
+function readyRedirect({ from, to }) {
+  const r = readyOf(from);
+  if (!r) return true;
+  const h = hostOf(to);
+  if (!h || AD_HOSTS.test(h) || isAdult(h)) return false;
+  if (inFamily(r, to)) return true;
+  // A file host's download button often goes on to its storage server: that may. The site's own pages may not.
+  return !onSite(r, from);
+}
+
 /**
  * @param o.url          address the page wants to open
  * @param o.from         address of the page asking
  * @param o.disposition  Electron's: 'foreground-tab' | 'background-tab' | 'new-window' | 'other'
  * @param o.features     window.open's features string ('width=500,height=600' for a sized pop-up)
- * @param o.gesture      { at, href } the person's last click or key in that view (at: ms), or null
+ * @param o.gesture      { at, href, top } the person's last click or key in that view (at: ms; top: false when it
+ *                       was inside a frame of the page), or null
  * @param o.now          ms
  */
 function decide({ url, from, disposition = '', features = '', gesture = null, now = Date.now() }) {
@@ -64,6 +118,13 @@ function decide({ url, from, disposition = '', features = '', gesture = null, no
   const clicked = recent && !!gesture.href && hostOf(gesture.href) === to;
   // A sign-in or payment window opened with a size (it talks back to the page): a real pop-up.
   if (AUTH_HOSTS.test(to)) return sized ? 'window' : 'same';
+  // A ready site: a new tab only for its own pages, players and file hosts (and, from a player or file host,
+  // the very link clicked in the page itself). Ads behind the player's overlay are dropped, clicked or not.
+  const ready = readyOf(from);
+  if (ready && !inFamily(ready, url)) {
+    if (onSite(ready, from) || !recentTopClick(gesture, url, now)) return 'deny';
+    return sized ? 'window' : 'tab';
+  }
   if (sameSite) return sized && recent ? 'window' : clicked ? 'tab' : 'same';
   if (!recent) return 'deny'; // opened by the page on its own
   // The person clicked a link that opens elsewhere: open that very link, in a new tab.
@@ -73,4 +134,4 @@ function decide({ url, from, disposition = '', features = '', gesture = null, no
   return 'deny'; // a tab or window to another site after a click anywhere: the usual pop-under trick
 }
 
-module.exports = { decide, isCaptcha, CAPTCHA_HOSTS, siteOf, isAdult, ADULT_WORDS, AD_HOSTS, AD_LABEL, KEEP_HOSTS, AUTH_HOSTS, GESTURE_MS };
+module.exports = { decide, readyNav, readyRedirect, readyOf, READY_SITES, isCaptcha, CAPTCHA_HOSTS, siteOf, isAdult, ADULT_WORDS, AD_HOSTS, AD_LABEL, KEEP_HOSTS, AUTH_HOSTS, GESTURE_MS };
