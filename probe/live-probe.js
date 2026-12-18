@@ -97,44 +97,35 @@ async function grab(name, url, headers = {}) {
   try { return fs.readFileSync(path.join(OUT, `raw-${name}.html`), 'utf8'); } catch { try { return fs.readFileSync(path.join(OUT, `raw-${name}.json`), 'utf8'); } catch { return ''; } }
 }
 async function fetchStage() {
-  const B = 'https://www.stardima.com';
-  const XR = { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' };
-  await grab('aflam-p2-json', B + '/aflam?page=2', XR);
-  await grab('mosalsalat-json', B + '/mosalsalat?page=1', XR);
-  await grab('newrelases-json', B + '/newrelases?page=2', XR);
-  await grab('season-json', B + '/series/season/4472?X-Requested-With=XMLHttpRequest', XR);
-  await grab('episode-json', B + '/series/episode/107993', XR);
-  // A series with more than one season: look through the series list for one.
-  const ms = await grab('mosalsalat-p2-json', B + '/mosalsalat?page=2', XR);
-  try {
-    const multi = JSON.parse(ms).videos.find((v) => /^[2-9]/.test(String(v.seasons_count)));
-    log('multi-season series', multi && multi.url, multi && multi.seasons_count);
-    if (multi) {
-      const sh = await grab('show-multi', multi.url);
-      const play = (sh.match(/href="(https:\/\/www\.stardima\.com\/tvshow\/[^"]+\/play\/\d+)"/) || [])[1];
-      if (play) await grab('show-multi-play', play);
+  // Each video server's own page, as Sahra would open it: is the video's file address in it?
+  const pages = {
+    lulu: 'https://lulustream.com/e/g334fge09cbk',
+    uqload: 'https://uqload.vc/embed-1q6pqthksndx.html',
+    mixdrop: 'https://mixdrop.ag/e/owwkp97vavnrkv',
+    savefiles: 'https://savefiles.com/e/ochzmmh5y4fj',
+    streamhg: 'https://hgcloud.to/e/4gp6wsxmgcjb',
+    iimag: 'https://iimag.top/embed2/?id=https%3A%2F%2Flulustream.com%2Fe%2Fg334fge09cbk',
+  };
+  for (const [name, url] of Object.entries(pages)) {
+    const html = await grab('srv-' + name, url, { Referer: 'https://v2.hyperwatching.com/' });
+    const media = [...new Set((html.match(/https?:[^"'\s<>\\]+\.(m3u8|mp4)[^"'\s<>\\]*/gi) || []))].slice(0, 5);
+    log('SERVER', name, 'len', html.length, 'packed', /eval\(function\(p,a,c,k,e,d\)/.test(html), 'media', media, 'jwplayer', /jwplayer|sources\s*:/i.test(html));
+    // Unpack Dean Edwards' packer (p,a,c,k,e,d) if present, to see the player setup.
+    const m = html.match(/eval\(function\(p,a,c,k,e,d\)\{[\s\S]*?\}\('([\s\S]*?)',(\d+),(\d+),'([\s\S]*?)'\.split\('\|'\)/);
+    if (m) {
+      let [, pp, aa, cc, kk] = m; aa = +aa; cc = +cc; const k = kk.split('|');
+      const e = (c) => (c < aa ? '' : e(Math.floor(c / aa))) + ((c = c % aa) > 35 ? String.fromCharCode(c + 29) : c.toString(36));
+      while (cc--) if (k[cc]) pp = pp.replace(new RegExp('\\b' + e(cc) + '\\b', 'g'), k[cc]);
+      fs.writeFileSync(path.join(OUT, `unpacked-${name}.js`), pp);
+      log('UNPACKED', name, (pp.match(/https?:[^"'\s<>\\]+\.(m3u8|mp4)[^"'\s<>\\]*/gi) || []).slice(0, 3));
+      const f = (pp.match(/https?:[^"'\s<>\\]+\.m3u8[^"'\s<>\\]*/i) || [])[0];
+      if (f) {
+        for (const [tag, h] of [['noref', {}], ['ref', { Referer: new URL(url).origin + '/' }]]) {
+          try { const r = await session.fromPartition('persist:web').fetch(f, { headers: h }); const t = await r.text(); log('M3U8', name, tag, r.status, t.slice(0, 300).replace(/\n/g, ' | ')); } catch (er) { log('M3U8 fail', name, tag, er.message); }
+        }
+      }
     }
-  } catch (e) { log('multi failed', e.message); }
-  // The video page's servers, and where each one points.
-  const H = 'https://v2.hyperwatching.com';
-  const hash = '1edh4gWyVAY5';
-  const page = await grab('hw-watch', `${H}/watch/${hash}`, { Referer: B + '/' });
-  let servers = [];
-  const dp = (page.match(/data-page="([^"]+)"/) || [])[1];
-  if (dp) {
-    const un = dp.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#039;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-    try { servers = JSON.parse(un).props.video.servers || []; } catch (e) { log('data-page parse failed', e.message); }
   }
-  log('servers', servers.map((s) => s.name + ':' + s.id));
-  const ref = { Referer: `${H}/watch/${hash}`, 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json, text/plain, */*' };
-  for (const sv of servers) {
-    const t = await grab(`hw-url-${sv.name}`, `${H}/embed/${hash}/server/${sv.id}/url`, ref);
-    let u = ''; try { const j = JSON.parse(t); u = j.url || j.embed_url || j.link || (j.data && j.data.url) || ''; } catch { u = (t.match(/https?:\/\/[^"'\s<]+/) || [])[0] || ''; }
-    log('server url', sv.name, u);
-    if (u) await grab(`srv-${sv.name}`, u, { Referer: H + '/' });
-  }
-  await grab('hw-download', `${H}/download/${hash}`, { Referer: `${H}/watch/${hash}` });
-  await grab('hw-proxy', `${H}/stream/proxy/${hash}`, { Referer: `${H}/watch/${hash}` });
 }
 
 async function run() {
