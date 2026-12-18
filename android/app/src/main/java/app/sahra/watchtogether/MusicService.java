@@ -74,7 +74,13 @@ public class MusicService extends Service {
     static void show(Context c) {
         if (instance != null) { instance.refresh(); return; }
         Intent i = new Intent(c, MusicService.class);
-        if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+        } catch (Exception e) {
+            // Android refused to start it from the background (Sahra opened by the car on a locked phone
+            // without its see-through window): the song still plays while the page lives.
+            Diag.log("music service refused " + e + " holding " + SahraWake.holding());
+        }
     }
 
     static void hide(Context c) {
@@ -95,6 +101,7 @@ public class MusicService extends Service {
             wifi.setReferenceCounted(false);
         }
         SahraWidgets.drawMusic(this); // the widget's buttons now go straight to this service
+        SahraWake.musicStarted(); // opened by the car: the see-through window goes and Sahra steps back
         SahraMainWebView.musicChanged(); // the page keeps running at full speed while music plays, phone locked or not
     }
 

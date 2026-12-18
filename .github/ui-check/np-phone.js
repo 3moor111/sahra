@@ -22,7 +22,7 @@ const LYR = ['قولي إزاي الدنيا بتلف بينا وإحنا واق
     const page = await ctx.newPage();
     const errs = [];
     page.on('pageerror', (e) => errs.push(String(e.message).slice(0, 160)));
-    await page.addInitScript(() => { window.SAHRA_PREVIEW = true; });
+    await page.addInitScript((lang) => { window.SAHRA_PREVIEW = true; try { localStorage.setItem('sahra.settings', JSON.stringify({ lang })); } catch {} }, dir === 'rtl' ? 'ar' : 'en');
     await page.goto(file);
     await page.waitForTimeout(1500);
     await page.addStyleTag({ content: css });
@@ -56,11 +56,21 @@ const LYR = ['قولي إزاي الدنيا بتلف بينا وإحنا واق
       const slid = main.scrollLeft;
       main.scrollLeft = 0;
       const doc = document.scrollingElement || document.documentElement; const pl = document.querySelector('#s-player .player').getBoundingClientRect();
-      return { docScroll: doc.scrollWidth, plL: Math.round(pl.left), plW: Math.round(pl.width), W, mainScroll: main.scrollWidth, mainClient: main.clientWidth, slid, coverCenter: Math.round(cov.left + cov.width / 2), coverW: Math.round(cov.width), wide: wide.slice(0, 8) };
+      const head = document.querySelector('.np-right-head').getBoundingClientRect();
+      const tabs = [...document.querySelectorAll('.np-tabs .tab')].map((b) => { const r = b.getBoundingClientRect(); const l = b.querySelector('.np-tab-label'); return { t: l?.textContent, w: Math.round(r.width), h: Math.round(r.height), cut: l ? l.scrollWidth > l.clientWidth + 1 : null, lines: l ? Math.round(l.getBoundingClientRect().height / 14) : null, out: r.right > head.right + 1 || r.left < head.left - 1 }; });
+      const fold = document.querySelector('.np-fold').getBoundingClientRect();
+      return { tabs, headW: Math.round(head.width), fold: [Math.round(fold.left), Math.round(fold.right), Math.round(fold.height)], docScroll: doc.scrollWidth, plL: Math.round(pl.left), plW: Math.round(pl.width), W, mainScroll: main.scrollWidth, mainClient: main.clientWidth, slid, coverCenter: Math.round(cov.left + cov.width / 2), coverW: Math.round(cov.width), wide: wide.slice(0, 8) };
     }, { panel, LYR });
     await page.waitForTimeout(400);
     const name = `${dir}-${mode}-${panel ? 'open' : 'closed'}`;
     await page.screenshot({ path: path.join(out, name + '.png') });
+    await page.evaluate(() => { const m = document.querySelector('.np-main'); if (m) m.scrollTop = m.scrollHeight; });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(out, name + '-bottom.png') });
+    if (mode === 'new') {
+      const headEl = await page.$('.np-right');
+      if (headEl) { const buf = await headEl.screenshot({ type: 'jpeg', quality: 70 }); console.log('NPIMG ' + name + ' ' + buf.toString('base64')); }
+    }
     results.push({ name, ...r, errs: errs.slice(0, 4) });
     await ctx.close();
   }

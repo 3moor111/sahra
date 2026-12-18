@@ -167,4 +167,7 @@
     <!-- Voice calls in rooms: lets the WebView route call audio (speaker/earpiece, echo cancellation) -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Lets Android Auto open Sahra on the phone when a song is tapped in the car while Sahra is closed
+         (asked once; see SahraWake.java). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 </manifest>

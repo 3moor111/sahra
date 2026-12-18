@@ -130,7 +130,7 @@ public class SahraNative extends Plugin {
     @Override
     protected void handleOnDestroy() {
         // The page is gone: the car now says to open Sahra on the phone instead of pressing into nothing.
-        if (instance == this) { instance = null; MusicService.listener = null; }
+        if (instance == this) { instance = null; MusicService.listener = null; SahraWake.pageGone(); }
         super.handleOnDestroy();
     }
 
@@ -207,6 +207,31 @@ public class SahraNative extends Plugin {
             } catch (Exception ignored) {}
         }
         call.resolve(r);
+    }
+
+    /**
+     * The page listens for music actions now: the car's tap that opened Sahra (SahraWake), if any, as
+     * { action, ms, arg }, and askOverlay when the car couldn't open Sahra and the app should offer the setting.
+     */
+    @PluginMethod
+    public void carTake(PluginCall call) {
+        String[] t = SahraWake.take(getContext());
+        JSObject r = new JSObject();
+        if (t != null) {
+            r.put("action", t[0]);
+            try { long ms = Long.parseLong(t[1]); if (ms >= 0) r.put("ms", ms); } catch (Exception ignored) {}
+            if (t[2] != null) r.put("arg", t[2]);
+        }
+        r.put("askOverlay", SahraWake.askOverlay(getContext()));
+        r.put("canOpen", SahraWake.canOpen(getContext()));
+        call.resolve(r);
+    }
+
+    /** The phone's "Display over other apps" page for Sahra (so the car can open it). */
+    @PluginMethod
+    public void openOverlaySettings(PluginCall call) {
+        SahraWake.openSetting(getContext());
+        call.resolve();
     }
 
     /** Sahra was already open when a widget was tapped: the page asks for it with widgetTake. */

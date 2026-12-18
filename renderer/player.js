@@ -1373,11 +1373,15 @@ class MusicAdapter {
     this.tCur = el('span', { class: 'num' }, '0:00');
     this.tDur = el('span', { class: 'num' }, source.duration || '');
     this.panel = el('div', { class: 'np-panel' });
-    this.tabs = el('div', { class: 'seg' },
-      el('button', { class: 'tab active', type: 'button', 'data-t': 'lyrics', onclick: () => this.showTab('lyrics') }, 'Lyrics'),
-      el('button', { class: 'tab', type: 'button', 'data-t': 'next', onclick: () => this.showTab('next') }, t('ml.upNext')),
-      el('button', { class: 'tab', type: 'button', 'data-t': 'queue', onclick: () => this.showTab('queue') }, t('ml.queueTab'), this.qCount = el('i', { class: 'np-qcount hidden' })),
-      el('button', { class: 'tab', type: 'button', 'data-t': 'comments', onclick: () => this.showTab('comments') }, t('ytw.comments')));
+    // Each tab has an icon over its name; phones show them stacked so all four fit in one even row
+    // (wide screens keep the plain words).
+    const tabBtn = (key, ic, label, ...more) => el('button', { class: 'tab' + (key === 'lyrics' ? ' active' : ''), type: 'button', 'data-t': key, title: label, onclick: () => this.showTab(key) },
+      el('span', { class: 'np-tab-ic' }, icon(ic), ...more), el('span', { class: 'np-tab-label' }, label));
+    this.tabs = el('div', { class: 'seg np-tabs' },
+      tabBtn('lyrics', 'i-mic', t('ml.lyricsTab')),
+      tabBtn('next', 'i-queue-next', t('ml.upNext')),
+      tabBtn('queue', 'i-list', t('ml.queueTab'), this.qCount = el('i', { class: 'np-qcount hidden' })),
+      tabBtn('comments', 'i-chat', t('ytw.comments')));
     // Phones and narrow windows: the lyrics and queue under the song fold away and open when you want them
     // (closed at first; your choice stays from song to song). Wide screens keep the panel beside the song.
     this.foldBtn = el('button', { class: 'np-fold', type: 'button', onclick: () => this.setPanelOpen(!this.root.classList.contains('panel-open')) }, icon('i-chevron-down'));
@@ -2315,7 +2319,7 @@ const CarLib = {
     if (this.lists.search) lists.search = this.lists.search;
     this.lists = lists;
     const labels = {};
-    for (const k of ['home', 'liked', 'playlists', 'recent', 'likedSongs', 'shuffleAll', 'songs', 'upNext', 'openPhone', 'shuffleOn', 'shuffleOff', 'repeatAll', 'repeatOne', 'repeatOff']) labels[k] = t('car.' + k);
+    for (const k of ['home', 'liked', 'playlists', 'recent', 'likedSongs', 'shuffleAll', 'songs', 'upNext', 'openPhone', 'allowCar', 'allowTitle', 'allowText', 'carChannel', 'shuffleOn', 'shuffleOff', 'repeatAll', 'repeatOne', 'repeatOff']) labels[k] = t('car.' + k);
     return { home: home.map(({ title, songs }) => ({ title, songs })), liked, playlists, recent: hist, labels };
   },
   send() {
@@ -2330,6 +2334,10 @@ const CarLib = {
   /** A tap or a voice request in the car. */
   async act(action, arg, a) {
     if (action === 'carRefresh') { this.loadAccount(); return this.refreshHome(); }
+    // A song was tapped in the car while Sahra was closed, and Android didn't let Sahra open by itself.
+    if (action === 'carAskOverlay') {
+      return toast(t('car.allowApp'), 12000, { label: t('car.allowBtn'), onclick: () => window.sahra?.music?.openOverlaySettings?.() });
+    }
     if (action === 'carResume') {
       if (a) { if (a.last.paused) a.toggle(); return; }
       const h = this.songs(Music.history(), 30);

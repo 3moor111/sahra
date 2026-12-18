@@ -60,7 +60,7 @@ final class SahraWidgets {
     static boolean takeIntent(Intent i) {
         if (i == null || !ACTION_OPEN.equals(i.getAction())) return false;
         String what = i.getStringExtra(EXTRA_WHAT);
-        if (!"continue".equals(what) && !"music".equals(what) && !"music-play".equals(what)) return false;
+        if (!"continue".equals(what) && !"music".equals(what) && !"music-play".equals(what) && !"music-open".equals(what)) return false;
         String key = i.getStringExtra(EXTRA_KEY);
         try {
             JSONObject o = new JSONObject().put("what", what);
@@ -247,7 +247,8 @@ final class SahraWidgets {
         v.setImageViewResource(R.id.np_play, playing ? R.drawable.ic_w_pause : R.drawable.ic_w_play);
         v.setContentDescription(R.id.np_play, playing ? "Pause" : "Play");
         v.setContentDescription(R.id.np_like, liked ? "Unlike" : "Like");
-        v.setOnClickPendingIntent(R.id.w_root, open(c, "music", null, 20));
+        // A tap on the widget opens the song screen: the song playing now, or the last one, started again.
+        v.setOnClickPendingIntent(R.id.w_root, open(c, live ? "music-open" : title.isEmpty() ? "music" : "music-play", null, 20));
         if (live) {
             v.setOnClickPendingIntent(R.id.np_play, musicButton(c, playing ? "pause" : "play", 21));
             v.setOnClickPendingIntent(R.id.np_prev, musicButton(c, "prev", 22));
@@ -259,7 +260,7 @@ final class SahraWidgets {
             v.setOnClickPendingIntent(R.id.np_play, play);
             v.setOnClickPendingIntent(R.id.np_prev, play);
             v.setOnClickPendingIntent(R.id.np_next, play);
-            v.setOnClickPendingIntent(R.id.np_like, open(c, "music", null, 20));
+            v.setOnClickPendingIntent(R.id.np_like, open(c, "music", null, 26));
         }
         return v;
     }
@@ -267,8 +268,15 @@ final class SahraWidgets {
     /** A music button on the widget (only set while a song is loaded): the same as the notification's. */
     static void musicPress(Context c, String action) {
         MusicService s = MusicService.instance;
-        if (s != null) { s.press(action); return; }
-        // Sahra was closed meanwhile: show the play button that opens it.
+        if (s != null && MusicService.listener != null) { s.press(action); return; }
+        // Sahra was closed meanwhile (the widget still showed the song's buttons): open it and play the
+        // last song, rather than a press that does nothing. Then show the play button that opens it.
+        if ("play".equals(action) || "next".equals(action) || "prev".equals(action)) {
+            try {
+                c.startActivity(new Intent(c, MainActivity.class).setAction(ACTION_OPEN).putExtra(EXTRA_WHAT, "music-play")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            } catch (Exception e) { Diag.log("widget open failed " + e); }
+        }
         drawMusic(c);
     }
 
