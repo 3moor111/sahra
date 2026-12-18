@@ -77,8 +77,64 @@ function watchGuest(guest) {
   guest.on('console-message', (d) => { const m = d.message || ''; if (/sahra|ready|refused|blocked/i.test(m)) log('console', m.slice(0, 200)); });
 }
 
+
+// The raw pages the site sends (before any script runs), saved for the Sahra screens' parsers and tests.
+// Each is asked twice: by plain Node fetch with a browser's User-Agent (as the Android app would ask) and
+// through the web session's Chromium network stack, to see which one the site answers.
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+async function grab(name, url, headers = {}) {
+  const out = {};
+  for (const [how, f] of [['node', () => fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'ar,en;q=0.8', ...headers } })],
+    ['net', () => session.fromPartition('persist:web').fetch(url, { headers: { 'Accept-Language': 'ar,en;q=0.8', ...headers } })]]) {
+    try {
+      const r = await f();
+      const text = await r.text();
+      out[how] = { status: r.status, len: text.length, url: r.url };
+      if (how === 'node' || !out.node || out.node.status !== 200) fs.writeFileSync(path.join(OUT, `raw-${name}.${/json/.test(r.headers.get('content-type') || '') ? 'json' : 'html'}`), text);
+    } catch (e) { out[how] = { error: e.message }; }
+  }
+  log('RAW', name, url, out);
+  try { return fs.readFileSync(path.join(OUT, `raw-${name}.html`), 'utf8'); } catch { try { return fs.readFileSync(path.join(OUT, `raw-${name}.json`), 'utf8'); } catch { return ''; } }
+}
+async function fetchStage() {
+  const B = 'https://www.stardima.com';
+  const home = await grab('home', B + '/');
+  await grab('mosalsalat', B + '/mosalsalat');
+  await grab('aflam', B + '/aflam');
+  await grab('aflam-p2', B + '/aflam?page=2');
+  await grab('newrelases', B + '/newrelases');
+  await grab('search-json', B + '/search?query=' + encodeURIComponent('سبونج'), { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' });
+  await grab('search-page', B + '/search?query=' + encodeURIComponent('سبونج'));
+  const show = (home.match(/href="(?:https:\/\/www\.stardima\.com)?(\/tvshow\/[a-z0-9]+)"/i) || [])[1];
+  if (show) {
+    const sh = await grab('show', B + show);
+    const seasons = [...new Set([...sh.matchAll(/href="(?:https:\/\/www\.stardima\.com)?(\/tvshow\/[a-z0-9]+\/season\/[^"]+)"/gi)].map((m) => m[1]))];
+    log('seasons links', seasons.slice(0, 5));
+    if (seasons[1]) await grab('show-season2', B + seasons[1]);
+    const ep = (sh.match(/href="(?:https:\/\/www\.stardima\.com)?(\/tvshow\/[a-z0-9]+\/play\/[^"]+)"/i) || [])[1];
+    if (ep) {
+      const ph = await grab('show-play', B + ep);
+      const emb = (ph.match(/<iframe[^>]+src="(https?:[^"]+)"/i) || [])[1];
+      log('episode embed', emb);
+      if (emb) await grab('embed-episode', emb, { Referer: B + '/' });
+    }
+  }
+  await grab('movie', B + '/movie/6b20410a788bb');
+  const mp = await grab('movie-play', B + '/play/6b20410a788bb');
+  const emb = (mp.match(/<iframe[^>]+src="(https?:[^"]+)"/i) || [])[1];
+  log('movie embed', emb);
+  if (emb) {
+    const eh = await grab('embed-movie', emb, { Referer: B + '/' });
+    const srv = [...eh.matchAll(/(?:data-(?:src|url|link|embed)|href)="(https?:[^"]+)"/gi)].map((m) => m[1]).filter((u) => !/hyperwatching/.test(u)).slice(0, 12);
+    log('servers in embed', srv);
+    const lulu = srv.find((u) => /lulu|luluvdo/.test(u));
+    if (lulu) await grab('server-lulu', lulu, { Referer: emb });
+  }
+}
+
 async function run() {
   log('probe start', SITE, process.platform, process.versions.electron);
+  try { await fetchStage(); } catch (e) { log('fetch stage failed', e.stack || e.message); }
   const allReq = fs.createWriteStream(path.join(OUT, 'requests.tsv'));
   const ses = session.fromPartition('persist:web');
   ses.webRequest.onCompleted({ urls: ['http://*/*', 'https://*/*'] }, (d) => allReq.write(`ok\t${d.statusCode}\t${d.resourceType}\t${d.url.slice(0, 300)}\n`));
@@ -89,6 +145,7 @@ async function run() {
   if (!win) { log('no Sahra window'); return; }
   log('window', win.webContents.getURL());
   await wait(9000);
+  await js(win.webContents, `setInterval(() => document.querySelector('#whatsNew')?.remove(), 400)`);
   await snap(win, null, 'start');
 
   // Any link > Ready sites > the site.
