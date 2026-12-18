@@ -159,7 +159,7 @@ const StardimaCore = (() => {
     const hero = [];
     const heroEnd = html.indexOf('<main');
     const top = heroEnd > 0 ? html.slice(0, heroEnd) : '';
-    const slideRe = /background-image:\s*url\('([^']+)'\)[\s\S]*?<h2[^>]*>([\s\S]*?)<\/h2>([\s\S]*?)<a\s[^>]*href="([^"]+)"[^>]*>\s*<span>[^<]*<\/span>\s*<\/a>/gi;
+    const slideRe = /background-image:\s*url\('([^']+)'\)[\s\S]*?<h2[^>]*>([\s\S]*?)<\/h2>([\s\S]*?)<a\s[^>]*href="([^"]+)"[^>]*>(?:(?!<\/a>)[\s\S]){0,600}?<span>[^<]*<\/span>\s*<\/a>/gi;
     let m;
     while ((m = slideRe.exec(top))) {
       const r = route(abs(m[4]));

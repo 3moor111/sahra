@@ -158,3 +158,13 @@ test('a list that comes back as a web page gives its cards', () => {
   assert.equal(l.items.length, 1);
   assert.equal(l.items[0].poster, C.BASE + '/p.jpg');
 });
+
+test('the home page as the site served it on 18 December 2026 (an icon inside the carousel button)', () => {
+  const C = require('../renderer/stardima-core.js');
+  const h = require('fs').readFileSync(require('path').join(__dirname, 'fixtures/stardima/home-2026-12-18.html'), 'utf8');
+  const home = C.home(h);
+  assert.ok(home.hero.length >= 3);
+  assert.ok(home.hero.every((s) => s.title && s.url && s.backdrop));
+  assert.ok(home.rows.length >= 4);
+  assert.ok(home.rows.every((r) => r.items.length >= 10));
+});
