@@ -714,10 +714,38 @@ main#screens { position: absolute; inset: 0; }
 .lyric-offset-btn { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: rgb(var(--fg-rgb) / 0.06); color: var(--text); font-size: 15px; line-height: 1; cursor: pointer; }
 .lyric-offset-btn:hover { background: rgb(var(--fg-rgb) / 0.12); }
 .lyric-offset-label { min-width: 46px; text-align: center; cursor: pointer; font-variant-numeric: tabular-nums; }
-@media (max-width: 900px) { .np-main { grid-template-columns: 1fr; overflow: auto; } .np-right { min-height: 360px; } .song-list { padding: 0 16px; } }
+/* One column on phones and narrow windows. minmax(0, 1fr), not 1fr: a column of 1fr grows to its widest content,
+   and one long line made it wider than the screen, so the song sat off to the right and the page slid sideways
+   under a finger. Now the column is the screen's width and the song screen only scrolls up and down. */
+@media (max-width: 900px) {
+  .np-main { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; overflow-y: auto; overscroll-behavior-x: none; touch-action: pan-y; }
+  .np-left, .np-right { min-width: 0; max-width: 100%; }
+  .np-meta { max-width: 100%; overflow-wrap: anywhere; }
+  .lyric, .np-plain { overflow-wrap: anywhere; }
+  .np-right { min-height: 360px; }
+  .song-list { padding: 0 16px; }
+}
 /* The tabs row holds the fold button; on wide screens the panel is always open and the button hides. */
 .np-right-head { display: flex; align-items: center; gap: 8px; }
 .np-right-head .seg { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* Wide screens: the tabs are plain words (the icon only shows on phones, below). */
+.np-tabs .tab { display: inline-flex; align-items: center; white-space: nowrap; }
+.np-tab-ic { display: contents; }
+.np-tab-ic > .ic { display: none; }
+.np-tabs .tab .np-qcount { order: 2; }
+@media (max-width: 900px) {
+  /* Phones: one even row of four, each an icon over a short name, so nothing wraps or gets cut off.
+     The fold arrow sits at the end, the same height as the row. */
+  .np-right-head { gap: 6px; }
+  .np-right-head .np-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px; overflow: visible; border-radius: 16px; }
+  .np-tabs .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 52px; min-width: 0; padding: 0 4px; border-radius: 13px; }
+  .np-tab-ic { display: grid; place-items: center; position: relative; }
+  .np-tab-ic > .ic { display: block; width: 19px; height: 19px; }
+  .np-tab-label { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; line-height: 1.2; font-weight: 500; }
+  .np-tabs .tab.active .np-tab-label { font-weight: 600; }
+  .np-tabs .np-qcount { position: absolute; top: -6px; inset-inline-start: 12px; margin: 0; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
+  .np-right-head .np-fold { width: 44px; height: 52px; border-radius: 14px; }
+}
 /* YouTube Music comments in the song's panel: the Song / Video switch, the sort, then the comments. */
 .np-cm { display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 24px; }
 .np-cm-head { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 0; }

@@ -397,7 +397,9 @@
       openNotifySettings: () => P().SahraNative.openNotifySettings().catch(() => {}),
       // Voice: Android's "Speak now" box. Resolves with what was said ('' when nothing).
       listen: async (lang, prompt) => (await P().SahraNative.listen({ lang: lang || '', prompt: prompt || '' }))?.text || '',
-      onAction: (fn) => musicActions.push(fn),
+      // The first listener also takes the car's tap that opened Sahra (SahraWake.java), so that song starts now.
+      onAction: (fn) => { musicActions.push(fn); takeCar(); },
+      openOverlaySettings: () => P().SahraNative.openOverlaySettings().catch(() => {}),
     },
     // Platforms whose web player refuses phones (Netflix's licence server rejects Android's protection when the
     // page presents as a computer): on phones their links open in the platform's own app instead.
@@ -603,6 +605,16 @@
   const mediaFound = [];
   const musicActions = [];
   const widgetFns = [];
+  let carTaken = false;
+  async function takeCar() {
+    if (carTaken) return;
+    carTaken = true;
+    const d = await P().SahraNative?.carTake?.().catch(() => null);
+    if (!d) return;
+    const send = (e) => { for (const fn of musicActions) { try { fn(e); } catch {} } };
+    if (d.action) send({ action: d.action, ms: d.ms, arg: d.arg });
+    if (d.askOverlay) send({ action: 'carAskOverlay' });
+  }
   async function takeWidget() {
     if (!widgetFns.length) return; // the app isn't listening yet: the tap waits in Android until it is
     const d = await P().SahraNative?.widgetTake?.().catch(() => null);

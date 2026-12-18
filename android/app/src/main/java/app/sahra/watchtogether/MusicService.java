@@ -18,6 +18,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 
+import java.io.File;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -54,6 +55,8 @@ public class MusicService extends Service {
     static boolean shuffle;
     static String repeat = "off", from = "", queue = "";
     static long queueNow = -1;
+    /** The song should be playing (a new song starting, not one the person paused): see watchStart. */
+    static boolean wantPlay;
 
     private MediaSession session;
     private PowerManager.WakeLock wake;
@@ -71,7 +74,13 @@ public class MusicService extends Service {
     static void show(Context c) {
         if (instance != null) { instance.refresh(); return; }
         Intent i = new Intent(c, MusicService.class);
-        if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+        } catch (Exception e) {
+            // Android refused to start it from the background (Sahra opened by the car on a locked phone
+            // without its see-through window): the song still plays while the page lives.
+            Diag.log("music service refused " + e + " holding " + SahraWake.holding());
+        }
     }
 
     static void hide(Context c) {
@@ -92,6 +101,8 @@ public class MusicService extends Service {
             wifi.setReferenceCounted(false);
         }
         SahraWidgets.drawMusic(this); // the widget's buttons now go straight to this service
+        SahraWake.musicStarted(); // opened by the car: the see-through window goes and Sahra steps back
+        SahraMainWebView.musicChanged(); // the page keeps running at full speed while music plays, phone locked or not
     }
 
     @Override
@@ -117,6 +128,9 @@ public class MusicService extends Service {
     /** Redraws the notification and the lock-screen card from the last state the page gave. */
     void refresh() {
         if (session == null) return;
+        // A new song: its picture is usually on the phone already (fetched ahead while the last song played),
+        // so it goes to the car with the song's name, not seconds later.
+        if (!art.isEmpty() && !art.equals(artShown)) loadArt(art);
         // The song, its buttons and "Up next", for the lock screen, the notification and the car.
         SahraSession.publish(this, artBitmap, art.equals(artShown));
         // Awake (and on Wi-Fi) only while a song plays: a paused song costs no battery.
@@ -127,24 +141,53 @@ public class MusicService extends Service {
         else main.postDelayed(letGo, 60000);
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.notify(NOTE_ID, build());
-        if (!art.isEmpty() && !art.equals(artShown)) loadArt(art);
+        watchStart();
     }
 
     /**
-     * The song's picture for the lock screen and the notification, sharp and square: the largest one there is
-     * (a YouTube video's 1280 x 720 picture when it has one, else the smaller ones), cut to the square in its
-     * middle without the black bars YouTube adds above and below, at most 720 pixels a side.
+     * The next song should start on its own (the page says so with wantPlay) but hasn't yet. With the phone
+     * locked in the car, the page can be slowed down by Android between two songs and the new song then waited,
+     * paused, until Play was pressed. So this presses Play for it, as the person had to: after 3 seconds, then
+     * every 4 seconds, at most 5 times for one song. A song the person paused (wantPlay false) is left alone.
+     */
+    private String kickFor = "";
+    private int kicks;
+    private final Runnable kick = this::kickNow;
+
+    private void kickNow() {
+        if (playing || !wantPlay || listener == null || kicks >= 5) return;
+        kicks++;
+        Diag.log("music kick " + kicks + " " + title);
+        listener.onAction("kick", -1, null);
+        main.postDelayed(kick, 4000);
+    }
+
+    private void watchStart() {
+        String key = title + "|" + art;
+        if (!key.equals(kickFor)) { kickFor = key; kicks = 0; }
+        main.removeCallbacks(kick);
+        if (!playing && wantPlay) main.postDelayed(kick, 3000);
+    }
+
+    /**
+     * The song's picture for the car, the lock screen and the notification, sharp and square: the largest one
+     * there is (a YouTube video's 1280 x 720 picture when it has one, else the smaller ones), cut to the square in
+     * its middle without the black bars YouTube adds above and below, at most 720 pixels a side. It is the same
+     * copy the car reads (SahraArtProvider), usually downloaded already while the song before played, so it shows
+     * with the song's name at once; only a picture not on the phone yet is downloaded now.
      */
     private void loadArt(String url) {
         artShown = url;
         artBitmap = null;
+        File have = SahraArtProvider.cached(this, url);
+        Bitmap now = have != null ? BitmapFactory.decodeFile(have.getAbsolutePath()) : null;
+        if (now != null) { artBitmap = now; return; }
         new Thread(() -> {
-            Bitmap b = null;
-            for (String u : artCandidates(url)) {
-                b = fetch(u);
-                // YouTube answers a missing big picture with a small grey one: take the next size down.
-                if (b != null && (b.getWidth() >= 300 || !u.contains("i.ytimg.com"))) { b = square(b, u.contains("i.ytimg.com")); break; }
-                b = null;
+            File f = SahraArtProvider.ensure(getApplicationContext(), url);
+            Bitmap b = f != null ? BitmapFactory.decodeFile(f.getAbsolutePath()) : null;
+            if (b == null && !SahraArtProvider.allowed(url)) {
+                // Not one of YouTube's picture servers (the car can't show it either): the notification still can.
+                for (String u : artCandidates(url)) { b = fetch(u); if (b != null) { b = square(b, false); break; } }
             }
             Bitmap done = b;
             main.post(() -> { if (url.equals(artShown) && done != null) { artBitmap = done; refresh(); } });
@@ -219,6 +262,7 @@ public class MusicService extends Service {
     public void onDestroy() {
         instance = null;
         main.removeCallbacks(letGo);
+        main.removeCallbacks(kick);
         if (wake != null && wake.isHeld()) wake.release();
         if (wifi != null && wifi.isHeld()) wifi.release();
         // The session stays (the car keeps Sahra's library and a Play button); only this song's state goes.
@@ -226,6 +270,7 @@ public class MusicService extends Service {
         SahraSession.stopped();
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); else stopForeground(true);
         super.onDestroy();
+        SahraMainWebView.musicChanged(); // no music: the page may rest again while Sahra is hidden
         SahraWidgets.drawMusic(this); // the widget keeps the last song, with a play button that opens Sahra
     }
 

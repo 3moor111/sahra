@@ -21,8 +21,9 @@ import java.util.List;
  * The one media session of Sahra's music, shared by the notification (MusicService) and the car
  * (SahraCarService, Android Auto). It lives as long as the app does, so the car can connect to it before a
  * song plays. Every button, in the car or on the lock screen, goes back to the page, which acts as if its own
- * button had been pressed. The page has to be running for that: when it is not, the car shows a message asking
- * to open Sahra on the phone, because Android does not let Sahra open itself from the background.
+ * button had been pressed. The page has to be running for that: when it is not, a tap that starts music opens
+ * Sahra on the phone first (SahraWake, with "Display over other apps" allowed); without that permission the car
+ * says how to allow it.
  */
 final class SahraSession {
     private SahraSession() {}
@@ -67,12 +68,18 @@ final class SahraSession {
     }
 
     /** The page is running and listening: a button can do something. */
-    static boolean pageAlive() { return MusicService.listener != null; }
+    static boolean pageAlive() { return MusicService.listener != null && SahraWake.pageReady; }
 
     static void send(String action, long ms, String arg) {
         MusicService.Listener l = MusicService.listener;
-        if (l == null) { needPhone(); return; }
-        l.onAction(action, ms, arg);
+        if (l != null && SahraWake.pageReady) { l.onAction(action, ms, arg); return; }
+        // Sahra isn't open on the phone (or is still opening): a tap that starts music opens it and the
+        // song starts by itself once the page is ready (SahraWake). Anything else has nothing to act on.
+        if ("play".equals(action) || "carResume".equals(action) || "carPlay".equals(action) || "carSearchPlay".equals(action)) {
+            SahraWake.carTap(app, "play".equals(action) ? "carResume" : action, ms, arg);
+            return;
+        }
+        needPhone();
     }
 
     static final long ACTIONS = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
@@ -96,6 +103,25 @@ final class SahraSession {
             .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH)
             .setState(PlaybackState.STATE_ERROR, 0, 0f, SystemClock.elapsedRealtime())
             .setErrorMessage(SahraCarService.label(app, "openPhone", "Open Sahra on your phone, then play from here"))
+            .build());
+    }
+
+    /** Sahra is opening on the phone for the car: the car shows it is loading. */
+    static void connecting() {
+        if (session == null) return;
+        session.setPlaybackState(new PlaybackState.Builder()
+            .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH)
+            .setState(PlaybackState.STATE_CONNECTING, 0, 0f, SystemClock.elapsedRealtime())
+            .build());
+    }
+
+    /** Sahra may not open itself from the car yet: the car says how to allow it (once, on the phone). */
+    static void needPermission() {
+        if (session == null) return;
+        session.setPlaybackState(new PlaybackState.Builder()
+            .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH)
+            .setState(PlaybackState.STATE_ERROR, 0, 0f, SystemClock.elapsedRealtime())
+            .setErrorMessage(SahraCarService.label(app, "allowCar", "Open Sahra on your phone once and allow it to open from the car"))
             .build());
     }
 
@@ -142,6 +168,10 @@ final class SahraSession {
         if (sig.equals(queueSig)) return;
         queueSig = sig;
         List<MediaSession.QueueItem> items = new ArrayList<>();
+        // The covers of this song and the next few, downloaded now while the music plays: when the next song
+        // starts, the car finds its picture on the phone and shows it at once.
+        List<String> ahead = new ArrayList<>();
+        ahead.add(MusicService.art);
         try {
             JSONArray q = new JSONArray(MusicService.queue.isEmpty() ? "[]" : MusicService.queue);
             for (int i = 0; i < q.length() && items.size() < 60; i++) {
@@ -154,8 +184,10 @@ final class SahraSession {
                 Uri u = SahraArtProvider.uri(c, o.optString("art"));
                 if (u != null) d.setIconUri(u);
                 items.add(new MediaSession.QueueItem(d.build(), o.optLong("i")));
+                if (ahead.size() < 5) ahead.add(o.optString("art"));
             }
         } catch (Exception ignored) {}
+        SahraArtProvider.prefetch(c, ahead);
         s.setQueue(items.isEmpty() ? null : items);
         s.setQueueTitle(MusicService.from.isEmpty() ? SahraCarService.label(c, "upNext", "Up next") : MusicService.from);
     }

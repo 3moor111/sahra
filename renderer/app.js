@@ -1185,12 +1185,18 @@ const App = {
         if (h) return this.resume(h);
         return this.go('menu');
       }
-      if (what === 'music-play') {
-        if (Player.adapter instanceof MusicAdapter) return Player.adapter.last?.paused ? Player.adapter.toggle() : null;
+      // The widget opens the song screen, as a music app does: the song loaded now (started again if it
+      // was paused, for its play button), or the last song played, started again.
+      if (what === 'music-open' || what === 'music-play') {
+        if (Player.adapter instanceof MusicAdapter) {
+          SongSheet.open();
+          if (what === 'music-play' && Player.adapter.last?.paused) Player.adapter.toggle();
+          return;
+        }
         const last = HistoryCore.visible(Account.history, 'music')[0] || Account.history.find((x) => HistoryCore.category(x) === 'music');
         if (last) return this.resume(last);
       }
-      if (what === 'music' || what === 'music-play') return this.go('music');
+      if (what === 'music' || what === 'music-play' || what === 'music-open') return this.go('music');
     });
   },
 

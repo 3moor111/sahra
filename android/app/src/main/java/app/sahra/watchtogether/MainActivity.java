@@ -31,6 +31,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         Diag.init(this);
         SahraWidgets.takeIntent(getIntent()); // opened from a home screen widget: the page asks for it once loaded
+        SahraWake.activity = new java.lang.ref.WeakReference<>(this); // the car may open Sahra, then send it back
         registerPlugin(SahraNative.class);
         registerPlugin(SahraWeb.class);
         registerPlugin(SahraScreen.class);
