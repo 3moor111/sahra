@@ -2851,3 +2851,21 @@ html.touch .home-slide-arrow { display: none; }
 .sd-card .poster-rating, .sd-card .poster-play { z-index: 1; }
 .app[data-screen="stardima"] .head { display: none; }
 .app[data-screen="stardima"] #nowPlaying { display: none !important; }
+
+/* Stardima downloads */
+.sd-ep { cursor: pointer; }
+.sd-ep-save { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); }
+.sd-ep-save:hover { color: var(--fg); background: rgb(var(--fg-rgb) / 0.1); }
+.sd-dl-note { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 0 48px 14px; margin: 0; }
+.sd-dls { display: flex; flex-direction: column; gap: 10px; padding: 0 48px 32px; }
+.sd-dl { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 14px; background: rgb(var(--fg-rgb) / 0.05); border: 1px solid var(--line); }
+.sd-dl-pic { flex: none; width: 52px; height: 74px; border-radius: 8px; object-fit: cover; background: rgb(var(--fg-rgb) / 0.08); }
+.sd-dl-nopic { display: grid; place-items: center; color: var(--muted); }
+.sd-dl-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.sd-dl-text b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sd-dl-text small { color: var(--muted); }
+.sd-dl-fail .sd-dl-text small { color: #e0645f; }
+.sd-dl-bar { display: block; height: 5px; border-radius: 3px; background: rgb(var(--fg-rgb) / 0.1); overflow: hidden; max-width: 420px; }
+.sd-dl-bar > i { display: block; height: 100%; background: #5fd3e0; transition: width .4s; }
+.sd-dl-acts { flex: none; display: flex; align-items: center; gap: 8px; }
+@media (max-width: 720px) { .sd-dl-note, .sd-dls { padding-inline: 16px; } .sd-dl { flex-wrap: wrap; } .sd-dl-acts { width: 100%; justify-content: flex-end; } }

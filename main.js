@@ -1028,6 +1028,130 @@ appHandle('stardima:get', async (_e, { url, json, referer } = {}) => {
   } finally { clearTimeout(timer); }
 });
 
+// ---------- Stardima downloads: a film or an episode saved as one video file in Videos\Sahra ----------
+// An mp4 is saved as it is. An HLS video (a list of pieces) is saved piece by piece into one file: .ts for
+// plain pieces, .mp4 for fMP4 pieces; AES-128 pieces are opened with their key. Nothing else is downloaded.
+const sdJobs = new Map(); // id -> { id, name, file, state, got, total, unit, error, ctrl }
+let sdJobN = 0;
+const sdFolder = () => path.join(app.getPath('videos'), 'Sahra');
+const sdSafe = (s) => String(s || 'video').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'video';
+const sdPublic = (j) => ({ id: j.id, name: j.name, file: j.file, state: j.state, got: j.got, total: j.total, unit: j.unit, error: j.error, image: j.image, page: j.page });
+function sdTell(j) { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('stardima:dl', sdPublic(j)); }
+async function sdFetch(url, referer, signal, tries = 3) {
+  const u = new URL(url);
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('bad address');
+  for (let k = 1; ; k++) {
+    try {
+      const res = await session.fromPartition(WEB_PARTITION).fetch(u.toString(), { headers: referer ? { Referer: referer } : {}, signal });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res;
+    } catch (e) {
+      if (signal.aborted || k >= tries) throw e;
+      await new Promise((r) => setTimeout(r, 1500 * k));
+    }
+  }
+}
+function sdAttrs(line) { const a = {}; for (const m of line.matchAll(/([A-Z0-9-]+)=("[^"]*"|[^,]*)/g)) a[m[1]] = m[2].replace(/^"|"$/g, ''); return a; }
+async function sdHls(j, url, referer, out) {
+  let base = url, text = await (await sdFetch(url, referer, j.ctrl.signal)).text();
+  if (/#EXT-X-STREAM-INF/.test(text)) { // a list of qualities: the best one
+    const lines = text.split(/\r?\n/); let best = null;
+    lines.forEach((l, i) => { if (l.startsWith('#EXT-X-STREAM-INF')) { const a = sdAttrs(l); const bw = Number(a.BANDWIDTH) || 0; const next = lines.slice(i + 1).find((x) => x && !x.startsWith('#')); if (next && (!best || bw > best.bw)) best = { bw, url: new URL(next.trim(), base).toString() }; } });
+    if (!best) throw new Error('no quality');
+    base = best.url; text = await (await sdFetch(base, referer, j.ctrl.signal)).text();
+  }
+  const parts = []; let key = null, map = null, seq = 0;
+  for (const raw of text.split(/\r?\n/)) {
+    const l = raw.trim();
+    if (!l) continue;
+    if (l.startsWith('#EXT-X-MEDIA-SEQUENCE:')) seq = Number(l.split(':')[1]) || 0;
+    else if (l.startsWith('#EXT-X-KEY:')) { const a = sdAttrs(l.slice(11)); if (a.METHOD === 'NONE') key = null; else if (a.METHOD === 'AES-128') key = { uri: new URL(a.URI, base).toString(), iv: a.IV }; else throw new Error('protected video'); }
+    else if (l.startsWith('#EXT-X-MAP:')) { const a = sdAttrs(l.slice(11)); map = new URL(a.URI, base).toString(); }
+    else if (!l.startsWith('#')) parts.push({ url: new URL(l, base).toString(), key, n: seq + parts.length });
+  }
+  if (!parts.length) throw new Error('empty video list');
+  const file = out + (map ? '.mp4' : '.ts');
+  const tmp = file + '.part';
+  const fd = fs.openSync(tmp, 'w');
+  const keys = new Map();
+  const getKey = async (uri) => { if (!keys.has(uri)) keys.set(uri, Buffer.from(await (await sdFetch(uri, referer, j.ctrl.signal)).arrayBuffer())); return keys.get(uri); };
+  const piece = async (p) => {
+    let b = Buffer.from(await (await sdFetch(p.url, referer, j.ctrl.signal)).arrayBuffer());
+    if (p.key) {
+      const iv = p.key.iv ? Buffer.from(p.key.iv.replace(/^0x/i, '').padStart(32, '0'), 'hex') : (() => { const x = Buffer.alloc(16); x.writeUInt32BE(p.n >>> 0, 12); return x; })();
+      const d = require('crypto').createDecipheriv('aes-128-cbc', await getKey(p.key.uri), iv);
+      b = Buffer.concat([d.update(b), d.final()]);
+    }
+    return b;
+  };
+  try {
+    j.unit = 'parts'; j.total = parts.length; j.got = 0; sdTell(j);
+    if (map) fs.writeSync(fd, Buffer.from(await (await sdFetch(map, referer, j.ctrl.signal)).arrayBuffer()));
+    let last = 0;
+    for (let i = 0; i < parts.length; i += 4) { // four pieces at a time, written in order
+      const bufs = await Promise.all(parts.slice(i, i + 4).map(piece));
+      for (const b of bufs) fs.writeSync(fd, b);
+      j.got = Math.min(parts.length, i + 4);
+      if (Date.now() - last > 700 || j.got === parts.length) { last = Date.now(); sdTell(j); }
+    }
+  } finally { fs.closeSync(fd); }
+  return { tmp, file };
+}
+async function sdMp4(j, url, referer, out) {
+  const res = await sdFetch(url, referer, j.ctrl.signal);
+  const file = out + '.mp4', tmp = file + '.part';
+  j.unit = 'bytes'; j.total = Number(res.headers.get('content-length')) || 0; j.got = 0; sdTell(j);
+  const ws = fs.createWriteStream(tmp);
+  let last = 0;
+  try {
+    for await (const chunk of res.body) {
+      if (!ws.write(chunk)) await new Promise((r) => ws.once('drain', r));
+      j.got += chunk.length;
+      if (Date.now() - last > 700) { last = Date.now(); sdTell(j); }
+    }
+  } finally { await new Promise((r) => ws.end(r)); }
+  return { tmp, file };
+}
+appHandle('stardima:download', (_e, { url, hls, referer, name, image, page } = {}) => {
+  if (!/^https:\/\//.test(String(url || ''))) throw new Error('bad address');
+  fs.mkdirSync(sdFolder(), { recursive: true });
+  const j = { id: 'd' + (++sdJobN), name: sdSafe(name), state: 'run', got: 0, total: 0, unit: hls ? 'parts' : 'bytes', ctrl: new AbortController(), image: /^https:\/\//.test(image || '') ? image : '', page: page || '' };
+  sdJobs.set(j.id, j);
+  let out = path.join(sdFolder(), j.name);
+  for (let k = 2; ['.mp4', '.ts'].some((x) => fs.existsSync(out + x)); k++) out = path.join(sdFolder(), `${j.name} (${k})`);
+  (async () => {
+    let r = null;
+    try {
+      r = await (hls ? sdHls(j, url, referer, out) : sdMp4(j, url, referer, out));
+      fs.renameSync(r.tmp, r.file);
+      j.file = r.file; j.state = 'done'; j.got = j.total;
+    } catch (e) {
+      j.state = j.ctrl.signal.aborted ? 'stopped' : 'fail'; j.error = String(e.message || e);
+      if (r?.tmp) fs.rmSync(r.tmp, { force: true });
+      for (const x of ['.mp4.part', '.ts.part']) fs.rmSync(out + x, { force: true });
+    }
+    sdTell(j);
+  })();
+  return sdPublic(j);
+});
+appHandle('stardima:dlStop', (_e, id) => { const j = sdJobs.get(id); if (j && j.state === 'run') j.ctrl.abort(); return true; });
+// Downloads made now, then the video files already in Videos\Sahra.
+appHandle('stardima:dlList', () => {
+  const jobs = [...sdJobs.values()].map(sdPublic).reverse();
+  const seen = new Set(jobs.map((j) => j.file).filter(Boolean));
+  let files = [];
+  try {
+    files = fs.readdirSync(sdFolder()).filter((f) => /\.(mp4|ts)$/i.test(f)).map((f) => path.join(sdFolder(), f)).filter((f) => !seen.has(f))
+      .map((f) => ({ id: 'f:' + f, name: path.basename(f).replace(/\.(mp4|ts)$/i, ''), file: f, state: 'done', mtime: fs.statSync(f).mtimeMs, size: fs.statSync(f).size }))
+      .sort((a, b) => b.mtime - a.mtime);
+  } catch {}
+  return [...jobs, ...files];
+});
+const sdOwn = (f) => typeof f === 'string' && path.resolve(f).startsWith(sdFolder() + path.sep) && fs.existsSync(f);
+appHandle('stardima:dlOpen', (_e, f) => (sdOwn(f) ? shell.openPath(f) : 'not found'));
+appHandle('stardima:dlShow', (_e, f) => { if (sdOwn(f)) shell.showItemInFolder(f); else { fs.mkdirSync(sdFolder(), { recursive: true }); shell.openPath(sdFolder()); } return true; });
+appHandle('stardima:dlDelete', (_e, f) => { if (sdOwn(f)) fs.rmSync(f, { force: true }); for (const j of sdJobs.values()) if (j.file === f) sdJobs.delete(j.id); return true; });
+
 // Before Sahra's player opens a found video: send the page as referer to every media host it used.
 appHandle('media:prepare', (_e, { url, referer, wcId, domain }) => {
   const ref = referer || url;

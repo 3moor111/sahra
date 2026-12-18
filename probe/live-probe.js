@@ -193,6 +193,7 @@ async function run() {
   await until(`document.querySelector('#sdBody .sd-title .hero-title')?.textContent`, 30000, 'film page');
   log('FILM PAGE', await js(`({ title: document.querySelector('.sd-title .hero-title')?.textContent, meta: document.querySelector('.sd-title .meta')?.textContent, story: (document.querySelector('.sd-title .hero-plot')?.textContent || '').slice(0, 80), buttons: [...document.querySelectorAll('.sd-actions button')].map((b) => b.textContent) })`));
   await snap('film-page');
+  const filmPage = await js(`Stardima.page?.url`);
   await tap(`() => document.querySelector('.sd-actions .btn-white')`, 'Watch');
   await until(`App.screen === 'player'`, 60000, 'player');
   await wait(3000);
@@ -242,6 +243,36 @@ async function run() {
   log('HISTORY', await js(`(Account.history || []).filter((h) => h.source?.platform === 'stardima').map((h) => ({ key: h.key, title: h.title, url: h.source.url, pos: h.position }))`));
   await js(`App.back()`);
   await wait(2000);
+
+  // Downloads: an episode (the button beside it) and the film (its Download button), followed in the
+  // Downloads tab. Whatever finishes is checked (its size) and then deleted; what doesn't is stopped.
+  if (await js(`App.screen !== 'stardima'`)) { await js(`App.go('stardima')`); await wait(1500); }
+  log('DOWNLOAD buttons', await js(`({ episodes: document.querySelectorAll('#sdBody .sd-ep-save').length, tab: !!document.querySelector('#sdTabs [data-sd="downloads"]') })`));
+  await tap(`() => [...document.querySelectorAll('#sdBody .sd-ep-save')][0]`, 'download an episode');
+  await wait(1500);
+  log('TOAST', await toasts());
+  if (filmPage) {
+    await js(`Stardima.show({ view: 'title', url: ${JSON.stringify(filmPage)} })`);
+    await until(`document.querySelector('#sdBody .sd-save')`, 30000, 'film download button');
+    await tap(`() => document.querySelector('#sdBody .sd-save')`, 'download the film');
+    await wait(1500);
+    log('TOAST', await toasts());
+  }
+  await tap(`() => document.querySelector('#sdTabs [data-sd="downloads"]')`, 'Downloads tab');
+  await until(`document.querySelectorAll('#sdBody .sd-dl').length`, 60000, 'downloads');
+  const dls = () => js(`window.sahra.stardimaDownloads.list().then((l) => l.map((j) => ({ name: j.name, state: j.state, got: j.got, total: j.total, unit: j.unit, error: j.error || '', file: j.file ? j.file.split(/[\\\\/]/).pop() : '' })))`);
+  let shotDl = false;
+  for (let k = 0; k < 24; k++) { // up to 4 minutes
+    const l = await dls();
+    log('DOWNLOADS', l);
+    if (!shotDl && l && l.some((j) => j.state === 'run' && j.got > 0)) { shotDl = true; await snap('downloads-running'); }
+    if (l && l.length && l.every((j) => j.state !== 'run')) break;
+    await wait(10000);
+  }
+  await snap('downloads');
+  const sizes = await js(`window.sahra.stardimaDownloads.list().then((l) => l.filter((j) => j.state === 'done' && j.file).map((j) => j.file))`);
+  for (const f of sizes || []) { try { const st = fs.statSync(f); const head = Buffer.alloc(12); const fd = fs.openSync(f, 'r'); fs.readSync(fd, head, 0, 12, 0); fs.closeSync(fd); log('SAVED FILE', path.basename(f), Math.round(st.size / 1e6) + ' MB', 'starts', head.toString('hex')); } catch (e) { log('SAVED FILE unreadable', e.message); } }
+  log('STOP + DELETE', await js(`(async () => { const D = window.sahra.stardimaDownloads; const l = await D.list(); for (const j of l) { if (j.state === 'run') await D.stop(j.id); if (j.file) await D.remove(j.file); } await new Promise((r) => setTimeout(r, 2500)); return (await D.list()).map((j) => j.state + ' ' + (j.file || '')); })()`));
   await snap('end');
   log('HOSTS', Object.entries(hosts).sort((a, b) => b[1] - a[1]).slice(0, 50).map(([k, n]) => `${n} ${k}`));
   try { fs.copyFileSync(path.join(app.getPath('userData'), 'diagnostics.log'), path.join(OUT, 'diagnostics.log')); } catch {}
@@ -251,5 +282,5 @@ async function run() {
 
 module.exports = () => {
   app.whenReady().then(() => run().catch((e) => log('probe error', e.stack || e.message)).finally(() => setTimeout(() => app.exit(0), 1500)));
-  setTimeout(() => { log('probe timeout'); try { dumpToLog(); } catch {} app.exit(0); }, 10 * 60 * 1000);
+  setTimeout(() => { log('probe timeout'); try { dumpToLog(); } catch {} app.exit(0); }, 16 * 60 * 1000);
 };

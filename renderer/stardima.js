@@ -17,6 +17,7 @@ const Stardima = {
   ar() { return settings.get().lang === 'ar'; },
   body() { return $('#sdBody'); },
   available() { return !!window.sahra?.stardimaGet; },
+  canSave() { return !!window.sahra?.stardimaDownloads; },
 
   // ---------- Reading the site ----------
   async get(url, { json, referer, fresh } = {}) {
@@ -34,6 +35,8 @@ const Stardima = {
   bind() {
     if (this.bound) return;
     this.bound = true;
+    if (!this.canSave()) $('#sdTabs [data-sd="downloads"]')?.remove();
+    else window.sahra.stardimaDownloads.on((j) => this.dlUpdate(j));
     for (const b of $$('#sdTabs button')) b.addEventListener('click', () => this.tab(b.dataset.sd));
     const box = $('#sdSearch');
     box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this.searchFor(box.value); } });
@@ -61,6 +64,7 @@ const Stardima = {
   tab(which) {
     $('#sdSearch').value = '';
     if (which === 'home') this.show({ view: 'home' }, { root: true });
+    else if (which === 'downloads') this.show({ view: 'downloads' }, { root: true });
     else this.show({ view: 'list', which, n: 1 }, { root: true });
   },
   searchFor(q) {
@@ -72,7 +76,7 @@ const Stardima = {
     this.show({ view: 'search', q, n: 1 }, { root: this.page?.view === 'search' && !this.pages.length });
   },
   markTab() {
-    const v = this.page?.view, which = v === 'home' ? 'home' : v === 'list' ? this.page.which : '';
+    const v = this.page?.view, which = v === 'home' || v === 'downloads' ? v : v === 'list' ? this.page.which : '';
     $$('#sdTabs button').forEach((b) => b.classList.toggle('active', b.dataset.sd === which));
   },
 
@@ -87,6 +91,7 @@ const Stardima = {
       const nodes = p.view === 'home' ? await this.homeView()
         : p.view === 'list' ? await this.listView(p)
           : p.view === 'search' ? await this.searchView(p)
+            : p.view === 'downloads' ? await this.downloadsView()
             : await this.titleView(p);
       if (this.token !== token) return;
       body.replaceChildren(...[].concat(nodes).filter(Boolean));
@@ -226,6 +231,7 @@ const Stardima = {
         actions.append(el('button', { class: 'btn btn-white', type: 'button', onclick: () => this.playMovie(info, saved.position) }, icon('i-play'), t('sd.resume', { t: fmtTime(saved.position) })),
           el('button', { class: 'btn btn-glass', type: 'button', onclick: () => this.playMovie(info, 0) }, t('sd.fromStart')));
       } else actions.append(el('button', { class: 'btn btn-white', type: 'button', onclick: () => this.playMovie(info, 0) }, icon('i-play'), t('sd.watch')));
+      if (this.canSave() && !info.members) actions.append(el('button', { class: 'btn btn-glass sd-save', type: 'button', onclick: () => this.saveMovie(info) }, icon('i-download'), t('sd.save')));
       if (p.autoplay) { p.autoplay = false; setTimeout(() => this.playMovie(info, saved ? saved.position : 0), 0); }
       return out;
     }
@@ -274,10 +280,14 @@ const Stardima = {
   episodeCard(show, sid, list, i, savedEp) {
     const e = list[i];
     const now = String(savedEp || '') === e.id;
-    return el('button', { class: 'sd-ep' + (e.members ? ' sd-members' : '') + (now ? ' now' : ''), type: 'button', onclick: () => (e.members ? toast(t('sd.membersT'), 5000) : this.playEpisode(show, sid, list, i, 0)) },
+    const play = () => (e.members ? toast(t('sd.membersT'), 5000) : this.playEpisode(show, sid, list, i, 0));
+    const save = this.canSave() && !e.members ? el('button', { class: 'icon-btn sd-ep-save', type: 'button', title: t('sd.saveEp'), 'aria-label': t('sd.saveEp'),
+      onclick: (ev) => { ev.stopPropagation(); this.saveEpisode(show, e); } }, icon('i-download')) : null;
+    return el('div', { class: 'sd-ep' + (e.members ? ' sd-members' : '') + (now ? ' now' : ''), role: 'button', tabindex: '0', onclick: play,
+      onkeydown: (ev) => { if (ev.key === 'Enter' && ev.target === ev.currentTarget) play(); } },
       el('span', { class: 'sd-ep-num' }, String(e.number)),
       el('span', { class: 'sd-ep-text' }, el('b', {}, t('ep.episode', { n: e.number })), e.title ? el('small', {}, e.title) : null),
-      e.members ? el('span', { class: 'badge badge-gold' }, t('sd.members')) : now ? el('span', { class: 'badge' }, t('sd.lastWatched')) : icon('i-play'));
+      e.members ? el('span', { class: 'badge badge-gold' }, t('sd.members')) : now ? el('span', { class: 'badge' }, t('sd.lastWatched')) : icon('i-play'), save);
   },
 
   /** What Continue watching saved for this title (the newest), or null. */
@@ -430,6 +440,88 @@ const Stardima = {
     toast(t(/no server played|no servers/.test(String(e?.message)) ? 'sd.allFailed' : 'sd.playFail'), 7000);
   },
 
+  // ---------- Downloads: the same video file Sahra plays, saved in the computer's Videos\Sahra ----------
+  saving: new Map(), // id -> the download's latest state
+  async saveMovie(info) {
+    const playUrl = info.play || `${StardimaCore.BASE}/play/${info.id}`;
+    toast(t('sd.saveStarting'), 4000);
+    try {
+      const pp = StardimaCore.playPage(await this.text(playUrl));
+      if (!pp.video) throw new Error('no video page');
+      await this.saveVideo(pp.video, { title: info.title, image: info.poster, page: playUrl });
+    } catch (e) { this.saveFailed(e); }
+  },
+  async saveEpisode(show, e) {
+    const page = `${StardimaCore.BASE}/tvshow/${show.info.id}/play/${e.id}`;
+    toast(t('sd.saveStarting'), 4000);
+    try {
+      const video = e.video || StardimaCore.playPage(await this.text(page)).video;
+      await this.saveVideo(video, { title: `${show.info.title} - ${t('ep.episode', { n: e.number })}`, image: show.info.poster, page });
+    } catch (err) { this.saveFailed(err); }
+  },
+  /** The servers in the order best for saving: one plain mp4 file first, then the piece lists. */
+  async saveVideo(videoUrl, info) {
+    const hash = StardimaCore.hashOf(videoUrl);
+    if (!hash) throw new Error('no video');
+    const vp = StardimaCore.videoPage(await this.text(`${StardimaCore.VIDEO_HOST}/watch/${hash}`, { referer: StardimaCore.BASE + '/' }));
+    const servers = StardimaCore.orderServers(vp.servers);
+    const order = [...servers.filter((s) => /mixdrop/i.test(s.name)), ...servers.filter((s) => !/mixdrop/i.test(s.name))];
+    for (const s of order) {
+      const m = await this.resolve(hash, s).catch(() => null);
+      if (!m) continue;
+      await window.sahra.mediaPrepare({ url: m.url, referer: m.referer, domain: true });
+      const j = await window.sahra.stardimaDownloads.start({ url: m.url, hls: m.kind === 'hls', referer: m.referer, name: info.title, image: info.image || vp.poster || '', page: info.page });
+      this.dlUpdate(j);
+      toast(t('sd.saveStarted', { name: info.title }), 5000);
+      return j;
+    }
+    throw new Error('no server played');
+  },
+  saveFailed(e) {
+    console.warn('Stardima save', e);
+    toast(t(/no server played|no servers/.test(String(e?.message)) ? 'sd.saveNoServer' : 'sd.saveFail'), 7000);
+  },
+  dlUpdate(j) {
+    if (!j?.id) return;
+    const before = this.saving.get(j.id);
+    this.saving.set(j.id, j);
+    if (before?.state === 'run' && j.state === 'done') toast(t('sd.saveDone', { name: j.name }), 6000);
+    if (before?.state === 'run' && j.state === 'fail') toast(t('sd.saveFail'), 7000);
+    const row = document.querySelector(`.sd-dl[data-id="${CSS.escape(j.id)}"]`);
+    if (row) row.replaceWith(this.dlRow(j));
+    else if (this.page?.view === 'downloads' && App.screen === 'stardima') this.render();
+  },
+  dlRow(j) {
+    const D = window.sahra.stardimaDownloads;
+    const pct = j.total ? Math.min(100, Math.round((j.got / j.total) * 100)) : 0;
+    const size = (b) => (b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB');
+    const line = j.state === 'run' ? (j.total ? (j.unit === 'bytes' ? t('sd.dlBytes', { a: size(j.got), b: size(j.total) }) : t('sd.dlPct', { p: pct })) : t('sd.dlStarting'))
+      : j.state === 'done' ? (j.size ? t('sd.dlDone') + ' · ' + size(j.size) : t('sd.dlDone'))
+        : j.state === 'stopped' ? t('sd.dlStopped') : t('sd.dlFailed');
+    const acts = el('div', { class: 'sd-dl-acts' });
+    if (j.state === 'run') acts.append(el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => D.stop(j.id) }, icon('i-x'), t('sd.dlStop')));
+    if (j.state === 'done' && j.file) {
+      acts.append(el('button', { class: 'btn btn-white btn-sm', type: 'button', onclick: () => D.open(j.file) }, icon('i-play'), t('sd.dlOpen')),
+        el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => D.show(j.file) }, icon('i-folder'), t('sd.dlShow')),
+        el('button', { class: 'icon-btn', type: 'button', title: t('sd.dlDelete'), 'aria-label': t('sd.dlDelete'), onclick: async () => { await D.remove(j.file); this.saving.delete(j.id); this.render(); } }, icon('i-trash')));
+    }
+    return el('div', { class: 'sd-dl sd-dl-' + j.state, 'data-id': j.id },
+      j.image ? el('img', { class: 'sd-dl-pic', src: j.image, alt: '', onerror: (e) => e.target.remove() }) : el('span', { class: 'sd-dl-pic sd-dl-nopic' }, icon('i-download')),
+      el('div', { class: 'sd-dl-text' }, el('b', {}, j.name), el('small', {}, line),
+        j.state === 'run' ? el('i', { class: 'sd-dl-bar' }, el('i', { style: `width:${pct}%` })) : null),
+      acts);
+  },
+  async downloadsView() {
+    const head = el('div', { class: 'browse-head' }, el('h2', {}, t('sd.tab.downloads')));
+    if (!this.canSave()) return [head, el('div', { class: 'empty' }, t('sd.dlNotHere'))];
+    const list = await window.sahra.stardimaDownloads.list();
+    for (const j of list) if (!j.id.startsWith('f:')) this.saving.set(j.id, j);
+    const note = el('p', { class: 'muted sd-dl-note' }, t('sd.dlWhere'),
+      el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => window.sahra.stardimaDownloads.show('') }, icon('i-folder'), t('sd.dlFolder')));
+    if (!list.length) return [head, note, el('div', { class: 'empty' }, el('b', {}, t('sd.dlNoneT')), el('span', {}, t('sd.dlNoneS')))];
+    return [head, note, el('div', { class: 'sd-dls' }, list.map((j) => this.dlRow(j)))];
+  },
+
   // ---------- A stardima.com address opened from anywhere (Continue watching, a pasted link) ----------
   async openUrl(url, resume) {
     const r = StardimaCore.route(url);
@@ -468,6 +560,13 @@ Object.assign(I18N.ar, {
   'sd.results': 'نتايج "{q}"', 'sd.noResults': 'مفيش نتايج. جرّب اسم تاني أو اكتبه بالإنجليزي.', 'sd.resume': 'كمّل من {t}', 'sd.fromStart': 'من الأول',
   'sd.firstEp': 'شغّل الحلقة الأولى', 'sd.continueEp': 'كمّل الحلقة {n}', 'sd.noEpisodes': 'الحلقات مش ظاهرة دلوقتي.', 'sd.lastWatched': 'آخر حلقة',
   'sd.preparing': 'بجهّز الفيديو…', 'sd.playFail': 'الفيديو مفتحش. جرّب تاني بعد شوية.', 'sd.allFailed': 'ولا سيرفر من سيرفرات الفيديو اشتغل دلوقتي. جرّب تاني بعد شوية.',
+  'sd.tab.downloads': 'التحميلات', 'sd.save': 'تحميل', 'sd.saveEp': 'حمّل الحلقة دي', 'sd.saveStarting': 'بجهّز ملف الفيديو للتحميل…',
+  'sd.saveStarted': 'بيتحمّل “{name}”. تابعه من التحميلات.', 'sd.saveDone': 'اتحمّل “{name}”', 'sd.saveFail': 'التحميل وقف. جرّب تاني بعد شوية.',
+  'sd.saveNoServer': 'ولا سيرفر من سيرفرات الفيديو شغال دلوقتي، فمفيش حاجة اتحمّلت. جرّب تاني بعد شوية.',
+  'sd.dlStarting': 'بيبدأ…', 'sd.dlPct': 'بيتحمّل · {p}٪', 'sd.dlBytes': 'بيتحمّل · {a} من {b}', 'sd.dlDone': 'اتحمّل', 'sd.dlStopped': 'اتوقف', 'sd.dlFailed': 'مكملش',
+  'sd.dlStop': 'وقّف', 'sd.dlOpen': 'شغّل', 'sd.dlShow': 'وريني مكانه', 'sd.dlDelete': 'امسح الملف', 'sd.dlFolder': 'افتح الفولدر',
+  'sd.dlWhere': 'التحميلات بتتحفظ كملفات فيديو في Videos > Sahra على الكمبيوتر، وبتشتغل على أي برنامج فيديو.',
+  'sd.dlNoneT': 'مفيش تحميلات لسه', 'sd.dlNoneS': 'دوس "تحميل" في صفحة أي فيلم، أو زرار التحميل جنب أي حلقة.', 'sd.dlNotHere': 'التحميل شغال في سهرة على الكمبيوتر بس دلوقتي.',
   'sd.nextServer': 'السيرفر ده مش بيرد، بجرّب اللي بعده…', 'sd.server': 'السيرفر', 'sd.switching': 'بغيّر لـ {name}…',
   'sd.failT': 'ستارديما مش بترد دلوقتي', 'sd.failS': 'اتأكد إن النت شغال وجرّب تاني.', 'sd.retry': 'جرّب تاني',
   'sd.notHereT': 'ستارديما مش جاهزة على الجهاز ده لسه', 'sd.notHereS': 'حدّث سهرة لآخر نسخة.',
@@ -481,5 +580,12 @@ Object.assign(I18N.en, {
   'sd.preparing': 'Getting the video ready…', 'sd.playFail': 'The video didn\'t open. Try again in a bit.', 'sd.allFailed': 'None of the video servers is working right now. Try again in a bit.',
   'sd.nextServer': 'This server isn\'t answering, trying the next one…', 'sd.server': 'Server', 'sd.switching': 'Switching to {name}…',
   'sd.failT': 'Stardima isn\'t answering right now', 'sd.failS': 'Check your connection and try again.', 'sd.retry': 'Try again',
+  'sd.tab.downloads': 'Downloads', 'sd.save': 'Download', 'sd.saveEp': 'Download this episode', 'sd.saveStarting': 'Getting the video file ready to download…',
+  'sd.saveStarted': 'Downloading “{name}”. Follow it in Downloads.', 'sd.saveDone': '“{name}” is downloaded', 'sd.saveFail': 'The download stopped. Try again in a bit.',
+  'sd.saveNoServer': 'None of the video servers is working right now, so nothing was downloaded. Try again in a bit.',
+  'sd.dlStarting': 'Starting…', 'sd.dlPct': 'Downloading · {p}%', 'sd.dlBytes': 'Downloading · {a} of {b}', 'sd.dlDone': 'Downloaded', 'sd.dlStopped': 'Stopped', 'sd.dlFailed': 'Didn\'t finish',
+  'sd.dlStop': 'Stop', 'sd.dlOpen': 'Play', 'sd.dlShow': 'Show in folder', 'sd.dlDelete': 'Delete the file', 'sd.dlFolder': 'Open the folder',
+  'sd.dlWhere': 'Downloads are saved as video files in Videos > Sahra on this computer, and play in any video player.',
+  'sd.dlNoneT': 'No downloads yet', 'sd.dlNoneS': 'Press “Download” on a film, or the download button beside an episode.', 'sd.dlNotHere': 'Downloading works in Sahra on the computer for now.',
   'sd.notHereT': 'Stardima isn\'t ready on this device yet', 'sd.notHereS': 'Update Sahra to the newest version.',
 });
