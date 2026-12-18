@@ -28,6 +28,7 @@ const LYR = ['قولي إزاي الدنيا بتلف بينا وإحنا واق
     await page.addStyleTag({ content: css });
     if (mode === 'old') await page.addStyleTag({ content: OLD });
     await page.evaluate((dir) => {
+      try { Object.assign(I18N.en, { 'ytw.comments': 'Comments' }); Object.assign(I18N.ar, { 'ytw.comments': 'التعليقات' }); } catch {} // the preview leaves out YouTube's words
       document.documentElement.classList.add('android', 'touch');
       document.documentElement.setAttribute('dir', dir);
       Music.play([{ videoId: 'aaaaaaaaaaa', title: 'El Noor', artist: 'Wegz', album: 'El Noor', art: '', duration: '3:20' }, { videoId: 'bbbbbbbbbbb', title: 'Next one', artist: 'Someone', art: '', duration: '3:00' }], 0, { keep: true });
