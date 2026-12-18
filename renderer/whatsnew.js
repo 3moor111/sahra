@@ -10,6 +10,15 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.1.5': {
+      items: [
+        { a: 'adblock', ar: ['ستارديما جوه سهرة', 'من أي لينك ← مواقع جاهزة: أفلام ومسلسلات ستارديما بشاشات سهرة، من غير إعلانات ولا صفحات بتفتح لوحدها، وتقدر تحمّل الحلقات.'], en: ['Stardima inside Sahra', 'Any link > Ready sites: Stardima films and series on Sahra screens, with no ads or pop-ups, and you can download episodes.'] },
+        { a: 'music', ar: ['أغاني الكرتون بالكلمات', 'تبويب أغاني الكرتون في ستارديما: كل أغاني الموقع بقوايمها، وبتشتغل في مشغل سهرة بكلماتها ماشية مع الأغنية.'], en: ['Cartoon songs with their words', 'A cartoon songs tab in Stardima: all the site\'s songs and lists, playing in Sahra\'s music player with their words in time.'] },
+        { a: 'tiles', ar: ['الويدجت بيشغّل على طول', 'لما تدوس على أغنية في الويدجت، شاشة الأغنية بتفتح وتشتغل.'], en: ['The widget plays straight away', 'Tap a song on the widget and its song screen opens and plays.'] },
+        { a: 'smooth', ar: ['العربية من غير ما تفتح سهرة', 'في Android Auto الأغنية اللي تختارها بتشتغل حتى لو سهرة مقفولة على الموبايل، بعد ما تسمح مرة واحدة بـ"الظهور فوق التطبيقات".'], en: ['The car, with Sahra closed', 'In Android Auto, a song you pick plays even when Sahra is closed on the phone, after you allow "Display over other apps" once.'] },
+        { a: 'tabs', ar: ['تبويبات المشغل', 'الكلمات والجاي والقايمة والتعليقات بقوا صف واحد مترتب تحت المشغل.'], en: ['Player tabs', 'Lyrics, Up next, Queue and Comments are now one even row under the player.'] },
+      ],
+    },
     '1.1.4': {
       items: [
         { a: 'signed', ar: ['ادخل على التلفزيون بكود QR', 'التلفزيون بيعرض كود، امسحه من موبايلك (الإعدادات ← حسابك ← دخّل تلفزيون بكود QR) والتلفزيون يدخل على حسابك على طول.'], en: ['Sign in on the TV with a QR code', 'The TV shows a code. Scan it on your phone (Settings > Your account > Sign in a TV with a QR code) and the TV signs in to your account.'] },
