@@ -184,6 +184,26 @@ async function run() {
     const r = await js(`window.sahra.stardimaGet(StardimaCore.BASE + ${JSON.stringify(url)}, { json: ${json} }).then((r) => ({ status: r.status, url: r.url, text: r.text })).catch((e) => ({ status: 0, text: String(e) }))`);
     if (r) { fs.writeFileSync(path.join(OUT, name), `${r.status} ${r.url}\n` + r.text); log('SAVED', name, r.status, Math.round(String(r.text).length / 1024) + ' KB', String(r.text).slice(0, 120).replace(/\s+/g, ' ')); }
   }
+  {
+    // A film's and a series' pages and their player pages, as the site answers them now.
+    const home = await js(`window.sahra.stardimaGet(StardimaCore.BASE + '/', {}).then((r) => r.text)`);
+    const pick = (re) => (String(home || '').match(re) || [])[1];
+    const movie = pick(/href="((?:https:\/\/www\.stardima\.com)?\/movie\/[^"#?]+)"/);
+    const show = pick(/href="((?:https:\/\/www\.stardima\.com)?\/tvshow\/[^"#?\/]+)"/);
+    for (const [name, u] of [['movie.html', movie], ['show.html', show]]) {
+      if (!u) { log('SAVED', name, 'no link'); continue; }
+      const full = u.startsWith('http') ? u : 'https://www.stardima.com' + u;
+      const r = await js(`window.sahra.stardimaGet(${JSON.stringify(full)}, {}).then((r) => ({ status: r.status, url: r.url, text: r.text })).catch((e) => ({ status: 0, text: String(e) }))`);
+      fs.writeFileSync(path.join(OUT, name), `${r.status} ${r.url}\n` + r.text);
+      const d = await js(`StardimaCore.details(${JSON.stringify(r.text)}, ${JSON.stringify(full)})`);
+      log('SAVED', name, r.status, Math.round(String(r.text).length / 1024) + ' KB', JSON.stringify(d).slice(0, 300));
+      if (d?.play) {
+        const pr = await js(`window.sahra.stardimaGet(${JSON.stringify(d.play)}, { referer: ${JSON.stringify(full)} }).then((r) => ({ status: r.status, url: r.url, text: r.text })).catch((e) => ({ status: 0, text: String(e) }))`);
+        fs.writeFileSync(path.join(OUT, name.replace('.html', '-play.html')), `${pr.status} ${pr.url}\n` + pr.text);
+        log('SAVED', name.replace('.html', '-play.html'), pr.status, JSON.stringify(await js(`StardimaCore.playPage(${JSON.stringify(pr.text)})`)).slice(0, 300));
+      }
+    }
+  }
   log('PAGE SCAN', await js(`window.sahra.stardimaGet(StardimaCore.BASE + '/', {}).then((r) => r.status + ' ' + StardimaCore.scan(r.text))`));
 
   // The first row's arrow, as a viewer does with the mouse.
