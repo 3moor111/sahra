@@ -1013,6 +1013,51 @@ function setupSniffer(ses) {
 // servers' pages are read here, through the web session's own network (the site's guard turns away plain
 // requests that don't come from a real browser). Only these hosts, and only reading (GET).
 const STARDIMA_HOSTS = /(^|\.)(stardima\.com|hyperwatching\.com|uqload\.[a-z]{2,4}|lulustream\.com|luluvdo\.com|luplaylu\.com|tnmr\.org|cdn-tnmr\.org|mixdrop\.[a-z]{2,4}|mxdrop\.[a-z]{2,4}|mxcontent\.net|savefiles\.com|hgcloud\.to|streamhg\.[a-z]{2,4})$/i;
+// Stardima is read in a session of its own: no ad lists or other sites' cookies in the way, and a plain
+// Chrome user agent. If the site's Cloudflare check stops a request, Sahra opens the site's own page in a
+// hidden window so the check runs as in a browser, then asks again. A check that wants a click shows that
+// window to the viewer (the check page only), and it closes by itself once passed.
+const SD_PARTITION = 'persist:stardima';
+let sdSes = null;
+function sdSession() {
+  if (!sdSes) { sdSes = session.fromPartition(SD_PARTITION); sdSes.setUserAgent(chromeUA()); }
+  return sdSes;
+}
+const sdChallenged = (res, text) => (res.status === 403 || res.status === 503 || res.status === 429)
+  && (/challenge/i.test(res.headers.get('cf-mitigated') || '') || /challenge-platform|cf-chl|Just a moment|Attention Required/i.test(text || ''));
+const sdPassing = new Map(); // origin -> promise
+function sdPass(url) {
+  const origin = new URL(url).origin;
+  if (sdPassing.has(origin)) return sdPassing.get(origin);
+  const p = new Promise((resolve) => {
+    diag('stardima: site check at', new URL(url).hostname);
+    const w = new BrowserWindow({ show: false, width: 520, height: 640, autoHideMenuBar: true, title: 'Stardima',
+      webPreferences: { partition: SD_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    w.webContents.setUserAgent(chromeUA());
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    w.webContents.on('will-navigate', (e, to) => { try { if (new URL(to).origin !== origin) e.preventDefault(); } catch { e.preventDefault(); } });
+    let done = false, shown = false;
+    const start = Date.now();
+    const finish = (ok) => { if (done) return; done = true; clearInterval(timer); diag('stardima: site check', ok ? 'passed' : 'not passed'); if (!w.isDestroyed()) w.destroy(); resolve(ok); };
+    const timer = setInterval(async () => {
+      if (w.isDestroyed()) return finish(false);
+      const t = Date.now() - start;
+      const busy = await w.webContents.executeJavaScript(`/challenge-platform|cf-chl|Just a moment|Attention Required/i.test(document.documentElement.innerHTML.slice(0, 20000)) || !document.body`, true).catch(() => true);
+      if (!busy && !w.webContents.isLoading() && t > 1500) return finish(true);
+      if (!shown && t > 12000) { shown = true; w.setTitle('ستارديما بتتأكد إنك مش روبوت'); w.show(); w.focus(); }
+      if (t > 120000) finish(false);
+    }, 1000);
+    w.on('closed', () => finish(false));
+    w.loadURL(origin + '/').catch(() => {});
+  }).finally(() => setTimeout(() => sdPassing.delete(origin), 5000));
+  sdPassing.set(origin, p);
+  return p;
+}
+async function sdGet(u, headers, signal) {
+  const res = await sdSession().fetch(u, { headers, signal });
+  const text = await res.text();
+  return { res, text };
+}
 appHandle('stardima:get', async (_e, { url, json, referer } = {}) => {
   let u;
   try { u = new URL(url); } catch { throw new Error('bad address'); }
@@ -1023,11 +1068,19 @@ appHandle('stardima:get', async (_e, { url, json, referer } = {}) => {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 25000);
   try {
-    const res = await session.fromPartition(WEB_PARTITION).fetch(u.toString(), { headers, signal: ctrl.signal });
-    return { status: res.status, url: res.url || u.toString(), text: await res.text() };
+    let { res, text } = await sdGet(u.toString(), headers, ctrl.signal);
+    if (sdChallenged(res, text)) {
+      clearTimeout(timer);
+      if (await sdPass(u.toString())) ({ res, text } = await sdGet(u.toString(), headers));
+      if (sdChallenged(res, text)) { diag('stardima: still checked', u.hostname, res.status); return { status: res.status, url: u.toString(), text: '', checked: true }; }
+    }
+    if (res.status >= 400) diag('stardima:', u.hostname, 'HTTP', res.status);
+    return { status: res.status, url: res.url || u.toString(), text };
+  } catch (e) {
+    diag('stardima:', u.hostname, ctrl.signal.aborted ? 'no answer in 25 s' : e.message);
+    throw new Error(ctrl.signal.aborted ? 'no answer in 25 s' : e.message);
   } finally { clearTimeout(timer); }
 });
-
 // ---------- Stardima downloads: a film or an episode saved as one video file in Videos\Sahra ----------
 // An mp4 is saved as it is. An HLS video (a list of pieces) is saved piece by piece into one file: .ts for
 // plain pieces, .mp4 for fMP4 pieces; AES-128 pieces are opened with their key. Nothing else is downloaded.
@@ -1042,7 +1095,7 @@ async function sdFetch(url, referer, signal, tries = 3) {
   if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('bad address');
   for (let k = 1; ; k++) {
     try {
-      const res = await session.fromPartition(WEB_PARTITION).fetch(u.toString(), { headers: referer ? { Referer: referer } : {}, signal });
+      const res = await sdSession().fetch(u.toString(), { headers: referer ? { Referer: referer } : {}, signal });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res;
     } catch (e) {
@@ -1119,7 +1172,7 @@ async function sdMp4(j, url, referer, out) {
           for (let k = 1; ; k++) {
             let at = a;
             try {
-              const r = await session.fromPartition(WEB_PARTITION).fetch(url, { headers: { ...(referer ? { Referer: referer } : {}), Range: `bytes=${a}-${b}` }, signal: j.ctrl.signal });
+              const r = await sdSession().fetch(url, { headers: { ...(referer ? { Referer: referer } : {}), Range: `bytes=${a}-${b}` }, signal: j.ctrl.signal });
               if (r.status !== 206) throw new Error('HTTP ' + r.status);
               for await (const c of r.body) { const buf = Buffer.from(c); fs.writeSync(fd, buf, 0, buf.length, at); at += buf.length; tick(buf.length); }
               if (at !== b + 1) throw new Error('short part');

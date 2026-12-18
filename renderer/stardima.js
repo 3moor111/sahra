@@ -25,6 +25,7 @@ const Stardima = {
     const c = !fresh && this.cache.get(key);
     if (c && Date.now() - c.at < this.CACHE_MS) return c.res;
     const res = await window.sahra.stardimaGet(url, { json, referer });
+    if (res?.checked) throw new Error('site check');
     if (!res || res.status >= 400) throw new Error(`HTTP ${res?.status || 0}`);
     if (!/\/(embed|watch)\//.test(url) && !/uqload|lulu|mixdrop|mxdrop|savefiles|hgcloud|streamhg|tnmr|mxcontent/.test(url)) this.cache.set(key, { at: Date.now(), res });
     return res;
@@ -105,7 +106,9 @@ const Stardima = {
   loading() { return el('div', { class: 'loading-block' }, App.spinner()); },
   problem(e) {
     console.warn('Stardima', e);
-    return el('div', { class: 'empty' }, el('b', {}, t('sd.failT')), el('span', {}, t('sd.failS')),
+    const why = String(e?.message || e || '').replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+    return el('div', { class: 'empty' }, el('b', {}, t('sd.failT')), el('span', {}, t(why === 'site check' ? 'sd.checkS' : 'sd.failS')),
+      why && why !== 'site check' ? el('small', { class: 'muted sd-why' }, why) : null,
       el('button', { class: 'btn btn-white btn-sm', type: 'button', onclick: () => { this.cache.clear(); this.render(); } }, t('sd.retry')));
   },
   notHere() {
@@ -580,6 +583,7 @@ Object.assign(I18N.ar, {
   'sd.dlStop': 'وقّف', 'sd.dlOpen': 'شغّل', 'sd.dlShow': 'وريني مكانه', 'sd.dlDelete': 'امسح الملف', 'sd.dlFolder': 'افتح الفولدر',
   'sd.dlWhere': 'التحميلات بتتحفظ كملفات فيديو في Videos > Sahra على الكمبيوتر، وبتشتغل على أي برنامج فيديو.',
   'sd.dlNoneT': 'مفيش تحميلات لسه', 'sd.dlNoneS': 'دوس "تحميل" في صفحة أي فيلم، أو زرار التحميل جنب أي حلقة.', 'sd.dlNotHere': 'التحميل شغال في سهرة على الكمبيوتر بس دلوقتي.',
+  'sd.checkS': 'ستارديما طلبت تتأكد إنك مش روبوت، والتأكيد مكملش. دوس "جرّب تاني"، ولو فتح شباك صغير لستارديما كمّل التأكيد فيه.',
   'sd.nextServer': 'السيرفر ده مش بيرد، بجرّب اللي بعده…', 'sd.server': 'السيرفر', 'sd.switching': 'بغيّر لـ {name}…',
   'sd.failT': 'ستارديما مش بترد دلوقتي', 'sd.failS': 'اتأكد إن النت شغال وجرّب تاني.', 'sd.retry': 'جرّب تاني',
   'sd.notHereT': 'ستارديما مش جاهزة على الجهاز ده لسه', 'sd.notHereS': 'حدّث سهرة لآخر نسخة.',
@@ -592,6 +596,7 @@ Object.assign(I18N.en, {
   'sd.firstEp': 'Play episode 1', 'sd.continueEp': 'Continue episode {n}', 'sd.noEpisodes': 'Episodes aren\'t showing right now.', 'sd.lastWatched': 'Last watched',
   'sd.preparing': 'Getting the video ready…', 'sd.playFail': 'The video didn\'t open. Try again in a bit.', 'sd.allFailed': 'None of the video servers is working right now. Try again in a bit.',
   'sd.nextServer': 'This server isn\'t answering, trying the next one…', 'sd.server': 'Server', 'sd.switching': 'Switching to {name}…',
+  'sd.checkS': 'Stardima asked to check you\'re not a robot, and the check didn\'t finish. Press Try again: if a small Stardima window opens, finish the check in it.',
   'sd.failT': 'Stardima isn\'t answering right now', 'sd.failS': 'Check your connection and try again.', 'sd.retry': 'Try again',
   'sd.tab.downloads': 'Downloads', 'sd.save': 'Download', 'sd.saveEp': 'Download this episode', 'sd.saveStarting': 'Getting the video file ready to download…',
   'sd.saveStarted': 'Downloading “{name}”. Follow it in Downloads.', 'sd.saveDone': '“{name}” is downloaded', 'sd.saveFail': 'The download stopped. Try again in a bit.',

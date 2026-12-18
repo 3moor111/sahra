@@ -2869,3 +2869,4 @@ html.touch .home-slide-arrow { display: none; }
 .sd-dl-bar > i { display: block; height: 100%; background: #5fd3e0; transition: width .4s; }
 .sd-dl-acts { flex: none; display: flex; align-items: center; gap: 8px; }
 @media (max-width: 720px) { .sd-dl-note, .sd-dls { padding-inline: 16px; } .sd-dl { flex-wrap: wrap; } .sd-dl-acts { width: 100%; justify-content: flex-end; } }
+.sd-why { font-size: 12px; opacity: .7; direction: ltr; unicode-bidi: plaintext; max-width: 520px; word-break: break-word; }
