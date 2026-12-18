@@ -6,6 +6,7 @@ name: Live check
 on:
   push:
     branches: ['claude/stardima-ready-site']
+    paths-ignore: ['probe/discover.js', '.github/workflows/discover.yml']
   workflow_dispatch:
 
 permissions:
