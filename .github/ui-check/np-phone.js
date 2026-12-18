@@ -68,8 +68,11 @@ const LYR = ['قولي إزاي الدنيا بتلف بينا وإحنا واق
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(out, name + '-bottom.png') });
     if (mode === 'new') {
+      await page.addStyleTag({ content: '#intro{display:none!important}' });
+      await page.evaluate(() => document.querySelector('.np-right')?.scrollIntoView({ block: 'center' }));
+      await page.waitForTimeout(300);
       const headEl = await page.$('.np-right');
-      if (headEl) { const buf = await headEl.screenshot({ type: 'jpeg', quality: 70 }); console.log('NPIMG ' + name + ' ' + buf.toString('base64')); }
+      if (headEl) { const buf = await headEl.screenshot({ type: 'jpeg', quality: 70 }); const full = await page.screenshot({ type: 'jpeg', quality: 55 }); console.log('NPIMG ' + name + '-page ' + full.toString('base64')); console.log('NPIMG ' + name + ' ' + buf.toString('base64')); }
     }
     results.push({ name, ...r, errs: errs.slice(0, 4) });
     await ctx.close();
