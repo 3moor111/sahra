@@ -205,6 +205,24 @@ async function run() {
       }
     }
   }
+  // A home page whose links are on another of Stardima's addresses (as one viewer in Egypt gets it).
+  log('OTHER ADDRESS HOME', await js(`(async () => { const k = 'h:' + StardimaCore.BASE + '/';
+    const r = await window.sahra.stardimaGet(StardimaCore.BASE + '/', {});
+    Stardima.cache.set(k, { at: Date.now(), res: { ...r, text: r.text.split('https://www.stardima.com').join('https://watch-vc.stardima.com.im') } });
+    Stardima.cache.delete('r:' + StardimaCore.BASE + '/');
+    try { const n = await Stardima.homeView(); const box = n[n.length - 1]; const first = box.querySelector('.poster-card'); return { from: Stardima.homeFrom, cards: box.querySelectorAll('.poster-card').length, hero: n.length > 1 }; } catch (e) { return { error: e.message }; } finally { Stardima.cache.delete(k); } })()`));
+  // That other address itself, asked from here (it may answer only some places).
+  for (const [name, u] of [['mirror-home.html', 'https://watch-vc.stardima.com.im/'], ['mirror-movie.html', 'https://watch-vc.stardima.com.im/movie/6b2041591bd58'], ['mirror-play.html', 'https://watch-vc.stardima.com.im/play/6b2041591bd58']]) {
+    try {
+      const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 20000);
+      const r = await fetch(u, { signal: ctrl.signal, redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36' } });
+      clearTimeout(tm);
+      const t = await r.text();
+      fs.writeFileSync(path.join(OUT, name), `${r.status} ${r.url}\n` + t);
+      const hosts = [...new Set([...t.matchAll(/https?:\/\/([a-z0-9.-]+)\//gi)].map((m) => m[1]))].slice(0, 40);
+      log('MIRROR', name, r.status, r.url, Math.round(t.length / 1024) + ' KB', hosts.join(' '));
+    } catch (e) { log('MIRROR', name, 'failed', String(e.message || e)); }
+  }
   log('PAGE SCAN', await js(`window.sahra.stardimaGet(StardimaCore.BASE + '/', {}).then((r) => r.status + ' ' + StardimaCore.scan(r.text))`));
 
   // The first row's arrow, as a viewer does with the mouse.

@@ -29,12 +29,23 @@ const StardimaCore = (() => {
   const text = (html) => unescape(String(html || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
   // The site writes **bold** in its stories (Markdown it never turns into bold): plain words in Sahra.
   const story = (s) => text(s).replace(/\*\*/g, '');
-  const abs = (u) => { u = unescape(u || '').trim(); if (!u) return ''; if (/^https?:\/\//i.test(u)) return u; if (u.startsWith('//')) return 'https:' + u; return BASE + (u.startsWith('/') ? '' : '/') + u; };
+  // Stardima's own addresses: www.stardima.com, and the other addresses it sends some viewers to (for one
+  // viewer in Egypt, watch-vc.stardima.com.im). Their title, player and list pages are asked at
+  // www.stardima.com, which answers them all; their pictures stay where they are.
+  const SD_HOST = /^(?:[a-z0-9-]+\.)*stardima\.com(?:\.[a-z]{2,4})?$/i;
+  const canon = (u) => {
+    try {
+      const x = new URL(u);
+      if (!SD_HOST.test(x.hostname) || /^www\.stardima\.com$/i.test(x.hostname) || /^\/(storage|images?|img|assets|build)\//i.test(x.pathname)) return u;
+      return BASE + x.pathname + x.search + x.hash;
+    } catch { return u; }
+  };
+  const abs = (u) => { u = unescape(u || '').trim(); if (!u) return ''; if (/^https?:\/\//i.test(u)) return canon(u); if (u.startsWith('//')) return canon('https:' + u); return BASE + (u.startsWith('/') ? '' : '/') + u; };
 
   /** What a stardima.com address is: { kind: 'movie'|'show'|'play'|'episode', id, ep } or null. */
   function route(url) {
     let p = '';
-    try { const u = new URL(url, BASE); if (!/(^|\.)stardima\.com$/i.test(u.hostname)) return null; p = u.pathname; } catch { return null; }
+    try { const u = new URL(url, BASE); if (!SD_HOST.test(u.hostname)) return null; p = u.pathname; } catch { return null; }
     let m;
     if ((m = p.match(/^\/tvshow\/([^/]+)\/play\/(\d+)\/?$/))) return { kind: 'episode', id: m[1], ep: m[2] };
     if ((m = p.match(/^\/tvshow\/([^/]+)\/?$/))) return { kind: 'show', id: m[1] };
@@ -49,7 +60,7 @@ const StardimaCore = (() => {
   function cardsIn(html) {
     const out = [];
     const seen = new Set();
-    const re = /<a\s[^>]*href="((?:https:\/\/www\.stardima\.com)?\/(?:tvshow|movie)\/[^"#?]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+    const re = /<a\s[^>]*href="((?:https?:\/\/[a-z0-9.-]+)?\/(?:tvshow|movie)\/[^"#?]+)"[^>]*>([\s\S]*?)<\/a>/gi;
     let m;
     while ((m = re.exec(html))) {
       const inner = m[2];
@@ -85,7 +96,7 @@ const StardimaCore = (() => {
    *  <h3> name, no "Poster for" picture, the address written another way). The name comes from the card's
    *  heading, its picture's alt text, the link's title or its words; the picture from inside the link or just
    *  before it. */
-  const SD_LINK = /<a\s[^>]*?href\s*=\s*["']((?:https?:)?(?:\/\/(?:www\.)?stardima\.[a-z]{2,4})?\/(?:tvshow|movie)\/[^"'#?\s]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const SD_LINK = /<a\s[^>]*?href\s*=\s*["']((?:https?:)?(?:\/\/[a-z0-9.-]+)?\/(?:tvshow|movie)\/[^"'#?\s]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   const imgOf = (s) => {
     const tags = [...String(s).matchAll(/<img\s[^>]*>/gi)].map((x) => x[0]);
     const tag = tags[tags.length - 1];
@@ -93,7 +104,7 @@ const StardimaCore = (() => {
     const at = (n) => (tag.match(new RegExp('\\b' + n + '\\s*=\\s*["\']([^"\']*)["\']', 'i')) || [])[1] || '';
     return { src: at('data-src') || at('data-lazy-src') || at('src'), alt: at('alt') };
   };
-  const sameSite = (u) => abs(u).replace(/^https?:\/\/(?:www\.)?stardima\.[a-z]{2,4}(?=\/)/i, BASE);
+  const sameSite = (u) => abs(u);
   // Words on a button, not a title's name.
   const CTA = /^(شاهد( الآن)?|مشاهدة|المزيد|عرض (الكل|المزيد)|الكل|تفاصيل|watch( now)?|more|see all|view all|details|play)$/i;
   function cardsLoose(html) {

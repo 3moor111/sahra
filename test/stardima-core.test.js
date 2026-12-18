@@ -168,3 +168,17 @@ test('the home page as the site served it on 18 December 2026 (an icon inside th
   assert.ok(home.rows.length >= 4);
   assert.ok(home.rows.every((r) => r.items.length >= 10));
 });
+
+test("links on Stardima's other addresses are read and asked at www.stardima.com", () => {
+  const C = require('../renderer/stardima-core.js');
+  const fs = require('fs');
+  const path = require('path');
+  const M = 'https://watch-vc.stardima.com.im';
+  const h = fs.readFileSync(path.join(__dirname, 'fixtures/stardima/home-2026-12-18.html'), 'utf8').split('https://www.stardima.com').join(M);
+  const home = C.home(h);
+  assert.ok(home.hero.length >= 3 && home.rows.length >= 4);
+  for (const it of [...home.hero, ...home.rows.flatMap((r) => r.items)]) assert.ok(it.url.startsWith(C.BASE + '/'), it.url);
+  assert.equal(C.route(M + '/tvshow/abc/play/12').kind, 'episode');
+  assert.equal(C.route('https://stardima.com.evil.example/movie/x'), null);
+  assert.equal(C.route('https://evilstardima.com/movie/x'), null);
+});

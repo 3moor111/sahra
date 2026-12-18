@@ -1061,7 +1061,7 @@ function sdPass(url, content) {
 // each link's name and picture. The window shows itself only for the site's "are you a robot" check.
 const SD_READ_ROWS = String.raw`(() => {
   const abs = (u) => { try { return new URL(u, location.href).href; } catch { return ''; } };
-  const isTitle = (h) => /^https:\/\/(www\.)?stardima\.[a-z]{2,4}\/(tvshow|movie)\/[^/?#]+\/?$/i.test(h);
+  const isTitle = (h) => /^https:\/\/([a-z0-9-]+\.)*stardima\.com(\.[a-z]{2,4})?\/(tvshow|movie)\/[^/?#]+\/?$/i.test(h);
   const pic = (img) => img ? (img.currentSrc || img.getAttribute('data-src') || img.src || '') : '';
   const rows = []; let cur = null; const seen = new Map();
   const walk = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
