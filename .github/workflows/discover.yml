@@ -1,0 +1,22 @@
+# Reads Stardima's pages as they are now (probe/discover.js) into the log. Reads only.
+name: Discover
+
+on:
+  push:
+    branches: ['claude/stardima-ready-site']
+    paths: ['probe/discover.js', '.github/workflows/discover.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node probe/discover.js
