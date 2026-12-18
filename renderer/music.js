@@ -1580,6 +1580,7 @@ const Music = {
     clearTimeout(this.sleepTimer);
     this.sleep = null;
     const a = Player.kind === 'music' ? Player.adapter : null;
+    if (a) a.wantPlay = false; // asleep: Android must not start it again
     if (a && !a.last.paused) a.toggle();
     a?.syncModes?.();
     toast(t('ml.sleepDone'), 4000);
