@@ -21,12 +21,22 @@ function log(...a) {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let shot = 0;
 
+// The run's files, printed into the job's log in pieces (gzip + base64 between ==FILE name== and ==END==),
+// because the log is where the results can be read back from.
+function dumpToLog() {
+  const zlib = require('zlib');
+  for (const f of fs.readdirSync(OUT).sort()) {
+    if (f.endsWith('.png') || f === 'log.txt') continue;
+    const b = zlib.gzipSync(fs.readFileSync(path.join(OUT, f))).toString('base64');
+    console.log(`==FILE ${f}==`);
+    for (let i = 0; i < b.length; i += 3000) console.log('~' + b.slice(i, i + 3000));
+    console.log('==END==');
+  }
+}
 async function snap(win, guest, name) {
   const n = String(++shot).padStart(2, '0');
   try { fs.writeFileSync(path.join(OUT, `${n}-${name}.png`), (await win.webContents.capturePage()).toPNG()); } catch (e) { log('snap window failed', e.message); }
-  if (guest && !guest.isDestroyed()) {
-    try { fs.writeFileSync(path.join(OUT, `${n}-${name}-view.png`), (await guest.capturePage()).toPNG()); } catch (e) { log('snap view failed', e.message); }
-  }
+  try { const im = await win.webContents.capturePage(); fs.writeFileSync(path.join(OUT, `${n}-${name}.jpg`), im.resize({ width: 900 }).toJPEG(55)); } catch {}
   log('SNAP', `${n}-${name}`, guest && !guest.isDestroyed() ? guest.getURL() : '');
 }
 
@@ -135,6 +145,8 @@ async function run() {
   if (r) { await click(guest, r.x, r.y, 'play button'); await wait(12000); }
   await snap(win, guest, 'play');
   await savePage(guest, 'play');
+  await wait(10000);
+  await snap(win, guest, 'play-later');
   log('frames', guest.mainFrame.framesInSubtree.map((f) => f.url.slice(0, 120)));
 
   // Clicks on the player, where ad layers catch clicks.
@@ -166,6 +178,18 @@ async function run() {
   await snap(win, guest, 'end');
   try { fs.copyFileSync(path.join(app.getPath('userData'), 'diagnostics.log'), path.join(OUT, 'diagnostics.log')); } catch {}
   allReq.end();
+  await wait(500);
+  // Which hosts the pages asked for, most first (to see the site's own data service and its ad networks).
+  try {
+    const hosts = {};
+    for (const l of fs.readFileSync(path.join(OUT, 'requests.tsv'), 'utf8').split('\n')) {
+      const f = l.split('\t'); if (f.length < 4) continue;
+      let h = ''; try { h = new URL(f[3]).hostname; } catch {}
+      const k = `${h} ${f[2]} ${f[0] === 'ok' ? '' : f[1]}`; hosts[k] = (hosts[k] || 0) + 1;
+    }
+    log('HOSTS', Object.entries(hosts).sort((a, b) => b[1] - a[1]).slice(0, 80).map(([k, n]) => `${n} ${k}`));
+  } catch (e) { log('hosts failed', e.message); }
+  dumpToLog();
   log('probe done');
 }
 
