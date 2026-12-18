@@ -2987,6 +2987,7 @@ const App = {
         YTM.cache.clear();
         Music.rendered = false;
         YouTube.cache?.clear?.();
+        if (typeof Stardima !== 'undefined') { Stardima.page = null; Stardima.pages = []; }
         if (!this.iptv && $('#tvBody .empty')) queueMicrotask(() => this.tvEmpty());
       }
       const before = settings.get();

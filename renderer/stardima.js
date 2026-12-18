@@ -230,7 +230,9 @@ const Stardima = {
     }
     // A series: its seasons come from its player page, the episodes from each season's answer.
     const pp = d.play ? StardimaCore.playPage(await this.text(d.play)) : { seasons: [] };
-    const seasons = pp.seasons.length ? pp.seasons : pp.season ? [{ id: pp.season, name: t('ep.season', { n: 1 }) }] : [];
+    // A season's name on the site is often its file name ("Wistoria - Wand And Sword S01"): Sahra says "Season 1".
+    const seasons = (pp.seasons.length ? pp.seasons : pp.season ? [{ id: pp.season, name: '' }] : [])
+      .map((s, i) => ({ ...s, name: t('ep.season', { n: +((s.name.match(/(?:S|الموسم\s*)(\d+)\s*$/i) || [])[1] || i + 1) }) }));
     if (!seasons.length) { actions.append(el('span', { class: 'muted' }, t('sd.noEpisodes'))); return out; }
     const saved = this.savedFor(p.url, d.id, 'show');
     const savedEp = saved && StardimaCore.route(saved.source?.url || '')?.ep;

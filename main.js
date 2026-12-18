@@ -1012,7 +1012,7 @@ function setupSniffer(ses) {
 // Stardima inside Sahra (renderer/stardima.js): the site's pages and data, its video page and the video
 // servers' pages are read here, through the web session's own network (the site's guard turns away plain
 // requests that don't come from a real browser). Only these hosts, and only reading (GET).
-const STARDIMA_HOSTS = /(^|\.)(stardima\.com|hyperwatching\.com|uqload\.[a-z]{2,4}|lulustream\.com|luluvdo\.com|luplaylu\.com|tnmr\.org|mixdrop\.[a-z]{2,4}|mxdrop\.[a-z]{2,4}|mxcontent\.net|savefiles\.com|hgcloud\.to|streamhg\.[a-z]{2,4})$/i;
+const STARDIMA_HOSTS = /(^|\.)(stardima\.com|hyperwatching\.com|uqload\.[a-z]{2,4}|lulustream\.com|luluvdo\.com|luplaylu\.com|tnmr\.org|cdn-tnmr\.org|mixdrop\.[a-z]{2,4}|mxdrop\.[a-z]{2,4}|mxcontent\.net|savefiles\.com|hgcloud\.to|streamhg\.[a-z]{2,4})$/i;
 appHandle('stardima:get', async (_e, { url, json, referer } = {}) => {
   let u;
   try { u = new URL(url); } catch { throw new Error('bad address'); }

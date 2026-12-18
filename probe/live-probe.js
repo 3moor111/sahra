@@ -86,6 +86,11 @@ async function watchPlayback(label) {
   }
   log(`PLAYBACK ${label}`, info, 'moved', moved, 'toast', await toasts());
   log(moved >= 4 ? `OK ${label} plays` : `!! ${label} did not play`);
+  // The picture itself (a window capture shows a playing video as black on the test machine).
+  const frame = await js(`(() => { const v = Player.adapter?.video; if (!v || !v.videoWidth) return null; const c = document.createElement('canvas'); c.width = 960; c.height = Math.round(960 * v.videoHeight / v.videoWidth);
+    try { c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.6); } catch (e) { return 'err ' + e.message; } })()`);
+  if (frame && frame.startsWith('data:')) { fs.writeFileSync(path.join(OUT, `${String(++shot).padStart(2, '0')}-frame-${label.replace(/\W+/g, '-')}.jpg`), Buffer.from(frame.split(',')[1], 'base64')); log('FRAME saved', label); }
+  else log('FRAME', label, frame);
   return moved >= 4;
 }
 
@@ -115,6 +120,9 @@ async function run() {
   if (await js(`App.screen === 'auth'`)) { await tap(`() => document.querySelector('#authOffline')`, 'Continue without an account'); await wait(2500); }
   await js(`setInterval(() => document.querySelector('#whatsNew')?.remove(), 400)`);
   log('screen', await js('App.screen'));
+  // Sahra in Arabic, as Omar uses it.
+  await js(`settings.set({ lang: 'ar' }); applyI18n(); App.readyKey = null; true`);
+  await wait(800);
 
   // Any link > Ready sites > Stardima.
   await tap(`() => document.querySelector('[data-pick="link"]')`, 'Any link card');

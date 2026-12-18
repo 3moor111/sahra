@@ -376,7 +376,7 @@
     // pages, asked through Android's native HTTP with the phone's browser name (only these sites, only reading).
     stardimaGet: async (url, { json, referer } = {}) => {
       const u = new URL(url);
-      if (u.protocol !== 'https:' || !/(^|\.)(stardima\.com|hyperwatching\.com|uqload\.[a-z]{2,4}|lulustream\.com|luluvdo\.com|luplaylu\.com|tnmr\.org|mixdrop\.[a-z]{2,4}|mxdrop\.[a-z]{2,4}|mxcontent\.net|savefiles\.com|hgcloud\.to|streamhg\.[a-z]{2,4})$/i.test(u.hostname)) throw new Error('not a Stardima address');
+      if (u.protocol !== 'https:' || !/(^|\.)(stardima\.com|hyperwatching\.com|uqload\.[a-z]{2,4}|lulustream\.com|luluvdo\.com|luplaylu\.com|tnmr\.org|cdn-tnmr\.org|mixdrop\.[a-z]{2,4}|mxdrop\.[a-z]{2,4}|mxcontent\.net|savefiles\.com|hgcloud\.to|streamhg\.[a-z]{2,4})$/i.test(u.hostname)) throw new Error('not a Stardima address');
       const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TV)\b/g, '');
       const headers = { 'User-Agent': ua, 'Accept-Language': 'ar,en;q=0.8', Accept: json ? 'application/json, text/plain, */*' : 'text/html,application/xhtml+xml,*/*;q=0.8' };
       if (json) headers['X-Requested-With'] = 'XMLHttpRequest';
