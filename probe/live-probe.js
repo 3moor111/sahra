@@ -176,7 +176,11 @@ async function run() {
   // hidden window, then asks again.
   log('EMPTY HOME test', await js(`(async () => { const k = 'h:' + StardimaCore.BASE + '/';
     Stardima.cache.set(k, { at: Date.now(), res: { status: 200, url: StardimaCore.BASE + '/', text: '<html><head><title>test</title></head><body></body></html>' } });
-    const t0 = Date.now(); try { const n = await Stardima.homeView(); return { ok: true, nodes: n.length, rows: n[n.length - 1]?.querySelectorAll?.('.row').length, ms: Date.now() - t0 }; } catch (e) { return { ok: false, err: e.message, ms: Date.now() - t0 }; } })()`));
+    for (const w of ['series', 'movies', 'new']) Stardima.cache.set('j:' + StardimaCore.listAddress(w, 1), { at: Date.now(), res: { status: 200, url: '', text: 'not a list' } });
+    const t0 = Date.now(); try { const n = await Stardima.homeView(); return { ok: true, from: Stardima.homeFrom, nodes: n.length, rows: n[n.length - 1]?.querySelectorAll?.('.row').length, cards: n[n.length - 1]?.querySelectorAll?.('.poster-card').length, pics: n[n.length - 1]?.querySelectorAll?.('.poster-card img').length, ms: Date.now() - t0 }; } catch (e) { return { ok: false, err: e.message, ms: Date.now() - t0 }; } })()`));
+
+  log('DRAWN LINKS', await js(`(() => { const d = Stardima.cache.get('r:' + StardimaCore.BASE + '/')?.res; if (!d) return 'none'; const r = StardimaCore.fromLinks(d.rows); return { why: d.why, ms: d.ms, links: d.links, rawRows: d.rows.length, rows: r.length, cards: r.reduce((a, x) => a + x.items.length, 0), withPic: r.reduce((a, x) => a + x.items.filter((i) => i.poster).length, 0), first: r[0] && (r[0].title + ' / ' + r[0].items.slice(0, 3).map((i) => i.title).join(' | ')), drawnScan: StardimaCore.scan(d.html) }; })()`));
+  log('PAGE SCAN', await js(`window.sahra.stardimaGet(StardimaCore.BASE + '/', {}).then((r) => r.status + ' ' + StardimaCore.scan(r.text))`));
 
   // The first row's arrow, as a viewer does with the mouse.
   await js(`document.querySelector('#sdBody .rows')?.scrollIntoView({ block: 'start', behavior: 'instant' })`);

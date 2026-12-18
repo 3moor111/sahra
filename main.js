@@ -1055,12 +1055,83 @@ function sdPass(url, content) {
   sdPassing.set(origin, p);
   return p;
 }
+// A Stardima page as the browser draws it, for a viewer whose copy of the page doesn't show its cards to
+// Sahra's reader: the page runs in a hidden window (muted, no new windows, no other sites), and once its
+// links to titles are drawn, the rows are read from the drawn page: each heading with the links under it,
+// each link's name and picture. The window shows itself only for the site's "are you a robot" check.
+const SD_READ_ROWS = String.raw`(() => {
+  const abs = (u) => { try { return new URL(u, location.href).href; } catch { return ''; } };
+  const isTitle = (h) => /^https:\/\/(www\.)?stardima\.[a-z]{2,4}\/(tvshow|movie)\/[^/?#]+\/?$/i.test(h);
+  const pic = (img) => img ? (img.currentSrc || img.getAttribute('data-src') || img.src || '') : '';
+  const rows = []; let cur = null; const seen = new Map();
+  const walk = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
+  for (let n = walk.currentNode; n; n = walk.nextNode()) {
+    if (n.tagName === 'H2') { const t = (n.textContent || '').trim().replace(/\s+/g, ' '); if (t) { cur = { title: t.slice(0, 80), items: [] }; rows.push(cur); } continue; }
+    if (n.tagName !== 'A') continue;
+    const href = abs(n.getAttribute('href') || '');
+    if (!isTitle(href)) continue;
+    let img = n.querySelector('img'), up = n;
+    for (let k = 0; !img && k < 4 && up.parentElement; k++) { up = up.parentElement; if (up.querySelectorAll('a[href*="/tvshow/"], a[href*="/movie/"]').length > 3) break; img = up.querySelector('img'); }
+    const h = n.querySelector('h1,h2,h3,h4');
+    const own = n.querySelector('img');
+    const words = (n.textContent || '').trim().replace(/\s+/g, ' ');
+    const title = (h && h.textContent.trim()) || (own && own.alt) || n.title || n.getAttribute('aria-label') || (words.length < 90 ? words : '');
+    const had = seen.get(href);
+    if (had) { if (!had.title) had.title = title; if (!had.poster) had.poster = pic(img); continue; }
+    if (!cur) { cur = { title: '', items: [] }; rows.push(cur); }
+    const it = { url: href, title: String(title || '').trim().slice(0, 140), poster: pic(img) };
+    seen.set(href, it); cur.items.push(it);
+  }
+  return { rows: rows.filter((r) => r.items.length).slice(0, 20).map((r) => ({ title: r.title, items: r.items.slice(0, 60) })), title: document.title, url: location.href, links: seen.size, html: document.documentElement.outerHTML.slice(0, 3000000) };
+})()`;
+const sdRendering = new Map();
+function sdRender(url) {
+  if (sdRendering.has(url)) return sdRendering.get(url);
+  const p = new Promise((resolve) => {
+    const origin = new URL(url).origin;
+    const start = Date.now();
+    const w = new BrowserWindow({ show: false, width: 1280, height: 900, autoHideMenuBar: true, title: 'Stardima',
+      webPreferences: { partition: SD_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+    w.webContents.setUserAgent(chromeUA());
+    w.webContents.setAudioMuted(true);
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    w.webContents.on('will-navigate', (e, to) => { try { if (new URL(to).origin !== origin) e.preventDefault(); } catch { e.preventDefault(); } });
+    let done = false, shown = false, busy = false, failed = '';
+    w.webContents.on('did-fail-load', (_e, code, desc, u, main) => { if (main && code !== -3) failed = `${code} ${desc}`; });
+    const finish = async (why) => {
+      if (done) return; done = true; clearInterval(timer);
+      let got = null;
+      try { if (!w.isDestroyed()) got = await w.webContents.executeJavaScript(SD_READ_ROWS); } catch (e) { failed = failed || e.message; }
+      if (!w.isDestroyed()) w.destroy();
+      const out = { ok: !!got?.rows?.length, why, ms: Date.now() - start, error: failed, title: got?.title || '', url: got?.url || '', links: got?.links || 0, rows: got?.rows || [], html: got?.html || '' };
+      diag('stardima: drawn page', why, Math.round(out.ms / 1000) + ' s', 'links', out.links, 'rows', out.rows.length, out.error || '');
+      resolve(out);
+    };
+    const timer = setInterval(async () => {
+      if (w.isDestroyed()) return finish('closed');
+      if (busy) return; busy = true;
+      const t = Date.now() - start;
+      try {
+        const st = await w.webContents.executeJavaScript(`({ n: document.querySelectorAll('a[href*="/tvshow/"], a[href*="/movie/"]').length, check: /challenge-platform|cf-chl|Just a moment|Verifying you are human/i.test(document.documentElement.innerHTML.slice(0, 200000)) })`).catch(() => ({ n: 0, check: false }));
+        if (st.n >= 8 && !w.webContents.isLoading() && t > 2500) return finish('drawn');
+        if (st.check && !shown && t > 12000) { shown = true; w.setTitle('ستارديما بتتأكد إنك مش روبوت'); w.show(); w.focus(); }
+        if (failed && t > 5000) return finish('failed');
+        if (t > (st.check ? 120000 : 40000)) return finish('time');
+      } finally { busy = false; }
+    }, 1000);
+    w.on('closed', () => finish('closed'));
+    w.loadURL(url).catch(() => {});
+  }).finally(() => setTimeout(() => sdRendering.delete(url), 3000));
+  sdRendering.set(url, p);
+  return p;
+}
 async function sdGet(u, headers, signal) {
   const res = await sdSession().fetch(u, { headers, signal });
   const text = await res.text();
   return { res, text };
 }
 appHandle('stardima:pass', (_e, url) => { const u = new URL(url); if (u.protocol !== 'https:' || !STARDIMA_HOSTS.test(u.hostname)) throw new Error('not a Stardima address'); return sdPass(u.toString(), true); });
+appHandle('stardima:render', (_e, url) => { const u = new URL(url); if (u.protocol !== 'https:' || !/(^|\.)stardima\.com$/i.test(u.hostname)) throw new Error('not a Stardima page'); return sdRender(u.toString()); });
 appHandle('stardima:get', async (_e, { url, json, referer } = {}) => {
   let u;
   try { u = new URL(url); } catch { throw new Error('bad address'); }

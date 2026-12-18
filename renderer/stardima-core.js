@@ -81,6 +81,78 @@ const StardimaCore = (() => {
     return out;
   }
 
+  /** Cards from any link to a title, for a page whose cards look different from the ones Sahra knows (no
+   *  <h3> name, no "Poster for" picture, the address written another way). The name comes from the card's
+   *  heading, its picture's alt text, the link's title or its words; the picture from inside the link or just
+   *  before it. */
+  const SD_LINK = /<a\s[^>]*?href\s*=\s*["']((?:https?:)?(?:\/\/(?:www\.)?stardima\.[a-z]{2,4})?\/(?:tvshow|movie)\/[^"'#?\s]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const imgOf = (s) => {
+    const tags = [...String(s).matchAll(/<img\s[^>]*>/gi)].map((x) => x[0]);
+    const tag = tags[tags.length - 1];
+    if (!tag) return null;
+    const at = (n) => (tag.match(new RegExp('\\b' + n + '\\s*=\\s*["\']([^"\']*)["\']', 'i')) || [])[1] || '';
+    return { src: at('data-src') || at('data-lazy-src') || at('src'), alt: at('alt') };
+  };
+  const sameSite = (u) => abs(u).replace(/^https?:\/\/(?:www\.)?stardima\.[a-z]{2,4}(?=\/)/i, BASE);
+  // Words on a button, not a title's name.
+  const CTA = /^(شاهد( الآن)?|مشاهدة|المزيد|عرض (الكل|المزيد)|الكل|تفاصيل|watch( now)?|more|see all|view all|details|play)$/i;
+  function cardsLoose(html) {
+    html = String(html || '');
+    const out = [];
+    const byUrl = new Map();
+    const re = new RegExp(SD_LINK.source, 'gi');
+    let m;
+    while ((m = re.exec(html))) {
+      const url = sameSite(m[1]);
+      const r = route(url);
+      if (!r || r.kind === 'episode') continue;
+      const tag = m[0].slice(0, m[0].indexOf('>') + 1);
+      const inner = m[2];
+      const h = inner.match(/<h[2-4][^>]*>([\s\S]*?)<\/h[2-4]>/i);
+      const own = imgOf(inner);
+      const near = own || imgOf(html.slice(Math.max(0, m.index - 1600), m.index));
+      const attr = (n) => text((tag.match(new RegExp('\\b' + n + '\\s*=\\s*["\']([^"\']*)["\']', 'i')) || [])[1] || '');
+      const words = text(inner);
+      const title = (h && text(h[1])) || (own && text(own.alt).replace(/^(poster for|بوستر)\s*/i, '')) || attr('title') || attr('aria-label')
+        || (words.length > 1 && words.length < 90 ? words : '');
+      const poster = near && near.src && !/^data:/i.test(near.src) ? abs(near.src) : '';
+      const had = byUrl.get(url);
+      if (had) { if (!had.title) had.title = title; if (!had.poster) had.poster = poster; continue; }
+      const it = { kind: r.kind === 'show' ? 'show' : 'movie', id: r.id, ep: null, url, title, poster, facts: [], story: '', members: false };
+      byUrl.set(url, it);
+      out.push(it);
+    }
+    return out.filter((x) => x.title && !CTA.test(x.title));
+  }
+
+  /** Rows read from the page as the browser drew it ({ title, items: [{ url, title, poster }] }). */
+  function fromLinks(rows) {
+    const out = [];
+    for (const row of [].concat(rows || [])) {
+      const items = [];
+      const seen = new Set();
+      for (const x of [].concat(row?.items || [])) {
+        const url = sameSite(String(x?.url || ''));
+        const r = route(url);
+        if (!r || r.kind === 'episode' || seen.has(url)) continue;
+        const title = text(x.title || '').replace(/^(poster for|بوستر)\s*/i, '').slice(0, 120);
+        if (!title || CTA.test(title)) continue;
+        seen.add(url);
+        const poster = /^https?:\/\//i.test(String(x.poster || '')) ? String(x.poster) : '';
+        items.push({ kind: r.kind === 'show' ? 'show' : 'movie', id: r.id, ep: null, url, title, poster, facts: [], story: '', members: false });
+      }
+      if (items.length) out.push({ title: text(row.title || '').slice(0, 80), sub: '', items });
+    }
+    return out;
+  }
+
+  /** A short account of a page Sahra couldn't read, for the error screen and its details. */
+  function scan(html) {
+    html = String(html || '');
+    const n = (re) => (html.match(re) || []).length;
+    return `${Math.round(html.length / 1024)} KB · main ${html.indexOf('<main')} · h2 ${n(/<h2[\s>]/gi)} · h3 ${n(/<h3[\s>]/gi)} · tvshow ${n(/\/tvshow\//g)} · movie ${n(/\/movie\//g)} · posters ${n(/Poster for/g)} · img ${n(/<img\s/gi)}`;
+  }
+
   /** The home page: the top carousel's slides, then each row with its name and cards. */
   function home(html) {
     html = String(html || '');
@@ -106,6 +178,15 @@ const StardimaCore = (() => {
       const items = cardsIn(seg);
       if (items.length) rows.push({ title: text(h[1]), sub: h[2] ? text(h[2]) : '', items });
     });
+    if (!rows.length) {
+      // Cards that look different from the ones Sahra knows: any link to a title, row by row, else one row.
+      heads.forEach((h, i) => {
+        const seg = main.slice(h.index, i + 1 < heads.length ? heads[i + 1].index : main.length);
+        const items = cardsLoose(seg);
+        if (items.length) rows.push({ title: text(h[1]), sub: h[2] ? text(h[2]) : '', items });
+      });
+      if (!rows.length) { const items = cardsLoose(html); if (items.length) rows.push({ title: '', sub: '', items }); }
+    }
     return { hero, rows };
   }
 
@@ -128,7 +209,13 @@ const StardimaCore = (() => {
   /** A JSON list answer: { items, page, last }. */
   function list(json) {
     let d = json;
-    if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return { items: [], page: 1, last: 1 }; } }
+    if (typeof d === 'string') {
+      try { d = JSON.parse(d); } catch {
+        // The list came back as a web page: its cards, read as on the home page.
+        const c = cardsIn(d);
+        return { items: c.length ? c : cardsLoose(d), page: 1, last: 1 };
+      }
+    }
     const items = (Array.isArray(d?.videos) ? d.videos : []).map(fromJson).filter(Boolean);
     const p = d?.pagination || {};
     return { items, page: +p.current_page || 1, last: +p.last_page || 1 };
@@ -293,7 +380,7 @@ const StardimaCore = (() => {
   const searchAddress = (q, page = 1) => `${BASE}/search?query=${encodeURIComponent(String(q || '').trim())}${page > 1 ? '&page=' + page : ''}`;
   const seasonAddress = (id) => `${BASE}/series/season/${id}?X-Requested-With=XMLHttpRequest`;
 
-  return { BASE, VIDEO_HOST, route, cardsIn, home, list, fromJson, details, playPage, season, cleanEpisodeTitle, videoPage, hashOf, serverUrlAddress, serverPage, unpack, mediaIn, orderServers, listAddress, searchAddress, seasonAddress, text, unescape };
+  return { BASE, VIDEO_HOST, route, cardsIn, cardsLoose, fromLinks, scan, home, list, fromJson, details, playPage, season, cleanEpisodeTitle, videoPage, hashOf, serverUrlAddress, serverPage, unpack, mediaIn, orderServers, listAddress, searchAddress, seasonAddress, text, unescape };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = StardimaCore;

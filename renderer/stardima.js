@@ -118,30 +118,52 @@ const Stardima = {
 
   // ---------- Pages ----------
   async homeView() {
-    let res = await this.get(StardimaCore.BASE + '/');
-    let h = StardimaCore.home(res.text);
-    if (!h.rows.length && !h.hero.length && window.sahra.stardimaPass) {
-      // A page that builds itself with its own script (a site check): run it once in a hidden window, then ask again.
-      this.cache.delete('h:' + StardimaCore.BASE + '/');
-      if (await window.sahra.stardimaPass(StardimaCore.BASE + '/').catch(() => false)) {
-        res = await this.get(StardimaCore.BASE + '/', { fresh: true });
-        h = StardimaCore.home(res.text);
+    const C = StardimaCore;
+    const home = C.BASE + '/';
+    let res = await this.get(home);
+    let h = C.home(res.text);
+    this.homeFrom = 'page';
+    const notes = [];
+    if (!h.rows.length && !h.hero.length && window.sahra.stardimaRender) {
+      // Some viewers get the home page in a shape Sahra's reader doesn't know: the page is drawn in a hidden
+      // window and its rows are read from what the browser drew. Kept for the cache's ten minutes.
+      this.cache.delete('h:' + home);
+      let drawn = this.cache.get('r:' + home);
+      drawn = drawn && Date.now() - drawn.at < this.CACHE_MS ? drawn.res : null;
+      if (!drawn) {
+        drawn = await window.sahra.stardimaRender(home).catch((e) => ({ ok: false, error: String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), rows: [] }));
+        if (drawn.ok) this.cache.set('r:' + home, { at: Date.now(), res: drawn });
       }
+      const fromHtml = drawn.html ? C.home(drawn.html) : { hero: [], rows: [] };
+      if (fromHtml.rows.length) { h = fromHtml; this.homeFrom = 'drawn page'; }
+      else { const rows = C.fromLinks(drawn.rows); if (rows.length) { h = { hero: [], rows }; this.homeFrom = 'drawn links'; } }
+      notes.push(`drawn: ${drawn.why || ''} ${Math.round((drawn.ms || 0) / 1000)} s · links ${drawn.links || 0} · rows ${(drawn.rows || []).length} · ${drawn.title || ''} ${drawn.error || ''}`.trim());
+      if (drawn.html) notes.push('drawn page: ' + C.scan(drawn.html));
     }
     if (!h.rows.length && !h.hero.length) {
-      // The home page came back in a shape Sahra doesn't know: the rows come from the site's lists instead.
-      this.cache.delete('h:' + StardimaCore.BASE + '/');
+      // Still nothing: the rows come from the site's lists instead.
+      this.cache.delete('h:' + home);
+      this.homeFrom = 'lists';
       const which = ['series', 'movies', 'new'];
-      const lists = await Promise.all(which.map((w) => this.get(StardimaCore.listAddress(w, 1), { json: true }).then((r) => StardimaCore.list(r.text)).catch(() => null)));
+      const lists = await Promise.all(which.map((w) => this.get(C.listAddress(w, 1), { json: true })
+        .then((r) => { const l = C.list(r.text); if (!l.items.length) notes.push(`${w}: ${r.status} · 0 items · ${Math.round(String(r.text).length / 1024)} KB · ${String(r.text).replace(/\s+/g, ' ').slice(0, 80)}`); return l; })
+        .catch((e) => { notes.push(`${w}: ${String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`); return null; })));
       which.forEach((w, i) => { if (lists[i]?.items.length) h.rows.push({ title: t('sd.tab.' + w), items: lists[i].items }); });
       if (!h.rows.length) {
-        const title = (String(res.text).match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
+        const page = String(res.text);
+        const title = (page.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
         let where = ''; try { const u = new URL(res.url); where = u.hostname + u.pathname; } catch {}
-        const e = new Error(`empty home · HTTP ${res.status} · ${where} · ${StardimaCore.text(title).slice(0, 60)} · ${Math.round(String(res.text).length / 1024)} KB`);
-        e.detail = `${res.status} ${res.url}\n` + String(res.text).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, '').replace(/\s+/g, ' ').slice(0, 3000);
+        const clean = (x) => x.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<svg[\s\S]*?<\/svg>/gi, '').replace(/\s+/g, ' ');
+        const main = page.indexOf('<main');
+        const card = page.search(/\/(tvshow|movie)\//);
+        const e = new Error(`empty home · HTTP ${res.status} · ${where} · ${C.text(title).slice(0, 60)} · ${C.scan(page)}`);
+        e.detail = [`${res.status} ${res.url}`, 'page: ' + C.scan(page), ...notes,
+          '--- main', clean(page.slice(Math.max(0, main), Math.max(0, main) + 6000)).slice(0, 1800),
+          '--- first title link', card < 0 ? 'none' : clean(page.slice(Math.max(0, card - 1500), card + 1500)).slice(0, 1800)].join('\n');
         throw e;
       }
     }
+    for (const r of h.rows) if (!r.title) r.title = t('sd.tab.new');
     const out = [];
     if (h.hero.length) out.push(this.hero(h.hero));
     const rows = el('div', { class: 'rows sd-rows' + (h.hero.length ? '' : ' no-hero') });

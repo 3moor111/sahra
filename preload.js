@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('sahra', {
   mediaPrepare: (info) => ipcRenderer.invoke('media:prepare', info),
   stardimaGet: (url, opts) => ipcRenderer.invoke('stardima:get', { url, ...(opts || {}) }),
   stardimaPass: (url) => ipcRenderer.invoke('stardima:pass', url),
+  stardimaRender: (url) => ipcRenderer.invoke('stardima:render', url),
   stardimaDownloads: {
     start: (job) => ipcRenderer.invoke('stardima:download', job),
     stop: (id) => ipcRenderer.invoke('stardima:dlStop', id),

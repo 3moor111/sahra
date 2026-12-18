@@ -124,3 +124,37 @@ test("a server's page: the wrapper taken off, and the video file found inside", 
   assert.match(md.url, /^https:\/\/[a-z0-9]+\.mxcontent\.net\/v2\/owwkp97vavnrkv\.mp4\?/);
   assert.strictEqual(S.mediaIn('<html>nothing</html>'), null);
 });
+
+test('home cards that look different are still read (no h3, no "Poster for", address without www)', () => {
+  const C = require('../renderer/stardima-core.js');
+  const fs = require('fs');
+  const path = require('path');
+  const h = fs.readFileSync(path.join(__dirname, 'fixtures/stardima/home.html'), 'utf8')
+    .replace(/<h3[^>]*>[\s\S]*?<\/h3>/g, '').replace(/Poster for /g, '')
+    .replace(/https:\/\/www\.stardima\.com\/(tvshow|movie)/g, 'https://stardima.com/$1');
+  const home = C.home(h);
+  assert.ok(home.rows.length >= 3);
+  for (const r of home.rows) {
+    assert.ok(r.items.length >= 10);
+    for (const it of r.items) { assert.ok(it.title && !/^شاهد/.test(it.title)); assert.ok(it.url.startsWith(C.BASE + '/')); }
+  }
+  assert.ok(home.rows[0].items.filter((i) => i.poster).length >= 10);
+});
+
+test('rows read from the drawn page keep only Stardima titles', () => {
+  const C = require('../renderer/stardima-core.js');
+  const rows = C.fromLinks([{ title: 'مسلسلات', items: [
+    { url: 'https://stardima.com/tvshow/abc', title: 'Poster for Ben 10', poster: 'https://image.tmdb.org/a.jpg' },
+    { url: 'https://evil.example/movie/1', title: 'x' },
+    { url: 'https://www.stardima.com/movie/m1', title: 'شاهد الآن' },
+    { url: 'https://www.stardima.com/movie/m2', title: 'Film', poster: 'javascript:alert(1)' }] }]);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0].items.map((i) => [i.id, i.title, i.poster]), [['abc', 'Ben 10', 'https://image.tmdb.org/a.jpg'], ['m2', 'Film', '']]);
+});
+
+test('a list that comes back as a web page gives its cards', () => {
+  const C = require('../renderer/stardima-core.js');
+  const l = C.list('<div><a href="/movie/abc" title="X"><img data-src="/p.jpg" src="data:image/gif;base64,R0"></a></div>');
+  assert.equal(l.items.length, 1);
+  assert.equal(l.items[0].poster, C.BASE + '/p.jpg');
+});
