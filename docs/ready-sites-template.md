@@ -72,8 +72,7 @@ Things Omar asked for once Stardima worked; build them in from the start next ti
 
 Every ready site has two tabs after its lists: **My list** and **Continue watching**. Don't rewrite them: use
 `renderer/ready-site.js` (`ReadySite`), which every site shares.
-- **My list:** `ReadySite.toggle(site, item)` adds or removes a title (saved on this device under
-  `sahra.mylist.<site>`), `ReadySite.mylist(site)` reads it, `ReadySite.has` says if it's there. The title's
+- **My list:** `ReadySite.toggle(site, item)` adds or removes a title (it follows the Sahra account to every device through `UserDocs`, kind `rs_<site>`, so the site id is lower-case letters only; no database change is needed), `ReadySite.mylist(site)` reads it, `ReadySite.has` says if it's there. The title's
   page gets an "Add to my list" button; the tab shows the titles as cards, each with a × to remove (with Undo).
 - **Continue watching:** `ReadySite.continueRows(site, mine)` gives the site's rows from Sahra's watch history
   (`site` is the `platform` the player saves; `mine(h)` says a row's address is the site's). The tab shows cards with

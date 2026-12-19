@@ -49,6 +49,7 @@ const Stardima = {
       if (this.page?.view === 'songs') return this.songsFilter(box.value);
       if (!box.value.trim() && this.page?.view === 'search') this.back();
     });
+    ReadySite.onRemoteChange('stardima', () => { if (App.screen === 'stardima' && this.page?.view === 'mylist') this.render(); });
     document.addEventListener('readysite-history', () => { if (App.screen === 'stardima' && this.page?.view === 'continue') this.render(); });
     $('#sdBack').addEventListener('click', () => { if (!this.back()) App.back(); });
   },

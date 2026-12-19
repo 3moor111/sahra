@@ -5,6 +5,7 @@
  *   mylist          IPTV "My list", for each IPTV provider (the same provider and user on any device)
  *   dismissed       banners closed with their X (the yearly recap banner)
  * Each is kept on this device too, so it works signed out, offline, or before the table exists.
+ * Ready sites' "My list" (ReadySite, ready-site.js) register their own kind, rs_<site>, with register().
  * Pure parts (createList, providerKey) run in node tests with a fake storage. */
 const UserDocs = (() => {
   const SC = () => (typeof SyncCore !== 'undefined' ? SyncCore : require('./sync-core.js'));
@@ -136,6 +137,14 @@ const UserDocs = (() => {
       remote: Account.docRemote('user_docs', kind), userId: () => Account.user?.id || null, delayMs: 1500,
     }));
   }
+  /** A list made while Sahra runs (a ready site's My list). Same spec as SPECS; returns the list. */
+  function register(spec) {
+    if (!SPECS[spec.kind]) {
+      SPECS[spec.kind] = spec;
+      if (started && typeof Account !== 'undefined' && Account.user?.id) sync(spec.kind).pull().then((changed) => { if (changed) notify(spec.kind); });
+    }
+    return list(spec.kind);
+  }
   const notify = (kind) => { for (const fn of listeners[kind] || []) { try { fn(); } catch {} } };
   /** fn runs when the list changed because of another device. */
   function on(kind, fn) { (listeners[kind] ||= []).push(fn); }
@@ -158,7 +167,7 @@ const UserDocs = (() => {
     if (Account.user?.id) pullAll();
   }
 
-  const api = { createList, providerKey, SPECS, list, sync, on, start };
+  const api = { createList, providerKey, SPECS, list, sync, on, start, register };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();
