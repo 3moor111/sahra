@@ -248,6 +248,8 @@ async function main() {
   const many = JSON.stringify(Array.from({ length: 30 }, (_, i) => song('labA' + String(i).padStart(4, '0'), 'Song ' + (i + 1))));
   await js(`Music.play(${many}, 0, { keep: true })`);
   await sleep(3000);
+  // The "What's new" window of a new version covers the screen on first start: closed first, as a person would.
+  await js(`(() => { document.querySelectorAll('.wn-back, .modal-back').forEach((x) => { x.querySelector('button')?.click(); x.remove(); }); return 1; })()`);
   await js(`(() => { App.go('player'); const a = Player.adapter; a.setPanelOpen(true); a.showTab('next'); return 1; })()`);
   await sleep(2000);
   const touch = (type, x, y) => cdp('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });

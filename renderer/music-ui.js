@@ -153,7 +153,7 @@ function makeSortable(list, onMove) {
     item.classList.add('dragging');
     list.classList.add('sorting');
     try { handle.setPointerCapture(e.pointerId); } catch {}
-    navigator.vibrate?.(8);
+    try { navigator.vibrate?.(8); } catch {}
 
     /** Draws the row under the finger and the others out of its way; works out where it would land. */
     const place = () => {
