@@ -1616,6 +1616,7 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 .row-nav .seg .tab { width: auto; height: 28px; padding: 0 12px; background: none; }
 .row-nav .seg .tab.active { background: var(--bg-4); color: var(--text); }
 .row-nav .seg { margin-inline-end: 8px; }
+.trend-switches { display: flex; gap: 10px; flex-wrap: wrap; }
 .trend-head { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .where { margin-top: 28px; }
 .where-none { padding: 0 48px 8px; }

@@ -651,13 +651,21 @@ const Stardima = {
     const strip = el('div', { class: 'strip' }, rows.map(card));
     return el('section', { class: 'row sd-cont-row' }, el('div', { class: 'row-head' }, el('h3', {}, t('browse.continue'))), strip);
   },
+  /** A Continue watching card opens the title's page (its Continue button is there), like an IPTV title does. */
+  openFromHistory(h) {
+    const r = StardimaCore.route(h.source?.url || '');
+    if (!r) return App.resume(h);
+    const url = `${StardimaCore.BASE}/${r.kind === 'episode' || r.kind === 'show' ? 'tvshow' : 'movie'}/${r.id}`;
+    this.bind();
+    this.openTitle({ url, title: String(h.title || '').split(' · ')[0], poster: h.source.image || h.source.page?.image || '' });
+  },
   continueCard(h, i) {
     {
       const s = h.source, pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
       const done = HistoryCore.watchedTo(h.position, h.duration);
       const img = s.image || s.page?.image || '';
       const sub = s.number ? t('ep.episode', { n: s.number }) : fmtTime(h.position);
-      return el('button', { class: 'poster-card sd-card sd-cont', type: 'button', title: h.title, style: `--i:${i}`, onclick: () => App.resume(h) },
+      return el('button', { class: 'poster-card sd-card sd-cont', type: 'button', title: h.title, style: `--i:${i}`, onclick: () => this.openFromHistory(h) },
         el('div', { class: 'poster-img' },
           img ? el('img', { class: 'sd-pic', src: img, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onerror: (e) => e.target.remove() }) : el('span', { class: 'sd-noimg' }, h.title),
           el('span', { class: 'poster-play' }, el('span', {}, icon('i-play'))),

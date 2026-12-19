@@ -1210,7 +1210,7 @@ const App = {
       this.startPlayback('media', s, { url, live: s.live }, !s.live && h.position > 5 ? h.position : 0);
     } else if (s.kind === 'music') Music.play([{ ...s }], 0);
     else if (s.yt) YouTube.play({ videoId: s.yt, title: s.title, thumb: s.image });
-    else if (s.platform === 'stardima' && typeof Stardima !== 'undefined') Stardima.openUrl(s.url, h.position > 5 && !(h.duration && h.position > h.duration - 120) ? { resumeAt: h.position } : undefined);
+    else if (s.platform === 'stardima' && typeof Stardima !== 'undefined') Stardima.openFromHistory(h);
     else if (s.url) this.openLink(s.url, s.platform ? s.title : undefined, s.platform && h.position > 5 ? { resumeAt: h.position, resumeDur: h.duration } : undefined);
   },
 
@@ -1424,20 +1424,21 @@ const App = {
       el('button', { class: 'tab', type: 'button', 'data-lang': 'en', onclick: () => { Ratings.setTrendingLang('en'); this.renderTrending(); } }, 'English'));
     const lang = Ratings.trendingLang();
     for (const b of seg.querySelectorAll('.tab')) b.classList.toggle('active', b.dataset.lang === lang);
-    body.append(el('div', { class: 'browse-head trend-head' }, el('h2', {}, t('tv.trending')), seg));
+    const kind = this.trendKind === 'series' ? 'series' : 'movies';
+    const kseg = el('div', { class: 'seg trend-seg' },
+      ...['movies', 'series'].map((k) => el('button', { class: 'tab' + (k === kind ? ' active' : ''), type: 'button', onclick: () => { this.trendKind = k; this.renderTrending(); } }, t(k === 'series' ? 'trending.series' : 'trending.movies'))));
+    body.append(el('div', { class: 'browse-head trend-head' }, el('h2', {}, t('tv.trending')), el('div', { class: 'trend-switches' }, kseg, seg)));
     if (!Ratings.tmdbReady()) { body.append(el('div', { class: 'empty' }, t('trending.off'))); return; }
     const rows = el('div', { class: 'rows', style: 'margin-top:0' });
     body.append(rows);
-    for (const kind of ['movies', 'series']) {
-      const sec = el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, t(kind === 'series' ? 'trending.series' : 'trending.movies'))), this.skeletonRow(kind));
-      rows.append(sec);
-      Ratings.fetchTrending(kind, lang).catch(() => null).then((items) => {
-        if (!sec.isConnected) return;
-        if (!items || !items.length) { sec.querySelector('.skel-row').replaceWith(el('div', { class: 'empty' }, t('trending.none'))); return; }
-        sec.querySelector('.skel-row').replaceWith(el('div', { class: 'grid' }, items.map((tm, i) => this.trendingTile(tm, i))));
-        Ratings.scan(sec);
-      });
-    }
+    const sec = el('section', { class: 'row' }, this.skeletonRow(kind));
+    rows.append(sec);
+    Ratings.fetchTrending(kind, lang).catch(() => null).then((items) => {
+      if (!sec.isConnected) return;
+      if (!items || !items.length) { sec.querySelector('.skel-row').replaceWith(el('div', { class: 'empty' }, t('trending.none'))); return; }
+      sec.querySelector('.skel-row').replaceWith(el('div', { class: 'grid' }, items.map((tm, i) => this.trendingTile(tm, i))));
+      Ratings.scan(sec);
+    });
   },
 
   tvEmpty() {

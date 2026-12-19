@@ -858,8 +858,13 @@ const Music = {
     const chips = el('div', { class: 'cw-filters music-chips', role: 'group' });
     const view = el('div', { class: 'music-lib-view' });
     const sortKey = () => localStorage.getItem('sahra.musicSort') || 'recent';
-    const sortSel = (onChange, opts = ['recent', 'az']) => el('select', { class: 'input select-quiet ml-sort', 'aria-label': 'Sort', onchange: (e) => { localStorage.setItem('sahra.musicSort', e.target.value); onChange(); } },
-      opts.map((k) => el('option', { value: k, selected: k === sortKey() || undefined }, t(k === 'az' ? 'ml.sortAZ' : k === 'artist' ? 'ml.sortArtist' : 'ml.sortRecent'))));
+    const sortLabel = { az: 'ml.sortAZ', za: 'ml.sortZA', artist: 'ml.sortArtist', oldest: 'ml.sortOldest', count: 'ml.sortCount' };
+    const sortSel = (onChange, opts = ['recent', 'az'], store = 'sahra.musicSort') => {
+      const cur = () => localStorage.getItem(store) || 'recent';
+      return el('select', { class: 'input select-quiet ml-sort', 'aria-label': 'Sort', onchange: (e) => { localStorage.setItem(store, e.target.value); onChange(); } },
+        opts.map((k) => el('option', { value: k, selected: k === cur() || undefined }, t(sortLabel[k] || 'ml.sortRecent'))));
+    };
+    const plSort = () => localStorage.getItem('sahra.playlistSort') || 'recent';
     const byName = (a, b) => (a.title || a.name || '').localeCompare(b.title || b.name || '');
     const show = (k) => {
       part = k;
@@ -870,8 +875,11 @@ const Music = {
       if (k === 'playlists') {
         const draw = () => {
           const mine = lib.playlists.map((p) => ({ sahra: p, title: p.name, subtitle: t('music.songsN', { n: p.songs.length }), art: p.songs[0]?.art || '', createdAt: p.createdAt }));
-          const all = sortKey() === 'az' ? [...mine].sort(byName) : mine;
-          const theirs = sortKey() === 'az' ? [...lists].sort(byName) : lists;
+          const sk = plSort();
+          const sortPl = (arr) => (sk === 'az' ? [...arr].sort(byName) : sk === 'za' ? [...arr].sort((a, b) => byName(b, a))
+            : sk === 'oldest' ? [...arr].reverse() : sk === 'count' ? [...arr].sort((a, b) => (b.sahra ? b.sahra.songs.length : 0) - (a.sahra ? a.sahra.songs.length : 0)) : arr);
+          const all = sortPl(mine);
+          const theirs = sk === 'az' || sk === 'za' || sk === 'oldest' ? sortPl(lists) : lists;
           const tiles = [{ likedPseudo: true, title: t('music.likedSongs'), subtitle: t('music.songsN', { n: likedAll.length }) }, ...all, ...theirs];
           grid.replaceChildren(...tiles.map((it, i) => (it.likedPseudo
             ? el('button', { class: 'music-card', type: 'button', style: `--i:${i}`, onclick: () => show('songs') },
@@ -886,7 +894,7 @@ const Music = {
         view.append(el('div', { class: 'music-lib-head' },
           el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: async () => { const p = await MusicUI.newPlaylist(); if (p) this.openSahraPlaylist(p.id); } }, icon('i-plus'), t('ml.newPl')),
           typeof PlaylistImport !== 'undefined' ? el('button', { class: 'btn btn-glass btn-sm pli-open', type: 'button', onclick: () => PlaylistImport.open() }, icon('i-import'), t('pli.button')) : null,
-          sortSel(draw)), grid);
+          sortSel(draw, ['recent', 'oldest', 'az', 'za', 'count'], 'sahra.playlistSort')), grid);
         draw();
       } else if (k === 'songs') {
         if (!likedAll.length) { view.append(el('p', { class: 'music-note' }, t('ml.noLiked'))); return; }
@@ -975,17 +983,24 @@ const Music = {
       if (!songs.length) { body.append(el('div', { class: 'empty' }, t('ml.empty'))); return; }
       const filter = el('input', { class: 'input ml-filter', type: 'search', placeholder: t('ml.filter'), 'aria-label': t('ml.filter'), value: keep });
       const list = el('ol', { class: 'song-list' });
+      let order = 'custom'; // a view only: the saved order of the playlist never changes here
+      const cmp = { az: (a, b) => (a[0].title || '').localeCompare(b[0].title || ''), za: (a, b) => (b[0].title || '').localeCompare(a[0].title || ''),
+        artist: (a, b) => (a[0].artist || '').localeCompare(b[0].artist || '') };
       const drawList = () => {
         const q = filter.value.trim().toLowerCase();
-        const rows = songs.map((x, i) => [x, i]).filter(([x]) => !q || (x.title + ' ' + x.artist).toLowerCase().includes(q));
-        list.replaceChildren(...rows.map(([x, i], n) => this.songRow(x, n, () => this.play(songs, i, { keep: true, from: p.name }), Player.source?.videoId === x.videoId, null, { playlistId: id, index: i, drag: !q })));
+        let rows = songs.map((x, i) => [x, i]).filter(([x]) => !q || (x.title + ' ' + x.artist).toLowerCase().includes(q));
+        if (cmp[order]) rows.sort(cmp[order]);
+        const shown = rows.map(([x]) => x);
+        list.replaceChildren(...rows.map(([x, i], n) => this.songRow(x, n, () => this.play(shown, n, { keep: true, from: p.name }), Player.source?.videoId === x.videoId, null, { playlistId: id, index: i, drag: !q && order === 'custom' })));
       };
       filter.addEventListener('input', drawList);
+      const sortPick = el('select', { class: 'input select-quiet ml-sort', 'aria-label': 'Sort', onchange: (e) => { order = e.target.value; drawList(); } },
+        [['custom', 'ml.sortCustom'], ['az', 'ml.sortAZ'], ['za', 'ml.sortZA'], ['artist', 'ml.sortArtist']].map(([k, l]) => el('option', { value: k }, t(l))));
       makeSortable(list, (from, to) => {
         if (MusicUI.lib.moveInPlaylist(id, from, to)) MusicUI.yt().moved(id, MusicUI.lib.playlist(id)?.songs[Math.max(0, Math.min(songs.length - 1, to))]?.videoId);
         MusicUI.sync().schedule(); draw();
       });
-      body.append(el('div', { class: 'ml-tools' }, filter), list);
+      body.append(el('div', { class: 'ml-tools' }, filter, sortPick), list);
       drawList();
     };
     this.detailRefresh = draw;

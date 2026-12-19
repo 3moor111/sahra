@@ -27,7 +27,7 @@ Object.assign(I18N.ar, {
   'ml.saveQueue': 'احفظ الطابور كقائمة', 'ml.clearQueue': 'امسح الطابور', 'ml.queueCleared': 'اتمسح الطابور', 'ml.nowPlaying': 'شغالة دلوقتي', 'ml.upNext': 'اللي جاي', 'ml.panelOpen': 'افتح الكلمات والطابور', 'ml.panelClose': 'اقفل الكلمات والطابور',
   'ml.saveAlbum': 'احفظ الألبوم', 'ml.savedAlbum': 'محفوظ', 'ml.follow': 'تابع', 'ml.following': 'بتتابعه',
   'ml.albums': 'الألبومات', 'ml.stats': 'إحصائياتك', 'ml.noAlbums': 'لسه مفيش ألبومات محفوظة. افتح أي ألبوم ودوس «احفظ الألبوم».', 'ml.noArtists': 'لسه مش بتتابع فنانين. افتح صفحة أي فنان ودوس «تابع».',
-  'ml.noLiked': 'لسه مفيش أغاني عجبتك. دوس ♡ في المشغل أو من قائمة ⋯', 'ml.noPls': 'لسه مفيش قوائم.', 'ml.filter': 'دوّر هنا', 'ml.sortRecent': 'الأحدث', 'ml.sortAZ': 'أ - ي', 'ml.sortArtist': 'الفنان',
+  'ml.noLiked': 'لسه مفيش أغاني عجبتك. دوس ♡ في المشغل أو من قائمة ⋯', 'ml.noPls': 'لسه مفيش قوائم.', 'ml.filter': 'دوّر هنا', 'ml.sortRecent': 'الأحدث', 'ml.sortAZ': 'أ - ي', 'ml.sortArtist': 'الفنان', 'ml.sortZA': 'ي - أ', 'ml.sortCustom': 'ترتيبي', 'ml.sortLatest': 'آخر المضاف', 'ml.sortOldest': 'الأقدم', 'ml.sortCount': 'الأكثر أغاني',
   'ml.minutes': '{n} دقيقة', 'ml.statsMonth': 'الشهر ده', 'ml.statsYear': 'السنة دي', 'ml.statsAll': 'كله', 'ml.statsTime': 'وقت الاستماع', 'ml.statsPlays': 'مرات التشغيل', 'ml.topSongs': 'أكتر أغاني سمعتها', 'ml.topArtists': 'أكتر فنانين سمعتهم', 'ml.statsNone': 'لسه مفيش إحصائيات. اسمع شوية وارجع هنا.', 'ml.statsNote': 'الإحصائيات محفوظة على الجهاز ده بس.', 'ml.statsNoteAll': 'الإحصائيات من كل أجهزتك على حسابك.',
   'ml.swipeHint': 'اسحب لتحت عشان تصغّرها', 'ml.open': 'افتح المشغل', 'ml.stop': 'إيقاف',
 });
@@ -56,7 +56,7 @@ Object.assign(I18N.en, {
   'ml.saveQueue': 'Save queue as playlist', 'ml.clearQueue': 'Clear queue', 'ml.queueCleared': 'Queue cleared', 'ml.nowPlaying': 'Now playing', 'ml.upNext': 'Up next', 'ml.panelOpen': 'Show lyrics and queue', 'ml.panelClose': 'Hide lyrics and queue',
   'ml.saveAlbum': 'Save album', 'ml.savedAlbum': 'Saved', 'ml.follow': 'Follow', 'ml.following': 'Following',
   'ml.albums': 'Albums', 'ml.stats': 'Your stats', 'ml.noAlbums': 'No saved albums yet. Open any album and press “Save album”.', 'ml.noArtists': 'You don’t follow any artists yet. Open an artist and press “Follow”.',
-  'ml.noLiked': 'No liked songs yet. Press ♡ in the player or from the ⋯ menu.', 'ml.noPls': 'No playlists yet.', 'ml.filter': 'Find in here', 'ml.sortRecent': 'Recent', 'ml.sortAZ': 'A to Z', 'ml.sortArtist': 'Artist',
+  'ml.noLiked': 'No liked songs yet. Press ♡ in the player or from the ⋯ menu.', 'ml.noPls': 'No playlists yet.', 'ml.filter': 'Find in here', 'ml.sortRecent': 'Recent', 'ml.sortAZ': 'A to Z', 'ml.sortArtist': 'Artist', 'ml.sortZA': 'Z to A', 'ml.sortCustom': 'My order', 'ml.sortLatest': 'Latest added', 'ml.sortOldest': 'Oldest', 'ml.sortCount': 'Most songs',
   'ml.minutes': '{n} min', 'ml.statsMonth': 'This month', 'ml.statsYear': 'This year', 'ml.statsAll': 'All', 'ml.statsTime': 'Listening time', 'ml.statsPlays': 'Plays', 'ml.topSongs': 'Your top songs', 'ml.topArtists': 'Your top artists', 'ml.statsNone': 'No stats yet. Listen for a while and come back.', 'ml.statsNote': 'Stats are kept on this device only.', 'ml.statsNoteAll': 'Stats from all your devices on your account.',
   'ml.swipeHint': 'Swipe down to minimise', 'ml.open': 'Open the player', 'ml.stop': 'Stop',
 });
