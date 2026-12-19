@@ -15,8 +15,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sh = (c, quiet) => { try { return execSync(c, { encoding: 'utf8', stdio: ['ignore', 'pipe', quiet ? 'ignore' : 'pipe'], timeout: 60000 }).trim(); } catch (e) { return String(e.stdout || '') + String(e.stderr || ''); } };
 const report = [];
 const results = {};
-const say = (s) => { console.log(s); report.push(s); };
 const save = (name, text) => fs.writeFileSync(path.join(OUT, name), text);
+const say = (s) => { console.log(s); report.push(s); save('report.md', report.join('\n') + '\n'); };
 
 // ---------- Chrome DevTools Protocol, to run code in Sahra's page ----------
 let ws, seq = 0;
@@ -44,7 +44,7 @@ async function connect() {
 function cdp(method, params = {}) {
   const id = ++seq;
   ws.send(JSON.stringify({ id, method, params }));
-  return new Promise((r) => { waiting.set(id, r); setTimeout(() => { if (waiting.has(id)) { waiting.delete(id); r({ error: 'timeout' }); } }, 20000); });
+  return new Promise((r) => { waiting.set(id, r); setTimeout(() => { if (waiting.has(id)) { waiting.delete(id); r({ error: 'timeout' }); } }, 8000); });
 }
 async function js(expr) {
   const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
@@ -81,6 +81,19 @@ function focus(tag) {
   return { stack, holds: ours.length > 0, top: stack.length ? stack[stack.length - 1].includes(PKG) : false, cmds, players };
 }
 const events = () => js('JSON.stringify((window.__lab && __lab.events) || [])').then((s) => { try { return JSON.parse(s); } catch { return []; } });
+
+/** Crashes and fatal errors in Android's log (the app, its web view, the player), for the report. */
+function crashes() {
+  try {
+    const t = fs.readFileSync(path.join(OUT, 'logcat.txt'), 'utf8').split('\n');
+    const out = [];
+    t.forEach((l, i) => { if (/FATAL EXCEPTION|AndroidRuntime: |Renderer process (crashed|was killed)|ANR in|Process .* has died|Fatal signal/.test(l)) out.push(t.slice(i, i + 6).join(' / ').slice(0, 600)); });
+    const player = t.filter((l) => / I\/Sahra|ExoPlayerImplInternal|Uncaught|AudioTrack.*(error|dead)/.test(l)).slice(-30).map((l) => l.slice(0, 260));
+    return { crash: out.slice(0, 6), player };
+  } catch { return { crash: [], player: [] }; }
+}
+// The whole lab must finish: after 14 minutes it writes what it has and stops.
+setTimeout(() => { say('\nLAB STOPPED after 14 minutes (something hung).'); const c = crashes(); say('Crashes: ' + (c.crash.join(' || ') || 'none')); say('Player log: ' + c.player.join(' || ')); process.exit(0); }, 14 * 60000).unref();
 
 async function main() {
   // The test songs, served to the emulator (10.0.2.2 is this machine as the emulator sees it).
@@ -292,7 +305,11 @@ async function main() {
   results.drag = { upPos, downPos, n: afterDown.length };
   sh(`adb exec-out screencap -p > ${path.join(OUT, 'drag.png')}`);
 
+  const c = crashes();
+  say('\nCrashes in Android\'s log: ' + (c.crash.join(' || ') || 'none'));
+  say('Player and page log: ' + c.player.join(' || ').slice(0, 3000));
   const diag = await js('window.sahra.diagText ? window.sahra.diagText() : ""');
+  say('Sahra problem log (last lines): ' + String(diag || '').trim().split('\n').slice(-25).join(' | ').slice(0, 2500));
   save('sahra-diag.txt', String(diag || ''));
   sh(`adb exec-out screencap -p > ${path.join(OUT, 'screen.png')}`);
   save('report.md', report.join('\n') + '\n');
