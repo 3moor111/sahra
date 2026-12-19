@@ -155,10 +155,19 @@ async function main() {
   say(`Back to 20 s: now ${s[s.length - 1].time} s, playing: ${advancing(s)}`);
   results.seekBack = { samples: s };
 
+  // 2b. A far skip right after the song starts (nothing of the far part is loaded yet).
+  await js(`Music.play(${JSON.stringify([song('labC0001', 'Song C'), song('labB0001', 'Song B')])}, 0, { keep: true })`);
+  await sleep(2500);
+  await js(`Player.adapter.seekTo(160)`);
+  await sleep(5000);
+  s = await watch(5);
+  results.seekEarly = { samples: s };
+  say(`Skip to 160 s 2.5 s after the start: now ${s[s.length - 1].time} s, playing: ${advancing(s) && s[s.length - 1].time > 160}`);
+
   // 3. A far skip on an address that ran out (the server answers 403 past 1 MB, like YouTube can).
   say('\n## 3. Far skip on an address that ran out');
   await js(`Music.play(${JSON.stringify([song('labX0001', 'Song X (address runs out)'), song('labB0001', 'Song B')])}, 0, { keep: true })`);
-  await sleep(6000);
+  await sleep(2500);
   await js('Player.adapter.seekTo(150)');
   await sleep(12000);
   s = await watch(5);
@@ -250,11 +259,17 @@ async function main() {
     await sleep(400);
     const g2 = await js(`(() => { const h = Player.adapter.panel.querySelectorAll('.np-queue li .drag-handle')[${rowIdx}]; const r = h.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     const target = toEdge === 'top' ? g.top + 12 : g.bottom - 12;
+    await js(`(() => { window.__drag = []; const at = document.elementFromPoint(${g2.x}, ${g2.y}); __drag.push('hit ' + (at ? at.tagName + '.' + at.className : 'none'));
+      for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture', 'touchstart', 'touchend', 'touchcancel'])
+        if (!window['__dl_' + t]) { window['__dl_' + t] = 1; document.addEventListener(t, (e) => { if (__drag.length < 60) __drag.push(t + ' ' + Math.round(e.clientY ?? e.touches?.[0]?.clientY ?? -1) + ' ' + (e.target.className?.baseVal ?? e.target.className ?? '')); }, true); }
+      return 1; })()`);
     await touch('touchStart', g2.x, g2.y);
     for (let i = 1; i <= 12; i++) { await touch('touchMove', g2.x, g2.y + (target - g2.y) * i / 12); await sleep(30); }
     await sleep(3500); // the finger waits at the edge
     await touch('touchEnd', g2.x, target);
     await sleep(800);
+    const log = await js('JSON.stringify(window.__drag || [])');
+    say('  drag events: ' + String(log).slice(0, 900));
     return { from: rowIdx, li: g.li };
   }
   const order = () => js('Music.queue.map((x) => x.title)');

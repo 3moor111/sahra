@@ -42,8 +42,8 @@ http.createServer((req, res) => {
   if (status === 206) h['Content-Range'] = `bytes ${start}-${end}/${size}`;
   res.writeHead(status, h);
   log({ id, n, range: rp ? 'param ' + rp[0] : range, status, bytes: end - start + 1, ua: (req.headers['user-agent'] || '').slice(0, 80) });
-  // A little slower than a fast line (about 2 MB/s), so a far seek has to ask for its own range.
-  const stream = fs.createReadStream(file, { start, end, highWaterMark: 64 * 1024 });
+  // About 320 KB/s, like a phone line in a car, so a far seek has to ask for its own range.
+  const stream = fs.createReadStream(file, { start, end, highWaterMark: 16 * 1024 });
   stream.on('data', (chunk) => { if (!res.write(chunk)) { stream.pause(); res.once('drain', () => setTimeout(() => stream.resume(), 30)); } else { stream.pause(); setTimeout(() => stream.resume(), 30); } });
   stream.on('end', () => res.end());
   req.on('close', () => stream.destroy());
