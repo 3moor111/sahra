@@ -49,6 +49,7 @@ const Stardima = {
       if (this.page?.view === 'songs') return this.songsFilter(box.value);
       if (!box.value.trim() && this.page?.view === 'search') this.back();
     });
+    document.addEventListener('readysite-history', () => { if (App.screen === 'stardima' && this.page?.view === 'continue') this.render(); });
     $('#sdBack').addEventListener('click', () => { if (!this.back()) App.back(); });
   },
   /** Suggestions under the search box while typing, from the site's own search. */
@@ -122,6 +123,7 @@ const Stardima = {
     if (which === 'home') this.show({ view: 'home' }, { root: true });
     else if (which === 'downloads') this.show({ view: 'downloads' }, { root: true });
     else if (which === 'songs') this.show({ view: 'songs' }, { root: true });
+    else if (which === 'mylist' || which === 'continue') this.show({ view: which }, { root: true });
     else this.show({ view: 'list', which, n: 1 }, { root: true });
   },
   searchFor(q) {
@@ -134,7 +136,7 @@ const Stardima = {
     this.show({ view: 'search', q, n: 1 }, { root: this.page?.view === 'search' && !this.pages.length });
   },
   markTab() {
-    const v = this.page?.view, which = v === 'home' || v === 'downloads' || v === 'songs' ? v : v === 'list' ? this.page.which : '';
+    const v = this.page?.view, which = v === 'home' || v === 'downloads' || v === 'songs' || v === 'mylist' || v === 'continue' ? v : v === 'list' ? this.page.which : '';
     $$('#sdTabs button').forEach((b) => b.classList.toggle('active', b.dataset.sd === which));
     const box = $('#sdSearch');
     if (box) box.placeholder = t(v === 'songs' ? 'sd.songsSearch' : 'sd.search');
@@ -154,6 +156,8 @@ const Stardima = {
           : p.view === 'search' ? await this.searchView(p)
             : p.view === 'downloads' ? await this.downloadsView()
             : p.view === 'songs' ? await this.songsView(p)
+            : p.view === 'mylist' ? this.myListView()
+            : p.view === 'continue' ? this.continueView()
             : await this.titleView(p);
       if (this.token !== token) return;
       body.replaceChildren(...[].concat(nodes).filter(Boolean));
@@ -496,12 +500,14 @@ const Stardima = {
         d.story ? el('p', { class: 'hero-plot sd-plot' }, d.story) : null,
         actions));
     const out = [head];
+    const listBtn = () => this.listButton({ kind: d.kind === 'movie' ? 'movie' : 'show', id: d.id, url: p.url, title, poster, backdrop, year: d.year, facts: item.facts, members: item.members });
     if (d.kind === 'movie') {
       const saved = this.savedFor(p.url, d.id, 'movie');
       if (saved) {
         actions.append(el('button', { class: 'btn btn-white', type: 'button', onclick: () => this.playMovie(info, saved.position) }, icon('i-play'), t('sd.resume', { t: fmtTime(saved.position) })),
           el('button', { class: 'btn btn-glass', type: 'button', onclick: () => this.playMovie(info, 0) }, t('sd.fromStart')));
       } else actions.append(el('button', { class: 'btn btn-white', type: 'button', onclick: () => this.playMovie(info, 0) }, icon('i-play'), t('sd.watch')));
+      actions.append(listBtn());
       if (this.canSave() && !info.members) actions.append(el('button', { class: 'btn btn-glass sd-save', type: 'button', onclick: () => this.saveMovie(info) }, icon('i-download'), t('sd.save')));
       if (p.autoplay) { p.autoplay = false; setTimeout(() => this.playMovie(info, saved ? saved.position : 0), 0); }
       this.checkOut(info, actions);
@@ -545,6 +551,7 @@ const Stardima = {
         if (i >= 0) this.playEpisode(shows, seasons[0].id, s.episodes, i, 0); else toast(t('sd.membersT'));
       } }, icon('i-play'), t('sd.firstEp')));
     }
+    actions.append(listBtn());
     pick(startSeason);
     if (p.autoplay) { p.autoplay = false; setTimeout(() => actions.querySelector('.btn-white')?.click(), 0); }
     return out;
@@ -586,8 +593,7 @@ const Stardima = {
 
   /** Continue watching's Stardima rows, newest first (one per title). */
   continueRows() {
-    const list = (typeof Account !== 'undefined' && Account.history) || [];
-    return list.filter((h) => h.source?.platform === 'stardima' && StardimaCore.route(h.source.url || '') && h.position > 5).slice(0, 20);
+    return ReadySite.continueRows('stardima', (h) => !!StardimaCore.route(h.source.url || ''), 20);
   },
   /** How far each episode of a series was watched: Map episode id -> { pos, dur, pct, watched }. */
   epMarks(showId) {
@@ -600,11 +606,52 @@ const Stardima = {
     if (cur && !out.has(String(cur))) add(cur, h.position, h.duration || 0);
     return out;
   },
+  // ---------- My list and Continue watching (the tabs every ready site has: see ready-site.js) ----------
+  myListView() {
+    const items = ReadySite.mylist('stardima');
+    const head = el('div', { class: 'browse-head' }, el('h2', {}, t('rs.myList')));
+    if (!items.length) return [head, el('div', { class: 'empty' }, el('b', {}, t('rs.myListEmptyT')), el('span', {}, t('rs.myListEmptyS')))];
+    const g = el('div', { class: 'grid sd-grid' }, items.map((it, i) => {
+      const card = this.card(it, i);
+      card.append(el('span', { class: 'sd-card-x', role: 'button', tabindex: '0', title: t('rs.remove'), 'aria-label': t('rs.remove') + ': ' + it.title,
+        onclick: (e) => { e.stopPropagation(); ReadySite.toggle('stardima', it); this.render(); toast(t('rs.removedList'), 5000, { label: t('cw.undo'), onclick: () => { ReadySite.toggle('stardima', it); if (this.page?.view === 'mylist') this.render(); } }); },
+        onkeydown: (e) => { if (e.key === 'Enter') e.currentTarget.click(); } }, icon('i-x')));
+      return card;
+    }));
+    return [head, g];
+  },
+  continueView() {
+    const rows = this.continueRows();
+    const head = el('div', { class: 'browse-head' }, el('h2', {}, t('rs.continue')));
+    if (!rows.length) return [head, el('div', { class: 'empty' }, el('b', {}, t('rs.contEmptyT')), el('span', {}, t('rs.contEmptyS')))];
+    const g = el('div', { class: 'grid sd-grid' }, rows.map((h, i) => {
+      const card = this.continueCard(h, i);
+      card.append(el('span', { class: 'sd-card-x', role: 'button', tabindex: '0', title: t('cw.remove'), 'aria-label': t('cw.remove') + ': ' + h.title,
+        onclick: async (e) => { e.stopPropagation(); await ReadySite.removeContinue(h); this.render(); },
+        onkeydown: (e) => { if (e.key === 'Enter') e.currentTarget.click(); } }, icon('i-x')));
+      return card;
+    }));
+    return [head, g];
+  },
+  /** The title page's "My list" button: adds or takes the title off, and says which it is now. */
+  listButton(info) {
+    const on = () => ReadySite.has('stardima', info);
+    const b = el('button', { class: 'btn btn-glass sd-listbtn', type: 'button' });
+    const paint = () => { b.classList.toggle('on', on()); b.setAttribute('aria-pressed', String(on())); b.replaceChildren(icon(on() ? 'i-check' : 'i-plus'), t(on() ? 'rs.inList' : 'rs.addList')); };
+    b.addEventListener('click', () => { const now = ReadySite.toggle('stardima', info); paint(); toast(t(now ? 'rs.added' : 'rs.removedList'), 3000); });
+    paint();
+    return b;
+  },
   /** The "Continue watching" row on Stardima's home: what was started here, with how far each one got. */
   continueRow() {
     const rows = this.continueRows();
     if (!rows.length) return null;
-    const card = (h, i) => {
+    const card = (h, i) => this.continueCard(h, i);
+    const strip = el('div', { class: 'strip' }, rows.map(card));
+    return el('section', { class: 'row sd-cont-row' }, el('div', { class: 'row-head' }, el('h3', {}, t('browse.continue'))), strip);
+  },
+  continueCard(h, i) {
+    {
       const s = h.source, pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
       const done = HistoryCore.watchedTo(h.position, h.duration);
       const img = s.image || s.page?.image || '';
@@ -616,9 +663,7 @@ const Stardima = {
           pct && !done ? el('i', { class: 'sd-prog sd-prog-card' }, el('i', { style: `width:${pct}%` })) : null),
         el('span', { class: 'poster-name' }, String(h.title).split(' · ')[0]),
         el('small', { class: 'sd-fact' }, done ? t('ep.watched') : sub));
-    };
-    const strip = el('div', { class: 'strip' }, rows.map(card));
-    return el('section', { class: 'row sd-cont-row' }, el('div', { class: 'row-head' }, el('h3', {}, t('browse.continue'))), strip);
+    }
   },
   /** What Continue watching saved for this title (the newest), or null. */
   savedFor(url, id, kind) {
@@ -933,6 +978,10 @@ const Stardima = {
 };
 
 Object.assign(I18N.ar, {
+  'rs.myList': 'قايمتي', 'rs.continue': 'كمّل المشاهدة', 'rs.addList': 'أضف لقايمتي', 'rs.inList': 'في قايمتي', 'rs.added': 'اتضاف لقايمتي',
+  'rs.removedList': 'اتشال من قايمتي', 'rs.remove': 'شيل من القايمة',
+  'rs.myListEmptyT': 'قايمتك فاضية', 'rs.myListEmptyS': 'دوس "أضف لقايمتي" في صفحة أي فيلم أو مسلسل عشان ترجعله بسرعة.',
+  'rs.contEmptyT': 'مفيش حاجة لسه تكمّلها', 'rs.contEmptyS': 'أي فيلم أو حلقة تبدأ تتفرج عليها هنا هتلاقيها مكانها بالظبط.',
   'sd.tab.songs': 'أغاني الكرتون', 'sd.songsTitle': 'أغاني الكرتون من ستارديما', 'sd.songsBy': 'ستارديما',
   'sd.songsAbout': 'شارات الكرتون من موقع نوستالجيا ستارديما، وكلماتها ماشية مع الأغنية زي الكاريوكي في تبويب الكلمات.',
   'sd.playAll': 'شغّل الكل', 'sd.shuffleAll': 'عشوائي', 'sd.songsLists': 'قوائم الأغاني', 'sd.songsSearch': 'دوّر في الأغاني',
@@ -965,6 +1014,10 @@ Object.assign(I18N.ar, {
   'sd.notHereT': 'ستارديما مش جاهزة على الجهاز ده لسه', 'sd.notHereS': 'حدّث سهرة لآخر نسخة.',
 });
 Object.assign(I18N.en, {
+  'rs.myList': 'My list', 'rs.continue': 'Continue watching', 'rs.addList': 'Add to my list', 'rs.inList': 'In my list', 'rs.added': 'Added to my list',
+  'rs.removedList': 'Removed from my list', 'rs.remove': 'Remove from the list',
+  'rs.myListEmptyT': 'Your list is empty', 'rs.myListEmptyS': 'Press “Add to my list” on any film or series to come back to it fast.',
+  'rs.contEmptyT': 'Nothing to continue yet', 'rs.contEmptyS': 'Start any film or episode here and it will wait for you at the same minute.',
   'sd.tab.songs': 'Cartoon songs', 'sd.songsTitle': 'Stardima cartoon songs', 'sd.songsBy': 'Stardima',
   'sd.songsAbout': 'Cartoon theme songs from Stardima\'s nostalgia site, with karaoke words that follow the song in the Lyrics tab.',
   'sd.playAll': 'Play all', 'sd.shuffleAll': 'Shuffle', 'sd.songsLists': 'Song lists', 'sd.songsSearch': 'Search the songs',

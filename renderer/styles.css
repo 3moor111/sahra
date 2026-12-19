@@ -3042,3 +3042,10 @@ html:not(.android) #pliHost { left: 0; z-index: -1; opacity: 0.001; }
 .sd-ep-check { flex: none; width: 20px; height: 20px; border-radius: 50%; background: #2fbf71; color: #fff; display: grid; place-items: center; }
 .sd-ep-check .ic { width: 12px; height: 12px; stroke-width: 3; }
 .sd-cont .poster-img { position: relative; }
+.sd-card { position: relative; }
+.sd-card-x { position: absolute; top: 8px; inset-inline-end: 8px; z-index: 3; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(0,0,0,.62); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.14); opacity: 0; transform: scale(.8); transition: opacity var(--fast), transform var(--fast) var(--ease); cursor: pointer; }
+.sd-card-x .ic { width: 16px; height: 16px; }
+.sd-card:hover .sd-card-x, .sd-card:focus-within .sd-card-x, .sd-card-x:focus-visible { opacity: 1; transform: none; }
+.sd-card-x:hover { background: var(--red); }
+.sd-listbtn.on { border-color: #5fd3e0; color: #5fd3e0; }
+.sd-listbtn .ic { width: 18px; height: 18px; margin-inline-end: 6px; }

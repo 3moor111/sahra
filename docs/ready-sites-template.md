@@ -68,6 +68,22 @@ Things Omar asked for once Stardima worked; build them in from the start next ti
   one row per title even when the site lists it twice.
 - A title with nothing to play yet says so on its page ("not out yet"), never a play error.
 
+## 4b2. My list and Continue watching (required on every ready site)
+
+Every ready site has two tabs after its lists: **My list** and **Continue watching**. Don't rewrite them: use
+`renderer/ready-site.js` (`ReadySite`), which every site shares.
+- **My list:** `ReadySite.toggle(site, item)` adds or removes a title (saved on this device under
+  `sahra.mylist.<site>`), `ReadySite.mylist(site)` reads it, `ReadySite.has` says if it's there. The title's
+  page gets an "Add to my list" button; the tab shows the titles as cards, each with a × to remove (with Undo).
+- **Continue watching:** `ReadySite.continueRows(site, mine)` gives the site's rows from Sahra's watch history
+  (`site` is the `platform` the player saves; `mine(h)` says a row's address is the site's). The tab shows cards with
+  a progress bar and × (`ReadySite.removeContinue`); the site's home also shows the same as its first row.
+  A series keeps each episode's place in its one row (`source.eps`, see `Account.saveProgress`), so the episode
+  list shows bars and ✓, and an episode left half-way resumes there.
+- Copy `myListView`, `continueView`, `listButton`, `continueRow` and `epMarks` from `renderer/stardima.js`,
+  add the two tab buttons to the site's header (`data-sd="mylist"`, `data-sd="continue"`), and the `rs.*` words
+  (already in Arabic and English) are reused as they are.
+
 ## 4c. A site's side sections (Stardima's cartoon songs)
 
 `music.stardima.com` is a separate React app. Its data is plain JSON: `/api/songs` (every song: YouTube id,
