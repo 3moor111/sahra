@@ -13,30 +13,32 @@ async function get(name, url, opts = {}) {
 }
 const keys = (o, d = 0, p = '') => { if (!o || typeof o !== 'object' || d > 6) return []; const out = []; for (const [k, v] of Object.entries(o)) { const path = p + '.' + k; if (Array.isArray(v)) out.push(path + `[${v.length}]`); if (v && typeof v === 'object') out.push(...keys(Array.isArray(v) ? v[0] : v, d + 1, path + (Array.isArray(v) ? '[0]' : ''))); } return out; };
 (async () => {
-  // Anghami: the short link Omar sent and the public playlist page it opens.
-  const short = await get('anghami-short', 'https://open.anghami.com/vqwpBjtjZ8b');
-  const id = (/playlist\/(\d+)/.exec(short.url + short.text) || [])[1];
-  console.log('ANGHAMI redirect id found:', !!id);
-  const page = await get('anghami-page', 'https://play.anghami.com/playlist/' + (id || '229491939'));
-  const t = page.text;
-  console.log('ANGHAMI song links in HTML:', (t.match(/\/song\/\d+/g) || []).length, 'ld+json:', (t.match(/application\/ld\+json/g) || []).length, 'transfer state:', /ng-state|serverApp-state|TRANSFER_STATE/i.test(t));
-  for (const m of t.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)) { try { const j = JSON.parse(m[1]); console.log('LD', j['@type'], 'keys', keys(j).slice(0, 40).join(' ')); } catch (e) { console.log('LD parse', e.message); } }
-  const st = /<script id="(ng-state|serverApp-state)"[^>]*>([\s\S]*?)<\/script>/.exec(t);
-  if (st) { try { const j = JSON.parse(st[2]); console.log('STATE keys', keys(j).slice(0, 80).join(' ')); } catch (e) { console.log('STATE parse', e.message, st[2].length); } }
-  // Spotify: the public embed page and oEmbed of an editorial playlist.
-  const sp = '37i9dQZF1DXcBWIGoYBM5M';
-  const emb = await get('spotify-embed', 'https://open.spotify.com/embed/playlist/' + sp);
+  // Anghami: the page is drawn by its scripts. Which servers do they read, and does the public widget carry the songs?
+  const page = await get('anghami-page', 'https://play.anghami.com/playlist/229491939');
+  const scripts = [...new Set([...page.text.matchAll(/src="([^"]+\.js)"/g)].map((m) => new URL(m[1], 'https://play.anghami.com/').href))];
+  console.log('ANGHAMI scripts', scripts.length, scripts.map((s) => new URL(s).pathname).join(' '));
+  const hosts = new Map();
+  for (const s of scripts) {
+    const js = (await get('ang-js', s)).text;
+    for (const m of js.matchAll(/https?:\/\/[a-z0-9.-]*anghami\.com[a-zA-Z0-9_\/.-]*/g)) hosts.set(m[0], (hosts.get(m[0]) || 0) + 1);
+    for (const m of js.matchAll(/.{0,120}(GETplaylistdata|getplaylistdata|playlistid|PLAYLIST_DATA).{0,160}/gi)) console.log('ANG SNIP', m[0].replace(/\s+/g, ' '));
+  }
+  console.log('ANGHAMI hosts', [...hosts].slice(0, 60).map(([h, n]) => h + 'x' + n).join(' '));
+  for (const w of ['https://widget.anghami.com/playlist/229491939', 'https://widget.anghami.com/playlist/229491939/?theme=dark&layout=wide']) {
+    const r = await get('anghami-widget', w);
+    console.log('WIDGET song ids:', (r.text.match(/song\/?\d+|"id":"?\d+/g) || []).length, 'size', r.text.length, r.text.slice(0, 300).replace(/\s+/g, ' '));
+  }
+  // Spotify: a public playlist of 150 songs, embed and open page.
+  const sp = '37i9dQZF1DX4UtSsGT1Sbe';
+  const emb = await get('spotify-embed-150', 'https://open.spotify.com/embed/playlist/' + sp);
   const nd = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(emb.text);
-  if (nd) { try { const j = JSON.parse(nd[1]); const ks = keys(j); console.log('SPOTIFY EMBED keys', ks.filter((k) => !/accessToken|token/i.test(k)).slice(0, 80).join(' ')); } catch (e) { console.log('SPOTIFY parse', e.message); } }
-  await get('spotify-oembed', 'https://open.spotify.com/oembed?url=https://open.spotify.com/playlist/' + sp);
+  if (nd) { const j = JSON.parse(nd[1]); const e = j.props.pageProps.state.data.entity; console.log('EMBED150 trackList', e.trackList.length, 'item keys', Object.keys(e.trackList[0] || {}).join(','), 'entity keys', Object.keys(e).join(',')); }
   const open = await get('spotify-open', 'https://open.spotify.com/playlist/' + sp);
-  console.log('SPOTIFY open page track links:', (open.text.match(/\/track\/[A-Za-z0-9]{22}/g) || []).length, 'music:song metas:', (open.text.match(/music:song/g) || []).length);
-  // Deezer's public API and Apple Music's public page.
-  const dz = await get('deezer', 'https://api.deezer.com/playlist/908622995');
-  try { const j = JSON.parse(dz.text); console.log('DEEZER', j.nb_tracks, (j.tracks?.data || []).length, keys(j).slice(0, 30).join(' ')); } catch {}
+  const is = /<script id="initialState"[^>]*>([\s\S]*?)<\/script>/.exec(open.text);
+  console.log('OPEN initialState', !!is, is ? is[1].length : 0);
+  if (is) { try { const j = JSON.parse(Buffer.from(is[1], 'base64').toString()); const s = JSON.stringify(j); console.log('OPEN items', (s.match(/"itemV2"/g) || []).length, 'totalCount', (s.match(/"totalCount":\d+/g) || []).slice(0, 5).join(',')); } catch (e) { console.log('OPEN parse', e.message); } }
+  // Apple Music: the shape of its page data.
   const ap = await get('apple', 'https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb');
-  console.log('APPLE serialized-server-data:', /serialized-server-data/.test(ap.text), 'ld+json:', /application\/ld\+json/.test(ap.text));
-  // YouTube Music search on this machine.
-  const y = await get('ytm-search', 'https://music.youtube.com/youtubei/v1/search?prettyPrint=false', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://music.youtube.com', Referer: 'https://music.youtube.com/' }, body: JSON.stringify({ context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20251110.01.00', hl: 'en', gl: 'US' } }, query: 'Amr Diab', params: 'EgWKAQIIAWoQEAMQBBAJEAoQBRAREBAQFQ==' }) });
-  console.log('YTM rows:', (y.text.match(/musicResponsiveListItemRenderer/g) || []).length);
+  const sd = /<script[^>]*id="serialized-server-data"[^>]*>([\s\S]*?)<\/script>/.exec(ap.text);
+  if (sd) { try { const j = JSON.parse(sd[1]); console.log('APPLE keys', keys(j).slice(0, 60).join(' ')); const s = JSON.stringify(j); console.log('APPLE trackLockup', (s.match(/"trackLockup"|"track-lockup"/g) || []).length, 'artistName', (s.match(/"artistName"/g) || []).length); } catch (e) { console.log('APPLE parse', e.message); } }
 })();
