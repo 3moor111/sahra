@@ -3016,6 +3016,9 @@ html:not(.touch) #s-stardima .row-arrow.on:hover { opacity: 1; }
 /* The page a service's songs are read from: off the screen, working, seen by nobody */
 #pliHost { position: fixed; left: -4000px; top: 0; width: 1280px; height: 900px; overflow: hidden; pointer-events: none; }
 #pliHost .pli-web { display: block; width: 1280px; height: 900px; }
+/* On the computer a page off the window loads no more rows as it scrolls (Spotify's long lists), so there it sits
+   inside the window, under everything and see-through. On Android the page is its own view and can stay off the screen. */
+html:not(.android) #pliHost { left: 0; z-index: -1; opacity: 0.001; }
 /* While an import runs in the background */
 .pli-chip { position: fixed; z-index: 45; inset-inline-start: 50%; transform: translateX(-50%); bottom: 18px; max-width: min(420px, calc(100vw - 32px)); display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; overflow: hidden; background: rgb(var(--bg-rgb) / 0.94); box-shadow: var(--shadow); border: 1px solid var(--line); font-size: 13.5px; font-weight: 600; animation: mini-in 380ms var(--ease); }
 [dir="rtl"] .pli-chip { transform: translateX(50%); }

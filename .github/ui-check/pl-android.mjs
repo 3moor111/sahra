@@ -120,4 +120,10 @@ await tap('.music-detail-actions .btn-primary', 'Play all');
 await wait(15000);
 note('PLAYER', await ev(() => ({ kind: Player.kind, title: Player.source?.title, toast: document.querySelector('#toast')?.textContent || '' })));
 shot('playing');
+// A Spotify list longer than the 100 its embed gives (read from Spotify's own page off the screen).
+await ev(() => { try { Player.close?.(); } catch {} Sheet.close(); PlaylistImport.start(PlaylistImportCore.parseLink('https://open.spotify.com/playlist/37i9dQZF1DX4UtSsGT1Sbe')); return true; });
+const t2 = Date.now();
+for (let k = 0; k < 150; k++) { const p = await ev(() => PlaylistImport.job?.phase); if (p !== 'matching' && p !== 'reading') break; await wait(2000); }
+note('SPOTIFY', await ev(() => { const j = PlaylistImport.job; const tiers = {}; for (const r of j?.results || []) tiers[r.tier] = (tiers[r.tier] || 0) + 1; return j && { phase: j.phase, read: j.got?.tracks?.length, partial: !!j.got?.partial, tiers }; }), Math.round((Date.now() - t2) / 1000) + 's');
+shot('spotify-review');
 ws.close();
