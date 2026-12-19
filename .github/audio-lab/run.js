@@ -202,8 +202,18 @@ async function main() {
   say('Player events: ' + (ev.map((e) => `${e.ev}@${e.time}${e.reason ? '(' + e.reason + ')' : ''}`).join(', ') || 'none'));
   say('Focus stack in the call: ' + (fCall.stack.join(' | ') || '(empty)'));
 
+  // 7. An AAC song (the other kind YouTube sends) plays too.
+  say('\n## 7. AAC song');
+  await js(`Music.jump(3)`);
+  await sleep(6000);
+  s = await watch(4);
+  results.aac = { samples: s };
+  say(`${s[s.length - 1].id} at ${s[s.length - 1].time} s, playing: ${advancing(s)}; last state ${JSON.stringify(s[s.length - 1])}`);
+
   // 6. The next song with the screen off (like the phone locked in the car).
   say('\n## 6. Next song by itself (screen off)');
+  await js('Music.jump(1)');
+  await sleep(6000);
   ev0 = (await events()).length;
   d = (await probe()).dur || 200;
   await js(`Player.adapter.seekTo(${Math.max(1, d - 5)})`);
@@ -218,13 +228,47 @@ async function main() {
   sh('adb shell input keyevent 224');
   await sleep(1500);
 
-  // 7. An AAC song (the other kind YouTube sends) plays too.
-  say('\n## 7. AAC song');
-  await js(`Music.jump(3)`);
-  await sleep(6000);
-  s = await watch(4);
-  results.aac = { samples: s };
-  say(`${s[s.length - 1].id} at ${s[s.length - 1].time} s, playing: ${advancing(s)}`);
+  // 8. Drag to reorder in Up next: a song from far down dragged to the very top (and one to the very bottom),
+  // with real touches; the list has to scroll by itself while the finger waits at the edge.
+  say('\n## 8. Drag to reorder (touch)');
+  const many = JSON.stringify(Array.from({ length: 30 }, (_, i) => song('labA' + String(i).padStart(4, '0'), 'Song ' + (i + 1))));
+  await js(`Music.play(${many}, 0, { keep: true })`);
+  await sleep(3000);
+  await js(`(() => { App.go('player'); const a = Player.adapter; a.setPanelOpen(true); a.showTab('next'); return 1; })()`);
+  await sleep(2000);
+  const touch = (type, x, y) => cdp('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  async function drag(rowIdx, toEdge) {
+    const g = await js(`(() => { const p = Player.adapter.panel; const h = p.querySelectorAll('.np-queue li .drag-handle')[${rowIdx}]; if (!h) return null;
+      h.scrollIntoView({ block: 'center' }); const r = h.getBoundingClientRect(), pr = p.getBoundingClientRect();
+      const li = h.closest('li'); return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: pr.top, bottom: pr.bottom, li: [...li.parentElement.children].indexOf(li) }; })()`);
+    if (!g || g.error) return { error: 'no handle', g };
+    await sleep(400);
+    const g2 = await js(`(() => { const h = Player.adapter.panel.querySelectorAll('.np-queue li .drag-handle')[${rowIdx}]; const r = h.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    const target = toEdge === 'top' ? g.top + 12 : g.bottom - 12;
+    await touch('touchStart', g2.x, g2.y);
+    for (let i = 1; i <= 12; i++) { await touch('touchMove', g2.x, g2.y + (target - g2.y) * i / 12); await sleep(30); }
+    await sleep(3500); // the finger waits at the edge
+    await touch('touchEnd', g2.x, target);
+    await sleep(800);
+    return { from: rowIdx, li: g.li };
+  }
+  const order = () => js('Music.queue.map((x) => x.title)');
+  const before = await order();
+  const up = await drag(25, 'top');
+  const afterUp = await order();
+  const movedTitle = before[up.li ?? 26];
+  const upPos = afterUp.indexOf(movedTitle);
+  say(`Dragged "${movedTitle}" (place ${(up.li ?? 26) + 1}) up to the top edge and held: now at place ${upPos + 1} of ${afterUp.length} ${upPos <= 1 ? '(top)' : ''} ${up.error ? up.error : ''}`);
+  await js(`Player.adapter.showTab('next')`);
+  await sleep(800);
+  const beforeDown = await order();
+  const down = await drag(2, 'bottom');
+  const afterDown = await order();
+  const downTitle = beforeDown[down.li ?? 3];
+  const downPos = afterDown.indexOf(downTitle);
+  say(`Dragged "${downTitle}" (place ${(down.li ?? 3) + 1}) down to the bottom edge and held: now at place ${downPos + 1} of ${afterDown.length} ${downPos >= afterDown.length - 2 ? '(bottom)' : ''} ${down.error ? down.error : ''}`);
+  results.drag = { upPos, downPos, n: afterDown.length };
+  sh(`adb exec-out screencap -p > ${path.join(OUT, 'drag.png')}`);
 
   const diag = await js('window.sahra.diagText ? window.sahra.diagText() : ""');
   save('sahra-diag.txt', String(diag || ''));
