@@ -77,15 +77,15 @@ async function importOne(link, n) {
   }
   if (wentBg) { await wait(1500); log('AFTER BACKGROUND', await js(`({ saved: PlaylistImport.job?.savedCount, toast: document.querySelector('#toast')?.textContent || '' })`)); await snap(`${n}-bg-done`); await js(`PlaylistImport.reviewSheet(PlaylistImport.job); true`); await wait(800); }
   log('READ+MATCH took', Math.round((Date.now() - started) / 1000) + 's');
-  const rep = await js(`(() => { const L = PlaylistImport.last; if (!L) return null; return {
+  const rep = await js(`(() => { const L = PlaylistImport.job; if (!L || !L.results) return null; return {
     service: L.link.service, title: L.got.title, partial: !!L.got.partial, read: L.got.tracks.length,
     results: L.results.map((r) => ({ title: r.track.title, artists: r.track.artists, ms: r.track.durationMs || 0, tier: r.tier, score: r.score,
       pick: r.song ? { id: r.song.videoId, title: r.song.title, artist: r.song.artist, album: r.song.album, duration: r.song.duration, kind: r.song.kind } : null,
       alts: (r.alts || []).slice(0, 3).map((a) => ({ id: a.videoId, title: a.title, artist: a.artist, s: a.score })) })) }; })()`);
   if (!rep) { log('NO RESULT'); await snap(`${n}-noresult`); return; }
   // The other searches for the songs it wasn't sure of, so every way of searching is on record.
-  await js(`(async () => { for (const r of PlaylistImport.last.results) { if (r.tier === 'sure') continue; for (const [q, k] of PlaylistImportCore.queriesFor(r.track)) { if (!window.__rec[k + '|' + q]) { try { await PlaylistImport.search(q, k); } catch {} } } if (!window.__rec['videos|' + r.track.title]) { try { await PlaylistImport.search(r.track.title, 'videos'); } catch {} } } return true; })()`);
-  rep.tracks = await js(`PlaylistImport.last.got.tracks`);
+  await js(`(async () => { for (const r of PlaylistImport.job.results) { if (r.tier === 'sure') continue; for (const [q, k] of PlaylistImportCore.queriesFor(r.track)) { if (!window.__rec[k + '|' + q]) { try { await PlaylistImport.search(q, k); } catch {} } } if (!window.__rec['videos|' + r.track.title]) { try { await PlaylistImport.search(r.track.title, 'videos'); } catch {} } } return true; })()`);
+  rep.tracks = await js(`PlaylistImport.job.got.tracks`);
   rep.rec = await js(`window.__rec`);
   fs.writeFileSync(path.join(OUT, `report-${n}.json`), JSON.stringify(rep));
   const tiers = {};

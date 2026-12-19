@@ -100,13 +100,15 @@ const PlaylistImport = {
       el('button', { class: 'btn btn-primary pli-wide', type: 'submit' }, icon('i-import'), t('pli.go')));
     this.openSheet(null, 'input', { title: t('pli.title'), sub: t('pli.sub'), body: form });
     if (link && PlaylistImportCore.parseLink(link)) setTimeout(go, 50);
-    else setTimeout(() => input.focus(), 60);
+    // On a phone the keyboard would cover the sheet and its Paste button, so the box waits for a tap there.
+    else if (!document.documentElement.classList.contains('android')) setTimeout(() => input.focus(), 60);
   },
 
   /* ---------- The job ---------- */
   start(link) {
     const old = this.job;
     if (old && (old.phase === 'reading' || old.phase === 'matching')) { toast(t('pli.busy')); return this.progressSheet(old); }
+    document.activeElement?.blur?.(); // the keyboard goes away while it works
     const job = { link, name: this.NAMES[link.service] || link.service, phase: 'reading', n: 0, total: 0, title: '', started: Date.now() };
     this.job = job;
     this.progressSheet(job);
@@ -368,7 +370,7 @@ const PlaylistImport = {
       count(pl.tracks.length, 0);
       if (pl.maybeMore && link.kind === 'playlist') {
         // More than the embed's 100: Spotify's own page lists them all as it scrolls.
-        const page = await this.readPage(job, 'spotify', link.url, { onCount: (n, total) => count(Math.max(n, pl.tracks.length), total), want: 101 }).catch(() => null);
+        const page = await this.readPage(job, 'spotify', link.url, { onCount: (n, total) => count(Math.max(n, pl.tracks.length), total), min: pl.tracks.length + 1 }).catch(() => null);
         if (page && page.rows.length > pl.tracks.length) return { title: pl.title || page.title, art: pl.art, tracks: C.rowsToTracks(page.rows) };
         return { ...pl, partial: true };
       }
@@ -413,7 +415,7 @@ const PlaylistImport = {
    * the reader for that service, pressing "More" and scrolling as it goes, until the count stops growing (or
    * reaches the total).
    */
-  async readPage(job, service, url, { onCount, want = 0 }) {
+  async readPage(job, service, url, { onCount, min = 0 }) {
     const C = PlaylistImportCore;
     const w = el('webview', { src: url, partition: 'persist:web', class: 'pli-web', 'data-desktop': '', useragent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36' });
     this.host().replaceChildren(w);
@@ -432,13 +434,12 @@ const PlaylistImport = {
         if (service === 'anghami' && !/play\.anghami\.com\/(playlist|album)\//.test(r.url || '')) continue; // a share link still on its way
         if (r.title && !best.title) { best.title = r.title; if (service === 'anghami') job.title = C.anghamiTitle(r.title, r.docTitle); }
         if (r.docTitle && !best.docTitle) best.docTitle = r.docTitle;
-        if (r.total && !best.total) best.total = r.total;
+        if (r.total && r.total >= min && r.total > best.total) best.total = r.total; // a count below what we already know is only the part shown
         if ((r.rows || []).length > best.rows.length) best.rows = r.rows;
         const n = best.rows.length;
-        onCount(n, best.total);
+        onCount(n, best.total || (min ? 0 : r.total || 0));
         if (r.more && service === 'anghami') { pressed = true; same = 0; lastN = n; continue; }
         if (best.total && n >= best.total) break;
-        if (want && n >= want && !r.more) break;
         same = n === lastN ? same + 1 : 0;
         lastN = n;
         if (n && same >= (pressed ? 4 : 6)) break;
