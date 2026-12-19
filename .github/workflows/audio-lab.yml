@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: audio-lab-${{ github.ref }}
+  group: audio-lab-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -61,6 +61,16 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
           script: node .github/audio-lab/run.js out songs
+      # The report as notes on the run (readable through GitHub's API, where the download may not be).
+      - name: Report
+        if: always()
+        run: |
+          node -e '
+            const fs = require("fs");
+            const t = fs.existsSync("out/report.md") ? fs.readFileSync("out/report.md", "utf8") : "no report";
+            const esc = (s) => s.replace(/%/g, "%25").replace(/\r/g, "").replace(/\n/g, "%0A");
+            for (let i = 0, k = 0; i < t.length && k < 10; i += 3800, k++) console.log("::notice title=lab " + (k + 1) + "::" + esc(t.slice(i, i + 3800)));
+          '
       - uses: actions/upload-artifact@v4
         if: always()
         with:
