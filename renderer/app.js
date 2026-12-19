@@ -3055,7 +3055,7 @@ const Home = {
   midArt(url) {
     if (!url) return '';
     if (/googleusercontent\.com|ggpht\.com/.test(url)) return url.replace(/=w\d+-h\d+[^/?#]*$/, '=w400-h400-l90-rj').replace(/=s\d+[^/?#]*$/, '=s400');
-    if (/i\.ytimg\.com\/vi\//.test(url)) return url.replace(/\/(default|mqdefault|sddefault|maxresdefault)\.jpg.*$/, '/hqdefault.jpg');
+    if (/i\.ytimg\.com\/vi\//.test(url)) return url.replace(/\/(default|hqdefault|sddefault|maxresdefault)\.jpg.*$/, '/mqdefault.jpg');
     return url;
   },
   uniq(list) { return [...new Set(list.filter(Boolean))]; },
