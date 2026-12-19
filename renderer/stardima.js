@@ -82,7 +82,7 @@ const Stardima = {
       if (q.length < 2) return close();
       try {
         const r = StardimaCore.list((await this.get(StardimaCore.searchAddress(q, 1), { json: true })).text);
-        if (mine === seq && document.activeElement === box) paint(q, r.items);
+        if (mine === seq && document.activeElement === box) paint(q, StardimaCore.works(r.items));
       } catch { if (mine === seq) close(); }
     };
     box.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(ask, 300); });
@@ -228,6 +228,8 @@ const Stardima = {
     const out = [];
     if (h.hero.length) out.push(this.hero(h.hero));
     const rows = el('div', { class: 'rows sd-rows' + (h.hero.length ? '' : ' no-hero') });
+    const cont = this.continueRow();
+    if (cont) rows.append(cont);
     for (const r of h.rows) rows.append(this.row(r.title, r.items, r.sub));
     out.push(rows);
     return out;
@@ -456,7 +458,12 @@ const Stardima = {
   },
   async searchView(p) {
     let n = 1;
-    const ask = async (page) => StardimaCore.list((await this.get(StardimaCore.searchAddress(p.q, page), { json: true })).text);
+    // Only the works (films and series): an episode the site lists on its own shows as its series, once.
+    const shown = new Set();
+    const ask = async (page) => {
+      const l = StardimaCore.list((await this.get(StardimaCore.searchAddress(p.q, page), { json: true })).text);
+      return { ...l, items: StardimaCore.works(l.items).filter((it) => { const k = it.kind + ':' + it.id; if (shown.has(k)) return false; shown.add(k); return true; }) };
+    };
     const r = await ask(1);
     const head = el('div', { class: 'browse-head' }, el('h2', {}, t('sd.results', { q: p.q })));
     if (!r.items.length) return [head, el('div', { class: 'empty' }, t('sd.noResults'))];
@@ -564,16 +571,55 @@ const Stardima = {
   episodeCard(show, sid, list, i, savedEp) {
     const e = list[i];
     const now = String(savedEp || '') === e.id;
-    const play = () => (e.members ? toast(t('sd.membersT'), 5000) : this.playEpisode(show, sid, list, i, 0));
+    const mark = this.epMarks(show.info.id).get(String(e.id));
+    // An episode left half-way carries on from there; a finished one starts again.
+    const play = () => (e.members ? toast(t('sd.membersT'), 5000) : this.playEpisode(show, sid, list, i, mark && !mark.watched ? mark.pos : 0));
     const save = this.canSave() && !e.members ? el('button', { class: 'icon-btn sd-ep-save', type: 'button', title: t('sd.saveEp'), 'aria-label': t('sd.saveEp'),
       onclick: (ev) => { ev.stopPropagation(); this.saveEpisode(show, e); } }, icon('i-download')) : null;
     return el('div', { class: 'sd-ep' + (e.members ? ' sd-members' : '') + (now ? ' now' : ''), role: 'button', tabindex: '0', onclick: play,
       onkeydown: (ev) => { if (ev.key === 'Enter' && ev.target === ev.currentTarget) play(); } },
       el('span', { class: 'sd-ep-num' }, String(e.number)),
       el('span', { class: 'sd-ep-text' }, el('b', {}, t('ep.episode', { n: e.number })), e.title ? el('small', {}, e.title) : null),
-      e.members ? el('span', { class: 'badge badge-gold' }, t('sd.members')) : now ? el('span', { class: 'badge' }, t('sd.lastWatched')) : icon('i-play'), save);
+      e.members ? el('span', { class: 'badge badge-gold' }, t('sd.members')) : now ? el('span', { class: 'badge' }, t('sd.lastWatched')) : mark?.watched ? el('span', { class: 'sd-ep-check', title: t('ep.watched'), 'aria-label': t('ep.watched') }, icon('i-check')) : icon('i-play'), save,
+      !e.members && mark && !mark.watched && mark.pct > 0.5 ? el('i', { class: 'sd-prog' }, el('i', { style: `width:${mark.pct}%` })) : null);
   },
 
+  /** Continue watching's Stardima rows, newest first (one per title). */
+  continueRows() {
+    const list = (typeof Account !== 'undefined' && Account.history) || [];
+    return list.filter((h) => h.source?.platform === 'stardima' && StardimaCore.route(h.source.url || '') && h.position > 5).slice(0, 20);
+  },
+  /** How far each episode of a series was watched: Map episode id -> { pos, dur, pct, watched }. */
+  epMarks(showId) {
+    const out = new Map();
+    const h = this.continueRows().find((x) => { const r = StardimaCore.route(x.source.url); return r && r.id === showId && (r.kind === 'episode' || r.kind === 'show'); });
+    if (!h) return out;
+    const add = (id, pos, dur) => out.set(String(id), { pos, dur, pct: dur > 0 ? Math.min(100, (pos / dur) * 100) : 0, watched: HistoryCore.watchedTo(pos, dur) });
+    for (const e of h.source.eps || []) if (Array.isArray(e)) add(e[0], e[1], e[2]);
+    const cur = StardimaCore.route(h.source.url)?.ep;
+    if (cur && !out.has(String(cur))) add(cur, h.position, h.duration || 0);
+    return out;
+  },
+  /** The "Continue watching" row on Stardima's home: what was started here, with how far each one got. */
+  continueRow() {
+    const rows = this.continueRows();
+    if (!rows.length) return null;
+    const card = (h, i) => {
+      const s = h.source, pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
+      const done = HistoryCore.watchedTo(h.position, h.duration);
+      const img = s.image || s.page?.image || '';
+      const sub = s.number ? t('ep.episode', { n: s.number }) : fmtTime(h.position);
+      return el('button', { class: 'poster-card sd-card sd-cont', type: 'button', title: h.title, style: `--i:${i}`, onclick: () => App.resume(h) },
+        el('div', { class: 'poster-img' },
+          img ? el('img', { class: 'sd-pic', src: img, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onerror: (e) => e.target.remove() }) : el('span', { class: 'sd-noimg' }, h.title),
+          el('span', { class: 'poster-play' }, el('span', {}, icon('i-play'))),
+          pct && !done ? el('i', { class: 'sd-prog sd-prog-card' }, el('i', { style: `width:${pct}%` })) : null),
+        el('span', { class: 'poster-name' }, String(h.title).split(' · ')[0]),
+        el('small', { class: 'sd-fact' }, done ? t('ep.watched') : sub));
+    };
+    const strip = el('div', { class: 'strip' }, rows.map(card));
+    return el('section', { class: 'row sd-cont-row' }, el('div', { class: 'row-head' }, el('h3', {}, t('browse.continue'))), strip);
+  },
   /** What Continue watching saved for this title (the newest), or null. */
   savedFor(url, id, kind) {
     const list = (typeof Account !== 'undefined' && Account.history) || [];
@@ -695,16 +741,63 @@ const Stardima = {
   controls(run, source) {
     const c = Player.adapter?.controls;
     if (!c) return;
-    if (run.servers.length > 1) {
-      c.addButton('list', `${t('sd.server')} · ${run.servers[run.i].name}`, () => {
-        if (Player.source !== source) return;
-        const at = Player.adapter?.video?.currentTime || 0;
-        const next = (run.i + 1) % run.servers.length;
-        toast(t('sd.switching', { name: run.servers[next].name }), 3000);
-        this.tryServers(run, next, at, source).catch(() => this.tryServers(run, 0, at, source).catch((e) => this.failed(e)));
-      });
-    }
+    // Two buttons, each with its own icon: the servers (switch the video server) and, for a series, the episodes.
+    const close = () => c.ui.querySelectorAll('.vp-eps').forEach((x) => x.remove());
+    const panel = (cls, head, body) => {
+      const box = el('div', { class: 'vp-eps ' + cls, role: 'dialog', 'aria-label': head }, el('div', { class: 'vp-eps-head' }, el('b', {}, head),
+        el('button', { class: 'vp-btn', type: 'button', 'aria-label': t('common.close'), title: t('common.close'), onclick: (e) => { e.stopPropagation(); box.remove(); } }, icon('i-x'))), body);
+      box.addEventListener('click', (e) => e.stopPropagation());
+      return box;
+    };
+    const toggle = (cls, build) => {
+      const had = c.ui.querySelector('.' + cls);
+      close();
+      if (!had) { const box = build(); c.ui.append(box); box.querySelector('.on')?.scrollIntoView({ block: 'center' }); }
+    };
     const nav = run.nav;
+    if (nav) {
+      const nowEp = nav.list[nav.i];
+      c.addButton('list', t('ep.list'), () => toggle('sd-eps-panel', () => {
+        const list = el('div', { class: 'vp-eps-list' });
+        const marks = this.epMarks(nav.show.info.id);
+        const sel = el('select', { class: 'input input-sm', 'aria-label': t('ep.seasonLabel') }, nav.show.seasons.map((x) => el('option', { value: x.id, selected: x.id === nav.sid }, x.name)));
+        sel.addEventListener('click', (e) => e.stopPropagation());
+        const paint = async () => {
+          list.replaceChildren(this.loading());
+          const eps = sel.value === nav.sid ? nav.list : (await this.season(sel.value).catch(() => ({ episodes: [] }))).episodes;
+          list.replaceChildren(...eps.map((e, i) => {
+            const on = sel.value === nav.sid && e.id === nowEp.id, m = marks.get(String(e.id));
+            return el('button', { class: 'vp-ep' + (on ? ' on' : ''), type: 'button', 'aria-current': on ? 'true' : 'false',
+              onclick: (ev) => { ev.stopPropagation(); if (on) return; if (e.members) return toast(t('sd.membersT'), 5000); close(); this.playEpisode(nav.show, sel.value, eps, i, m && !m.watched ? m.pos : 0); } },
+              el('span', { class: 'vp-ep-n num' }, String(e.number)),
+              el('span', { class: 'vp-ep-t' }, t('ep.episode', { n: e.number })),
+              on ? el('span', { class: 'vp-ep-now' }, t('ep.now')) : e.members ? el('span', { class: 'badge badge-gold' }, t('sd.members')) : null,
+              m?.watched && !on ? el('span', { class: 'vp-ep-check', title: t('ep.watched'), 'aria-label': t('ep.watched') }) : !on && m && m.pct > 0.5 ? el('i', { class: 'vp-ep-bar' }, el('i', { style: `width:${m.pct}%` })) : null);
+          }));
+          list.querySelector('.on')?.scrollIntoView({ block: 'center' });
+        };
+        sel.addEventListener('change', paint);
+        const box = panel('sd-eps-panel', nav.show.info.title, list);
+        if (nav.show.seasons.length > 1) box.querySelector('.vp-eps-head b').after(sel);
+        paint();
+        return box;
+      }));
+    }
+    if (run.servers.length > 1) {
+      c.addButton('server', `${t('sd.servers')} · ${run.servers[run.i].name}`, () => toggle('sd-srv-panel', () => {
+        const list = el('div', { class: 'vp-eps-list' }, run.servers.map((sv, k) => el('button', { class: 'vp-ep' + (k === run.i ? ' on' : ''), type: 'button', 'aria-current': k === run.i ? 'true' : 'false',
+          onclick: (ev) => {
+            ev.stopPropagation();
+            if (Player.source !== source || k === run.i) return close();
+            close();
+            const at = Player.adapter?.video?.currentTime || 0;
+            toast(t('sd.switching', { name: sv.name }), 3000);
+            this.tryServers(run, k, at, source).catch(() => this.tryServers(run, 0, at, source).catch((e) => this.failed(e)));
+          } },
+          el('span', { class: 'vp-ep-n num' }, String(k + 1)), el('span', { class: 'vp-ep-t' }, sv.name), k === run.i ? el('span', { class: 'vp-ep-now' }, t('ep.now')) : null)));
+        return panel('sd-srv-panel', t('sd.servers'), list);
+      }));
+    }
     if (!nav) return;
     const nx = nav.list.slice(nav.i + 1).findIndex((e) => !e.members);
     if (nx < 0) return;
@@ -867,7 +960,7 @@ Object.assign(I18N.ar, {
   'sd.dlNoneT': 'مفيش تحميلات لسه', 'sd.dlNoneS': 'دوس "تحميل" في صفحة أي فيلم، أو زرار التحميل جنب أي حلقة.', 'sd.dlNotHere': 'التحميل شغال في سهرة على الكمبيوتر بس دلوقتي.',
   'sd.copyDetail': 'انسخ التفاصيل لـ Claude', 'sd.copied': 'اتنسخت',
   'sd.checkS': 'ستارديما طلبت تتأكد إنك مش روبوت، والتأكيد مكملش. دوس "جرّب تاني"، ولو فتح شباك صغير لستارديما كمّل التأكيد فيه.',
-  'sd.nextServer': 'السيرفر ده مش بيرد، بجرّب اللي بعده…', 'sd.server': 'السيرفر', 'sd.switching': 'بغيّر لـ {name}…',
+  'sd.nextServer': 'السيرفر ده مش بيرد، بجرّب اللي بعده…', 'sd.server': 'السيرفر', 'sd.servers': 'السيرفرات', 'sd.switching': 'بغيّر لـ {name}…',
   'sd.failT': 'ستارديما مش بترد دلوقتي', 'sd.failS': 'اتأكد إن النت شغال وجرّب تاني.', 'sd.retry': 'جرّب تاني',
   'sd.notHereT': 'ستارديما مش جاهزة على الجهاز ده لسه', 'sd.notHereS': 'حدّث سهرة لآخر نسخة.',
 });
@@ -890,7 +983,7 @@ Object.assign(I18N.en, {
   'sd.notOutT': 'This film isn\'t out on Stardima yet', 'sd.notOutShowT': 'This show\'s episodes aren\'t out on Stardima yet',
   'sd.notOutS': 'It\'s listed, but the video itself isn\'t up yet. Check back later.', 'sd.notOutToast': 'This isn\'t out on Stardima yet. Check back later.',
   'sd.suggestAll': 'All results for “{q}”',
-  'sd.nextServer': 'This server isn\'t answering, trying the next one…', 'sd.server': 'Server', 'sd.switching': 'Switching to {name}…',
+  'sd.nextServer': 'This server isn\'t answering, trying the next one…', 'sd.server': 'Server', 'sd.servers': 'Servers', 'sd.switching': 'Switching to {name}…',
   'sd.copyDetail': 'Copy the details for Claude', 'sd.copied': 'Copied',
   'sd.checkS': 'Stardima asked to check you\'re not a robot, and the check didn\'t finish. Press Try again: if a small Stardima window opens, finish the check in it.',
   'sd.failT': 'Stardima isn\'t answering right now', 'sd.failS': 'Check your connection and try again.', 'sd.retry': 'Try again',

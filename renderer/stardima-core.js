@@ -240,6 +240,27 @@ const StardimaCore = (() => {
     return { items, page: +p.current_page || 1, last: +p.last_page || 1 };
   }
 
+  /** Search results as works only: an episode the site lists on its own becomes its series (one card each),
+   *  and is dropped when the series is already there. Films and series pass through unchanged. */
+  function works(items) {
+    const all = items || [];
+    const have = new Set(all.filter((it) => !it.ep).map((it) => it.kind + ':' + it.id));
+    const out = [], seen = new Set();
+    for (const it of all) {
+      let w = it;
+      if (it.ep) {
+        if (have.has('show:' + it.id)) continue;
+        const name = String(it.title || '').replace(/\s*[-–—|:،]?\s*(?:الحلقة|حلقة|episode|ep\.?)\s*\d+.*$/i, '').trim();
+        w = { ...it, ep: null, url: `${BASE}/tvshow/${it.id}`, title: name || it.title, kind: 'show' };
+      }
+      const k = w.kind + ':' + w.id;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(w);
+    }
+    return out;
+  }
+
   // ---------- A title's page ----------
 
   /** A film's or series' page: { title, backdrop, poster, year, lang, rating, story, play, kind, id }. */
@@ -473,7 +494,7 @@ const StardimaCore = (() => {
     return list.filter((s) => { const hay = loose(s.title + ' ' + s.people.join(' ')); return words.every((w) => hay.includes(w)); });
   };
 
-  return { SONGS, songsAddress, playlistsAddress, songLyricsAddress, songPage, songs, playlists, songLyrics, findSongs, loose, BASE, VIDEO_HOST, route, cardsIn, cardsLoose, fromLinks, scan, filters, home, list, fromJson, details, playPage, season, cleanEpisodeTitle, videoPage, hashOf, serverUrlAddress, serverPage, unpack, mediaIn, orderServers, listAddress, searchAddress, seasonAddress, text, unescape };
+  return { SONGS, songsAddress, playlistsAddress, songLyricsAddress, songPage, songs, playlists, songLyrics, findSongs, loose, BASE, VIDEO_HOST, route, cardsIn, cardsLoose, fromLinks, scan, filters, home, list, works, fromJson, details, playPage, season, cleanEpisodeTitle, videoPage, hashOf, serverUrlAddress, serverPage, unpack, mediaIn, orderServers, listAddress, searchAddress, seasonAddress, text, unescape };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = StardimaCore;

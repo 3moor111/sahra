@@ -236,3 +236,18 @@ test('cartoon songs: the list, its four lists, a search and a song\'s karaoke wo
   assert.equal(S.songLyricsAddress('179'), 'https://music.stardima.com/api/songs/179/lyrics');
   assert.equal(S.songsAddress(), 'https://music.stardima.com/api/songs');
 });
+
+test('works: search shows series and films only, an episode becomes its series once', () => {
+  const C = require('../renderer/stardima-core.js');
+  const out = C.works([
+    { kind: 'show', id: 'a', ep: '9', url: 'https://www.stardima.com/tvshow/a/play/9', title: 'Naruto - الحلقة 9', poster: 'p' },
+    { kind: 'show', id: 'a', ep: null, url: 'https://www.stardima.com/tvshow/a', title: 'Naruto' },
+    { kind: 'show', id: 'b', ep: '3', url: 'https://www.stardima.com/tvshow/b/play/3', title: 'Bleach حلقة 3', poster: 'q' },
+    { kind: 'movie', id: 'm', ep: null, url: 'https://www.stardima.com/movie/m', title: 'Film' },
+  ]);
+  assert.deepEqual(out.map((x) => [x.kind, x.id, x.title, x.url, x.ep]), [
+    ['show', 'a', 'Naruto', 'https://www.stardima.com/tvshow/a', null],
+    ['show', 'b', 'Bleach', 'https://www.stardima.com/tvshow/b', null],
+    ['movie', 'm', 'Film', 'https://www.stardima.com/movie/m', null],
+  ]);
+});

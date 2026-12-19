@@ -495,6 +495,12 @@ const Account = {
       if (opts.finished) eps = HistoryCore.mergeEps(eps, opts.finished.id, opts.finished.dur, opts.finished.dur);
       source = { ...source, eps };
     }
+    // Stardima keeps each episode's place in its series' one row too (shown as bars on the episode list).
+    const sdEp = source.platform === 'stardima' && typeof HistoryCore !== 'undefined' && String(source.url || '').match(/stardima\.com\/tvshow\/[^/?#]+\/play\/(\d+)/);
+    if (sdEp) {
+      const prev = this.history.find((h) => h.key === key);
+      source = { ...source, eps: HistoryCore.mergeEps(prev?.source?.eps, sdEp[1], position, duration) };
+    }
     if (source.direct) { source = { ...source }; delete source.direct; } // the host's IPTV login stays out of history
     const row = { key, kind: source.kind, title: source.title, source, position: Math.floor(position || 0), duration: Number.isFinite(duration) ? Math.floor(duration) : null, updated_at: new Date().toISOString() };
     // Older entries of the same title (saved one per episode before) give way to this one.

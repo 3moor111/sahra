@@ -3033,3 +3033,12 @@ html:not(.android) #pliHost { left: 0; z-index: -1; opacity: 0.001; }
   .pli-btns .btn { flex: 1; justify-content: center; }
   .pli-check { max-height: 30vh; }
 }
+
+/* Stardima: progress bars (episodes, Continue watching cards) and the player's two panels */
+.sd-ep { position: relative; }
+.sd-prog { position: absolute; inset-inline: 14px; bottom: 5px; height: 3px; border-radius: 3px; background: rgb(var(--fg-rgb) / .16); overflow: hidden; pointer-events: none; }
+.sd-prog > i { display: block; height: 100%; background: var(--red); }
+.sd-prog-card { inset-inline: 8px; bottom: 8px; height: 4px; background: rgba(255,255,255,.3); }
+.sd-ep-check { flex: none; width: 20px; height: 20px; border-radius: 50%; background: #2fbf71; color: #fff; display: grid; place-items: center; }
+.sd-ep-check .ic { width: 12px; height: 12px; stroke-width: 3; }
+.sd-cont .poster-img { position: relative; }
