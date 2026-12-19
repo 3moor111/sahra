@@ -247,6 +247,9 @@ public class SahraWeb extends Plugin {
     @PluginMethod
     public void create(PluginCall call) {
         String id = call.getString("id"), url = call.getString("url", "about:blank"), referer = call.getString("referer");
+        // A page Sahra reads by itself (playlist import) asks for the computer version of the site: phone sites
+        // such as Anghami's show "Get the app" instead of the list.
+        boolean desktop = Boolean.TRUE.equals(call.getBoolean("desktop", false));
         getActivity().runOnUiThread(() -> {
             Site w = new Site(getContext(), id);
             WebSettings s = w.getSettings();
@@ -276,7 +279,7 @@ public class SahraWeb extends Plugin {
                 s.setBuiltInZoomControls(true);
                 s.setDisplayZoomControls(false);
             }
-            if (large || platform) {
+            if (large || platform || desktop) {
                 java.util.regex.Matcher m = Pattern.compile("Chrome/[0-9.]+").matcher(ua);
                 ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) " + (m.find() ? m.group() : "Chrome/130.0.0.0") + " Safari/537.36";
             }

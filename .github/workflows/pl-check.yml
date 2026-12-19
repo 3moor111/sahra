@@ -1,0 +1,48 @@
+# TEMPORARY (remove before merge): playlist import tried inside the real Sahra window on Windows
+# (probe/playlist-probe.js). The log, screens and reports are uploaded as the "playlist-check" download.
+name: Playlist check
+
+on:
+  push:
+    branches: ['claude/playlist-import']
+    paths: ['renderer/playlist-import*.js', 'probe/playlist-probe.js', '.github/workflows/pl-check.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pl-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  import:
+    runs-on: windows-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --test test/playlist-import.test.js
+        shell: bash
+      - name: Run Sahra and import playlists
+        shell: bash
+        run: npx electron . --no-sandbox || true
+        timeout-minutes: 60
+        env:
+          SAHRA_PROBE: playlist
+          SAHRA_PROBE_OUT: ${{ github.workspace }}/probe-out
+          SAHRA_PROBE_LINKS: >-
+            https://open.anghami.com/vqwpBjtjZ8b
+            https://open.spotify.com/playlist/37i9dQZF1DX4UtSsGT1Sbe
+            https://www.deezer.com/playlist/908622995
+            https://music.youtube.com/playlist?list=PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playlist-check
+          path: probe-out
+          retention-days: 1
