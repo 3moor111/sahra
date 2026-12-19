@@ -10,6 +10,13 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.1.6': {
+      items: [
+        { a: 'music', ar: ['استورد قوايمك', 'من المكتبة ← القوايم ← استيراد قايمة: الزق لينك قايمة من أنغامي أو سبوتيفاي أو ديزر أو يوتيوب، وسهرة تلاقي الأغاني وتحفظها، وتقدر تكمل في الخلفية.'], en: ['Import your playlists', 'Library > Playlists > Import playlist: paste a playlist link from Anghami, Spotify, Deezer or YouTube, and Sahra finds the songs and saves them, and can keep going in the background.'] },
+        { a: 'smooth', ar: ['الأغاني في مشغل أندرويد نفسه', 'على الموبايل الأغنية الجاية بتبدأ لوحدها من غير وقفة حتى في العربية والشاشة مقفولة، والصوت بيرجع لوحده بعد المكالمة، والسكيب لأي جزء بيكمل على طول.'], en: ['Songs in Android\'s own player', 'On phones the next song starts by itself with no pause, even in the car with the screen off, the sound comes back by itself after a call, and a skip anywhere plays on at once.'] },
+        { a: 'tabs', ar: ['رتّب الأغاني بسهولة', 'اسحب الأغنية لأي مكان في القايمة، ولو وقفت عند الطرف القايمة بتطلع أو تنزل لوحدها لحد أولها أو آخرها.'], en: ['Reorder songs easily', 'Drag a song anywhere in the list; hold it at the edge and the list scrolls by itself, all the way to the top or bottom.'] },
+      ],
+    },
     '1.1.5': {
       items: [
         { a: 'adblock', ar: ['ستارديما جوه سهرة', 'من أي لينك ← مواقع جاهزة: أفلام ومسلسلات ستارديما بشاشات سهرة، من غير إعلانات ولا صفحات بتفتح لوحدها، وتقدر تحمّل الحلقات.'], en: ['Stardima inside Sahra', 'Any link > Ready sites: Stardima films and series on Sahra screens, with no ads or pop-ups, and you can download episodes.'] },
