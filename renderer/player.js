@@ -959,7 +959,7 @@ class AudioEngine {
     a.crossOrigin = 'anonymous';
     a.style.display = 'none';
     host.append(a);
-    a.addEventListener('timeupdate', () => { if (a === this.activeEl()) { this.emit('state', this.readState(a)); this.settle(a); } if (a === this.cur) this.armNext(); });
+    a.addEventListener('timeupdate', () => { if (a === this.activeEl()) { this.emit('state', this.readState(a)); this.settle(a); this.checkOutput(a); } if (a === this.cur) this.armNext(); });
     a.addEventListener('play', () => this.onMediaEvent(a, 'play'));
     a.addEventListener('pause', () => this.onMediaEvent(a, 'pause'));
     a.addEventListener('seeked', () => this.onMediaEvent(a, 'seek'));
@@ -968,6 +968,44 @@ class AudioEngine {
     a.addEventListener('waiting', () => this.watchStall(a));
     a.addEventListener('stalled', () => this.watchStall(a));
     return a;
+  }
+
+  /** The song plays but its sound can stop reaching the speakers: the sound device changed (headphones, a
+   * Bluetooth speaker, a call) and the Web Audio output stopped or was suspended. The song's clock then runs on
+   * while the output's clock stands still. Wake the output; if it stays still, build the sound path again and
+   * go on from the same second (the old path can't be moved to a new output). */
+  checkOutput(a) {
+    if (!this.ctx || a.paused || this.xfading) { this.outMark = null; return; }
+    const now = { el: a.currentTime || 0, ctx: this.ctx.currentTime };
+    const m = this.outMark;
+    if (!m || now.el < m.el) { this.outMark = now; return; }
+    if (now.ctx > m.ctx + 0.05) { this.outMark = now; return; } // the output is running
+    const stuck = now.el - m.el;
+    if (stuck > 1 && this.ctx.state !== 'closed') this.ctx.resume().catch(() => {});
+    if (stuck > 4) {
+      window.sahra?.diag?.('music output stopped', this.ctx.state, this.videoId, 'at', Math.round(now.el));
+      this.outMark = null;
+      if (this.rebuiltFor !== this.videoId) { this.rebuiltFor = this.videoId; this.rebuilds = 0; }
+      if (this.rebuilds++ < 2) this.rebuild(now.el); // at most twice a song: a device that never runs it won't loop
+    }
+  }
+
+  /** A new sound path (audio elements and Web Audio graph) for this song, from `at` seconds. */
+  rebuild(at) {
+    const host = this.elA.parentNode;
+    if (!host) return;
+    clearTimeout(this.xfadeTimer);
+    this.destroyHls();
+    for (const a of [this.elA, this.elB]) { try { a.pause(); } catch {} a.removeAttribute('src'); a.load(); a.remove(); }
+    if (this.ctx) this.ctx.close().catch(() => {});
+    this.ctx = null; this.gainA = null; this.gainB = null; this.eq = null; this.normGain = null; this.duckGain = null;
+    this.elA = this.makeEl(host);
+    this.elB = this.makeEl(host);
+    this.cur = this.elA;
+    this.idle = this.elB;
+    this.nextStream = null;
+    this.xfading = false;
+    this.load(this.videoId, at);
   }
 
   gainFor(a) { return a === this.elA ? this.gainA : this.gainB; }
@@ -991,6 +1029,11 @@ class AudioEngine {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return; // no Web Audio: the elements still play, just without EQ/normalisation
     this.ctx = new AC();
+    // Suspended or interrupted by the system while the song should play: start it again.
+    this.ctx.onstatechange = () => {
+      const a = this.activeEl();
+      if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed' && a && !a.paused) this.ctx.resume().catch(() => {});
+    };
     this.srcA = this.ctx.createMediaElementSource(this.elA);
     this.srcB = this.ctx.createMediaElementSource(this.elB);
     this.gainA = this.ctx.createGain();
@@ -1335,6 +1378,212 @@ class AudioEngine {
   }
 }
 
+/* ---------- Android: songs in Android's own music player ----------
+ * The same small interface as AudioEngine, but the song plays in Media3 ExoPlayer (SahraPlayer.java), the
+ * player YouTube Music, NewPipe and most Android music apps use, not in an <audio> element of this page:
+ * - Android's audio focus is held for the whole listening, so a phone call pauses the song and the sound comes
+ *   back by itself after it (in the web view the sound never came back: only a new song brought it).
+ * - The next song waits in the same player and starts by itself, gapless, even with the phone locked in the car
+ *   (no new player is built and no Play is pressed between two songs).
+ * - A far skip is a new byte range from YouTube's server; a refused address is asked again here, from the same
+ *   second. No Web Audio between the song and the speakers, so no song can play in silence.
+ * The page still owns the queue: the player only ever holds this song and the next one. */
+class NativeAudioEngine {
+  static RETRIES = [0, 1500, 4000, 8000, 15000];
+
+  constructor(host, videoId, { eq = 'Flat', nextSong = () => null } = {}) {
+    this.native = true;
+    this.listeners = {};
+    this.api = window.sahra.player;
+    this.nextSong = nextSong;
+    this.eqPreset = AUDIO_EQ_PRESETS[eq] ? eq : 'Flat';
+    this.vol = 1;
+    this.duckF = 1;
+    this.alive = true;
+    this.pending = null;
+    this.nextStream = null;
+    this.st = { pos: 0, dur: 0, playing: false, want: true, buffering: true, suppressed: false, at: Date.now() };
+    this.lastNative = null;
+    this.suppressUntil = 0;
+    this.off = this.api.onEvent((e) => this.onNative(e));
+    this.timer = setInterval(() => { if (this.alive && this.st.playing) this.emit('state', this.readState()); }, 250);
+    this.cmd('eq', { db: AUDIO_EQ_PRESETS[this.eqPreset] });
+    this.load(videoId);
+  }
+
+  on(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
+  emit(ev, d) { (this.listeners[ev] || []).forEach((fn) => fn(d)); }
+  cmd(op, d = {}) { if (this.alive || op === 'detach') this.api.cmd({ op, ...d }); }
+
+  readState() {
+    const s = this.st;
+    const time = s.pos / 1000 + (s.playing ? Math.max(0, Date.now() - s.at) / 1000 : 0);
+    return { time: s.dur > 0 ? Math.min(time, s.dur / 1000) : time, paused: !s.want, duration: s.dur > 0 ? s.dur / 1000 : undefined };
+  }
+
+  /** at: where to start (seconds): a song asked again after its address ran out goes on from where it was. */
+  async load(videoId, at = 0, { hls = false } = {}) {
+    this.videoId = videoId;
+    this.failed = false;
+    this.issued = false;
+    this.started = false;
+    clearTimeout(this.watchdog);
+    // Nothing at all after 20 s (no answer from YouTube or the network): treat it like a failure.
+    this.watchdog = setTimeout(() => { if (this.alive && this.videoId === videoId && !this.started) this.fail(at, 'slow'); }, 20000);
+    let stream;
+    try { stream = hls ? this.stream : await AudioStreams.get(videoId); } catch { if (this.alive && this.videoId === videoId) this.fail(at, 'address'); return; }
+    if (!this.alive || this.videoId !== videoId) return;
+    this.stream = stream;
+    const p = this.pending;
+    this.pending = null;
+    const from = p?.time !== undefined ? p.time : at;
+    const play = p?.paused !== true;
+    this.st = { ...this.st, id: videoId, pos: Math.round(from * 1000), want: play, playing: false, at: Date.now() };
+    this.issued = true;
+    this.cmd('load', { item: { id: videoId, url: hls ? stream.hlsUrl : stream.url, hls, ldb: stream.loudnessDb }, at: Math.round(from * 1000), play });
+    this.applyVolume();
+    this.emit('state', this.readState());
+    this.prefetchNext();
+  }
+
+  /** The song after this one goes into Android's player now, so it starts by itself when this one ends. */
+  async prefetchNext() {
+    const song = this.nextSong?.();
+    if (!song || song.videoId === this.videoId) { if (this.nextStream || this.nextSent !== null) { this.nextStream = null; this.nextSent = null; this.cmd('next', { item: null }); } return; }
+    if (this.nextStream?.song.videoId === song.videoId) return;
+    let stream;
+    try { stream = await AudioStreams.get(song.videoId); } catch { return; } // it is fetched when it starts, as before
+    if (!this.alive || this.nextSong?.()?.videoId !== song.videoId) return;
+    this.nextStream = { song, ...stream };
+    this.nextSent = song.videoId;
+    this.cmd('next', { item: { id: song.videoId, url: stream.url, ldb: stream.loudnessDb } });
+  }
+
+  /** The queue changed (a song added, moved, removed, repeat or the sleep timer): the right next song goes in. */
+  refreshNext() {
+    const want = this.nextSong?.();
+    if (want && this.nextStream?.song.videoId === want.videoId) return;
+    // The old next song leaves Android's player at once, so it can't start while the new one is being fetched.
+    if (this.nextSent) { this.nextSent = null; this.cmd('next', { item: null }); }
+    this.nextStream = null;
+    this.prefetchNext();
+  }
+
+  onNative(e) {
+    if (!this.alive || !e) return;
+    if (e.type === 'state') {
+      if (e.id && e.id !== this.videoId) return; // a report about the song before
+      this.lastNative = e;
+      if (e.playing || e.pos > 0) this.started = true;
+      this.st = { ...this.st, pos: e.pos, dur: e.dur > 0 ? e.dur : this.st.dur, playing: !!e.playing, want: !!e.want, buffering: !!e.buffering, suppressed: !!e.suppressed, at: Date.now() };
+      if (e.playing) { this.settle(); clearTimeout(this.watchdog); }
+      return this.emit('state', this.readState());
+    }
+    if (e.type === 'advanced') {
+      // The next song started by itself in Android's player: the screen, the queue and the room follow it.
+      const n = this.nextStream?.song.videoId === e.id ? this.nextStream : null;
+      const song = n?.song || Music.queue.find((x) => x.videoId === e.id) || { videoId: e.id };
+      this.nextStream = null;
+      this.nextSent = null;
+      this.videoId = e.id;
+      if (n) this.stream = n;
+      this.retries = 0;
+      this.st = { ...this.st, pos: 0, dur: 0, at: Date.now() };
+      return this.emit('video', { event: 'prefetched', song, time: 0, paused: false });
+    }
+    if (e.type === 'ended') {
+      if (e.id && e.id !== this.videoId) return;
+      this.st = { ...this.st, playing: false, want: false };
+      return this.emit('video', { event: 'ended', ...this.readState() });
+    }
+    if (e.type === 'pwr') {
+      if (e.id && e.id !== this.videoId) return;
+      this.st = { ...this.st, want: !!e.want, pos: e.pos ?? this.st.pos, at: Date.now() };
+      // Our own presses are known already; a pause by Android (headphones out, another app took the sound for good)
+      // is the person's or the phone's, and the room hears it like a press.
+      if (e.reason === 'user' || e.reason === 'end' || Date.now() < this.suppressUntil) return;
+      return this.emit('video', { event: e.want ? 'play' : 'pause', reason: e.reason, ...this.readState() });
+    }
+    if (e.type === 'error') {
+      if (e.id && e.id !== this.videoId) {
+        // The song queued next could not load: it is fetched again when its turn comes.
+        if (this.nextStream?.song.videoId === e.id) { AudioStreams.drop(e.id); this.nextStream = null; this.nextSent = null; }
+        return;
+      }
+      window.sahra?.diag?.('music error', e.code || '', e.http || '', this.videoId, 'at', Math.round((e.pos || 0) / 1000));
+      return this.fail((e.pos || this.st.pos) / 1000, 'error', e.http);
+    }
+  }
+
+  /** Playing well again for a while after a cut: the next cut gets its tries afresh. */
+  settle() {
+    if (this.retries && this.retryFor === this.videoId && this.readState().time > (this.retryAt || 0) + 30) this.retries = 0;
+  }
+
+  /** The song could not play from here: ask YouTube for a new address and go on from the same second, a few
+   * times, waiting longer each time and for the network to come back; then YouTube's HLS copy; then the embed. */
+  fail(at = 0, why = 'error', http = 0) {
+    if (this.failed || !this.alive) return;
+    clearTimeout(this.watchdog);
+    const id = this.videoId;
+    if (this.retryFor !== id) { this.retryFor = id; this.retries = 0; }
+    const max = NativeAudioEngine.RETRIES.length;
+    if (this.retries < max) {
+      const n = ++this.retries;
+      this.retryAt = at;
+      window.sahra?.diag?.('music retry', n, why, http || '', id, 'at', Math.round(at), navigator.onLine === false ? 'offline' : '');
+      // A refused address (403/410) has run out: a new one; refused again, YouTube's HLS copy of the song.
+      if (why !== 'error' || http || n > 1) AudioStreams.drop(id);
+      const useHls = (http === 403 || http === 410) && n >= 2 && this.stream?.hlsUrl;
+      const go = () => { if (this.alive && this.videoId === id && !this.failed) this.load(id, at, { hls: !!useHls }); };
+      const wait = NativeAudioEngine.RETRIES[n - 1];
+      clearTimeout(this.retryTimer);
+      if (navigator.onLine === false) {
+        let done = false;
+        const once = () => { if (done) return; done = true; window.removeEventListener('online', once); clearTimeout(this.retryTimer); go(); };
+        window.addEventListener('online', once);
+        this.retryTimer = setTimeout(once, Math.max(wait, 20000));
+      } else if (wait) this.retryTimer = setTimeout(go, wait);
+      else go();
+      return;
+    }
+    window.sahra?.diag?.('music gave up', why, id, 'at', Math.round(at));
+    this.failed = true;
+    this.emit('video', { event: 'audio-failed', ...this.readState() });
+  }
+
+  send(cmd) {
+    if (!this.issued) { this.pending = { ...this.pending, ...cmd }; return; }
+    this.suppressUntil = Date.now() + 800;
+    const now = this.readState();
+    if (cmd.time !== undefined && Math.abs(now.time - cmd.time) > 0.3) {
+      this.cmd('seek', { ms: Math.round(cmd.time * 1000) });
+      this.st = { ...this.st, pos: Math.round(cmd.time * 1000), at: Date.now() };
+    }
+    if (cmd.paused === false) { this.cmd('play'); this.st = { ...this.st, want: true }; }
+    if (cmd.paused === true) { this.cmd('pause'); this.st = { ...this.st, pos: Math.round(this.readState().time * 1000), want: false, playing: false, at: Date.now() }; }
+    this.emit('state', this.readState());
+  }
+
+  applyVolume() { this.cmd('volume', { v: Math.max(0, Math.min(1, (this.duckF ?? 1) * (this.vol ?? 1))) }); }
+  setDuck(f) { this.duckF = f; this.applyVolume(); }
+  setVolume(v) { this.vol = Math.max(0, Math.min(1, Number(v))); this.applyVolume(); }
+  setEq(preset) { if (!AUDIO_EQ_PRESETS[preset]) return; this.eqPreset = preset; this.cmd('eq', { db: AUDIO_EQ_PRESETS[preset] }); }
+  setXfade() { /* Android's player goes from song to song gapless; crossfade is a desktop setting */ }
+
+  /** The adapter took the song Android's player already started (see 'advanced'): only the next one is left to queue. */
+  advance() { this.prefetchNext(); return true; }
+
+  destroy() {
+    this.alive = false;
+    clearInterval(this.timer); clearTimeout(this.watchdog); clearTimeout(this.retryTimer);
+    this.off?.();
+    // Paused now, stopped in a few seconds unless the next song's screen loads one: Android's audio focus stays
+    // with Sahra from one song to the next (letting it go between songs is what upset the car).
+    this.api.cmd({ op: 'detach', ms: 4000 });
+  }
+}
+
 /** The song screen moves like a sheet over the page it came from: while it is pulled down (or up from the
  * mini player) that page shows behind it, and when it closes the page is simply there, with no second
  * animation. */
@@ -1520,9 +1769,12 @@ class MusicAdapter {
     if (window.SAHRA_PREVIEW) return new PreviewEngine(this.last.duration);
     // A downloaded song plays from its file when there is no internet, even with the video chosen.
     if (this.audioOnly || (typeof Offline !== 'undefined' && Offline.has(this.src.videoId) && !navigator.onLine)) {
+      // The song that comes next by itself: none for a guest in a room (the host leads) or with the sleep timer at the song's end.
+      const nextSong = () => (Music.guest() || Music.sleep?.end ? null : Music.upcoming());
+      // Android: Android's own music player (see NativeAudioEngine). Desktop: the page's audio elements.
+      if (window.sahra?.player) return new NativeAudioEngine(this.root.querySelector('.np-media'), this.src.videoId, { eq: this.eqPreset, nextSong });
       return new AudioEngine(this.root.querySelector('.np-media'), this.src.videoId, {
-        eq: this.eqPreset, xfade: this.xfade,
-        nextSong: () => Music.upcoming(),
+        eq: this.eqPreset, xfade: this.xfade, nextSong,
       });
     }
     return new WebviewEngine(this.root.querySelector('.np-media'), this.src.videoId);
@@ -1567,9 +1819,9 @@ class MusicAdapter {
       { icon: 'i-sliders', label: t('ml.quality') + ': ' + t('ml.q.' + Music.quality()), onclick: () => pick(t('ml.quality'), ['high', 'normal', 'low'], Music.quality(), (q) => t('ml.q.' + q), (q) => { settings.set({ musicQuality: q }); toast(t('ml.qualityNext')); }) },
     ];
     if (this.audioOnly) {
-      items.push(
-        { icon: 'i-sliders', label: t('ml.eq') + ': ' + this.eqPreset, onclick: () => pick(t('ml.eq'), Object.keys(AUDIO_EQ_PRESETS), this.eqPreset, (p) => p, (p) => this.setEq(p)) },
-        { icon: 'i-sliders', label: t('ml.xfade') + ': ' + xfName(this.xfade), onclick: () => pick(t('ml.xfade'), [0, 1, 2, 3, 4, 5], this.xfade, xfName, (n) => this.setXfade(n)) });
+      items.push({ icon: 'i-sliders', label: t('ml.eq') + ': ' + this.eqPreset, onclick: () => pick(t('ml.eq'), Object.keys(AUDIO_EQ_PRESETS), this.eqPreset, (p) => p, (p) => this.setEq(p)) });
+      // Android's player goes from song to song gapless (no crossfade there).
+      if (!this.engine?.native) items.push({ icon: 'i-sliders', label: t('ml.xfade') + ': ' + xfName(this.xfade), onclick: () => pick(t('ml.xfade'), [0, 1, 2, 3, 4, 5], this.xfade, xfName, (n) => this.setXfade(n)) });
     }
     const log = soundLogItem();
     if (log) items.push(null, log);
@@ -1614,11 +1866,22 @@ class MusicAdapter {
    * as with Music.next(). */
   advanceTo(song) {
     if (Room.inRoom && !Room.isOwner && Room.source?.kind === 'music') return; // guest: the host leads
-    // Repeat one, the sleep timer at the song's end, or a queue changed since the prefetch: decide as at any song's end.
-    if (!song || Music.repeat === 'one' || Music.sleep?.end || song.videoId !== Music.upcoming()?.videoId) return Music.ended();
-    const was = Music.index;
-    Music.index = Music.upcomingIndex(); // before advance(), so its prefetch looks past the new song
-    if (!this.engine.advance?.()) { Music.index = was; return Music.next(); } // prefetch went stale: fetch on demand
+    if (this.engine.native) {
+      // Android's player already started this song by itself: the queue follows it (it only ever holds the song
+      // Music.upcoming() named, unless the queue changed in the same moment).
+      let k = Music.upcomingIndex();
+      if (!song || Music.queue[k]?.videoId !== song.videoId) k = song ? Music.queue.findIndex((x, i) => i > Music.index && x.videoId === song.videoId) : -1;
+      if (k < 0 && song) k = Music.queue.findIndex((x) => x.videoId === song.videoId);
+      if (k < 0) return Music.next();
+      Music.index = k;
+      this.engine.advance();
+    } else {
+      // Repeat one, the sleep timer at the song's end, or a queue changed since the prefetch: decide as at any song's end.
+      if (!song || Music.repeat === 'one' || Music.sleep?.end || song.videoId !== Music.upcoming()?.videoId) return Music.ended();
+      const was = Music.index;
+      Music.index = Music.upcomingIndex(); // before advance(), so its prefetch looks past the new song
+      if (!this.engine.advance?.()) { Music.index = was; return Music.next(); } // prefetch went stale: fetch on demand
+    }
     MusicUI.stats.play(song);
     Music.recordHistory(song);
     this.src = { kind: 'music', videoId: song.videoId, title: song.title, artist: song.artist, album: song.album, art: song.art, duration: song.duration };

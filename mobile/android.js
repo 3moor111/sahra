@@ -304,6 +304,18 @@
       throw new Error(why || 'Server did not return JSON — check the URL.');
     },
     fetchText: (url) => fetchText(url, 60000),
+    // Playlist import: the Paste button (a web view page can't read the clipboard itself), and its progress in the
+    // notification shade while it runs in the background (ImportService.java).
+    clipboardText: async () => { try { return (await P().SahraNative.clipboardText()).text || ''; } catch { return ''; } },
+    importProgress: (p) => P().SahraNative?.importProgress?.(p || {}).catch(() => {}),
+    // Playlist import: the music services' public pages, through Android's own HTTP (as the desktop app's playlist:get).
+    playlistGet: async (url) => {
+      const u = new URL(String(url || ''));
+      if (u.protocol !== 'https:' || !/^(open\.spotify\.com|spotify\.link|spotify\.app\.link|api\.deezer\.com|(www\.)?deezer\.com|link\.deezer\.com|deezer\.page\.link)$/i.test(u.hostname)) throw new Error('Not a playlist address Sahra reads');
+      const r = await P().CapacitorHttp.request({ url: u.toString(), method: 'GET', responseType: 'text', connectTimeout: 25000, readTimeout: 25000,
+        headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36', 'Accept-Language': 'ar,en;q=0.8' } });
+      return { status: r.status, url: r.url || u.toString(), text: typeof r.data === 'string' ? r.data : JSON.stringify(r.data ?? '') };
+    },
     ytm: async (endpoint, body, hl, gl) => {
       if (!/^(browse|search|next|music\/get_search_suggestions)$/.test(endpoint)) throw new Error('Unsupported YouTube Music request');
       return nativeHttp({
@@ -415,6 +427,16 @@
     widget: {
       update: (d) => P().SahraNative?.widgetContinue?.(d).catch(() => {}),
       onOpen: (fn) => { widgetFns.push(fn); takeWidget(); },
+    },
+    // Songs play in Android's own music player (SahraPlayer.java, Media3), like YouTube Music: the page sends
+    // { op: load|next|play|pause|seek|volume|eq|detach|stop } and hears where the song is.
+    player: {
+      cmd: (d) => P().SahraNative.player(d).catch(() => {}),
+      onEvent: (fn) => {
+        playerFns.add(fn);
+        if (!playerHooked && P().SahraNative?.addListener) { playerHooked = true; P().SahraNative.addListener('player', (e) => { for (const f of [...playerFns]) { try { f(e); } catch {} } }); }
+        return () => playerFns.delete(fn);
+      },
     },
     // Android Auto (SahraCarService.java): the library the car shows, and the songs found by the car's search box.
     // The car's taps come back through music.onAction ("carPlay", "carSearch", ...).
@@ -548,7 +570,7 @@
       this._made = true;
       views.set(this._id, this);
       this._url = this.getAttribute('src') || 'about:blank';
-      P().SahraWeb.create({ id: this._id, url: this._url, referer: this.getAttribute('httpreferrer') || undefined }).then(() => { this._key = ''; place(); });
+      P().SahraWeb.create({ id: this._id, url: this._url, referer: this.getAttribute('httpreferrer') || undefined, desktop: this.hasAttribute('data-desktop') }).then(() => { this._key = ''; place(); });
     }
     disconnectedCallback() {
       queueMicrotask(() => {
@@ -604,6 +626,8 @@
   // ---------- Native events ----------
   const mediaFound = [];
   const musicActions = [];
+  const playerFns = new Set();
+  let playerHooked = false;
   const widgetFns = [];
   let carTaken = false;
   async function takeCar() {
