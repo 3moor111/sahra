@@ -1016,7 +1016,8 @@ const App = {
       if (!h) return;
       for (const g of h.genreIds || []) { taste.genres[g] = (taste.genres[g] || 0) + x.weight; byKind[x.kind][g] = (byKind[x.kind][g] || 0) + x.weight; }
       if (h.lang) taste.langs[h.lang] = (taste.langs[h.lang] || 0) + x.weight;
-      if (recs[i].length) lists.push({ weight: x.weight, seed: h.title || x.title, items: recs[i] });
+      if (recs[i].length) lists.push({ weight: x.weight, seed: x.title, // the name as watched in the playlist, never TMDB's translation
+           items: recs[i] });
     });
     const top = (o, n) => Object.entries(o).sort((p, q) => q[1] - p[1]).slice(0, n).map(([k]) => k);
     const mainLang = top(taste.langs, 1)[0] || null;
@@ -1063,10 +1064,11 @@ const App = {
     const go = (fn) => { if (this.screen !== 'iptv') this.go('iptv'); fn(); };
     const card = ({ tm, match }, i) => {
       const img = tm.poster || match.logo;
-      return el('button', { class: 'sg-card', type: 'button', title: tm.title, style: `--i:${i}`, onclick: () => go(() => this.openDetail(match)) },
-        el('span', { class: 'sg-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' }, img ? null : tm.title,
+      const name = HistoryCore.cleanName(match.name || '') || tm.title; // the playlist's own name, never translated
+      return el('button', { class: 'sg-card', type: 'button', title: name, style: `--i:${i}`, onclick: () => go(() => this.openDetail(match)) },
+        el('span', { class: 'sg-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' }, img ? null : name,
           tm.rating ? el('span', { class: 'sg-tag', title: imdb.has(`${tm.kind}:${tm.tmdbId}`) ? 'IMDb' : 'TMDB' }, `★ ${tm.rating.toFixed(1)}`) : null),
-        el('b', {}, tm.title),
+        el('b', {}, name),
         el('small', {}, [t(tm.kind === 'series' ? 'where.series' : 'where.movie'), tm.year].filter(Boolean).join(' · ')));
     };
     box.replaceChildren(el('section', { class: 'sg-row' },
