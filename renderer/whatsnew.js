@@ -10,6 +10,12 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.1.9': {
+      items: [
+        { a: 'tiles', ar: ['الترند: أفلام ومسلسلات في صفحة واحدة', 'صفحة الترند بقت فيها قسم للأفلام وقسم للمسلسلات تحت بعض، من غير ما تبدّل بينهم.'], en: ['Trending: films and series on one page', 'The Trending page now shows a Films section and a Series section one under the other, with no switching.'] },
+        { a: 'music', ar: ['ترتيب القوايم والأغاني', 'رتّب قوايمك بالأحدث أو الأقدم أو الاسم أو عدد الأغاني، ورتّب الأغاني جوه أي قايمة بالاسم أو الفنان من غير ما ترتيبها الأصلي يتغير.'], en: ['Sort playlists and songs', 'Sort your playlists by newest, oldest, name or song count, and sort the songs inside any playlist by title or artist without changing its saved order.'] },
+      ],
+    },
     '1.1.8': {
       items: [
         { a: 'tiles', ar: ['تحميلات ستارديما', 'أول تحميل فيديو بيسألك تحفظه فين، وتقدر تغيّر الفولدر بعد كده من الإعدادات. أغاني الكرتون اللي نزّلتها بتظهر في تبويب التحميلات.'], en: ['Stardima downloads', 'The first video download asks where to save it, and you can change the folder later in Settings. Cartoon songs you downloaded now show in the Downloads tab.'] },
