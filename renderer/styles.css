@@ -3053,4 +3053,5 @@ html:not(.android) #pliHost { left: 0; z-index: -1; opacity: 0.001; }
 .sd-eps { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 .sd-ep-text b { white-space: nowrap; }
 .sd-card .sd-fact { unicode-bidi: plaintext; text-align: start; }
-.sd-cont-row { margin-top: 12px; }
+.sd-hero + .sd-rows { margin-top: 14px; }
+.sd-dots { bottom: 14px; }
