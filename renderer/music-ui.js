@@ -149,7 +149,7 @@ function makeSortable(list, onMove) {
     const st = getComputedStyle(item);
     const step = boxes[from].h + (parseFloat(st.marginTop) || 0) + (parseFloat(st.marginBottom) || 0);
     const grabY = e.clientY - top0; // where the finger took the row, in the list
-    let lastY = e.clientY, to = from, raf = 0, edgeSince = 0, done = false;
+    let lastY = e.clientY, to = from, raf = 0, edgeSince = 0, lastT = 0, done = false;
     item.classList.add('dragging');
     list.classList.add('sorting');
     try { handle.setPointerCapture(e.pointerId); } catch {}
@@ -177,12 +177,15 @@ function makeSortable(list, onMove) {
       const r = page ? { top: 0, bottom: innerHeight } : scroller.getBoundingClientRect();
       const zone = Math.max(40, Math.min(110, (r.bottom - r.top) * 0.2));
       const over = lastY < r.top + zone ? -(r.top + zone - lastY) : lastY > r.bottom - zone ? lastY - (r.bottom - zone) : 0;
+      // Measured in time, not frames, so a slow phone scrolls as far as a fast one.
+      const dt = lastT ? Math.min(250, now - lastT) : 16;
+      lastT = now;
       if (over) {
         if (!edgeSince) edgeSince = now;
         const depth = Math.min(1, Math.abs(over) / zone);
         const hurry = Math.min(3, 1 + (now - edgeSince) / 700); // held at the edge: faster and faster
         const before = scroller.scrollTop;
-        scroller.scrollTop += Math.sign(over) * Math.max(2, depth * depth * 26 * hurry);
+        scroller.scrollTop += Math.sign(over) * Math.max(1, (0.15 + depth * depth) * 1.4 * hurry * dt); // up to about 4000 px a second
         if (scroller.scrollTop !== before) place();
       } else edgeSince = 0;
       raf = requestAnimationFrame(tick);
