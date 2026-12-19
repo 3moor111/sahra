@@ -24,14 +24,16 @@ http.createServer((req, res) => {
   const n = Number(u.searchParams.get('n') || 1);
   let start = 0, end = size - 1, status = 200;
   const r = /bytes=(\d*)-(\d*)/.exec(range);
-  if (r) {
+  const rp = /^(\d+)-(\d+)$/.exec(u.searchParams.get('range') || ''); // YouTube's own range parameter: 200 with that slice
+  if (rp) { start = Number(rp[1]); end = Math.min(Number(rp[2]), size - 1); }
+  else if (r) {
     if (r[1] === '') { start = Math.max(0, size - Number(r[2] || 0)); }
     else { start = Number(r[1]); end = r[2] ? Math.min(Number(r[2]), size - 1) : size - 1; }
     status = 206;
   }
   if (id.includes('X') && n === 1 && start > 1024 * 1024) {
     res.writeHead(403, { 'Content-Type': 'text/plain' }); res.end('expired');
-    log({ id, n, range, status: 403, ua: req.headers['user-agent'] || '' });
+    log({ id, n, range: rp ? 'param ' + rp[0] : range, status: 403, ua: req.headers['user-agent'] || '' });
     return;
   }
   if (start >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); res.end(); log({ id, n, range, status: 416 }); return; }
@@ -39,9 +41,9 @@ http.createServer((req, res) => {
   const h = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1) };
   if (status === 206) h['Content-Range'] = `bytes ${start}-${end}/${size}`;
   res.writeHead(status, h);
-  log({ id, n, range, status, bytes: end - start + 1, ua: (req.headers['user-agent'] || '').slice(0, 80) });
-  // A little slower than a fast line (about 2 MB/s), so a far seek has to ask for its own range.
-  const stream = fs.createReadStream(file, { start, end, highWaterMark: 64 * 1024 });
+  log({ id, n, range: rp ? 'param ' + rp[0] : range, status, bytes: end - start + 1, ua: (req.headers['user-agent'] || '').slice(0, 80) });
+  // About 320 KB/s, like a phone line in a car, so a far seek has to ask for its own range.
+  const stream = fs.createReadStream(file, { start, end, highWaterMark: 16 * 1024 });
   stream.on('data', (chunk) => { if (!res.write(chunk)) { stream.pause(); res.once('drain', () => setTimeout(() => stream.resume(), 30)); } else { stream.pause(); setTimeout(() => stream.resume(), 30); } });
   stream.on('end', () => res.end());
   req.on('close', () => stream.destroy());
