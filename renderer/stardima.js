@@ -40,8 +40,8 @@ const Stardima = {
   bind() {
     if (this.bound) return;
     this.bound = true;
-    if (!this.canSave()) $('#sdTabs [data-sd="downloads"]')?.remove();
-    else window.sahra.stardimaDownloads.on((j) => this.dlUpdate(j));
+    if (!this.canSave() && !(typeof Offline !== 'undefined' && Offline.available())) $('#sdTabs [data-sd="downloads"]')?.remove();
+    if (this.canSave()) window.sahra.stardimaDownloads.on((j) => this.dlUpdate(j));
     for (const b of $$('#sdTabs button')) b.addEventListener('click', () => this.tab(b.dataset.sd));
     const box = $('#sdSearch');
     this.suggestWire(box);
@@ -867,7 +867,23 @@ const Stardima = {
   // ---------- Downloads: the same video file Sahra plays, saved in the computer's Videos\Sahra ----------
   saving: new Map(), // id -> the download's latest state
   savePrefer: null, // a server's name to try first (the live check uses it)
+  /** The first download asks where to save (a message says it can be changed in Settings); true when it may go on. */
+  async ensureDir() {
+    const D = window.sahra?.stardimaDownloads;
+    if (!D?.dir) return true;
+    const cur = await D.dir();
+    if (cur.chosen) return true;
+    return new Promise((resolve) => {
+      let done = false;
+      const fin = (v) => { if (!done) { done = true; resolve(v); } };
+      Sheet.open({ title: t('sd.dirTitle'), sub: t('sd.dirAsk'), onClose: () => fin(false), items: [
+        { icon: 'i-folder', label: t('sd.dirChoose'), onclick: async () => fin(!!(await D.chooseDir())) },
+        { icon: 'i-download', label: t('sd.dirDefault', { dir: cur.def }), onclick: async () => { await D.useDefaultDir(); fin(true); } },
+      ] });
+    });
+  },
   async saveMovie(info) {
+    if (!(await this.ensureDir())) return;
     const playUrl = info.play || `${StardimaCore.BASE}/play/${info.id}`;
     toast(t('sd.saveStarting'), 4000);
     try {
@@ -877,6 +893,7 @@ const Stardima = {
     } catch (e) { this.saveFailed(e); }
   },
   async saveEpisode(show, e) {
+    if (!(await this.ensureDir())) return;
     const page = `${StardimaCore.BASE}/tvshow/${show.info.id}/play/${e.id}`;
     toast(t('sd.saveStarting'), 4000);
     try {
@@ -936,15 +953,36 @@ const Stardima = {
         j.state === 'run' ? el('i', { class: 'sd-dl-bar' }, el('i', { style: `width:${pct}%` })) : null),
       acts);
   },
+  /** Cartoon songs saved from this site (Sahra's music downloads, by their credit "Stardima"), listed on the Downloads tab. */
+  songDownloads() {
+    if (typeof Offline === 'undefined' || !Offline.available()) return null;
+    const mine = (s) => /^(stardima|ستارديما)$/i.test(String(s.artist || '').trim());
+    const box = el('section', { class: 'sd-dl-songs' });
+    const paint = () => {
+      const songs = Offline.songs().filter(mine);
+      const now = (typeof Player !== 'undefined' && Player.source?.videoId) || '';
+      box.replaceChildren(el('div', { class: 'browse-head sd-dl-songs-head' }, el('h2', {}, t('sd.tab.songs')),
+        songs.length ? el('div', { class: 'sd-songs-actions' },
+          el('button', { class: 'btn btn-white btn-sm', type: 'button', onclick: () => Music.play(songs, 0, { keep: true, from: t('sd.songsTitle') }) }, icon('i-play'), t('sd.playAll')),
+          el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => Music.playShuffled(songs, { from: t('sd.songsTitle') }) }, icon('i-shuffle'), t('sd.shuffleAll'))) : null),
+        songs.length ? el('ol', { class: 'song-list sd-song-list' }, songs.map((x, i) => Music.songRow(x, i, () => Music.play(songs, i, { keep: true, from: t('sd.songsTitle') }), now === x.videoId)))
+          : el('p', { class: 'muted sd-dl-note' }, t('sd.dlSongsNone')));
+    };
+    paint();
+    const off = Offline.on(() => { if (!box.isConnected) return off(); paint(); });
+    return box;
+  },
   async downloadsView() {
     const head = el('div', { class: 'browse-head' }, el('h2', {}, t('sd.tab.downloads')));
-    if (!this.canSave()) return [head, el('div', { class: 'empty' }, t('sd.dlNotHere'))];
+    const songs = this.songDownloads();
+    if (!this.canSave()) return songs ? [head, songs] : [head, el('div', { class: 'empty' }, t('sd.dlNotHere'))];
     const list = await window.sahra.stardimaDownloads.list();
     for (const j of list) if (!j.id.startsWith('f:')) this.saving.set(j.id, j);
-    const note = el('p', { class: 'muted sd-dl-note' }, t('sd.dlWhere'),
+    const where = await window.sahra.stardimaDownloads.dir?.().catch(() => null);
+    const note = el('p', { class: 'muted sd-dl-note' }, where ? t('sd.dlWhereDir', { dir: where.dir }) : t('sd.dlWhere'),
       el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => window.sahra.stardimaDownloads.show('') }, icon('i-folder'), t('sd.dlFolder')));
-    if (!list.length) return [head, note, el('div', { class: 'empty' }, el('b', {}, t('sd.dlNoneT')), el('span', {}, t('sd.dlNoneS')))];
-    return [head, note, el('div', { class: 'sd-dls' }, list.map((j) => this.dlRow(j)))];
+    if (!list.length) return [head, note, songs && Offline.songs().some((s) => /^(stardima|ستارديما)$/i.test(String(s.artist || '').trim())) ? null : el('div', { class: 'empty' }, el('b', {}, t('sd.dlNoneT')), el('span', {}, t('sd.dlNoneS'))), songs];
+    return [head, note, el('div', { class: 'sd-dls' }, list.map((j) => this.dlRow(j))), songs];
   },
 
   // ---------- A stardima.com address opened from anywhere (Continue watching, a pasted link) ----------
@@ -979,6 +1017,10 @@ const Stardima = {
 };
 
 Object.assign(I18N.ar, {
+  'sd.dirTitle': 'فين تحب نحفظ التحميلات؟', 'sd.dirAsk': 'اختار فولدر لملفات الفيديو اللي هتحملها. تقدر تغيّره بعد كده من الإعدادات.',
+  'sd.dirChoose': 'اختار فولدر…', 'sd.dirDefault': 'استخدم الفولدر الافتراضي ({dir})', 'sd.dlWhereDir': 'التحميلات بتتحفظ كملفات فيديو في {dir}، وبتشتغل على أي برنامج فيديو. تقدر تغيّر المكان من الإعدادات.',
+  'set.dlDir': 'فولدر تحميل الفيديو', 'set.dlDirChange': 'غيّر الفولدر',
+  'sd.dlSongsNone': 'مفيش أغاني كرتون متحملة. دوس ⋯ جنب أي أغنية في تبويب أغاني الكرتون واختار "تحميل".',
   'rs.myList': 'قايمتي', 'rs.continue': 'كمّل المشاهدة', 'rs.addList': 'أضف لقايمتي', 'rs.inList': 'في قايمتي', 'rs.added': 'اتضاف لقايمتي',
   'rs.removedList': 'اتشال من قايمتي', 'rs.remove': 'شيل من القايمة',
   'rs.myListEmptyT': 'قايمتك فاضية', 'rs.myListEmptyS': 'دوس "أضف لقايمتي" في صفحة أي فيلم أو مسلسل عشان ترجعله بسرعة.',
@@ -1015,6 +1057,10 @@ Object.assign(I18N.ar, {
   'sd.notHereT': 'ستارديما مش جاهزة على الجهاز ده لسه', 'sd.notHereS': 'حدّث سهرة لآخر نسخة.',
 });
 Object.assign(I18N.en, {
+  'sd.dirTitle': 'Where should downloads be saved?', 'sd.dirAsk': 'Choose a folder for the video files you download. You can change it later in Settings.',
+  'sd.dirChoose': 'Choose a folder…', 'sd.dirDefault': 'Use the default folder ({dir})', 'sd.dlWhereDir': 'Downloads are saved as video files in {dir}, and play in any video player. You can change the place in Settings.',
+  'set.dlDir': 'Video download folder', 'set.dlDirChange': 'Change folder',
+  'sd.dlSongsNone': 'No cartoon songs downloaded yet. Press ⋯ beside any song on the Cartoon songs tab and choose “Download”.',
   'rs.myList': 'My list', 'rs.continue': 'Continue watching', 'rs.addList': 'Add to my list', 'rs.inList': 'In my list', 'rs.added': 'Added to my list',
   'rs.removedList': 'Removed from my list', 'rs.remove': 'Remove from the list',
   'rs.myListEmptyT': 'Your list is empty', 'rs.myListEmptyS': 'Press “Add to my list” on any film or series to come back to it fast.',

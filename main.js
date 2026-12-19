@@ -1196,7 +1196,13 @@ appHandle('stardima:get', async (_e, { url, json, referer } = {}) => {
 // plain pieces, .mp4 for fMP4 pieces; AES-128 pieces are opened with their key. Nothing else is downloaded.
 const sdJobs = new Map(); // id -> { id, name, file, state, got, total, unit, error, ctrl }
 let sdJobN = 0;
-const sdFolder = () => path.join(app.getPath('videos'), 'Sahra');
+// The folder the person chose for video downloads (asked once, changed in Settings); until then Videos\Sahra.
+const sdCfg = () => path.join(app.getPath('userData'), 'stardima-dl.json');
+const sdDefault = () => path.join(app.getPath('videos'), 'Sahra');
+let sdChosen;
+const sdChosenDir = () => { if (sdChosen === undefined) { try { const d = JSON.parse(fs.readFileSync(sdCfg(), 'utf8')).dir; sdChosen = typeof d === 'string' && path.isAbsolute(d) ? d : ''; } catch { sdChosen = ''; } } return sdChosen; };
+const sdFolder = () => sdChosenDir() || sdDefault();
+const sdSetDir = (dir) => { sdChosen = dir; try { fs.writeFileSync(sdCfg(), JSON.stringify({ dir })); } catch {} };
 const sdSafe = (s) => String(s || 'video').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'video';
 const sdPublic = (j) => ({ id: j.id, name: j.name, file: j.file, size: j.size, state: j.state, got: j.got, total: j.total, unit: j.unit, error: j.error, image: j.image, page: j.page });
 function sdTell(j) { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('stardima:dl', sdPublic(j)); }
@@ -1330,6 +1336,15 @@ appHandle('stardima:download', (_e, { url, hls, referer, name, image, page } = {
   })();
   return sdPublic(j);
 });
+appHandle('stardima:dlDir', () => ({ dir: sdFolder(), chosen: !!sdChosenDir(), def: sdDefault() }));
+appHandle('stardima:dlChoose', async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], defaultPath: sdFolder() });
+  if (r.canceled || !r.filePaths[0]) return null;
+  sdSetDir(r.filePaths[0]);
+  return { dir: sdFolder() };
+});
+appHandle('stardima:dlUseDefault', () => { sdSetDir(sdDefault()); return { dir: sdFolder() }; });
 appHandle('stardima:dlStop', (_e, id) => { const j = sdJobs.get(id); if (j && j.state === 'run') j.ctrl.abort(); return true; });
 // Downloads made now, then the video files already in Videos\Sahra.
 appHandle('stardima:dlList', () => {

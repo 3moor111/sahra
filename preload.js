@@ -72,6 +72,9 @@ contextBridge.exposeInMainWorld('sahra', {
   stardimaDownloads: {
     start: (job) => ipcRenderer.invoke('stardima:download', job),
     stop: (id) => ipcRenderer.invoke('stardima:dlStop', id),
+    dir: () => ipcRenderer.invoke('stardima:dlDir'),
+    chooseDir: () => ipcRenderer.invoke('stardima:dlChoose'),
+    useDefaultDir: () => ipcRenderer.invoke('stardima:dlUseDefault'),
     list: () => ipcRenderer.invoke('stardima:dlList'),
     open: (file) => ipcRenderer.invoke('stardima:dlOpen', file),
     show: (file) => ipcRenderer.invoke('stardima:dlShow', file),

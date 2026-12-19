@@ -2894,6 +2894,13 @@ const App = {
     $('#setLiveFmt').value = s.liveFmt;
     $('#setRatings').checked = s.ratingsEnabled !== false;
     $('#setRatingsCard').value = s.ratingsCard || 'imdb';
+    // Where Stardima's video downloads are saved (desktop only).
+    const D = window.sahra?.stardimaDownloads;
+    if (D?.dir) {
+      $('#dlDirField').classList.remove('hidden');
+      D.dir().then((r) => { $('#dlDirPath').textContent = r.dir; });
+      $('#dlDirChange').onclick = async () => { const r = await D.chooseDir(); if (r) $('#dlDirPath').textContent = r.dir; };
+    }
     $('#setTmdbKey').value = s.tmdbApiKey || '';
     $('#setOmdbKey').value = s.omdbApiKey || '';
     $('#setServer').value = s.server === DEFAULT_SERVER ? '' : s.server;
