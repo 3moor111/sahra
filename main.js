@@ -477,6 +477,24 @@ appHandle('xtream', async (_e, { server, username, password, action, params }) =
 });
 
 appHandle('fetch-text', (_e, url) => fetchText(url, 60000));
+// Playlist import: the Paste button, and its progress on the taskbar and a notification when it ends while
+// Sahra is in the background.
+appHandle('clipboard:text', () => { try { return require('electron').clipboard.readText() || ''; } catch { return ''; } });
+appHandle('import:progress', (_e, p = {}) => {
+  if (!win || win.isDestroyed()) return;
+  const { state = 'running', done = 0, total = 0, title = '', text = '' } = p;
+  try { win.setProgressBar(state === 'running' ? (total > 0 ? Math.min(1, done / total) : 2) : -1); } catch {}
+  if ((state === 'done' || state === 'failed') && title) {
+    try {
+      const { Notification } = require('electron');
+      if (Notification.isSupported()) {
+        const n = new Notification({ title: String(title).slice(0, 120), body: String(text).slice(0, 300) });
+        n.on('click', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); win.webContents.send('import:open'); } });
+        n.show();
+      }
+    } catch {}
+  }
+});
 // Playlist import (renderer/playlist-import.js): public pages of the music services a playlist link comes from,
 // read as a browser would (Spotify's embed page, Deezer's public API, the page a share link opens).
 // Only these hosts, only GET, at most 8 MB.

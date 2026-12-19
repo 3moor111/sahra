@@ -304,6 +304,10 @@
       throw new Error(why || 'Server did not return JSON — check the URL.');
     },
     fetchText: (url) => fetchText(url, 60000),
+    // Playlist import: the Paste button (a web view page can't read the clipboard itself), and its progress in the
+    // notification shade while it runs in the background (ImportService.java).
+    clipboardText: async () => { try { return (await P().SahraNative.clipboardText()).text || ''; } catch { return ''; } },
+    importProgress: (p) => P().SahraNative?.importProgress?.(p || {}).catch(() => {}),
     // Playlist import: the music services' public pages, through Android's own HTTP (as the desktop app's playlist:get).
     playlistGet: async (url) => {
       const u = new URL(String(url || ''));
@@ -556,7 +560,7 @@
       this._made = true;
       views.set(this._id, this);
       this._url = this.getAttribute('src') || 'about:blank';
-      P().SahraWeb.create({ id: this._id, url: this._url, referer: this.getAttribute('httpreferrer') || undefined }).then(() => { this._key = ''; place(); });
+      P().SahraWeb.create({ id: this._id, url: this._url, referer: this.getAttribute('httpreferrer') || undefined, desktop: this.hasAttribute('data-desktop') }).then(() => { this._key = ''; place(); });
     }
     disconnectedCallback() {
       queueMicrotask(() => {

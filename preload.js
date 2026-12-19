@@ -5,6 +5,9 @@ contextBridge.exposeInMainWorld('sahra', {
   fetchText: (url) => ipcRenderer.invoke('fetch-text', url),
   ytm: (endpoint, body, hl, gl) => ipcRenderer.invoke('ytm', { endpoint, body, hl, gl }),
   playlistGet: (url) => ipcRenderer.invoke('playlist:get', url),
+  clipboardText: () => ipcRenderer.invoke('clipboard:text'),
+  importProgress: (p) => ipcRenderer.invoke('import:progress', p),
+  onImportOpen: (fn) => ipcRenderer.on('import:open', () => fn()),
   // A line for Sahra's diagnostics log (userData/diagnostics.log), to trace a playback stop afterwards.
   diag: (...parts) => ipcRenderer.send('diag', parts.slice(0, 10).map((x) => String(x ?? '').slice(0, 200))),
   ytWeb: (endpoint, body, hl, gl, opts) => ipcRenderer.invoke('ytweb', { endpoint, body, hl, gl, auth: !!(opts && opts.auth) }),

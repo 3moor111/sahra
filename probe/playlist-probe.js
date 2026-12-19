@@ -59,18 +59,23 @@ async function importOne(link, n) {
   await js(`(() => { const i = document.querySelector('.pli-input'); i.value = ${JSON.stringify(link)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   await tap('.pli button[type="submit"]', 'Import');
   const started = Date.now();
-  let shotReading = false, shotMatching = false;
-  let lastStatus = '';
+  let shotReading = false, shotMatching = false, wentBg = false, last = '';
   for (;;) {
-    const s = await js(`(() => ({ status: document.querySelector('.pli-status')?.textContent || '', web: !!document.querySelector('.pli-web'), review: !!document.querySelector('.pli-name'), failed: document.querySelector('.pli-body .pli-msg')?.textContent || '' }))()`);
-    if (!s) break;
-    if (s.status !== lastStatus) { lastStatus = s.status; log('STATUS', s.status.replace(/\d+ \/ \d+|\d+ من \d+|\d+ of \d+/, (m) => m)); }
-    if (s.web && !shotReading) { shotReading = true; await wait(3000); await snap(`${n}-reading`); }
-    if (/YouTube|يوتيوب/.test(s.status) && !shotMatching) { shotMatching = true; await wait(4000); await snap(`${n}-matching`); }
-    if (s.review || s.failed) { if (s.failed) log('FAILED', s.failed); break; }
+    const st = await js(`(() => { const j = PlaylistImport.job; return j ? { phase: j.phase, n: j.n, total: j.total, err: j.error || '', chip: !!document.getElementById('pliChip') } : null; })()`);
+    if (!st) break;
+    const line = st.phase + (st.phase === 'matching' ? '' : ' ' + st.n + '/' + st.total);
+    if (line !== last) { last = line; log('JOB', st); }
+    if (st.phase === 'reading' && !shotReading) { shotReading = true; await wait(2500); await snap(`${n}-reading`); }
+    if (st.phase === 'matching' && !shotMatching) {
+      shotMatching = true; await wait(2500); await snap(`${n}-matching`);
+      // The first link goes on in the background: the sheet closes, a chip shows, the result is saved by itself.
+      if (n === 1) { wentBg = await tap('.pli-btns .btn-glass', 'Continue in the background'); await wait(1500); await snap(`${n}-background-chip`); }
+    }
+    if (st.phase !== 'reading' && st.phase !== 'matching') { if (st.err) log('FAILED', st.err); break; }
     if (Date.now() - started > 25 * 60000) { log('TOO LONG'); break; }
-    await wait(1500);
+    await wait(1000);
   }
+  if (wentBg) { await wait(1500); log('AFTER BACKGROUND', await js(`({ saved: PlaylistImport.job?.savedCount, toast: document.querySelector('#toast')?.textContent || '' })`)); await snap(`${n}-bg-done`); await js(`PlaylistImport.reviewSheet(PlaylistImport.job); true`); await wait(800); }
   log('READ+MATCH took', Math.round((Date.now() - started) / 1000) + 's');
   const rep = await js(`(() => { const L = PlaylistImport.last; if (!L) return null; return {
     service: L.link.service, title: L.got.title, partial: !!L.got.partial, read: L.got.tracks.length,
@@ -89,7 +94,10 @@ async function importOne(link, n) {
   await snap(`${n}-review`);
   // Save, then check the playlist in Sahra's library.
   const before = await js(`MusicUI.lib.load().playlists.length`);
-  await tap('.pli-body .msheet-btns .btn-primary', 'Save playlist');
+  await tap('.pli-toggle', 'songs to look over');
+  await wait(600);
+  await snap(`${n}-review-open`);
+  await tap('.pli-body > .pli-wide', 'Save playlist / Done');
   await wait(2500);
   const saved = await js(`(() => { const p = MusicUI.lib.load().playlists[0]; return p ? { name: p.name, songs: p.songs.length, ids: p.songs.filter((s) => s.videoId).length } : null; })()`);
   log('SAVED', { before, after: await js(`MusicUI.lib.load().playlists.length`), saved, screen: await js(`Music.view`) });
@@ -131,29 +139,6 @@ async function run() {
     await snap('paste-offer');
     await js(`Sheet.close(); document.querySelector('#musicSearch').value = ''; true`);
   } catch (e) { log('paste error', e.message); }
-  // The import button and sheet on a phone-sized window, in Arabic.
-  try {
-    try { win.unmaximize(); win.setFullScreen(false); } catch {}
-    win.setMinimumSize(360, 600); win.setSize(412, 860);
-    await wait(800);
-    log('WINDOW', win.getSize());
-    await wait(1500);
-    await js(`App.go('music'); Music.renderView('library'); true`);
-    await wait(2500);
-    await snap('phone-library');
-    await tap('.pli-open', 'Import playlist button (phone)');
-    await wait(1200);
-    await snap('phone-sheet');
-    await js(`(() => { const i = document.querySelector('.pli-input'); i.value = 'https://open.anghami.com/vqwpBjtjZ8b'; return true; })()`);
-    await tap('.pli button[type="submit"]', 'Import (phone)');
-    await wait(9000);
-    await snap('phone-reading');
-    await until(`!!document.querySelector('.pli-name')`, 8 * 60000, 'phone review');
-    await snap('phone-review');
-    await tap('.pli-item', 'first song to look over (phone)');
-    await wait(1200);
-    await snap('phone-fix');
-  } catch (e) { log('phone error', e.message); }
   log('probe done');
   dumpToLog();
 }

@@ -54,6 +54,60 @@ public class SahraNative extends Plugin {
         call.resolve(r);
     }
 
+    /** The text on the clipboard (the Paste button of playlist import): a page in Android's web view can't read it. */
+    @PluginMethod
+    public void clipboardText(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            JSObject r = new JSObject();
+            String text = "";
+            try {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+                    CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(getContext());
+                    if (t != null) text = t.toString();
+                }
+            } catch (Exception ignored) {}
+            r.put("text", text);
+            call.resolve(r);
+        });
+    }
+
+    /**
+     * A playlist import in the background: state "running" shows (or updates) its progress in the notification
+     * shade and keeps Sahra running (ImportService); "done" or "failed" ends that and shows the result; "stop"
+     * just ends it.
+     */
+    @PluginMethod
+    public void importProgress(PluginCall call) {
+        Context c = getContext();
+        String state = call.getString("state", "running"), title = call.getString("title", ""), text = call.getString("text", "");
+        int done = call.getInt("done", 0), total = call.getInt("total", 0);
+        try {
+            if ("running".equals(state)) {
+                askNotify();
+                Intent i = new Intent(c, ImportService.class).putExtra("title", title).putExtra("text", text).putExtra("done", done).putExtra("total", total);
+                if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+            } else {
+                c.stopService(new Intent(c, ImportService.class));
+                if (!"stop".equals(state)) {
+                    ImportService.channel(c);
+                    android.app.Notification n = new androidx.core.app.NotificationCompat.Builder(c, ImportService.CHANNEL)
+                        .setContentTitle(title).setContentText(text)
+                        .setStyle(new androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
+                        .setSmallIcon(R.mipmap.ic_launcher_foreground)
+                        .setAutoCancel(true)
+                        .setContentIntent(ImportService.open(c))
+                        .build();
+                    if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(c, "android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED)
+                        NotificationManagerCompat.from(c).notify(ImportService.DONE_ID, n);
+                }
+            }
+        } catch (Exception e) {
+            Diag.init(c);
+        }
+        call.resolve();
+    }
+
     /** A line for Sahra's problem log (Diag), from the page: why a song went quiet and what was tried. */
     @PluginMethod
     public void diag(PluginCall call) {
