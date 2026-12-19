@@ -47,7 +47,7 @@ const ACCOUNTS_FILE = () => path.join(app.getPath('userData'), 'accounts.json');
 let win;
 const PopupPolicy = require('./popup-policy.js');
 // The live check of ready sites (probe/live-probe.js, .github/workflows/live-check.yml); never in the installed app.
-if (process.env.SAHRA_PROBE) { try { require('./probe/live-probe.js')(); } catch (e) { console.warn('probe:', e.message); } }
+if (process.env.SAHRA_PROBE) { try { require(process.env.SAHRA_PROBE === 'playlist' ? './probe/playlist-probe.js' : './probe/live-probe.js')(); } catch (e) { console.warn('probe:', e.message); } }
 const AUTH_HOSTS = /(^|\.)(accounts\.google\.com|google\.com|youtube\.com|appleid\.apple\.com|facebook\.com|login\.microsoftonline\.com|login\.live\.com)$/;
 let pendingSourceId = null;
 
@@ -477,6 +477,24 @@ appHandle('xtream', async (_e, { server, username, password, action, params }) =
 });
 
 appHandle('fetch-text', (_e, url) => fetchText(url, 60000));
+// Playlist import (renderer/playlist-import.js): public pages of the music services a playlist link comes from,
+// read as a browser would (Spotify's embed page, Deezer's public API, the page a share link opens).
+// Only these hosts, only GET, at most 8 MB.
+const PLAYLIST_HOSTS = /^(open\.spotify\.com|spotify\.link|spotify\.app\.link|api\.deezer\.com|(www\.)?deezer\.com|link\.deezer\.com|deezer\.page\.link)$/i;
+appHandle('playlist:get', async (_e, url) => {
+  let u;
+  try { u = new URL(String(url || '')); } catch { throw new Error('Bad address'); }
+  if (u.protocol !== 'https:' || !PLAYLIST_HOSTS.test(u.hostname)) throw new Error('Not a playlist address Sahra reads');
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 25000);
+  try {
+    const res = await fetch(u.toString(), { signal: ctrl.signal, redirect: 'follow', headers: { 'User-Agent': chromeUA(), 'Accept-Language': 'ar,en;q=0.8', Accept: 'text/html,application/json;q=0.9,*/*;q=0.8' } });
+    const text = await res.text();
+    return { status: res.status, url: res.url, text: text.slice(0, 8 * 1024 * 1024) };
+  } finally {
+    clearTimeout(t);
+  }
+});
 // The yearly recap's picture (wrapped.js): saved where the person picks, as a PNG.
 appHandle('image:save', async (_e, { data, name } = {}) => {
   const b64 = String(data || '').replace(/^data:image\/png;base64,/, '');

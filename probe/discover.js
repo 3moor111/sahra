@@ -1,44 +1,45 @@
-// TEMPORARY (playlist import research, remove before merge): reads public playlist pages of music services
-// as anyone's browser sees them, and prints only their shape (sizes, counts, field names), no song lists.
+// Reads pages of Stardima (and its music site) as they are now and prints them into the job's log
+// (gzip + base64 between ==FILE name== and ==END==), so the readers in renderer/ can be built against them.
+// Reads only; nothing is signed in to, sent or kept.
+const zlib = require('zlib');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
-async function get(name, url, opts = {}) {
+const out = [];
+async function get(name, url, xhr) {
   try {
     const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 25000);
-    const r = await fetch(url, { signal: ctrl.signal, method: opts.method || 'GET', body: opts.body, headers: { 'User-Agent': UA, 'Accept-Language': 'en,ar;q=0.8', ...(opts.headers || {}) } });
+    const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': UA, 'Accept-Language': 'ar,en;q=0.8', ...(xhr ? { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json, text/plain, */*' } : {}) } });
     clearTimeout(tm);
     const t = await r.text();
-    console.log('GOT', name, r.status, new URL(r.url).host + new URL(r.url).pathname, Math.round(t.length / 1024) + ' KB');
-    return { status: r.status, url: r.url, text: t };
-  } catch (e) { console.log('FAILED', name, e.message); return { status: 0, url, text: '' }; }
+    out.push([name, `${r.status} ${r.url}\n` + t]);
+    console.log('GOT', name, r.status, r.url, Math.round(t.length / 1024) + ' KB', t.slice(0, 100).replace(/\s+/g, ' '));
+    return t;
+  } catch (e) { console.log('FAILED', name, url, e.message); return ''; }
 }
-const keys = (o, d = 0, p = '') => { if (!o || typeof o !== 'object' || d > 6) return []; const out = []; for (const [k, v] of Object.entries(o)) { const path = p + '.' + k; if (Array.isArray(v)) out.push(path + `[${v.length}]`); if (v && typeof v === 'object') out.push(...keys(Array.isArray(v) ? v[0] : v, d + 1, path + (Array.isArray(v) ? '[0]' : ''))); } return out; };
 (async () => {
-  // Anghami: the page is drawn by its scripts. Which servers do they read, and does the public widget carry the songs?
-  const page = await get('anghami-page', 'https://play.anghami.com/playlist/229491939');
-  const scripts = [...new Set([...page.text.matchAll(/src="([^"]+\.js)"/g)].map((m) => new URL(m[1], 'https://play.anghami.com/').href))];
-  console.log('ANGHAMI scripts', scripts.length, scripts.map((s) => new URL(s).pathname).join(' '));
-  const hosts = new Map();
-  for (const s of scripts) {
-    const js = (await get('ang-js', s)).text;
-    for (const m of js.matchAll(/https?:\/\/[a-z0-9.-]*anghami\.com[a-zA-Z0-9_\/.-]*/g)) hosts.set(m[0], (hosts.get(m[0]) || 0) + 1);
-    for (const m of js.matchAll(/.{0,120}(GETplaylistdata|getplaylistdata|playlistid|PLAYLIST_DATA).{0,160}/gi)) console.log('ANG SNIP', m[0].replace(/\s+/g, ' '));
+  const B = 'https://www.stardima.com';
+  await get('mosalsalat-page.html', B + '/mosalsalat');
+  await get('series-status-upcoming.json', B + '/mosalsalat?status=upcoming', true);
+  await get('movies-category-anmy.json', B + '/aflam?category=anmy', true);
+  await get('movies-free-dub.json', B + '/aflam?language=dub&premium=free', true);
+  await get('suggest.json', B + '/search?query=' + encodeURIComponent('بن'), true);
+  // The music site: its home, then one page of each kind it links to.
+  const M = 'https://music.stardima.com';
+  const home = await get('music-home.html', M + '/');
+  const links = [...new Set([...home.matchAll(/href="((?:https:\/\/music\.stardima\.com)?\/[^"#]*)"/g)].map((m) => m[1].startsWith('http') ? m[1] : M + m[1]))];
+  console.log('MUSIC LINKS', links.length, links.slice(0, 80).join(' '));
+  const kinds = new Map();
+  for (const l of links) { const p = new URL(l).pathname.split('/').filter(Boolean); const k = p.slice(0, 1).join('/') + '#' + Math.min(p.length, 3); if (!kinds.has(k) && p.length) kinds.set(k, l); }
+  let n = 0;
+  for (const [k, l] of kinds) { if (n++ >= 14) break; await get('music-' + k.replace(/[^a-z0-9]+/gi, '_') + '.html', l); }
+  // JSON answers the music pages ask for, if they name any.
+  const apis = [...new Set(out.filter(([f]) => f.startsWith('music')).flatMap(([, t]) => [...t.matchAll(/["'`](\/api\/[^"'`\s]+|https:\/\/music\.stardima\.com\/api\/[^"'`\s]+)["'`]/g)].map((m) => m[1])))];
+  console.log('MUSIC APIS', apis.join(' '));
+  for (const [i, a] of apis.slice(0, 8).entries()) if (!/\$\{/.test(a)) await get(`music-api-${i}.json`, a.startsWith('http') ? a : M + a, true);
+  for (const [name, text] of out) {
+    const b = zlib.gzipSync(Buffer.from(text)).toString('base64');
+    console.log(`==FILE ${name}==`);
+    for (let i = 0; i < b.length; i += 3000) console.log('~' + b.slice(i, i + 3000));
+    console.log('==END==');
   }
-  console.log('ANGHAMI hosts', [...hosts].slice(0, 60).map(([h, n]) => h + 'x' + n).join(' '));
-  for (const w of ['https://widget.anghami.com/playlist/229491939', 'https://widget.anghami.com/playlist/229491939/?theme=dark&layout=wide']) {
-    const r = await get('anghami-widget', w);
-    console.log('WIDGET song ids:', (r.text.match(/song\/?\d+|"id":"?\d+/g) || []).length, 'size', r.text.length, r.text.slice(0, 300).replace(/\s+/g, ' '));
-  }
-  // Spotify: a public playlist of 150 songs, embed and open page.
-  const sp = '37i9dQZF1DX4UtSsGT1Sbe';
-  const emb = await get('spotify-embed-150', 'https://open.spotify.com/embed/playlist/' + sp);
-  const nd = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(emb.text);
-  if (nd) { const j = JSON.parse(nd[1]); const e = j.props.pageProps.state.data.entity; console.log('EMBED150 trackList', e.trackList.length, 'item keys', Object.keys(e.trackList[0] || {}).join(','), 'entity keys', Object.keys(e).join(',')); }
-  const open = await get('spotify-open', 'https://open.spotify.com/playlist/' + sp);
-  const is = /<script id="initialState"[^>]*>([\s\S]*?)<\/script>/.exec(open.text);
-  console.log('OPEN initialState', !!is, is ? is[1].length : 0);
-  if (is) { try { const j = JSON.parse(Buffer.from(is[1], 'base64').toString()); const s = JSON.stringify(j); console.log('OPEN items', (s.match(/"itemV2"/g) || []).length, 'totalCount', (s.match(/"totalCount":\d+/g) || []).slice(0, 5).join(',')); } catch (e) { console.log('OPEN parse', e.message); } }
-  // Apple Music: the shape of its page data.
-  const ap = await get('apple', 'https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb');
-  const sd = /<script[^>]*id="serialized-server-data"[^>]*>([\s\S]*?)<\/script>/.exec(ap.text);
-  if (sd) { try { const j = JSON.parse(sd[1]); console.log('APPLE keys', keys(j).slice(0, 60).join(' ')); const s = JSON.stringify(j); console.log('APPLE trackLockup', (s.match(/"trackLockup"|"track-lockup"/g) || []).length, 'artistName', (s.match(/"artistName"/g) || []).length); } catch (e) { console.log('APPLE parse', e.message); } }
 })();
+// 2026-12-18T10:19:13Z

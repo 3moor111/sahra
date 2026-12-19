@@ -644,6 +644,8 @@ const Music = {
     input.addEventListener('input', (e) => {
       clearTimeout(timer);
       const q = e.target.value.trim();
+      // A playlist link from Spotify, Anghami, Deezer or YouTube: offer to import it (playlist-import.js).
+      if (/^(https?:\/\/|spotify:)\S+$/i.test(q) && typeof PlaylistImport !== 'undefined' && PlaylistImport.offerFor(q)) { this.hideSuggest(); return; }
       this.suggest(q);
       timer = setTimeout(() => { if (q.length >= 2) return this.search(q); if (this.view === 'search') this.skipPush = true; this.renderView(this.view === 'search' ? (this.beforeSearch || 'home') : this.view); }, 350);
     });
@@ -883,6 +885,7 @@ const Music = {
         const grid = el('div', { class: 'music-grid' });
         view.append(el('div', { class: 'music-lib-head' },
           el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: async () => { const p = await MusicUI.newPlaylist(); if (p) this.openSahraPlaylist(p.id); } }, icon('i-plus'), t('ml.newPl')),
+          typeof PlaylistImport !== 'undefined' ? el('button', { class: 'btn btn-glass btn-sm pli-open', type: 'button', onclick: () => PlaylistImport.open() }, icon('i-import'), t('pli.button')) : null,
           sortSel(draw)), grid);
         draw();
       } else if (k === 'songs') {
