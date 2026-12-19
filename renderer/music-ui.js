@@ -65,7 +65,7 @@ Object.assign(I18N.en, {
 const Sheet = {
   cur: null,
   /** items: [{ icon, label, onclick, danger, on }] or null for a divider. body: extra node. */
-  open({ title, sub, art, items = [], body }) {
+  open({ title, sub, art, items = [], body, onClose }) {
     this.close();
     const close = () => this.close();
     const head = title ? el('div', { class: 'msheet-head' },
@@ -86,7 +86,7 @@ const Sheet = {
     panel.addEventListener('pointerup', (e) => { if (y0 == null) return; const dy = e.clientY - y0; y0 = null; if (dy > 80) close(); else panel.style.transform = ''; });
     document.body.append(back);
     requestAnimationFrame(() => back.classList.add('in'));
-    this.cur = { back, onKey };
+    this.cur = { back, onKey, onClose };
     panel.querySelector('input, button')?.focus({ preventScroll: true });
     return { close };
   },
@@ -97,6 +97,7 @@ const Sheet = {
     document.removeEventListener('keydown', c.onKey, true);
     c.back.classList.remove('in');
     c.back.classList.add('out');
+    if (c.onClose) setTimeout(c.onClose, 0); // after a chosen item's own onclick
     setTimeout(() => c.back.remove(), 220);
   },
   /** A name box. Resolves the text, or null when cancelled. */

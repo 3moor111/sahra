@@ -3056,3 +3056,8 @@ html:not(.android) #pliHost { left: 0; z-index: -1; opacity: 0.001; }
 .sd-card .sd-fact { unicode-bidi: plaintext; text-align: start; }
 .sd-hero + .sd-rows { margin-top: 14px; }
 .sd-dots { bottom: 14px; }
+.sd-dl-songs { padding-bottom: 32px; }
+.sd-dl-songs .browse-head { padding-top: 12px; }
+.sd-dl-songs-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.msheet-titles small { white-space: normal; line-height: 1.4; }
+.msheet-item span { white-space: normal; overflow-wrap: anywhere; }
