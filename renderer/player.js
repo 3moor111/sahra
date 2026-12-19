@@ -1532,9 +1532,9 @@ class NativeAudioEngine {
       const n = ++this.retries;
       this.retryAt = at;
       window.sahra?.diag?.('music retry', n, why, http || '', id, 'at', Math.round(at), navigator.onLine === false ? 'offline' : '');
-      // A refused address (403/410) has run out: always a new one. A YouTube HLS copy is tried after two refusals.
+      // A refused address (403/410) has run out: a new one; refused again, YouTube's HLS copy of the song.
       if (why !== 'error' || http || n > 1) AudioStreams.drop(id);
-      const useHls = (http === 403 || http === 410) && n >= 3 && this.stream?.hlsUrl;
+      const useHls = (http === 403 || http === 410) && n >= 2 && this.stream?.hlsUrl;
       const go = () => { if (this.alive && this.videoId === id && !this.failed) this.load(id, at, { hls: !!useHls }); };
       const wait = NativeAudioEngine.RETRIES[n - 1];
       clearTimeout(this.retryTimer);

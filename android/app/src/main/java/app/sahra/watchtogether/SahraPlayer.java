@@ -16,7 +16,11 @@ import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.DataSourceException;
+import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.TransferListener;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
@@ -31,7 +35,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -71,6 +77,7 @@ final class SahraPlayer implements Player.Listener {
     private int fxSession = C.AUDIO_SESSION_ID_UNSET;
 
     private final Runnable stopper = this::stop;
+    private final Runnable pauser = () -> { if (p != null) p.pause(); };
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             if (p == null) return;
@@ -118,10 +125,15 @@ final class SahraPlayer implements Player.Listener {
                 case "seek": if (p != null) { if (p.getPlaybackState() == Player.STATE_IDLE) p.prepare(); p.seekTo(Math.max(0, d.optLong("ms", 0))); } break;
                 case "volume": vol = (float) Math.max(0, Math.min(1, d.optDouble("v", 1))); applyVolume(); break;
                 case "eq": setEq(d.optJSONArray("db")); break;
-                case "detach": // the song's screen closed: stop unless another song comes at once (keeps the focus between songs)
-                    if (p != null) p.pause();
+                case "detach":
+                    // The song's screen closed (Next, another song, or the music stopped). The next song's screen
+                    // usually loads its song within a moment: until then this one plays on (no paused flash in the car)
+                    // and the player, with Android's audio focus, is kept; only with no new song does it pause, then stop.
+                    setNext(null);
+                    main.removeCallbacks(pauser);
                     main.removeCallbacks(stopper);
-                    main.postDelayed(stopper, Math.max(500, d.optLong("ms", 4000)));
+                    main.postDelayed(pauser, 700);
+                    main.postDelayed(stopper, Math.max(1000, d.optLong("ms", 4000)));
                     break;
                 case "stop": stop(); break;
                 default: break;
@@ -139,7 +151,8 @@ final class SahraPlayer implements Player.Listener {
             .setConnectTimeoutMs(15000)
             .setReadTimeoutMs(20000)
             .setAllowCrossProtocolRedirects(true);
-        DefaultMediaSourceFactory sources = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(app, http))
+        DefaultDataSource.Factory files = new DefaultDataSource.Factory(app, http);
+        DefaultMediaSourceFactory sources = new DefaultMediaSourceFactory(() -> new Chunked(files.createDataSource()))
             .setLoadErrorHandlingPolicy(new Retries());
         // Music is small: keep up to 10 minutes ahead, so a signal drop in the car is ridden out from memory.
         DefaultLoadControl load = new DefaultLoadControl.Builder()
@@ -163,6 +176,7 @@ final class SahraPlayer implements Player.Listener {
     /** Takes a song to play from `at` ms. Keeps the player (and the audio focus) when one is already there. */
     private void load(JSONObject it, long at, boolean play) {
         main.removeCallbacks(stopper);
+        main.removeCallbacks(pauser);
         MediaItem m = item(it);
         if (m == null) return;
         ExoPlayer x = player();
@@ -281,6 +295,7 @@ final class SahraPlayer implements Player.Listener {
 
     private void stop() {
         main.removeCallbacks(stopper);
+        main.removeCallbacks(pauser);
         main.removeCallbacks(ticker);
         if (p == null) return;
         Diag.log("player stopped");
@@ -385,6 +400,81 @@ final class SahraPlayer implements Player.Listener {
         if (p != null && p.getCurrentMediaItem() != null) id = p.getCurrentMediaItem().mediaId;
         Diag.log("player error " + error.getErrorCodeName() + (http > 0 ? " http " + http : "") + " " + id + " at " + pos / 1000);
         send("error", new JSObject().put("id", id).put("code", error.getErrorCodeName()).put("http", http).put("pos", pos));
+    }
+
+    /**
+     * YouTube's song files are read in pieces of under 1 MB, each its own request with YouTube's own `range`
+     * parameter, as YouTube's web player, NewPipe and yt-dlp read them. Some networks cut one long download of
+     * these files off after about 1 MB, and YouTube slows long ones down; short pieces avoid both, and a far skip
+     * is simply a piece from further on. Anything else (a saved file, another server) is read as it is.
+     */
+    static final class Chunked implements DataSource {
+        static final long PIECE = 1_000_000;
+        private final DataSource up;
+        private DataSpec spec;
+        private boolean chunked, open;
+        private long pos, last, pieceEnd;
+
+        Chunked(DataSource up) { this.up = up; }
+
+        @Override public void addTransferListener(@NonNull TransferListener t) { up.addTransferListener(t); }
+
+        @Override public long open(@NonNull DataSpec d) throws IOException {
+            Uri u = d.uri;
+            String host = u.getHost(), scheme = u.getScheme();
+            chunked = ("https".equals(scheme) || "http".equals(scheme)) && u.getQueryParameter("range") == null
+                && ((host != null && host.endsWith(".googlevideo.com") && u.getQueryParameter("itag") != null) || "1".equals(u.getQueryParameter("chunked")));
+            if (!chunked) return up.open(d);
+            spec = d;
+            pos = d.position;
+            long clen = -1;
+            try { clen = Long.parseLong(String.valueOf(u.getQueryParameter("clen"))); } catch (NumberFormatException ignored) {}
+            if (d.length != C.LENGTH_UNSET) last = pos + d.length - 1;
+            else last = clen > 0 ? clen - 1 : Long.MAX_VALUE;
+            if (clen > 0 && pos >= clen) throw new DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE);
+            piece();
+            return last == Long.MAX_VALUE ? C.LENGTH_UNSET : last - d.position + 1;
+        }
+
+        private void piece() throws IOException {
+            long end = Math.min(last, pos + PIECE - 1);
+            Uri cu = spec.uri.buildUpon().appendQueryParameter("range", pos + "-" + end).build();
+            up.open(spec.buildUpon().setUri(cu).setPosition(0).setLength(C.LENGTH_UNSET).build());
+            pieceEnd = end;
+            open = true;
+        }
+
+        @Override public int read(@NonNull byte[] b, int off, int len) throws IOException {
+            if (!chunked) return up.read(b, off, len);
+            if (len == 0) return 0;
+            while (true) {
+                if (pos > last) return C.RESULT_END_OF_INPUT;
+                if (!open) piece();
+                int r = up.read(b, off, (int) Math.min(len, pieceEnd - pos + 1));
+                if (r == C.RESULT_END_OF_INPUT) {
+                    up.close();
+                    open = false;
+                    if (pos <= pieceEnd) {
+                        // Less than asked for: the file ends here (or the server stopped; the player asks again from here).
+                        if (last == Long.MAX_VALUE) return C.RESULT_END_OF_INPUT;
+                        throw new IOException("piece ended early at byte " + pos);
+                    }
+                    continue;
+                }
+                pos += r;
+                if (pos > pieceEnd) { up.close(); open = false; }
+                return r;
+            }
+        }
+
+        @Override public Uri getUri() { return chunked ? (spec != null ? spec.uri : null) : up.getUri(); }
+
+        @NonNull @Override public Map<String, List<String>> getResponseHeaders() { return up.getResponseHeaders(); }
+
+        @Override public void close() throws IOException {
+            if (!chunked || open) up.close();
+            open = false;
+        }
     }
 
     /**

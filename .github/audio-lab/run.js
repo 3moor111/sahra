@@ -112,9 +112,12 @@ async function main() {
       engine.on('video', (d) => __lab.events.push({ t: Date.now(), id: this.src?.videoId, ev: d.event, time: +(d.time || 0).toFixed(2), paused: d.paused, reason: d.reason }));
       return wire.call(this, engine);
     };
+    const sizes = ${JSON.stringify(Object.fromEntries(fs.readdirSync(SONGS).map((f) => [f, fs.statSync(path.join(SONGS, f)).size])))};
+    const file = { labA: 'a.webm', labB: 'b.webm', labC: 'c.webm', labX: 'a.webm', m4aD: 'd.m4a' };
     window.sahra.audio = async (id) => {
       const n = ++__lab.n, m4a = id.startsWith('m4a');
-      return { url: 'http://10.0.2.2:${PORT}/s/' + id + (m4a ? '.m4a' : '.webm') + '?n=' + n, itag: m4a ? 140 : 251, mimeType: m4a ? 'audio/mp4' : 'audio/webm; codecs="opus"', bitrate: 128000, duration: 200, size: 0, loudnessDb: -1, opus: !m4a, hlsUrl: null, client: 'lab' };
+      // chunked=1 + clen: read in pieces like YouTube's files (the Android player does; the web view ignores them).
+      return { url: 'http://10.0.2.2:${PORT}/s/' + id + (m4a ? '.m4a' : '.webm') + '?n=' + n + '&chunked=1&clen=' + sizes[file[id.slice(0, 4)]], itag: m4a ? 140 : 251, mimeType: m4a ? 'audio/mp4' : 'audio/webm; codecs="opus"', bitrate: 128000, duration: 200, size: 0, loudnessDb: -1, opus: !m4a, hlsUrl: null, client: 'lab' };
     };
     AudioStreams.map.clear();
     YTM.lyrics = async () => null; // no network for lyrics in the lab
@@ -144,6 +147,8 @@ async function main() {
   s = await watch(6);
   results.seekFar = { target: Math.round(dur * 0.85), samples: s };
   say(`Skip to ${Math.round(dur * 0.85)} s of ${Math.round(dur)}: now ${s[s.length - 1].time} s, playing: ${advancing(s)}`);
+  const reqs = fs.readFileSync(srvLog, 'utf8').trim().split('\n').slice(-5).map((l) => { try { const o = JSON.parse(l); return `${o.id} n=${o.n} ${o.range || '(whole)'} -> ${o.status}`; } catch { return ''; } });
+  say('Last requests to the song server: ' + reqs.join(' | '));
   await js('Player.adapter.seekTo(20)');
   await sleep(4000);
   s = await watch(4);
