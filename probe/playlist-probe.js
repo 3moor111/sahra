@@ -78,7 +78,11 @@ async function importOne(link, n) {
       pick: r.song ? { id: r.song.videoId, title: r.song.title, artist: r.song.artist, album: r.song.album, duration: r.song.duration, kind: r.song.kind } : null,
       alts: (r.alts || []).slice(0, 3).map((a) => ({ id: a.videoId, title: a.title, artist: a.artist, s: a.score })) })) }; })()`);
   if (!rep) { log('NO RESULT'); await snap(`${n}-noresult`); return; }
-  fs.writeFileSync(path.join(OUT, `report-${n}.json`), JSON.stringify(rep, null, 1));
+  // The other searches for the songs it wasn't sure of, so every way of searching is on record.
+  await js(`(async () => { for (const r of PlaylistImport.last.results) { if (r.tier === 'sure') continue; for (const [q, k] of PlaylistImportCore.queriesFor(r.track)) { if (!window.__rec[k + '|' + q]) { try { await PlaylistImport.search(q, k); } catch {} } } if (!window.__rec['videos|' + r.track.title]) { try { await PlaylistImport.search(r.track.title, 'videos'); } catch {} } } return true; })()`);
+  rep.tracks = await js(`PlaylistImport.last.got.tracks`);
+  rep.rec = await js(`window.__rec`);
+  fs.writeFileSync(path.join(OUT, `report-${n}.json`), JSON.stringify(rep));
   const tiers = {};
   for (const r of rep.results) tiers[r.tier] = (tiers[r.tier] || 0) + 1;
   log('RESULT', { service: rep.service, read: rep.read, partial: rep.partial, tiers });
@@ -110,6 +114,9 @@ async function run() {
   if (await js(`App.screen === 'auth'`)) { await tap('#authOffline', 'Continue without an account'); await wait(2500); }
   await js(`settings.set({ lang: 'ar' }); applyI18n(); App.readyKey = null; true`);
   await wait(800);
+  // Every YouTube Music search the import makes, kept so the matching can be tuned against the same answers.
+  await js(`(() => { const orig = PlaylistImport.search.bind(PlaylistImport); window.__rec = {};
+    PlaylistImport.search = async (q, k) => { const r = await orig(q, k); window.__rec[k + '|' + q] = r.slice(0, 10).map(({ videoId, title, artist, album, duration, kind }) => ({ videoId, title, artist, album, duration, kind })); return r; }; return true; })()`);
   const links = String(process.env.SAHRA_PROBE_LINKS || '').split(/\s+/).filter(Boolean);
   for (let i = 0; i < links.length; i++) {
     try { await importOne(links[i], i + 1); } catch (e) { log('link error', e.stack || e.message); }
@@ -126,9 +133,25 @@ async function run() {
     await snap('phone-sheet');
   } catch (e) { log('phone error', e.message); }
   log('probe done');
+  dumpToLog();
+}
+
+// The reports and a few screens, printed into the job's log (gzip + base64 between ==FILE name== and ==END==),
+// because the log is where the results can be read back from.
+function dumpToLog() {
+  const zlib = require('zlib');
+  for (const f of fs.readdirSync(OUT).sort()) {
+    if (f === 'log.txt' || !/\.(json|jpg)$/.test(f)) continue;
+    let buf = fs.readFileSync(path.join(OUT, f));
+    if (f.endsWith('.jpg')) { try { const { nativeImage } = require('electron'); const im = nativeImage.createFromBuffer(buf); buf = im.resize({ width: Math.min(900, im.getSize().width) }).toJPEG(55); } catch {} }
+    const b = zlib.gzipSync(buf).toString('base64');
+    console.log(`==FILE ${f}==`);
+    for (let i = 0; i < b.length; i += 3000) console.log('~' + b.slice(i, i + 3000));
+    console.log('==END==');
+  }
 }
 
 module.exports = () => {
   app.whenReady().then(() => run().catch((e) => log('probe error', e.stack || e.message)).finally(() => setTimeout(() => app.exit(0), 1500)));
-  setTimeout(() => { log('probe timeout'); app.exit(0); }, 55 * 60 * 1000);
+  setTimeout(() => { log('probe timeout'); try { dumpToLog(); } catch {} app.exit(0); }, 55 * 60 * 1000);
 };

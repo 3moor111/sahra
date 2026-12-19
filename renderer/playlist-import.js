@@ -172,7 +172,7 @@ const PlaylistImport = {
       onCount(pl.tracks.length, 0);
       if (pl.maybeMore && link.kind === 'playlist') {
         // More than the embed's 100: Spotify's own page lists them all as it scrolls.
-        const page = await this.readPage('spotify', link.url, { run, view, onCount, want: 101 }).catch(() => null);
+        const page = await this.readPage('spotify', link.url, { run, view, onCount: (n, total) => onCount(Math.max(n, pl.tracks.length), total), want: 101 }).catch(() => null);
         if (page && page.rows.length > pl.tracks.length) return { title: pl.title || page.title, art: pl.art, tracks: C.rowsToTracks(page.rows) };
         return { ...pl, partial: true };
       }
