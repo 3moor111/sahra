@@ -1168,6 +1168,31 @@ async function sdGet(u, headers, signal) {
 }
 appHandle('stardima:pass', (_e, url) => { const u = new URL(url); if (u.protocol !== 'https:' || !STARDIMA_HOSTS.test(u.hostname)) throw new Error('not a Stardima address'); return sdPass(u.toString(), true); });
 appHandle('stardima:render', (_e, url) => { const u = new URL(url); if (u.protocol !== 'https:' || !/(^|\.)stardima\.com$/i.test(u.hostname)) throw new Error('not a Stardima page'); return sdRender(u.toString()); });
+
+// Laroza inside Sahra (renderer/laroza.js): same isolated read-only session, strict allowlist, https only.
+const LAROZA_HOSTS = /^(?:[a-z0-9-]+\.)*(?:laroza(?:-[a-z0-9]+)?\.[a-z]{2,8}|okhd\.site|okprimeone\.site|film77\.xyz|vood78\.xyz|mixdrop\.[a-z]{2,4}|mxdrop\.[a-z]{2,4}|mxcontent\.net|mp4plus\.org|vidoba\.org|anafast\.org|cdnz\.quest|vidmoly\.(?:net|me)|vmptp\.online|uqload\.[a-z]{2,4}|lulustream\.com|luluvdo\.com|savefiles\.com|hgcloud\.to|streamhls\.to|bysejikuar\.com|voe\.sx|upzur\.com|vidara\.to)$/i;
+appHandle('laroza:get', async (_e, { url, referer } = {}) => {
+  let u;
+  try { u = new URL(url); } catch { throw new Error('bad address'); }
+  if (u.protocol !== 'https:' || !LAROZA_HOSTS.test(u.hostname)) throw new Error('not a Laroza address: ' + u.hostname);
+  const headers = { 'Accept-Language': 'ar,en;q=0.8', Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
+  if (referer && /^https:\/\//.test(referer)) headers.Referer = referer;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25000);
+  try {
+    let { res, text } = await sdGet(u.toString(), headers, ctrl.signal);
+    if (sdChallenged(res, text)) {
+      clearTimeout(timer);
+      if (await sdPass(u.toString())) ({ res, text } = await sdGet(u.toString(), headers));
+      if (sdChallenged(res, text)) { diag('laroza: still checked', u.hostname, res.status); return { status: res.status, url: u.toString(), text: '', checked: true }; }
+    }
+    if (res.status >= 400) diag('laroza:', u.hostname, 'HTTP', res.status);
+    return { status: res.status, url: res.url || u.toString(), text };
+  } catch (e) {
+    diag('laroza:', u.hostname, ctrl.signal.aborted ? 'no answer in 25 s' : e.message);
+    throw new Error(ctrl.signal.aborted ? 'no answer in 25 s' : e.message);
+  } finally { clearTimeout(timer); }
+});
 appHandle('stardima:get', async (_e, { url, json, referer } = {}) => {
   let u;
   try { u = new URL(url); } catch { throw new Error('bad address'); }

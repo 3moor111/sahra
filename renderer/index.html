@@ -328,6 +328,24 @@
         <div class="tv-body browse-mode sd-body" id="sdBody"></div>
       </section>
 
+      <!-- ============ LAROZA (laroza.js): the site rebuilt as Sahra's own screens ============ -->
+      <section class="screen" id="s-laroza">
+        <header class="tv-nav">
+          <button class="back" id="lzBack" type="button" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
+          <b class="tv-section sd-brand" data-i18n="lz.title">Laroza</b>
+          <nav class="tv-tabs" id="lzTabs">
+            <button class="active" data-lz="home" type="button" data-i18n="lz.tab.home">Home</button>
+            <button data-lz="movies" type="button" data-i18n="lz.tab.movies">Films</button>
+            <button data-lz="series" type="button" data-i18n="lz.tab.series">Series</button>
+            <button data-lz="new" type="button" data-i18n="lz.tab.new">Latest</button>
+            <button data-lz="top" type="button" data-i18n="lz.tab.top">Most viewed</button>
+            <button data-lz="downloads" type="button" data-i18n="lz.tab.downloads">Downloads</button>
+          </nav>
+          <label class="tv-search"><svg class="ic"><use href="#i-search"/></svg><input id="lzSearch" type="search" placeholder="Search Laroza" data-i18n-ph="lz.search" autocomplete="off" /></label>
+        </header>
+        <div class="tv-body browse-mode sd-body" id="lzBody"></div>
+      </section>
+
       <!-- ============ STREAMING PLATFORMS ============ -->
       <section class="screen" id="s-streaming">
         <header class="tv-nav">
@@ -752,6 +770,8 @@
   <script src="yt-screens.js"></script>
   <script src="stardima-core.js"></script>
   <script src="stardima.js"></script>
+  <script src="laroza-core.js"></script>
+  <script src="laroza.js"></script>
   <script src="wrapped-core.js"></script>
   <script src="activity.js"></script>
   <script src="wrapped.js"></script>

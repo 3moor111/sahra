@@ -396,6 +396,15 @@
       const r = await P().CapacitorHttp.request({ url: u.toString(), method: 'GET', headers, responseType: 'text', connectTimeout: 20000, readTimeout: 25000 });
       return { status: r.status, url: r.url || u.toString(), text: typeof r.data === 'string' ? r.data : JSON.stringify(r.data ?? '') };
     },
+    larozaGet: async (url, { referer } = {}) => {
+      const u = new URL(url);
+      if (u.protocol !== 'https:' || !/^(?:[a-z0-9-]+\.)*(?:laroza(?:-[a-z0-9]+)?\.[a-z]{2,8}|okhd\.site|okprimeone\.site|film77\.xyz|vood78\.xyz|mixdrop\.[a-z]{2,4}|mxdrop\.[a-z]{2,4}|mxcontent\.net|mp4plus\.org|vidoba\.org|anafast\.org|cdnz\.quest|vidmoly\.(?:net|me)|vmptp\.online|uqload\.[a-z]{2,4}|lulustream\.com|luluvdo\.com|savefiles\.com|hgcloud\.to|streamhls\.to|bysejikuar\.com|voe\.sx|upzur\.com|vidara\.to)$/i.test(u.hostname)) throw new Error('not a Laroza address');
+      const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TV)\b/g, '');
+      const headers = { 'User-Agent': ua, 'Accept-Language': 'ar,en;q=0.8', Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
+      if (referer && /^https:\/\//.test(referer)) headers.Referer = referer;
+      const r = await P().CapacitorHttp.request({ url: u.toString(), method: 'GET', headers, responseType: 'text', connectTimeout: 20000, readTimeout: 25000 });
+      return { status: r.status, url: r.url || u.toString(), text: typeof r.data === 'string' ? r.data : JSON.stringify(r.data ?? '') };
+    },
     mediaPrepare: async (info) => {
       await P().SahraNative.mediaPrepare(info);
       for (const h of lastMediaHosts) await P().SahraNative.mediaPrepare({ url: 'https://' + h + '/', referer: info.referer || info.url });

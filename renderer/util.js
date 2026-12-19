@@ -59,6 +59,7 @@ function hostOf(url) {
  *  cinema: Sahra's full screen puts the site's video alone on the screen, under Sahra's own controls. */
 const READY_SITES = [
   { id: 'stardima', name: 'Stardima', nameAr: 'ستارديما', url: 'https://www.stardima.com', b1: '#2AA7B8', b2: '#0B3A44', cinema: true, sub: 'rs.stardima' },
+  { id: 'laroza', name: 'Laroza', nameAr: 'لاروزا', url: 'https://laroza-tv.cyou/home.24', b1: '#E0322A', b2: '#4A0B08', cinema: true, sub: 'rs.laroza' },
 ];
 const readySite = (id) => READY_SITES.find((r) => r.id === id) || null;
 

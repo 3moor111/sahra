@@ -19,7 +19,7 @@ const PLATFORM_SITES = { 'amazon.com': 'prime', 'shahid.net': 'shahid' };
 /** The streaming platform (or ready site) a web address belongs to (its own site, or a sign-in site it uses), if any. */
 const platformOf = (url) => { const s = siteOf(hostOf(url)); return [...PLATFORMS, ...READY_SITES].find((p) => siteOf(hostOf(p.url)) === s || PLATFORM_SITES[s] === p.id) || null; };
 const platformIcon = (p) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostOf(p.url))}&sz=128`;
-const TITLES = { stardima: 'sd.title', streaming:'screen.streaming', music: 'screen.music',link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
+const TITLES = { stardima: 'sd.title', laroza: 'lz.title', streaming:'screen.streaming', music: 'screen.music',link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
 
 const App = {
   accounts: [],
@@ -358,6 +358,7 @@ const App = {
     if (this.screen === 'youtube' && YouTube.back()) return;
     // In Stardima, Back steps back through its pages (a title, a list, search) before it leaves.
     if (this.screen === 'stardima' && typeof Stardima !== 'undefined' && Stardima.back()) return;
+    if (this.screen === 'laroza' && typeof Laroza !== 'undefined' && Laroza.back()) return;
     // A video played from a page with "Play video only": Back returns to that page.
     if (this.screen === 'player' && this.isFoundPlayback()) return this.stop();
     // Leaving a film, an episode, a channel or a page with Back (Escape, the phone's Back) stops it, the same as the
@@ -379,6 +380,7 @@ const App = {
     if (name === 'music') Music.enter();
     if (name === 'youtube') YouTube.enter(); else YouTube.leave?.();
     if (name === 'stardima' && typeof Stardima !== 'undefined') Stardima.enter();
+    if (name === 'laroza' && typeof Laroza !== 'undefined') Laroza.enter();
     if (name === 'screen') this.loadScreenSources();
     if (name === 'playlists') this.renderAccounts();
     if (name === 'settings') this.renderSettings();
@@ -1211,6 +1213,7 @@ const App = {
     } else if (s.kind === 'music') Music.play([{ ...s }], 0);
     else if (s.yt) YouTube.play({ videoId: s.yt, title: s.title, thumb: s.image });
     else if (s.platform === 'stardima' && typeof Stardima !== 'undefined') Stardima.openUrl(s.url, h.position > 5 && !(h.duration && h.position > h.duration - 120) ? { resumeAt: h.position } : undefined);
+    else if (s.platform === 'laroza' && typeof Laroza !== 'undefined') Laroza.openUrl(s.page || s.url, h.position > 5 && !(h.duration && h.position > h.duration - 120) ? { resumeAt: h.position } : undefined);
     else if (s.url) this.openLink(s.url, s.platform ? s.title : undefined, s.platform && h.position > 5 ? { resumeAt: h.position, resumeDur: h.duration } : undefined);
   },
 
@@ -2075,8 +2078,9 @@ const App = {
     let url = String(raw || '').trim();
     if (!url) return;
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
-    // Stardima opens as Sahra's own Stardima screens (stardima.js), never as the site's pages with their ads.
+    // Stardima and Laroza open as Sahra's own screens, never as the site's pages with their ads.
     if (typeof Stardima !== 'undefined' && /^https?:\/\/([^/]+\.)?stardima\.com(\/|$)/i.test(url)) { this.rememberLink(url, name); return Stardima.openUrl(url, resume); }
+    if (typeof Laroza !== 'undefined' && typeof LarozaCore !== 'undefined' && LarozaCore.route(url)) { this.rememberLink(url, name); return Laroza.openUrl(url, resume); }
     this.rememberLink(url, name);
     let path = url; try { path = new URL(url).pathname; } catch {}
     const source = MEDIA_EXT.test(path) // the file type of the address itself, not of a link inside its query
@@ -2994,6 +2998,7 @@ const App = {
         Music.rendered = false;
         YouTube.cache?.clear?.();
         if (typeof Stardima !== 'undefined') { Stardima.page = null; Stardima.pages = []; }
+        if (typeof Laroza !== 'undefined') { Laroza.page = null; Laroza.pages = []; }
         if (!this.iptv && $('#tvBody .empty')) queueMicrotask(() => this.tvEmpty());
       }
       const before = settings.get();
