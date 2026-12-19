@@ -10,6 +10,14 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.1.7': {
+      items: [
+        { a: 'tabs', ar: ['كمّل المشاهدة وقايمتي في ستارديما', 'تبويبين جداد في ستارديما: كمّل المشاهدة بشريط تقدّم لكل عمل وكل حلقة، وقايمتي بتحفظ اللي عايز ترجعله، وهي نفسها على كل أجهزتك. كل موقع جاهز جاي بعد كده هيبقى فيه الاتنين.'], en: ['Continue watching and My list on Stardima', 'Two new Stardima tabs: Continue watching with a progress bar on each title and episode, and My list to keep what you want to come back to, the same on all your devices. Every ready site from now on gets both.'] },
+        { a: 'tiles', ar: ['زرار للسيرفرات وزرار للحلقات', 'في مشغل ستارديما بقى زرار منفصل بيفتح قايمة السيرفرات وزرار تاني للحلقات والمواسم، والحلقة اللي وقفت عندها بتكمّل من مكانها.'], en: ['Separate Servers and Episodes buttons', 'The Stardima player now has one button for the video servers and another for episodes and seasons. An episode left half-way carries on from there.'] },
+        { a: 'smooth', ar: ['البحث بالأعمال بس', 'البحث في ستارديما بيعرض الأفلام والمسلسلات بس، من غير حلقات منفصلة. الحلقات بتلاقيها جوه صفحة العمل.'], en: ['Search shows works only', 'Stardima search lists films and series only, not single episodes. The episodes are inside each title\'s page.'] },
+        { a: 'home', ar: ['ترتيب أحلى', 'شلنا الشرايط السودة من صور الأغاني في خلفية الرئيسية، وصلحنا تداخل النقط مع صف كمّل المشاهدة.'], en: ['Tidier look', 'No more black bands on the song covers behind the home screen, and the banner dots no longer overlap the Continue watching row.'] },
+      ],
+    },
     '1.1.6': {
       items: [
         { a: 'music', ar: ['استورد قوايمك', 'من المكتبة ← القوايم ← استيراد قايمة: الزق لينك قايمة من أنغامي أو سبوتيفاي أو ديزر أو يوتيوب، وسهرة تلاقي الأغاني وتحفظها، وتقدر تكمل في الخلفية.'], en: ['Import your playlists', 'Library > Playlists > Import playlist: paste a playlist link from Anghami, Spotify, Deezer or YouTube, and Sahra finds the songs and saves them, and can keep going in the background.'] },
