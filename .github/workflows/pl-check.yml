@@ -39,6 +39,7 @@ jobs:
             https://open.anghami.com/vqwpBjtjZ8b
             https://open.spotify.com/playlist/37i9dQZF1DX4UtSsGT1Sbe
             https://www.deezer.com/playlist/908622995
+            https://music.youtube.com/playlist?list=PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i
       - uses: actions/upload-artifact@v4
         if: always()
         with:

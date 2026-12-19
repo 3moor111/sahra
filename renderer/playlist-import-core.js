@@ -87,7 +87,7 @@
 
   // ---------- Reading the songs ----------
   const decodeHtml = (s) => String(s || '').replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-  const splitArtists = (s) => String(s || '').split(/\s*(?:,|،|&|\bx\b|\band\b|\bfeat\.?|\bft\.?)\s*/i).map((x) => x.trim()).filter(Boolean);
+  const splitArtists = (s) => String(s || '').split(/\s*(?:,|،|٬|&|\bx\b|\band\b|\bfeat\.?|\bft\.?)\s*|\s+و\s+/i).map((x) => x.trim()).filter(Boolean);
 
   /** Spotify's public embed page: its name and up to 100 songs. { title, owner, art, tracks, maybeMore } */
   function parseSpotifyEmbed(html) {
@@ -218,17 +218,60 @@
   const hasArabic = (s) => /[\u0600-\u06FF]/.test(s);
   const hasLatin = (s) => /[a-z]/i.test(s);
 
-  /** The consonants of a name, the same for Arabic and Latin spellings: «عمرو دياب» and «Amr Diab» → "mrdb". */
-  function skeleton(s) {
-    const f = fold(s);
-    if (hasArabic(f)) {
-      const map = { 'ب': 'b', 'ت': 't', 'ث': 't', 'ج': 'j', 'ح': 'h', 'خ': 'k', 'د': 'd', 'ذ': 'z', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 's', 'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z', 'غ': 'g', 'ف': 'f', 'ق': 'k', 'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h' };
-      return [...f].map((c) => (map[c] !== undefined ? map[c] : /[a-z0-9]/.test(c) ? c : '')).join('').replace(/g/g, 'j');
+  /**
+   * The consonants of a name, the same for Arabic and Latin spellings: «عمرو دياب» and «Amr Diab» → "mrdb".
+   * Returns a few readings, because the same letter is written more than one way: ق as "k", "q" or nothing
+   * (Egyptian "2"), ث as "t" or "s", a final ة/ه as "a" or "h", a final Latin "h" heard or not.
+   */
+  function skeletons(s) {
+    const raw = String(s || '');
+    if (hasArabic(raw)) {
+      const f = fold(raw.replace(/ة(?=\s|$)/g, ' ')); // a final ة is a vowel
+      const base = { 'ب': 'b', 'ت': 't', 'ج': 'j', 'ح': 'h', 'خ': 'k', 'د': 'd', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 's', 'ص': 's', 'ض': 'd', 'ط': 't', 'غ': 'g', 'ف': 'f', 'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h' };
+      const read = (extra, dropFinalH) => {
+        const m = { ...base, ...extra };
+        const words = f.split(' ').map((w) => {
+          let o = [...w].map((c) => (m[c] !== undefined ? m[c] : /[a-z0-9]/.test(c) ? c : '')).join('');
+          if (dropFinalH && /ه$/.test(w) && w.length > 2) o = o.replace(/h$/, '');
+          return o;
+        });
+        return words.join(' ').replace(/g/g, 'j').replace(/z/g, 's').replace(/(.)\1+/g, '$1').trim();
+      };
+      return [...new Set([read({ 'ق': 'k', 'ث': 't', 'ذ': 'd', 'ظ': 'z' }, false), read({ 'ق': '', 'ث': 's', 'ذ': 'z', 'ظ': 'z' }, true), read({ 'ق': 'k', 'ث': 's', 'ذ': 'z', 'ظ': 'd' }, true)])];
     }
-    return f.replace(/kh/g, 'k').replace(/sh|ch/g, 's').replace(/gh/g, 'g').replace(/th|dh/g, 't').replace(/ph/g, 'f')
-      .replace(/c(?=[eiy])/g, 's').replace(/c|q/g, 'k').replace(/x/g, 'ks').replace(/v/g, 'f').replace(/p/g, 'b')
-      .replace(/7/g, 'h').replace(/5/g, 'k').replace(/[23]/g, '')
-      .replace(/[aeiouyw\s]/g, '').replace(/g/g, 'j').replace(/(.)\1+/g, '$1');
+    const f = fold(raw).replace(/8/g, 'at').replace(/7/g, 'h').replace(/5/g, 'k').replace(/9/g, 'k').replace(/6/g, 't').replace(/[234]/g, '');
+    const read = (dropFinalH, digraphs) => f.split(' ').map((w) => {
+      let x = digraphs ? w.replace(/kh/g, 'k').replace(/sh|ch/g, 's').replace(/gh/g, 'g').replace(/th|dh/g, 't').replace(/ph/g, 'f') : w;
+      x = x.replace(/c(?=[eiy])/g, 's').replace(/c|q/g, 'k').replace(/x/g, 'ks').replace(/v/g, 'f').replace(/p/g, 'b');
+      if (dropFinalH && x.length > 2) x = x.replace(/([aeiouy])h$/, '$1');
+      return x.replace(/[aeiouyw]/g, '');
+    }).join(' ').replace(/g/g, 'j').replace(/z/g, 's').replace(/(.)\1+/g, '$1').trim();
+    // "th" is one sound (ث) or two letters (ت + ه, as in "Ebathalo" for «ابعتهالو»): both readings.
+    return [...new Set([read(false, true), read(true, true), read(false, false)])];
+  }
+  /** The first reading, without spaces (kept for callers that want one string). */
+  function skeleton(s) { return skeletons(s)[0].replace(/\s+/g, ''); }
+  /** How alike two names sound by their consonants (0..1), the best of their readings. */
+  function skDice(a, b) {
+    let best = 0;
+    for (const x of skeletons(a)) for (const y of skeletons(b)) best = Math.max(best, dice(x, y));
+    return best;
+  }
+  /** Every word of `a` is a word of `b` by its consonants (Arabic and Latin letters alike). 0..1 */
+  function skWords(a, b) {
+    let best = 0;
+    for (const x of skeletons(a)) for (const y of skeletons(b)) {
+      const A = x.split(' ').filter(Boolean), B = y.split(' ').filter(Boolean);
+      if (!A.length || !B.length) continue;
+      const used = new Set();
+      let hit = 0;
+      for (const w of A) {
+        const i = B.findIndex((v, k) => !used.has(k) && (v === w || (w.length >= 3 && v.length >= 3 && dice(v, w) >= 0.8) || (w.length >= 2 && Math.abs(v.length - w.length) === 1 && (v.startsWith(w) || w.startsWith(v)))));
+        if (i >= 0) { used.add(i); hit++; }
+      }
+      if (hit === A.length && A.join('').length >= 2) best = Math.max(best, 0.9 - Math.min(0.2, (B.length - A.length) * 0.05));
+    }
+    return best;
   }
 
   function bigrams(s) { const out = []; for (let i = 0; i < s.length - 1; i++) out.push(s.slice(i, i + 2)); return out; }
@@ -250,7 +293,7 @@
   /** How alike two titles are (0..1). A result's title may carry the singer ("Amr Diab - Ana Wenta"). */
   function titleScore(trackTitle, candTitle, candArtist) {
     const t = coreTitle(trackTitle), tf = fold(trackTitle);
-    const parts = [candTitle, ...String(candTitle || '').split(/\s+[-–—|]\s+/)].map(coreTitle).filter(Boolean);
+    const parts = [candTitle, ...String(candTitle || '').split(/\s+[-–—|/]\s+|\s*[|｜/–—]\s*|(?<=[\u0600-\u06FF])-|-(?=[\u0600-\u06FF])/)].map(coreTitle).filter(Boolean);
     const a = fold(candArtist);
     let best = 0;
     for (const c of parts) {
@@ -258,44 +301,49 @@
       for (const x of [c, cNoArtist]) {
         if (!x) continue;
         let s;
-        if (x === t || x === tf) s = 1;
+        if (x === t || x === tf) s = x === coreTitle(candTitle) ? 1 : 0.95; // the whole title, or one part of it
         else if ((within(t, x) && t.length >= 3) || (within(x, t) && x.length >= 3)) s = 0.88 - Math.min(0.2, Math.abs(x.length - t.length) / 60);
         else s = dice(t, x);
-        // Same words in Latin letters (e.g. "Hakoullak Kelma" vs "Ha2ollak Kelma"): compare their consonants too.
-        if (s < 0.85 && hasLatin(t) === hasLatin(x) && hasArabic(t) === hasArabic(x)) s = Math.max(s, dice(skeleton(t), skeleton(x)) * 0.92);
-        // One side in Arabic letters, the other in Latin (a song YouTube lists as "Ana Wenta"): consonants only.
-        if (hasArabic(t) !== hasArabic(x)) s = Math.max(s, dice(skeleton(t), skeleton(x)) * 0.9);
+        // The same words in other letters or spellings ("صح" and "Ana Sah", "Hakoullak" and "Ha2ollak").
+        if (s < 0.9) s = Math.max(s, skDice(t, x) * 0.95, skWords(t, x), skWords(x, t) - 0.04);
         if (s > best) best = s;
       }
     }
     return Math.max(0, Math.min(1, best));
   }
 
-  /** Whether the singer matches (0..1), or null when it can't be told. */
+  /** Whether the singer matches (0..1), or null when it can't be told. The result's own artist (its channel)
+   *  counts; the singer only named in a video's title counts for less (fan uploads name the singer too). */
   function artistScore(trackArtists, candArtist, candTitle) {
     const names = (trackArtists || []).map((x) => String(x || '').trim()).filter(Boolean);
     if (!names.length || !candArtist) return null;
-    const hay = fold(candArtist + ' ' + (candTitle || ''));
-    const haySk = skeleton(candArtist);
+    const ca = fold(candArtist);
     let best = 0;
     for (const n of names) {
       const f = fold(n);
       if (!f) continue;
-      if (within(f, hay) || within(fold(candArtist), f)) { best = 1; break; }
+      if (within(f, ca) || within(ca, f)) { best = 1; break; }
       const words = f.split(' ').filter((w) => w.length > 1);
-      const share = words.length ? words.filter((w) => within(w, hay)).length / words.length : 0;
+      const share = words.length ? words.filter((w) => within(w, ca)).length / words.length : 0;
       best = Math.max(best, share >= 1 ? 1 : share * 0.8);
       // Different letters (Arabic and Latin): their consonants.
-      const sk = skeleton(n);
-      if (sk.length >= 2 && haySk.length >= 2) {
-        const d = dice(sk, haySk);
-        const part = haySk.includes(sk) || sk.includes(haySk) ? 0.9 : 0;
-        best = Math.max(best, part, d >= 0.75 ? 0.9 : d >= 0.6 ? 0.7 : d * 0.6);
-      }
+      const d = skDice(n, candArtist);
+      best = Math.max(best, d >= 0.75 ? 0.9 : d >= 0.6 ? 0.7 : d * 0.6);
+      // A shorter stage name ("Asala" for «أصالة نصري») counts; the asked name inside a longer one ("Rawan Rime"
+      // for «أوريم») only when the name is long enough to tell people apart.
+      if (skWords(candArtist, n)) best = Math.max(best, 0.85);
+      if (skWords(n, candArtist)) best = Math.max(best, skeleton(n).length >= 4 ? 0.85 : 0.6);
+    }
+    if (best < 0.7 && candTitle) {
+      const tt = fold(candTitle);
+      if (names.some((n) => { const f = fold(n); return (f.length >= 3 && within(f, tt)) || skWords(n, candTitle) >= 0.8; })) best = Math.max(best, 0.55);
     }
     return best;
   }
 
+  // Versions other than the song itself: a cover, a live recording, a remix, a lyrics or status clip…
+  const OTHER = /\b(cover|karaoke|instrumental|remix|live|concert|slowed|sped|speed ?up|reverb|8d|status|medley|mashup|piano|guitar|accordion|tiktok|ringtone|reaction|shorts|extended)\b|حفل|مباشر|كوكتيل|ميدلي|ريمكس|عزف|بدون موسيقى|بدون موسيقي|موسيقى|حالات|حالة واتس|واتس|ستوري|نغمة|تيك توك|ريأكشن|كاريوكي/i;
+  const LYRICS = /\b(lyrics?|paroles)\b|كلمات|بالكلمات/i;
   const ytDurMs = (s) => durMs(s);
   /**
    * Score one YouTube Music result for one song. Returns { score, t, a, d } (0..1 each; a and d null when
@@ -308,18 +356,27 @@
     const tm = track.durationMs || 0, cm = ytDurMs(cand.duration);
     if (tm && cm) { const diff = Math.abs(tm - cm) / 1000; d = diff <= 4 ? 1 : diff <= 12 ? 0.6 : diff <= 40 ? 0.25 : 0; }
     let score = t * 0.6 + (a == null ? 0.18 : a * 0.3) + (d == null ? 0.05 : d * 0.1);
-    score += Math.max(0, 0.04 - rank * 0.01);
-    if (cand.kind === 'video') score -= 0.03;
-    return { score: Math.round(score * 1000) / 1000, t: Math.round(t * 100) / 100, a: a == null ? null : Math.round(a * 100) / 100, d };
+    score += Math.max(0, 0.03 - rank * 0.006);
+    // The song itself (YouTube Music's audio track) over a video of it; a video from someone else's channel less.
+    if (cand.kind === 'song') score += 0.04;
+    else if (a != null && a < 0.7) score -= 0.05;
+    // A cover, live, remix or status clip when the song asked for isn't one; a lyrics video a little less.
+    const asked = String(track.title || '');
+    const other = OTHER.test(cand.title || '') && !OTHER.test(asked);
+    if (other) score -= 0.12;
+    else if (LYRICS.test(cand.title || '') && !LYRICS.test(asked)) score -= 0.05;
+    return { score: Math.round(score * 1000) / 1000, t: Math.round(t * 100) / 100, a: a == null ? null : Math.round(a * 100) / 100, d, o: other };
   }
 
   /** How sure a scored pick is: 'sure', 'likely' or 'unsure'. */
   function tierOf(s) {
     if (!s) return 'none';
-    const { t, a, d } = s;
+    const { t, a, d, o } = s;
+    if (o) return 'unsure';
     if (d === 0 && t < 0.95) return 'unsure';
-    if (t >= 0.85 && (a == null || a >= 0.7)) return a != null && a >= 0.7 ? 'sure' : 'likely';
-    if (t >= 0.95 && a != null && a >= 0.35) return 'likely';
+    if (t >= 0.82 && a != null && a >= 0.7) return 'sure';
+    if (t >= 0.82 && a == null) return 'likely';
+    if (t >= 0.95 && a != null && a >= 0.5) return 'likely';
     if (t >= 0.7 && a != null && a >= 0.9) return 'likely';
     return 'unsure';
   }
@@ -362,9 +419,12 @@
       if (best && tierOf(best.s) === 'likely' && i >= 1) break;
     }
     const ranked = [...seen.values()].sort((x, y) => y.s.score - x.s.score);
-    const tier = best ? tierOf(best.s) : 'none';
-    const song = best && best.s.t >= 0.5 ? best.c : null;
-    return { track, song, tier: song ? tier : 'none', score: best ? best.s : null, alts: ranked.slice(0, 6).map((x) => ({ ...x.c, score: x.s.score })) };
+    let tier = best ? tierOf(best.s) : 'none';
+    let song = best && best.s.t >= 0.5 ? best.c : null;
+    // The title fits but it's plainly someone else's song: not saved unless the person picks it.
+    if (song && tier === 'unsure' && best.s.a != null && best.s.a < 0.3) song = null;
+    if (!song) tier = 'none';
+    return { track, song, tier, score: best ? best.s : null, alts: ranked.slice(0, 6).map((x) => ({ ...x.c, score: x.s.score })) };
   }
 
   /** Match every song, a few at a time. onProgress(done, total, result) after each one. */
@@ -399,5 +459,5 @@
     return out;
   }
 
-  return { SERVICES, firstLink, parseLink, linkIn, parseSpotifyEmbed, parseDeezer, READERS, rowsToTracks, anghamiTitle, durMs, fold, coreTitle, skeleton, dice, titleScore, artistScore, scoreCandidate, tierOf, queriesFor, matchTrack, matchAll, songsToSave, splitArtists };
+  return { SERVICES, firstLink, parseLink, linkIn, parseSpotifyEmbed, parseDeezer, READERS, rowsToTracks, anghamiTitle, durMs, fold, coreTitle, skeleton, skeletons, skDice, skWords, dice, titleScore, artistScore, scoreCandidate, tierOf, queriesFor, matchTrack, matchAll, songsToSave, splitArtists };
 });

@@ -3016,3 +3016,9 @@ html:not(.touch) #s-stardima .row-arrow.on:hover { opacity: 1; }
 .pli-alt:hover, .pli-alt:focus-visible { background: rgb(var(--fg-rgb) / 0.08); }
 .pli-alt.on { background: rgb(var(--fg-rgb) / 0.1); outline: 1px solid var(--gold); }
 .btn.danger { color: var(--danger); }
+@media (max-width: 600px) {
+  .pli-item { grid-template-columns: 1fr; gap: 4px; }
+  .pli-arrow, [dir="rtl"] .pli-arrow { transform: rotate(-90deg); justify-self: center; }
+  .pli-check { max-height: 34vh; }
+  .pli-web { height: 150px; }
+}
