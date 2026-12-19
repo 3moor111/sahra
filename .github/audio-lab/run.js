@@ -255,6 +255,27 @@ async function main() {
   sh('adb shell input keyevent 224');
   await sleep(1500);
 
+  // 9. Pause, play and repeat one (the app's own buttons).
+  say('\n## 9. Pause, play, repeat one');
+  await js(`Music.play(${list}, 0, { keep: true })`);
+  await sleep(5000);
+  await js('Player.adapter.toggle()');
+  await sleep(1500);
+  let ps = await watch(3);
+  const pausedOk = ps[ps.length - 1].paused === true && Math.abs(ps[ps.length - 1].time - ps[0].time) < 0.3;
+  await js('Player.adapter.toggle()');
+  await sleep(1500);
+  ps = await watch(3);
+  say(`Pause holds: ${pausedOk}; play again: ${advancing(ps)}`);
+  await js(`(() => { Music.repeat = 'one'; Player.adapter.engine.refreshNext?.(); return 1; })()`);
+  await sleep(1500);
+  d = (await probe()).dur || 200;
+  await js(`Player.adapter.seekTo(${Math.max(1, d - 3)})`);
+  await sleep(9000);
+  ps = await watch(3);
+  say(`Repeat one: now ${ps[ps.length - 1].id} at ${ps[ps.length - 1].time} s, playing: ${advancing(ps)} (same song from the start: ${ps[ps.length - 1].id === 'labA0001' && ps[ps.length - 1].time < 15})`);
+  await js(`(() => { Music.repeat = 'off'; Player.adapter.engine.refreshNext?.(); return 1; })()`);
+
   // 8. Drag to reorder in Up next: a song from far down dragged to the very top (and one to the very bottom),
   // with real touches; the list has to scroll by itself while the finger waits at the edge.
   say('\n## 8. Drag to reorder (touch)');
