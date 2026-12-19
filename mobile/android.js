@@ -416,6 +416,16 @@
       update: (d) => P().SahraNative?.widgetContinue?.(d).catch(() => {}),
       onOpen: (fn) => { widgetFns.push(fn); takeWidget(); },
     },
+    // Songs play in Android's own music player (SahraPlayer.java, Media3), like YouTube Music: the page sends
+    // { op: load|next|play|pause|seek|volume|eq|detach|stop } and hears where the song is.
+    player: {
+      cmd: (d) => P().SahraNative.player(d).catch(() => {}),
+      onEvent: (fn) => {
+        playerFns.add(fn);
+        if (!playerHooked && P().SahraNative?.addListener) { playerHooked = true; P().SahraNative.addListener('player', (e) => { for (const f of [...playerFns]) { try { f(e); } catch {} } }); }
+        return () => playerFns.delete(fn);
+      },
+    },
     // Android Auto (SahraCarService.java): the library the car shows, and the songs found by the car's search box.
     // The car's taps come back through music.onAction ("carPlay", "carSearch", ...).
     car: {
@@ -604,6 +614,8 @@
   // ---------- Native events ----------
   const mediaFound = [];
   const musicActions = [];
+  const playerFns = new Set();
+  let playerHooked = false;
   const widgetFns = [];
   let carTaken = false;
   async function takeCar() {

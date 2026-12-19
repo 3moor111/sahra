@@ -65,12 +65,15 @@ public class MusicService extends Service {
     private Bitmap artBitmap;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable letGo = () -> {
-        if (playing) return;
+        if (isOn()) return;
         if (wake != null && wake.isHeld()) wake.release();
         if (wifi != null && wifi.isHeld()) wifi.release();
     };
 
     /** Starts the service (the app is in front: the person just pressed play) or redraws it. */
+    /** Music is on: Android's player wants to play (a song Sahra plays itself), or the page said so (the video player). */
+    static boolean isOn() { return SahraPlayer.active() ? SahraPlayer.wants() : playing; }
+
     static void show(Context c) {
         if (instance != null) { instance.refresh(); return; }
         Intent i = new Intent(c, MusicService.class);
@@ -137,7 +140,7 @@ public class MusicService extends Service {
         // A song that stops for a moment (its stream picked up again after a drop, the next song loading) keeps
         // them for a minute: let go at once, the phone could sleep and cut the network the song is waiting on.
         main.removeCallbacks(letGo);
-        if (playing) { if (!wake.isHeld()) wake.acquire(); if (wifi != null && !wifi.isHeld()) wifi.acquire(); }
+        if (isOn()) { if (!wake.isHeld()) wake.acquire(); if (wifi != null && !wifi.isHeld()) wifi.acquire(); }
         else main.postDelayed(letGo, 60000);
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.notify(NOTE_ID, build());
@@ -155,7 +158,7 @@ public class MusicService extends Service {
     private final Runnable kick = this::kickNow;
 
     private void kickNow() {
-        if (playing || !wantPlay || listener == null || kicks >= 5) return;
+        if (SahraPlayer.active() || playing || !wantPlay || listener == null || kicks >= 5) return;
         kicks++;
         Diag.log("music kick " + kicks + " " + title);
         listener.onAction("kick", -1, null);
@@ -166,6 +169,8 @@ public class MusicService extends Service {
         String key = title + "|" + art;
         if (!key.equals(kickFor)) { kickFor = key; kicks = 0; }
         main.removeCallbacks(kick);
+        // Android's own player (SahraPlayer) starts the next song by itself: nothing to press for it.
+        if (SahraPlayer.active()) return;
         if (!playing && wantPlay) main.postDelayed(kick, 3000);
     }
 
@@ -248,7 +253,7 @@ public class MusicService extends Service {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(new Notification.Action.Builder(liked ? R.drawable.ic_music_liked : R.drawable.ic_music_like, liked ? "Unlike" : "Like", button("like", 6)).build())
             .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, "Previous", button("prev", 1)).build())
-            .addAction(playing
+            .addAction(isOn()
                 ? new Notification.Action.Builder(android.R.drawable.ic_media_pause, "Pause", button("pause", 2)).build()
                 : new Notification.Action.Builder(android.R.drawable.ic_media_play, "Play", button("play", 3)).build())
             .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "Next", button("next", 4)).build())
@@ -277,6 +282,7 @@ public class MusicService extends Service {
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         // Sahra swiped away from recent apps: the page is gone, so the music stops with it.
+        SahraPlayer.stopNow();
         stopSelf();
         super.onTaskRemoved(rootIntent);
     }

@@ -1575,6 +1575,7 @@ const Music = {
       toast(t('ml.sleepSet', { n: min }), 2200);
     } else this.sleep = null;
     Player.adapter?.syncModes?.();
+    Player.adapter?.engine?.refreshNext?.(); // "at the song's end": no next song is queued in the player
   },
   sleepNow() {
     clearTimeout(this.sleepTimer);

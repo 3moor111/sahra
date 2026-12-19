@@ -61,6 +61,9 @@ dependencies {
     implementation "androidx.webkit:webkit:$androidxWebkitVersion"
     // Android Auto: the car's library and search box (SahraCarService)
     implementation "androidx.media:media:1.7.0"
+    // Songs play in Android's own music player (SahraPlayer), as in YouTube Music and NewPipe; HLS for YouTube's fallback streams
+    implementation "androidx.media3:media3-exoplayer:1.8.0"
+    implementation "androidx.media3:media3-exoplayer-hls:1.8.0"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"

@@ -37,12 +37,18 @@ final class SahraSession {
         app = c.getApplicationContext();
         session = new MediaSession(app, "SahraMusic");
         session.setCallback(new MediaSession.Callback() {
+            /** Who pressed (the car, a Bluetooth device, the lock screen), for the problem log. */
+            private String who() {
+                try { return android.os.Build.VERSION.SDK_INT >= 28 && session != null ? session.getCurrentControllerInfo().getPackageName() : "?"; } catch (RuntimeException e) { return "?"; }
+            }
+            private void log(String what) { Diag.log("music " + what + " from " + who()); }
             @Override public void onPlay() {
+                log("play");
                 // Nothing loaded yet (a press of Play in the car before any song): the page plays the last song.
                 send(MusicService.instance == null ? "carResume" : "play", -1, null);
             }
-            @Override public void onPause() { send("pause", -1, null); }
-            @Override public void onSkipToNext() { send("next", -1, null); }
+            @Override public void onPause() { log("pause"); send("pause", -1, null); }
+            @Override public void onSkipToNext() { log("next"); send("next", -1, null); }
             @Override public void onSkipToPrevious() { send("prev", -1, null); }
             @Override public void onStop() { send("close", -1, null); }
             @Override public void onSeekTo(long pos) { send("seek", pos, null); }
@@ -146,11 +152,18 @@ final class SahraSession {
         if (art != null && artReady) m.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
         s.setMetadata(m.build());
 
+        // A song Sahra plays itself (SahraPlayer): the car shows what Android's player really does, loading and the
+        // moment a call holds the song included, not what the page last said.
+        boolean nat = SahraPlayer.active();
+        int state = nat
+            ? (SahraPlayer.buffering() ? PlaybackState.STATE_BUFFERING : SahraPlayer.playingNow() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED)
+            : (MusicService.playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED);
+        long position = nat ? SahraPlayer.positionMs() : MusicService.positionMs;
         boolean shuffle = MusicService.shuffle;
         String repeat = MusicService.repeat;
         PlaybackState.Builder p = new PlaybackState.Builder()
             .setActions(ACTIONS)
-            .setState(MusicService.playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, MusicService.positionMs, MusicService.playing ? 1f : 0f, SystemClock.elapsedRealtime())
+            .setState(state, position, state == PlaybackState.STATE_PLAYING ? 1f : 0f, SystemClock.elapsedRealtime())
             .setActiveQueueItemId(MusicService.queueNow)
             // Player B in the car: shuffle and repeat first, then the heart. Android 13 and later draw the
             // phone's media controls from these too.

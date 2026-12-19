@@ -119,44 +119,96 @@ const Sheet = {
   },
 };
 
-/* ---------- Drag to reorder (mouse and touch): rows with a .drag-handle ---------- */
+/* ---------- Drag to reorder (mouse and touch): rows with a .drag-handle ----------
+ * Like YouTube Music and Spotify: the row lifts and follows the finger, the other rows slide out of its way,
+ * and near the top or bottom edge the list scrolls by itself, faster the closer the finger is to the edge (and
+ * the longer it stays there), so a song can go straight to the very top or bottom of a long list in one drag.
+ * It used to move one place per finger movement and scroll a little only while the finger moved. */
 function makeSortable(list, onMove) {
+  /** The box that really scrolls around the list (the song panel, the music page, or the page itself). */
+  const scrollerOf = (node) => {
+    for (let n = node.parentElement; n && n !== document.body; n = n.parentElement) {
+      const oy = getComputedStyle(n).overflowY;
+      if (/(auto|scroll|overlay)/.test(oy) && n.scrollHeight > n.clientHeight + 1) return n;
+    }
+    return document.scrollingElement || document.documentElement;
+  };
   list.addEventListener('pointerdown', (e) => {
     const handle = e.target.closest('.drag-handle');
-    if (!handle || !list.contains(handle)) return;
-    e.preventDefault();
+    if (!handle || !list.contains(handle) || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const item = handle.closest('li');
-    const items = () => [...list.children];
-    const from = items().indexOf(item);
+    const rows = [...list.children];
+    const from = rows.indexOf(item);
+    if (from < 0 || rows.length < 2) return;
+    e.preventDefault();
+    const scroller = scrollerOf(list);
+    const page = scroller === document.scrollingElement || scroller === document.documentElement;
+    // Every row's place inside the list, measured once (independent of scrolling).
+    const top0 = list.getBoundingClientRect().top;
+    const boxes = rows.map((r) => { const b = r.getBoundingClientRect(); return { top: b.top - top0, h: b.height }; });
+    const st = getComputedStyle(item);
+    const step = boxes[from].h + (parseFloat(st.marginTop) || 0) + (parseFloat(st.marginBottom) || 0);
+    const grabY = e.clientY - top0; // where the finger took the row, in the list
+    let lastY = e.clientY, to = from, raf = 0, edgeSince = 0, done = false;
     item.classList.add('dragging');
-    handle.setPointerCapture?.(e.pointerId);
-    const scroller = list.closest('.np-panel, .music-body, #musicBody, .screen') || null;
-    const move = (ev) => {
-      const y = ev.clientY;
-      for (const other of items()) {
-        if (other === item) continue;
-        const r = other.getBoundingClientRect();
-        const mid = r.top + r.height / 2;
-        const idx = items().indexOf(other), mine = items().indexOf(item);
-        if (idx < mine && y < mid) { list.insertBefore(item, other); break; }
-        if (idx > mine && y > mid) { list.insertBefore(item, other.nextSibling); break; }
-      }
-      if (scroller) {
-        const r = scroller.getBoundingClientRect();
-        if (y < r.top + 40) scroller.scrollTop -= 12; else if (y > r.bottom - 40) scroller.scrollTop += 12;
-      }
+    list.classList.add('sorting');
+    try { handle.setPointerCapture(e.pointerId); } catch {}
+    navigator.vibrate?.(8);
+
+    /** Draws the row under the finger and the others out of its way; works out where it would land. */
+    const place = () => {
+      const y = lastY - list.getBoundingClientRect().top; // the finger, in the list (scrolling included)
+      const dy = Math.max(-boxes[from].top, Math.min(boxes[boxes.length - 1].top + boxes[boxes.length - 1].h - boxes[from].top - boxes[from].h, y - grabY));
+      const mid = boxes[from].top + boxes[from].h / 2 + dy;
+      to = from;
+      rows.forEach((r, k) => {
+        if (k === from) return;
+        const m = boxes[k].top + boxes[k].h / 2;
+        let shift = 0;
+        if (k < from && mid < m) { shift = step; to--; }
+        else if (k > from && mid > m) { shift = -step; to++; }
+        r.style.transform = shift ? `translateY(${shift}px)` : '';
+      });
+      item.style.transform = `translateY(${dy}px)`;
     };
-    const up = () => {
+    /** Near an edge the list scrolls by itself, every frame, until the finger leaves the edge or lets go. */
+    const tick = (now) => {
+      if (done) return;
+      const r = page ? { top: 0, bottom: innerHeight } : scroller.getBoundingClientRect();
+      const zone = Math.max(40, Math.min(110, (r.bottom - r.top) * 0.2));
+      const over = lastY < r.top + zone ? -(r.top + zone - lastY) : lastY > r.bottom - zone ? lastY - (r.bottom - zone) : 0;
+      if (over) {
+        if (!edgeSince) edgeSince = now;
+        const depth = Math.min(1, Math.abs(over) / zone);
+        const hurry = Math.min(3, 1 + (now - edgeSince) / 700); // held at the edge: faster and faster
+        const before = scroller.scrollTop;
+        scroller.scrollTop += Math.sign(over) * Math.max(2, depth * depth * 26 * hurry);
+        if (scroller.scrollTop !== before) place();
+      } else edgeSince = 0;
+      raf = requestAnimationFrame(tick);
+    };
+    const move = (ev) => { lastY = ev.clientY; place(); };
+    const finish = () => {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(raf);
       handle.removeEventListener('pointermove', move);
-      handle.removeEventListener('pointerup', up);
-      handle.removeEventListener('pointercancel', up);
+      handle.removeEventListener('pointerup', finish);
+      handle.removeEventListener('pointercancel', finish);
+      handle.removeEventListener('lostpointercapture', finish);
+      list.classList.remove('sorting');
+      for (const r of rows) r.style.transform = '';
       item.classList.remove('dragging');
-      const to = items().indexOf(item);
-      if (to !== from) onMove(from, to);
+      if (to !== from) {
+        list.insertBefore(item, to > from ? rows[to].nextSibling : rows[to]);
+        onMove(from, to);
+      }
     };
     handle.addEventListener('pointermove', move);
-    handle.addEventListener('pointerup', up);
-    handle.addEventListener('pointercancel', up);
+    handle.addEventListener('pointerup', finish);
+    handle.addEventListener('pointercancel', finish);
+    handle.addEventListener('lostpointercapture', finish);
+    raf = requestAnimationFrame(tick);
   });
 }
 

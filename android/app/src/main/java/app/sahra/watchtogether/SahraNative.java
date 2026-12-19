@@ -125,12 +125,21 @@ public class SahraNative extends Plugin {
             if (arg != null) e.put("arg", arg);
             notifyListeners("musicAction", e);
         };
+        // Android's own music player (SahraPlayer) tells the page where the song is.
+        SahraPlayer.sink = (e) -> notifyListeners("player", e);
+    }
+
+    /** The page's commands for Android's music player: { op: load|next|play|pause|seek|volume|eq|detach|stop, ... }. */
+    @PluginMethod
+    public void player(PluginCall call) {
+        SahraPlayer.get(getContext()).command(call.getString("op", ""), call.getData());
+        call.resolve();
     }
 
     @Override
     protected void handleOnDestroy() {
         // The page is gone: the car now says to open Sahra on the phone instead of pressing into nothing.
-        if (instance == this) { instance = null; MusicService.listener = null; SahraWake.pageGone(); }
+        if (instance == this) { instance = null; MusicService.listener = null; SahraPlayer.sink = null; SahraPlayer.stopNow(); SahraWake.pageGone(); }
         super.handleOnDestroy();
     }
 
