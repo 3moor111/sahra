@@ -1,0 +1,69 @@
+# Temporary (remove before merge): plays test songs in the Android test app on an emulator and checks
+# far skips, song changes with the screen on and off, a phone call, sound and audio focus.
+# The report is the "audio-lab" download of the run. Nothing is published.
+name: Audio lab
+
+on:
+  push:
+    branches: ['claude/sahra-music-fix']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audio-lab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Build the test app
+        run: |
+          SAHRA_VERSION="$(node -p "require('./package.json').version")-lab.${{ github.run_number }}" node mobile/build-web.js
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - name: Test songs
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir -p songs
+          for x in a:330 b:392 c:440; do n=${x%%:*}; f=${x##*:}
+            ffmpeg -loglevel error -f lavfi -i "sine=frequency=$f:duration=200" -f lavfi -i "sine=frequency=$((f*3/2)):duration=200" \
+              -filter_complex "amix=inputs=2,volume=0.6" -ac 2 -ar 48000 -c:a libopus -b:a 128k -cues_to_front 1 "songs/$n.webm"
+          done
+          ffmpeg -loglevel error -f lavfi -i "sine=frequency=523:duration=200" -ac 2 -ar 44100 -c:a aac -b:a 128k \
+            -movflags +frag_keyframe+empty_moov+default_base_moof+global_sidx -frag_duration 10000000 songs/d.m4a
+          ls -la songs
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the lab on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: node .github/audio-lab/run.js out songs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audio-lab
+          path: out
+          retention-days: 7
