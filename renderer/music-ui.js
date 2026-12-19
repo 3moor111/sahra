@@ -149,6 +149,9 @@ function makeSortable(list, onMove) {
     const st = getComputedStyle(item);
     const step = boxes[from].h + (parseFloat(st.marginTop) || 0) + (parseFloat(st.marginBottom) || 0);
     const grabY = e.clientY - top0; // where the finger took the row, in the list
+    // A row with no handle (the song playing now, in Up next) stays where it is: rows move only up to it.
+    let lo = 0, hi = rows.length - 1;
+    rows.forEach((r, k) => { if (!r.querySelector('.drag-handle')) { if (k < from) lo = Math.max(lo, k + 1); else if (k > from) hi = Math.min(hi, k - 1); } });
     let lastY = e.clientY, to = from, raf = 0, edgeSince = 0, lastT = 0, done = false;
     item.classList.add('dragging');
     list.classList.add('sorting');
@@ -158,15 +161,17 @@ function makeSortable(list, onMove) {
     /** Draws the row under the finger and the others out of its way; works out where it would land. */
     const place = () => {
       const y = lastY - list.getBoundingClientRect().top; // the finger, in the list (scrolling included)
-      const dy = Math.max(-boxes[from].top, Math.min(boxes[boxes.length - 1].top + boxes[boxes.length - 1].h - boxes[from].top - boxes[from].h, y - grabY));
+      const dy = Math.max(boxes[lo].top - boxes[from].top, Math.min(boxes[hi].top + boxes[hi].h - boxes[from].top - boxes[from].h, y - grabY));
       const mid = boxes[from].top + boxes[from].h / 2 + dy;
       to = from;
       rows.forEach((r, k) => {
         if (k === from) return;
+        if (k < lo || k > hi) { r.style.transform = ''; return; }
         const m = boxes[k].top + boxes[k].h / 2;
         let shift = 0;
-        if (k < from && mid < m) { shift = step; to--; }
-        else if (k > from && mid > m) { shift = -step; to++; }
+        // At or past a row's middle counts, so the row pushed all the way to the end lands there.
+        if (k < from && mid <= m) { shift = step; to--; }
+        else if (k > from && mid >= m) { shift = -step; to++; }
         r.style.transform = shift ? `translateY(${shift}px)` : '';
       });
       item.style.transform = `translateY(${dy}px)`;
