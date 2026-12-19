@@ -437,7 +437,6 @@ const PlaylistImport = {
         if (r.total && r.total >= min && r.total > best.total) best.total = r.total; // a count below what we already know is only the part shown
         if ((r.rows || []).length > best.rows.length) best.rows = r.rows;
         const n = best.rows.length;
-        if (service === 'spotify') console.info('playlist import page', n, r.total || 0, best.total, same);
         onCount(n, best.total || (min ? 0 : r.total || 0));
         if (r.more && service === 'anghami') { pressed = true; same = 0; lastN = n; continue; }
         if (best.total && n >= best.total) break;
