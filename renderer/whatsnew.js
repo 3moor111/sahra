@@ -10,6 +10,13 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.1.8': {
+      items: [
+        { a: 'tiles', ar: ['تحميلات ستارديما', 'أول تحميل فيديو بيسألك تحفظه فين، وتقدر تغيّر الفولدر بعد كده من الإعدادات. أغاني الكرتون اللي نزّلتها بتظهر في تبويب التحميلات.'], en: ['Stardima downloads', 'The first video download asks where to save it, and you can change the folder later in Settings. Cartoon songs you downloaded now show in the Downloads tab.'] },
+        { a: 'tabs', ar: ['كمّل المشاهدة بيفتح صفحة العمل', 'الضغط على عمل في كمّل المشاهدة في ستارديما بيفتح صفحته زي الـIPTV بدل ما يشغّل على طول.'], en: ['Continue watching opens the title page', 'Tapping a title in Stardima’s Continue watching opens its page, like IPTV, instead of playing right away.'] },
+        { a: 'smooth', ar: ['أسماء الأفلام زي ما هي', 'اقتراحات «لأنك شاهدت» بتعرض اسم الفيلم زي ما هو في قايمتك من غير ترجمة.'], en: ['Titles stay as they are', 'The “Because you watched” suggestions show titles as named in your playlist, never translated.'] },
+      ],
+    },
     '1.1.7': {
       items: [
         { a: 'tabs', ar: ['كمّل المشاهدة وقايمتي في ستارديما', 'تبويبين جداد في ستارديما: كمّل المشاهدة بشريط تقدّم لكل عمل وكل حلقة، وقايمتي بتحفظ اللي عايز ترجعله، وهي نفسها على كل أجهزتك. كل موقع جاهز جاي بعد كده هيبقى فيه الاتنين.'], en: ['Continue watching and My list on Stardima', 'Two new Stardima tabs: Continue watching with a progress bar on each title and episode, and My list to keep what you want to come back to, the same on all your devices. Every ready site from now on gets both.'] },
