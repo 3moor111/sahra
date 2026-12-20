@@ -10,6 +10,13 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.2.0': {
+      items: [
+        { a: 'adblock', s: 'mycima', ar: ['سيما وبس جوه سهرة', 'من أي لينك ← مواقع جاهزة: أفلام ومسلسلات سيما وبس بنفس شكل ستارديما، من غير إعلانات ولا صفحات بتفتح لوحدها. فيها البحث وكمّل المشاهدة وقايمتي والحلقات والمواسم.'], en: ['MyCima inside Sahra', 'From any link → Ready sites: MyCima films and series in the same look as Stardima, with no ads or pages that open by themselves. Search, Continue watching, My list, seasons and episodes are all there.'] },
+        { a: 'music', s: 'reorder', ar: ['ترتيب القايمة بيتحفظ', 'ترتيب الأغاني اللي بتغيّره بالسحب بقى يفضل زي ما هو، ومبقاش بيرجع لمكانه الأول بعد مزامنة يوتيوب.'], en: ['Your playlist order stays', 'A song order you set by dragging now stays put, and no longer jumps back after YouTube syncs.'] },
+        { a: 'signed', s: 'marks', ar: ['علامة تسجيل الدخول صح', 'كل منصة (نتفليكس، شاهد، OSN+، ديزني+، واتش ات وغيرهم) بقت تظهر مسجّل أو غير مسجّل حسب حالتك الفعلية، ومبقاش بيكتب مسجّل وانت خارج.'], en: ['Honest signed-in marks', 'Every platform (Netflix, Shahid, OSN+, Disney+, WATCH IT and more) now shows signed in or signed out as you really are, no longer "signed in" after you left.'] },
+      ],
+    },
     '1.1.9': {
       items: [
         { a: 'tiles', ar: ['الترند: أفلام ومسلسلات في صفحة واحدة', 'صفحة الترند بقت فيها قسم للأفلام وقسم للمسلسلات تحت بعض، من غير ما تبدّل بينهم.'], en: ['Trending: films and series on one page', 'The Trending page now shows a Films section and a Series section one under the other, with no switching.'] },
@@ -18,9 +25,9 @@ const WhatsNew = (() => {
     },
     '1.1.8': {
       items: [
-        { a: 'tiles', ar: ['تحميلات ستارديما', 'أول تحميل فيديو بيسألك تحفظه فين، وتقدر تغيّر الفولدر بعد كده من الإعدادات. أغاني الكرتون اللي نزّلتها بتظهر في تبويب التحميلات.'], en: ['Stardima downloads', 'The first video download asks where to save it, and you can change the folder later in Settings. Cartoon songs you downloaded now show in the Downloads tab.'] },
-        { a: 'tabs', ar: ['كمّل المشاهدة بيفتح صفحة العمل', 'الضغط على عمل في كمّل المشاهدة في ستارديما بيفتح صفحته زي الـIPTV بدل ما يشغّل على طول.'], en: ['Continue watching opens the title page', 'Tapping a title in Stardima’s Continue watching opens its page, like IPTV, instead of playing right away.'] },
-        { a: 'smooth', ar: ['أسماء الأفلام زي ما هي', 'اقتراحات «لأنك شاهدت» بتعرض اسم الفيلم زي ما هو في قايمتك من غير ترجمة.'], en: ['Titles stay as they are', 'The “Because you watched” suggestions show titles as named in your playlist, never translated.'] },
+        { a: 'tiles', s: 'savefolder', ar: ['تحميلات ستارديما', 'أول تحميل فيديو بيسألك تحفظه فين، وتقدر تغيّر الفولدر بعد كده من الإعدادات. أغاني الكرتون اللي نزّلتها بتظهر في تبويب التحميلات.'], en: ['Stardima downloads', 'The first video download asks where to save it, and you can change the folder later in Settings. Cartoon songs you downloaded now show in the Downloads tab.'] },
+        { a: 'tabs', s: 'titlepage', ar: ['كمّل المشاهدة بيفتح صفحة العمل', 'الضغط على عمل في كمّل المشاهدة في ستارديما بيفتح صفحته زي الـIPTV بدل ما يشغّل على طول.'], en: ['Continue watching opens the title page', 'Tapping a title in Stardima’s Continue watching opens its page, like IPTV, instead of playing right away.'] },
+        { a: 'smooth', s: 'keepname', ar: ['أسماء الأفلام زي ما هي', 'اقتراحات «لأنك شاهدت» بتعرض اسم الفيلم زي ما هو في قايمتك من غير ترجمة.'], en: ['Titles stay as they are', 'The “Because you watched” suggestions show titles as named in your playlist, never translated.'] },
       ],
     },
     '1.1.7': {
@@ -192,12 +199,12 @@ const WhatsNew = (() => {
     return 0;
   }
 
-  /** The cards for this version in this language ([{ a, title, text }]), or null. */
+  /** The cards for this version in this language ([{ a, s, title, text }]), or null. `s` names a picture of that very change (see wnScene in app.js); `a` is the general animation used when there is none. */
   function notesFor(version, lang) {
     const n = NOTES[base(version)];
     if (!n || !n.items) return null;
     const l = lang === 'ar' ? 'ar' : 'en';
-    return n.items.map((it) => { const [title, text] = it[l] || it.en; return { a: it.a, title, text }; });
+    return n.items.map((it) => { const [title, text] = it[l] || it.en; return { a: it.a, s: it.s, title, text }; });
   }
 
   /**

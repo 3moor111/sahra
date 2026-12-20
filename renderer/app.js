@@ -19,7 +19,7 @@ const PLATFORM_SITES = { 'amazon.com': 'prime', 'shahid.net': 'shahid' };
 /** The streaming platform (or ready site) a web address belongs to (its own site, or a sign-in site it uses), if any. */
 const platformOf = (url) => { const s = siteOf(hostOf(url)); return [...PLATFORMS, ...READY_SITES].find((p) => siteOf(hostOf(p.url)) === s || PLATFORM_SITES[s] === p.id) || null; };
 const platformIcon = (p) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostOf(p.url))}&sz=128`;
-const TITLES = { stardima: 'sd.title', streaming:'screen.streaming', music: 'screen.music',link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
+const TITLES = { stardima: 'sd.title', mycima: 'mc.title',streaming:'screen.streaming', music: 'screen.music',link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
 
 const App = {
   accounts: [],
@@ -113,7 +113,7 @@ const App = {
     const slide = (dir) => {
       const n = notes[at];
       const s = el('div', { class: 'wn-slide' + (dir ? ' from-' + dir : ''), role: 'group', 'aria-roledescription': 'slide', 'aria-label': t('wn.count', { i: at + 1, n: notes.length }) },
-        el('div', { class: 'wn-slide-art' }, this.wnArt(n.a)), el('b', {}, n.title), el('p', {}, n.text));
+        el('div', { class: 'wn-slide-art' }, this.wnArt(n.a, n.s)), el('b', {}, n.title), el('p', {}, n.text));
       return s;
     };
     const go = (to, dir) => {
@@ -126,7 +126,7 @@ const App = {
     const draw = (dir) => {
       if (view === 'all') {
         body.replaceChildren(el('div', { class: 'wn-grid' }, notes.map((n, i) => el('div', { class: 'wn-item', style: `--i:${i}` },
-          this.wnArt(n.a), el('b', {}, n.title), el('p', {}, n.text)))));
+          this.wnArt(n.a, n.s), el('b', {}, n.title), el('p', {}, n.text)))));
         foot.replaceChildren(el('div', { class: 'form-actions' }, el('button', { class: 'btn btn-primary', type: 'button', onclick: close }, t('wn.ok'))));
         return;
       }
@@ -179,8 +179,64 @@ const App = {
     back.querySelector('.wn-foot .btn-primary').focus();
   },
 
+  /** A picture of one specific change: a tiny copy of the screen it happens on, with the real words, looping (CSS: .ws-* in styles.css). */
+  wnScene(name) {
+    const ar = settings.get().lang === 'ar';
+    const s = (cls, ...kids) => el('span', { class: cls }, ...kids);
+    const T = (a, e) => (ar ? a : e);
+    const scenes = {
+      // MyCima inside Sahra: a search box, posters, an ad that is stopped.
+      mycima: () => [
+        s('ws-bar', s('ws-search', T('ابحث في سيما وبس', 'Search MyCima'))),
+        ...[1, 2, 3, 4].map((k) => s('ws-poster ws-p' + k, s('ws-pt'))),
+        s('ws-ad', 'AD'),
+        s('ws-chip ws-ok', '✓ ' + T('من غير إعلانات', 'No ads')),
+      ],
+      // Stardima download: where to save the video.
+      savefolder: () => [
+        s('ws-dialog',
+          s('ws-dt', T('احفظ الفيديو في…', 'Save the video to…')),
+          s('ws-path', s('ws-folder'), s('ws-ptext', 'Downloads\\Stardima')),
+          s('ws-btns', s('ws-btn', T('غيّر', 'Change')), s('ws-btn ws-go', T('حفظ', 'Save')))),
+        s('ws-file', s('ws-fn', 'episode-04.mp4'), s('ws-prog', s('ws-fill'))),
+      ],
+      // Continue watching: a tap on a title opens its page.
+      titlepage: () => [
+        s('ws-layer ws-l1',
+          s('ws-lt', T('كمّل المشاهدة', 'Continue watching')),
+          ...[1, 2].map((k) => s('ws-card ws-c' + k, s('ws-cart'), s('ws-cprog', s('ws-cfill')))),
+          s('ws-tap')),
+        s('ws-layer ws-l2',
+          s('ws-head', s('ws-hart'), s('ws-htext', s('ws-hl1'), s('ws-hl2'))),
+          ...[1, 2, 3].map((k) => s('ws-ep', s('ws-en', (ar ? 'حلقة ' : 'Ep ') + k), s('ws-el')))),
+      ],
+      // A song dragged up stays there.
+      reorder: () => [
+        s('ws-lt', T('قايمتي', 'My playlist')),
+        ...['A', 'B', 'C'].map((k, i) => s('ws-song ws-s' + (i + 1), s('ws-grip', '≡'), s('ws-sart'), s('ws-stx', (ar ? 'أغنية ' : 'Song ') + k))),
+        s('ws-chip ws-ok ws-saved', '✓ ' + T('اتحفظ', 'Saved')),
+      ],
+      // Signed in / signed out, as it really is.
+      marks: () => [
+        s('ws-mt ws-m1', s('ws-mn', 'NETFLIX'), s('ws-ms ws-on', s('ws-dot'), T('مسجّل', 'Signed in'))),
+        s('ws-mt ws-m2', s('ws-mn', 'WATCH IT'), s('ws-ms', T('غير مسجّل', 'Signed out'))),
+      ],
+      // Suggestions keep the name from the playlist.
+      keepname: () => [
+        s('ws-lt ws-ltb', T('لأنك شاهدت', 'Because you watched')),
+        s('ws-name ws-keep', s('ws-nart'), s('ws-ntext', 'Inception (2010)'), s('ws-nok', '✓')),
+        s('ws-name ws-gone', s('ws-nart'), s('ws-ntext', 'استهلال')),
+        s('ws-cap', T('الاسم زي ما في قايمتك', 'The name from your playlist')),
+      ],
+    };
+    if (!scenes[name]) return null;
+    return el('span', { class: 'wn-art ws-scene ws-' + name, 'aria-hidden': 'true' }, ...scenes[name]());
+  },
+
   /** A small looping animation that shows one change (drawn with CSS, see .wn-art in styles.css). */
-  wnArt(a) {
+  wnArt(a, scene) {
+    const pic = scene && this.wnScene(scene);
+    if (pic) return pic;
     const s = (cls, ...kids) => el('span', { class: cls }, ...kids);
     const parts = {
       eps: () => [1, 2, 3].map((k) => s('wa-row', s('wa-num', String(k)), s('wa-line'), s('wa-fill'))),
@@ -358,6 +414,7 @@ const App = {
     if (this.screen === 'youtube' && YouTube.back()) return;
     // In Stardima, Back steps back through its pages (a title, a list, search) before it leaves.
     if (this.screen === 'stardima' && typeof Stardima !== 'undefined' && Stardima.back()) return;
+    if (this.screen === 'mycima' && typeof Mycima !== 'undefined' && Mycima.back()) return;
     // A video played from a page with "Play video only": Back returns to that page.
     if (this.screen === 'player' && this.isFoundPlayback()) return this.stop();
     // Leaving a film, an episode, a channel or a page with Back (Escape, the phone's Back) stops it, the same as the
@@ -379,6 +436,7 @@ const App = {
     if (name === 'music') Music.enter();
     if (name === 'youtube') YouTube.enter(); else YouTube.leave?.();
     if (name === 'stardima' && typeof Stardima !== 'undefined') Stardima.enter();
+    if (name === 'mycima' && typeof Mycima !== 'undefined') Mycima.enter();
     if (name === 'screen') this.loadScreenSources();
     if (name === 'playlists') this.renderAccounts();
     if (name === 'settings') this.renderSettings();
@@ -1213,6 +1271,7 @@ const App = {
     } else if (s.kind === 'music') Music.play([{ ...s }], 0);
     else if (s.yt) YouTube.play({ videoId: s.yt, title: s.title, thumb: s.image });
     else if (s.platform === 'stardima' && typeof Stardima !== 'undefined') Stardima.openFromHistory(h);
+    else if (s.platform === 'mycima' && typeof Mycima !== 'undefined') Mycima.openFromHistory(h);
     else if (s.url) this.openLink(s.url, s.platform ? s.title : undefined, s.platform && h.position > 5 ? { resumeAt: h.position, resumeDur: h.duration } : undefined);
   },
 
@@ -2080,6 +2139,8 @@ const App = {
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
     // Stardima opens as Sahra's own Stardima screens (stardima.js), never as the site's pages with their ads.
     if (typeof Stardima !== 'undefined' && /^https?:\/\/([^/]+\.)?stardima\.com(\/|$)/i.test(url)) { this.rememberLink(url, name); return Stardima.openUrl(url, resume); }
+    // MyCima the same way (mycima.js).
+    if (typeof Mycima !== 'undefined' && /^https?:\/\/([^/]+\.)?mycima\.cc(\/|$)/i.test(url)) { this.rememberLink(url, name); return Mycima.openUrl(url, resume); }
     this.rememberLink(url, name);
     let path = url; try { path = new URL(url).pathname; } catch {}
     const source = MEDIA_EXT.test(path) // the file type of the address itself, not of a link inside its query
@@ -3004,6 +3065,7 @@ const App = {
         Music.rendered = false;
         YouTube.cache?.clear?.();
         if (typeof Stardima !== 'undefined') { Stardima.page = null; Stardima.pages = []; }
+        if (typeof Mycima !== 'undefined') { Mycima.page = null; Mycima.pages = []; }
         if (!this.iptv && $('#tvBody .empty')) queueMicrotask(() => this.tvEmpty());
       }
       const before = settings.get();

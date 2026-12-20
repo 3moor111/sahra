@@ -1202,6 +1202,73 @@ appHandle('stardima:get', async (_e, { url, json, referer } = {}) => {
     throw new Error(ctrl.signal.aborted ? 'no answer in 25 s' : e.message);
   } finally { clearTimeout(timer); }
 });
+
+// MyCima inside Sahra (renderer/mycima.js): the same way as Stardima above, in a session of its own. Its
+// video servers' pages (liiivideo.com, the host its pieces come from, and Mixdrop) are read here too.
+const MYCIMA_HOSTS = /(^|\.)(mycima\.cc|liiivideo\.com|visitmycityfor365days\.cc|mixdrop\.[a-z]{2,4}|mxdrop\.[a-z]{2,4}|mxcontent\.net)$/i;
+const MC_PARTITION = 'persist:mycima';
+let mcSes = null;
+function mcSession() {
+  if (!mcSes) { mcSes = session.fromPartition(MC_PARTITION); mcSes.setUserAgent(chromeUA()); }
+  return mcSes;
+}
+// If the site's Cloudflare check stops a request, its home page runs in a hidden window so the check runs
+// as in a browser, then Sahra asks again. A check that wants a click shows that window (the check only).
+let mcPassing = null;
+function mcPass(origin) {
+  if (mcPassing) return mcPassing;
+  mcPassing = new Promise((resolve) => {
+    diag('mycima: site check at', new URL(origin).hostname);
+    const w = new BrowserWindow({ show: false, width: 520, height: 640, autoHideMenuBar: true, title: 'MyCima',
+      webPreferences: { partition: MC_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    w.webContents.setUserAgent(chromeUA());
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    w.webContents.on('will-navigate', (e, to) => { try { if (new URL(to).origin !== origin) e.preventDefault(); } catch { e.preventDefault(); } });
+    let done = false, shown = false;
+    const start = Date.now();
+    const finish = (ok) => { if (done) return; done = true; clearInterval(timer); diag('mycima: site check', ok ? 'passed' : 'not passed'); if (!w.isDestroyed()) w.destroy(); resolve(ok); };
+    const timer = setInterval(async () => {
+      if (w.isDestroyed()) return finish(false);
+      const t = Date.now() - start;
+      const busy = await w.webContents.executeJavaScript(`/challenge-platform|cf-chl|Just a moment|Attention Required/i.test(document.documentElement.innerHTML.slice(0, 20000)) || !document.body`, true).catch(() => true);
+      if (!busy && !w.webContents.isLoading() && t > 1500) return finish(true);
+      if (!shown && t > 12000) { shown = true; w.setTitle('سيما وبس بتتأكد إنك مش روبوت'); w.show(); w.focus(); }
+      if (t > 120000) finish(false);
+    }, 1000);
+    w.on('closed', () => finish(false));
+    w.loadURL(origin + '/').catch(() => {});
+  }).finally(() => setTimeout(() => { mcPassing = null; }, 5000));
+  return mcPassing;
+}
+async function mcFetch(u, headers, signal) {
+  const res = await mcSession().fetch(u, { headers, signal });
+  return { res, text: await res.text() };
+}
+appHandle('mycima:get', async (_e, { url, referer } = {}) => {
+  let u;
+  try { u = new URL(url); } catch { throw new Error('bad address'); }
+  if (u.protocol !== 'https:' || !MYCIMA_HOSTS.test(u.hostname)) throw new Error('not a MyCima address: ' + u.hostname);
+  const headers = { 'Accept-Language': 'ar,en;q=0.8', Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
+  // A server's page is asked with the site's address as referer first, and with none if that is refused
+  // ("Video embed restricted for this domain"): the caller passes the referer it wants, none for no referer.
+  if (referer && /^https:\/\//.test(referer)) headers.Referer = referer;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25000);
+  try {
+    let { res, text } = await mcFetch(u.toString(), headers, ctrl.signal);
+    if (sdChallenged(res, text)) {
+      clearTimeout(timer);
+      if (await mcPass(u.origin)) ({ res, text } = await mcFetch(u.toString(), headers));
+      if (sdChallenged(res, text)) { diag('mycima: still checked', u.hostname, res.status); return { status: res.status, url: u.toString(), text: '', checked: true }; }
+    }
+    if (res.status >= 400) diag('mycima:', u.hostname, 'HTTP', res.status);
+    return { status: res.status, url: res.url || u.toString(), text };
+  } catch (e) {
+    diag('mycima:', u.hostname, ctrl.signal.aborted ? 'no answer in 25 s' : e.message);
+    throw new Error(ctrl.signal.aborted ? 'no answer in 25 s' : e.message);
+  } finally { clearTimeout(timer); }
+});
+
 // ---------- Stardima downloads: a film or an episode saved as one video file in Videos\Sahra ----------
 // An mp4 is saved as it is. An HLS video (a list of pieces) is saved piece by piece into one file: .ts for
 // plain pieces, .mp4 for fMP4 pieces; AES-128 pieces are opened with their key. Nothing else is downloaded.

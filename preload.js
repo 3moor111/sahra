@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('sahra', {
   onOpenTab: (fn) => ipcRenderer.on('web:open-tab', (_e, d) => fn(d)),
   mediaPrepare: (info) => ipcRenderer.invoke('media:prepare', info),
   stardimaGet: (url, opts) => ipcRenderer.invoke('stardima:get', { url, ...(opts || {}) }),
+  mycimaGet: (url, opts) => ipcRenderer.invoke('mycima:get', { url, ...(opts || {}) }),
   stardimaPass: (url) => ipcRenderer.invoke('stardima:pass', url),
   stardimaRender: (url) => ipcRenderer.invoke('stardima:render', url),
   stardimaDownloads: {

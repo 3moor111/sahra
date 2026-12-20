@@ -23,12 +23,13 @@ test('every card has an animation and a title and text in both languages', () =>
     assert.ok(n.items.length, v);
     for (const it of n.items) {
       assert.match(it.a, /^[a-z]+$/, v);
+      if (it.s) assert.match(it.s, /^[a-z]+$/, v); // a picture of that very change (wnScene in app.js)
       for (const l of ['ar', 'en']) { assert.equal(it[l].length, 2, `${v} ${it.a} ${l}`); assert.ok(it[l][0] && it[l][1], `${v} ${it.a} ${l}`); }
     }
   }
   const ar = W.notesFor(current, 'ar');
   assert.equal(ar.length, W.NOTES[current].items.length);
-  assert.deepEqual(ar[0], { a: W.NOTES[current].items[0].a, title: W.NOTES[current].items[0].ar[0], text: W.NOTES[current].items[0].ar[1] });
+  assert.deepEqual(ar[0], { a: W.NOTES[current].items[0].a, s: W.NOTES[current].items[0].s, title: W.NOTES[current].items[0].ar[0], text: W.NOTES[current].items[0].ar[1] });
   assert.equal(W.notesFor(current, 'fr')[0].title, W.NOTES[current].items[0].en[0]);
   assert.equal(W.notesFor('9.9.9', 'en'), null);
 });

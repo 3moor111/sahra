@@ -396,6 +396,16 @@
       const r = await P().CapacitorHttp.request({ url: u.toString(), method: 'GET', headers, responseType: 'text', connectTimeout: 20000, readTimeout: 25000 });
       return { status: r.status, url: r.url || u.toString(), text: typeof r.data === 'string' ? r.data : JSON.stringify(r.data ?? '') };
     },
+    // MyCima (renderer/mycima.js): its pages and its video servers' pages, the same way.
+    mycimaGet: async (url, { referer } = {}) => {
+      const u = new URL(url);
+      if (u.protocol !== 'https:' || !/(^|\.)(mycima\.cc|liiivideo\.com|visitmycityfor365days\.cc|mixdrop\.[a-z]{2,4}|mxdrop\.[a-z]{2,4}|mxcontent\.net)$/i.test(u.hostname)) throw new Error('not a MyCima address');
+      const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TV)\b/g, '');
+      const headers = { 'User-Agent': ua, 'Accept-Language': 'ar,en;q=0.8', Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
+      if (referer && /^https:\/\//.test(referer)) headers.Referer = referer;
+      const r = await P().CapacitorHttp.request({ url: u.toString(), method: 'GET', headers, responseType: 'text', connectTimeout: 20000, readTimeout: 25000 });
+      return { status: r.status, url: r.url || u.toString(), text: typeof r.data === 'string' ? r.data : JSON.stringify(r.data ?? '') };
+    },
     mediaPrepare: async (info) => {
       await P().SahraNative.mediaPrepare(info);
       for (const h of lastMediaHosts) await P().SahraNative.mediaPrepare({ url: 'https://' + h + '/', referer: info.referer || info.url });
