@@ -1362,12 +1362,14 @@ const Music = {
   /** One song in a list. ctx: { queueIndex } in the queue, { playlistId, index } in a Sahra playlist,
    * { drag: true } shows a handle to reorder, { menu: false } leaves out the ⋯ button. */
   songRow(s, i, onclick, active, rank, ctx = {}) {
+    // The song that is playing is marked in every list, not only where the caller says so.
+    active = active || (!!s.videoId && MusicUI.playingId() === s.videoId);
     const liked = MusicUI.isLiked(s);
     const menu = () => MusicUI.songMenu(s, ctx);
     const art = typeof Offline !== 'undefined' && Offline.available() ? Offline.artOf(s) : s.art;
     return el('li', { class: 'song-li' + (ctx.drag ? ' has-drag' : '') },
       ctx.drag ? el('span', { class: 'drag-handle', 'aria-hidden': 'true' }, icon('i-drag')) : null,
-      el('button', { class: 'song-row' + (active ? ' active' : ''), type: 'button', style: rank != null ? `--i:${i};grid-template-columns:28px 52px minmax(0,1fr) auto` : `--i:${i}`, onclick,
+      el('button', { class: 'song-row' + (active ? ' active' : ''), 'data-vid': s.videoId || '', type: 'button', style: rank != null ? `--i:${i};grid-template-columns:28px 52px minmax(0,1fr) auto` : `--i:${i}`, onclick,
         onpointerdown: () => AudioStreams.warm(s.videoId), // the song's sound starts loading as the finger lands
         oncontextmenu: (e) => { if (ctx.menu === false) return; e.preventDefault(); menu(); } },
         rank != null ? el('span', { class: 'song-rank num' }, String(rank)) : null,

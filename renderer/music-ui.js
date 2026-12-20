@@ -223,6 +223,16 @@ function makeSortable(list, onMove) {
 
 /* ---------- Liking, playlists, the song menu ---------- */
 const MusicUI = {
+  /** The id of the song playing now (the one the mini player shows), or null. */
+  playingId() { return Player.kind === 'music' ? (Player.adapter?.src || Player.source)?.videoId || null : null; },
+  /** Gold mark on the playing song in every list on screen; moves when the song changes. */
+  markPlaying() {
+    const id = this.playingId();
+    for (const r of document.querySelectorAll('.song-row[data-vid]')) {
+      if (r.closest('.np-queue')) continue; // the queue marks its own current row by position
+      r.classList.toggle('active', !!id && r.dataset.vid === id);
+    }
+  },
   lib: MusicLib.createStore(undefined, () => { MusicUI.sync().schedule(); CarLib.schedule(); }),
   stats: MusicLib.createStats(),
   /** Recent music searches, the same on every device of the account (user-docs.js). */
@@ -561,10 +571,11 @@ const MusicMini = {
     const show = !!a && !['player', 'auth'].includes(screen);
     root.classList.toggle('hidden', !show);
     $('#app').classList.toggle('has-mini', show);
-    if (!a) return;
+    if (!a) { if (this.key != null) { this.key = null; MusicUI.markPlaying(); } return; }
     const s = a.src || {};
     if (force || this.key !== s.videoId) {
       this.key = s.videoId;
+      MusicUI.markPlaying();
       this.art.style.backgroundImage = s.art ? `url("${String(s.art).replace(/"/g, '%22')}")` : '';
       this.title.textContent = s.title || '';
       this.artist.textContent = s.artist || '';

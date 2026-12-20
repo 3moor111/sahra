@@ -225,7 +225,9 @@ sahra-webview { display: block; }
   html.touch .np-vol { display: none; }
   html.touch .np-actions { gap: 2px 4px; }
   html.touch .song-more { opacity: 1; }
-  html.touch .mini-player { inset-inline: 8px; bottom: calc(env(safe-area-inset-bottom) + 8px); }
+  html.touch .mini-player { inset-inline: 8px; bottom: calc(env(safe-area-inset-bottom) + 8px); background: var(--bg-2); backdrop-filter: none; -webkit-backdrop-filter: none; border: 1px solid rgb(var(--fg-rgb) / 0.1); }
+  /* The playing card sits over the screen's bottom: keep room under the last row so nothing hides behind it. */
+  html.touch .app.has-mini .screen { padding-bottom: calc(env(safe-area-inset-bottom) + 96px); }
 
 
   /* YouTube sign-in code: one line */

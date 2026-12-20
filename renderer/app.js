@@ -216,6 +216,11 @@ const App = {
         ...['A', 'B', 'C'].map((k, i) => s('ws-song ws-s' + (i + 1), s('ws-grip', '≡'), s('ws-sart'), s('ws-stx', (ar ? 'أغنية ' : 'Song ') + k))),
         s('ws-chip ws-ok ws-saved', '✓ ' + T('اتحفظ', 'Saved')),
       ],
+      // The playing song is marked in the list, and the mark moves to the next song.
+      playing: () => [
+        s('ws-lt', T('قايمتي', 'My playlist')),
+        ...['A', 'B', 'C'].map((k, i) => s('ws-song ws-s' + (i + 1), s('ws-sart'), s('ws-eq', s('ws-b1'), s('ws-b2'), s('ws-b3')), s('ws-stx', (ar ? 'أغنية ' : 'Song ') + k))),
+      ],
       // Signed in / signed out, as it really is.
       marks: () => [
         s('ws-mt ws-m1', s('ws-mn', 'NETFLIX'), s('ws-ms ws-on', s('ws-dot'), T('مسجّل', 'Signed in'))),

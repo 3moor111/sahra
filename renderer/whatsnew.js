@@ -10,9 +10,13 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.2.1': {
+      items: [
+        { a: 'music', s: 'playing', ar: ['الأغنية اللي شغالة باينة', 'في أي قايمة، الأغنية اللي بتشتغل دلوقتي لونها دهبي وعليها خط جنبها وصورتها عليها أعمدة بتتحرك، فتفرّقها عن باقي الأغاني.'], en: ['The playing song stands out', 'In every list, the song that is playing now is gold with a bar beside it and moving bars on its cover, so you can tell it from the rest.'] },
+      ],
+    },
     '1.2.0': {
       items: [
-        { a: 'adblock', s: 'mycima', ar: ['سيما وبس جوه سهرة', 'من أي لينك ← مواقع جاهزة: أفلام ومسلسلات سيما وبس بنفس شكل ستارديما، من غير إعلانات ولا صفحات بتفتح لوحدها. فيها البحث وكمّل المشاهدة وقايمتي والحلقات والمواسم.'], en: ['MyCima inside Sahra', 'From any link → Ready sites: MyCima films and series in the same look as Stardima, with no ads or pages that open by themselves. Search, Continue watching, My list, seasons and episodes are all there.'] },
         { a: 'music', s: 'reorder', ar: ['ترتيب القايمة بيتحفظ', 'ترتيب الأغاني اللي بتغيّره بالسحب بقى يفضل زي ما هو، ومبقاش بيرجع لمكانه الأول بعد مزامنة يوتيوب.'], en: ['Your playlist order stays', 'A song order you set by dragging now stays put, and no longer jumps back after YouTube syncs.'] },
         { a: 'signed', s: 'marks', ar: ['علامة تسجيل الدخول صح', 'كل منصة (نتفليكس، شاهد، OSN+، ديزني+، واتش ات وغيرهم) بقت تظهر مسجّل أو غير مسجّل حسب حالتك الفعلية، ومبقاش بيكتب مسجّل وانت خارج.'], en: ['Honest signed-in marks', 'Every platform (Netflix, Shahid, OSN+, Disney+, WATCH IT and more) now shows signed in or signed out as you really are, no longer "signed in" after you left.'] },
       ],
