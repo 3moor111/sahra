@@ -533,14 +533,13 @@ if (STREAM_SITE.test(location.hostname)) {
   const remember = () => {
     const f = field();
     if (f && f.value.trim()) return ipcRenderer.send('stream:email', f.value.trim());
-    const s = [...document.querySelectorAll(SECRET)].find((n) => n.offsetParent !== null && n.value);
-    if (s) ipcRenderer.send('stream:signedin');
+    // (No "signed in" from a typed password or code: it may be wrong. The platform's own page tells, below.)
   };
   // Platforms that keep the sign-in in the page's storage, not a cookie (WATCH IT, Shahid, OSN+, Disney+):
   // a saved sign-in token means signed in. Only whether one is there is checked; nothing is read out or kept.
   // The token can sit under any name, inside a saved app state as escaped text, in session storage or in a
   // cookie the page can read, and it can appear only after signing in, so the check keeps running a while.
-  if (/(^|\.)(watchit\.com|mbc\.net|shahid\.net|osnplus\.com|disneyplus\.com)$/i.test(location.hostname)) {
+  if (window.top === window && /(^|\.)(watchit\.com|mbc\.net|shahid\.net|osnplus\.com|disneyplus\.com)$/i.test(location.hostname)) {
     const JWT = /eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,}/;
     const NAMED = /\\?"(access_?token|accessToken|auth_?token|authToken|id_?token|idToken|refresh_?token|refreshToken|jwt|token|userToken|sessionToken)\\?"\s*:\s*\\?"[\w.~+/=-]{20,}/i;
     const TOKEN_KEY = /(access|auth|id|refresh|user|session)?[_-]?token|jwt|logged.?in|auth/i;
@@ -549,36 +548,30 @@ if (STREAM_SITE.test(location.hostname)) {
       if (JWT.test(v) || NAMED.test(v)) return true;
       return TOKEN_KEY.test(k || '') && /^"?[\w.~+/=-]{24,}"?$/.test(v.trim());
     };
-    let told = false;
     const scan = (store) => {
       try { for (let i = 0; i < store.length; i++) { const k = store.key(i); if (looksSigned(k, store.getItem(k))) return true; } } catch {}
       return false;
     };
     const cookieSigned = () => { try { return document.cookie.split(/;\s*/).some((c) => { const i = c.indexOf('='); return looksSigned(c.slice(0, i), decodeURIComponent(c.slice(i + 1))); }); } catch { return false; } };
-    // WATCH IT leaves its token, USER_STATUS and subscription keys in storage after the sign-in has ended, so
-    // the storage alone says "signed in" for a signed-out person. The page itself tells the truth: a signed-out
-    // WATCH IT shows a "Sign in" button in its header (or the sign-in route). That decides, both ways.
-    const WATCHIT = /(^|\.)watchit\.com$/i.test(location.hostname);
-    const LOGIN_TXT = /^\s*(تسجيل\s*الدخول|تسجيل\s*دخول|sign\s*in|log\s*in|login)\s*$/i;
+    // These sites leave their token keys in storage after the sign-in has ended (WATCH IT does), so the storage
+    // alone says "signed in" for a signed-out person. The page itself tells the truth: a signed-out page shows
+    // a "Sign in" button in its header (or is the sign-in page). That decides, both ways, and keeps being checked.
+    const LOGIN_TXT = /^\s*(تسجيل\s*(الدخول|دخول)|دخول|سجل\s*دخولك|sign\s*in|log\s*in|login)\s*$/i;
     const signedOutPage = () => {
-      if (/#\/?(login|signin|sign-in|otp)/i.test(location.hash)) return true;
+      if (/(#\/?|\/)(login|signin|sign-in|otp)\b/i.test(location.hash + location.pathname)) return true;
       return [...document.querySelectorAll('button, a, [role="button"]')].some((n) => n.offsetParent !== null && LOGIN_TXT.test(n.textContent || ''));
     };
     const pageDrawn = () => !!document.querySelector('nav, header, [class*="header" i]');
+    let last = ''; // what the main process was last told: 'in' or 'out' (nothing yet at first, so a stale "in" is cleared)
     const checkStore = () => {
-      if (WATCHIT) {
-        if (!pageDrawn()) return; // the app has not drawn yet: no answer either way
-        const out = signedOutPage();
-        if (out && told) { told = false; ipcRenderer.send('stream:signedout'); }
-        else if (!out && !told && (scan(localStorage) || scan(sessionStorage) || cookieSigned())) { told = true; ipcRenderer.send('stream:signedin'); }
-        return;
-      }
-      if (told) return;
-      if (scan(localStorage) || scan(sessionStorage) || cookieSigned()) { told = true; ipcRenderer.send('stream:signedin'); }
+      if (!pageDrawn()) return; // the app has not drawn yet: no answer either way
+      const now = signedOutPage() ? 'out' : (scan(localStorage) || scan(sessionStorage) || cookieSigned()) ? 'in' : 'out';
+      if (now === last) return;
+      last = now;
+      ipcRenderer.send(now === 'in' ? 'stream:signedin' : 'stream:signedout');
     };
     setTimeout(checkStore, 1500);
-    const every = setInterval(() => { checkStore(); if (told && !WATCHIT) clearInterval(every); }, 8000);
-    if (!WATCHIT) setTimeout(() => clearInterval(every), 10 * 60e3);
+    setInterval(checkStore, 8000);
     addEventListener('storage', checkStore);
   }
   // Pressing Continue / Sign in, or Enter in the form: the value is what was really used.

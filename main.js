@@ -386,10 +386,14 @@ function loadStreamLogins() {
     return JSON.parse(safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(raw) : raw.toString('utf8')) || {};
   } catch { return {}; }
 }
+// The file keeps, per platform: the email typed in its sign-in form (map[id], for filling the form again) and,
+// for platforms that keep the sign-in in the page's storage, whether the page last showed a signed-in
+// person (map['~' + id] === 'in'). What the tiles show is worked out from the real state, never from an
+// email alone: an email typed in a failed or ended sign-in must not make a tile say "signed in".
 function saveStreamLogins(map) {
   const json = JSON.stringify(map);
   fs.writeFileSync(STREAM_FILE(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(json) : Buffer.from(json, 'utf8'));
-  win?.webContents.send('stream:logins', map);
+  streamLoginsNow().then((shown) => win?.webContents.send('stream:logins', shown)).catch(() => {});
 }
 const LOGIN_ID = /^(?:[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}|\+?[0-9][0-9 ()-]{6,19})$/;
 ipcMain.on('stream:email', (e, email) => {
@@ -402,29 +406,21 @@ ipcMain.on('stream:email', (e, email) => {
   map[id] = email;
   saveStreamLogins(map);
 });
-ipcMain.handle('stream:email:get', (e) => { if (!fromWebview(e)) return null; const id = streamIdOf(e.sender.getURL()); return id ? loadStreamLogins()[id] || null : null; });
-// A platform signed in without an email we saw (phone and code, Google): kept as SIGNED_IN.
+ipcMain.handle('stream:email:get', (e) => { if (!fromWebview(e)) return null; const id = streamIdOf(e.sender.getURL()); const v = id ? loadStreamLogins()[id] : null; return v && LOGIN_ID.test(v) ? v : null; });
+// Platforms that keep the sign-in in the page's storage (Shahid, OSN+, Disney+, WATCH IT): the page tells
+// (webview-preload.js) whether it shows a signed-in person or its "Sign in" button.
 const SIGNED_IN = '*';
-ipcMain.on('stream:signedin', (e) => {
+function pageSays(e, state) {
   if (!fromWebview(e)) return;
   const id = streamIdOf(e.sender.getURL());
-  if (!id) return;
+  if (!id || LOGIN_COOKIES[id]) return; // those with a known cookie are read from the cookie
   const map = loadStreamLogins();
-  if (map[id]) return;
-  map[id] = SIGNED_IN;
+  if (state ? map['~' + id] === 'in' : !map['~' + id]) return;
+  if (state) map['~' + id] = 'in'; else delete map['~' + id];
   saveStreamLogins(map);
-});
-// WATCH IT's page shows its "Sign in" button again: signed out on the site itself. Only the "signed in" mark
-// goes; an email kept for the sign-in form stays.
-ipcMain.on('stream:signedout', (e) => {
-  if (!fromWebview(e)) return;
-  const id = streamIdOf(e.sender.getURL());
-  if (!id) return;
-  const map = loadStreamLogins();
-  if (map[id] !== SIGNED_IN) return;
-  delete map[id];
-  saveStreamLogins(map);
-});
+}
+ipcMain.on('stream:signedin', (e) => pageSays(e, true));
+ipcMain.on('stream:signedout', (e) => pageSays(e, false));
 // Platforms whose sign-in cookie is known: a tile shows signed in whenever that cookie is there,
 // however the sign-in was made (also before this version, and with Google or a phone number).
 const LOGIN_COOKIES = {
@@ -434,24 +430,28 @@ const LOGIN_COOKIES = {
   apple: { domain: 'apple.com', names: ['myacinfo', 'media-user-token'] },
   yango: { domain: 'yango.com', names: ['Session_id'] },
 };
+/** What the tiles show: platform → the email it was signed in with, or '*' (signed in, no email seen). Only signed-in platforms are in it. */
 async function streamLoginsNow() {
   const map = loadStreamLogins();
   const jar = session.fromPartition(WEB_PARTITION).cookies;
-  await Promise.all(Object.entries(LOGIN_COOKIES).map(async ([id, c]) => {
-    try {
-      const domains = [].concat(c.domain);
-      const named = (n) => (c.names instanceof RegExp ? c.names.test(n) : c.names.includes(n));
-      const has = (await Promise.all(domains.map((d) => jar.get({ domain: d })))).flat().some((k) => named(k.name) && k.value);
-      if (has && !map[id]) map[id] = SIGNED_IN;
-      if (!has && map[id] === SIGNED_IN) delete map[id]; // signed out on the site itself
-    } catch {}
+  const shown = {};
+  await Promise.all([...new Set(Object.values(STREAM_SITES))].map(async (id) => {
+    let on = false;
+    const c = LOGIN_COOKIES[id];
+    if (c) {
+      try {
+        const named = (n) => (c.names instanceof RegExp ? c.names.test(n) : c.names.includes(n));
+        on = (await Promise.all([].concat(c.domain).map((d) => jar.get({ domain: d })))).flat().some((k) => named(k.name) && k.value);
+      } catch {}
+    } else on = map['~' + id] === 'in';
+    if (on) shown[id] = map[id] && LOGIN_ID.test(map[id]) ? map[id] : SIGNED_IN;
   }));
-  return map;
+  return shown;
 }
-appHandle('stream:logins', () => streamLoginsNow());
 // The ad and adult address rules, for the page-side sweeper in webview-preload.js (it can't load files).
 ipcMain.handle('adblock:rules', () => ({ ad: PopupPolicy.AD_HOSTS.source, adult: PopupPolicy.ADULT_WORDS, label: PopupPolicy.AD_LABEL.source, keep: PopupPolicy.KEEP_HOSTS.source }));
-appHandle('stream:forget', (_e, id) => { const map = loadStreamLogins(); delete map[id]; saveStreamLogins(map); return map; });
+appHandle('stream:logins', () => streamLoginsNow());
+appHandle('stream:forget', (_e, id) => { const map = loadStreamLogins(); delete map[id]; delete map['~' + id]; saveStreamLogins(map); return streamLoginsNow(); });
 
 // ---------- IPC ----------
 
