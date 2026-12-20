@@ -555,13 +555,30 @@ if (STREAM_SITE.test(location.hostname)) {
       return false;
     };
     const cookieSigned = () => { try { return document.cookie.split(/;\s*/).some((c) => { const i = c.indexOf('='); return looksSigned(c.slice(0, i), decodeURIComponent(c.slice(i + 1))); }); } catch { return false; } };
+    // WATCH IT leaves its token, USER_STATUS and subscription keys in storage after the sign-in has ended, so
+    // the storage alone says "signed in" for a signed-out person. The page itself tells the truth: a signed-out
+    // WATCH IT shows a "Sign in" button in its header (or the sign-in route). That decides, both ways.
+    const WATCHIT = /(^|\.)watchit\.com$/i.test(location.hostname);
+    const LOGIN_TXT = /^\s*(تسجيل\s*الدخول|تسجيل\s*دخول|sign\s*in|log\s*in|login)\s*$/i;
+    const signedOutPage = () => {
+      if (/#\/?(login|signin|sign-in|otp)/i.test(location.hash)) return true;
+      return [...document.querySelectorAll('button, a, [role="button"]')].some((n) => n.offsetParent !== null && LOGIN_TXT.test(n.textContent || ''));
+    };
+    const pageDrawn = () => !!document.querySelector('nav, header, [class*="header" i]');
     const checkStore = () => {
+      if (WATCHIT) {
+        if (!pageDrawn()) return; // the app has not drawn yet: no answer either way
+        const out = signedOutPage();
+        if (out && told) { told = false; ipcRenderer.send('stream:signedout'); }
+        else if (!out && !told && (scan(localStorage) || scan(sessionStorage) || cookieSigned())) { told = true; ipcRenderer.send('stream:signedin'); }
+        return;
+      }
       if (told) return;
       if (scan(localStorage) || scan(sessionStorage) || cookieSigned()) { told = true; ipcRenderer.send('stream:signedin'); }
     };
     setTimeout(checkStore, 1500);
-    const every = setInterval(() => { checkStore(); if (told) clearInterval(every); }, 8000);
-    setTimeout(() => clearInterval(every), 10 * 60e3);
+    const every = setInterval(() => { checkStore(); if (told && !WATCHIT) clearInterval(every); }, 8000);
+    if (!WATCHIT) setTimeout(() => clearInterval(every), 10 * 60e3);
     addEventListener('storage', checkStore);
   }
   // Pressing Continue / Sign in, or Enter in the form: the value is what was really used.

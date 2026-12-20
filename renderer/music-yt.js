@@ -88,7 +88,7 @@ const MusicYT = (() => {
       if (op.op === 'rename') { if (p.yt) await api.renamePlaylist(p.yt, p.name); return; }
       if (op.op === 'move') {
         const i = p.songs.findIndex((x) => x.videoId === op.videoId);
-        if (p.yt && i >= 0 && p.songs[i].item) await api.moveItem(p.songs[i].item, p.yt, op.videoId, i);
+        if (p.yt && i >= 0 && p.songs[i].item) await api.moveItem(p.songs[i].item, p.yt, op.videoId, p.songs.slice(0, i).filter((x) => x.item && x.item !== 'none').length); // YouTube counts only its own songs
         return;
       }
       if (op.op === 'push') {
@@ -222,6 +222,13 @@ const MusicYT = (() => {
             if ((!x.item || x.item === 'none') && !onYT.has(x.videoId)) out.push(x);
             else if (!yp.complete && x.item && !out.some((o) => o.item === x.item)) out.push(x);
           }
+          // A song just dragged to a new place (waiting for YouTube, or YouTube's list still the old order):
+          // this device's order stays; YouTube's list must not put it back.
+          if (rec['m:' + p.id] || outbox().some((o) => o.op === 'move' && o.pid === p.id)) {
+            const rank = new Map();
+            p.songs.forEach((x, i) => { if (!rank.has(x.videoId)) rank.set(x.videoId, i); });
+            out.sort((a, b) => (rank.has(a.videoId) ? rank.get(a.videoId) : 1e9) - (rank.has(b.videoId) ? rank.get(b.videoId) : 1e9));
+          }
           p.songs = out;
         }
         // Linked playlists that are no longer on YouTube were deleted there.
@@ -289,7 +296,7 @@ const MusicYT = (() => {
       disliked(song, on) { if (!song?.videoId) return; remember('r:' + song.videoId, { rating: on ? 'dislike' : 'none' }); queue({ op: 'rate', id: song.videoId, rating: on ? 'dislike' : 'none' }); },
       pushPlaylist(pid) { queue({ op: 'push', pid }); },
       removedSong(song) { if (song?.item && song.item !== 'none') queue({ op: 'del', item: song.item }); },
-      moved(pid, videoId) { queue({ op: 'move', pid, videoId }); },
+      moved(pid, videoId) { remember('m:' + pid, {}); queue({ op: 'move', pid, videoId }); },
       renamed(pid) { queue({ op: 'rename', pid }); },
       deletedPlaylist(p) { if (p?.yt) queue({ op: 'delPl', yt: p.yt }); },
     };

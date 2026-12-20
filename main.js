@@ -414,6 +414,17 @@ ipcMain.on('stream:signedin', (e) => {
   map[id] = SIGNED_IN;
   saveStreamLogins(map);
 });
+// WATCH IT's page shows its "Sign in" button again: signed out on the site itself. Only the "signed in" mark
+// goes; an email kept for the sign-in form stays.
+ipcMain.on('stream:signedout', (e) => {
+  if (!fromWebview(e)) return;
+  const id = streamIdOf(e.sender.getURL());
+  if (!id) return;
+  const map = loadStreamLogins();
+  if (map[id] !== SIGNED_IN) return;
+  delete map[id];
+  saveStreamLogins(map);
+});
 // Platforms whose sign-in cookie is known: a tile shows signed in whenever that cookie is there,
 // however the sign-in was made (also before this version, and with Google or a phone number).
 const LOGIN_COOKIES = {
