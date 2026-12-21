@@ -2652,7 +2652,7 @@ const CarLib = {
     for (const x of MusicUI.ytActive() ? [] : this.account.liked) if (x?.videoId && !seen.has(x.videoId) && !MusicUI.isDisliked(x)) { seen.add(x.videoId); likedAll.push(x); }
     const liked = this.songs(likedAll, 300);
     // When the library is kept on the YouTube account, its playlists are already Sahra's own (no second copy).
-    const playlists = [...lib.playlists.slice(0, 40), ...(MusicUI.ytActive() ? [] : this.account.playlists)].map((p) => ({ id: p.id, name: p.name, songs: this.songs(p.songs, 150) })).filter((p) => p.songs.length);
+    const playlists = [...lib.playlists.slice(0, 40), ...(MusicUI.ytActive() ? [] : this.account.playlists)].map((p) => ({ id: p.id, name: p.name, songs: this.songs(p.songs, 1000) })).filter((p) => p.songs.length);
     const lists = { liked, recent: hist };
     home.forEach((g, k) => { lists['home:' + k] = g.songs; });
     playlists.forEach((p) => { lists['pl:' + p.id] = p.songs; });
