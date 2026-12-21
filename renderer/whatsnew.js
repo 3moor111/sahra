@@ -12,8 +12,8 @@ const WhatsNew = (() => {
   const NOTES = {
     '1.2.2': {
       items: [
-        { a: 'music', ar: ['الأغاني من السيارة من البلايليست الصح', 'لما تشغّل أغنية من شاشة السيارة والتطبيق مقفول، التشغيل بقى يكمل من نفس القايمة اللي اخترتها بدل أغاني مقترحة، والقوايم في السيارة بتتحدّث أول ما تقفل التطبيق.'], en: ['Car music plays from the right playlist', 'Playing a song from the car screen while Sahra is closed now carries on inside the list you picked instead of suggested songs, and the car lists update as soon as you leave the app.'] },
-        { a: 'tiles', ar: ['ويدجت بتصميم جديد', 'ويدجت الشاشة الرئيسية بقت زجاجية شفافة بلون كحلي ولمسة دهبية هادية.'], en: ['A new widget look', 'The home-screen widgets are now translucent navy glass with a soft gold accent.'] },
+        { a: 'music', s: 'carlist', ar: ['الأغاني من السيارة من البلايليست الصح', 'لما تشغّل أغنية من شاشة السيارة والتطبيق مقفول، التشغيل بقى يكمل من نفس القايمة اللي اخترتها بدل أغاني مقترحة، والقوايم في السيارة بتتحدّث أول ما تقفل التطبيق.'], en: ['Car music plays from the right playlist', 'Playing a song from the car screen while Sahra is closed now carries on inside the list you picked instead of suggested songs, and the car lists update as soon as you leave the app.'] },
+        { a: 'tiles', s: 'widgetglass', ar: ['ويدجت بتصميم جديد', 'ويدجت الشاشة الرئيسية بقت زجاجية شفافة بلون كحلي ولمسة دهبية هادية.'], en: ['A new widget look', 'The home-screen widgets are now translucent navy glass with a soft gold accent.'] },
       ],
     },
     '1.2.1': {

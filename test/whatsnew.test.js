@@ -80,3 +80,7 @@ test('every new test build shows the cards once, even a fresh install', () => {
   assert.equal(W.check(current + '-test.5', s), true);
   assert.equal(W.check(current + '-test.5', storage({})), true);
 });
+
+test('the newest version\'s cards each show a picture of the real change (s), not the generic animation', () => {
+  for (const it of W.NOTES[current].items) assert.ok(it.s, current + ' ' + it.a + ' has no scene');
+});

@@ -221,6 +221,17 @@ const App = {
         s('ws-lt', T('قايمتي', 'My playlist')),
         ...['A', 'B', 'C'].map((k, i) => s('ws-song ws-s' + (i + 1), s('ws-sart'), s('ws-eq', s('ws-b1'), s('ws-b2'), s('ws-b3')), s('ws-stx', (ar ? 'أغنية ' : 'Song ') + k))),
       ],
+      // The car plays inside the playlist you picked: the tapped song is marked and the rest of the list follows.
+      carlist: () => [
+        s('ws-lt', T('أندرويد أوتو · قايمتي', 'Android Auto · My playlist')),
+        ...['A', 'B', 'C'].map((k, i) => s('ws-song ws-s' + (i + 1), s('ws-sart'), s('ws-stx', (ar ? 'أغنية ' : 'Song ') + k))),
+        s('ws-tap'),
+        s('ws-chip ws-ok', '✓ ' + T('من نفس القايمة', 'Same playlist')),
+      ],
+      // The home-screen widget: translucent navy glass with a gold accent.
+      widgetglass: () => [
+        s('ws-wg', s('ws-wart'), s('ws-wl1'), s('ws-wl2'), s('ws-wbar', s('ws-wfill')), s('ws-wbtn')),
+      ],
       // Signed in / signed out, as it really is.
       marks: () => [
         s('ws-mt ws-m1', s('ws-mn', 'NETFLIX'), s('ws-ms ws-on', s('ws-dot'), T('مسجّل', 'Signed in'))),

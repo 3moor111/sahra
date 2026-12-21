@@ -1923,6 +1923,28 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 @keyframes ws-eqshow2 { 0%, 42% { opacity: 0; } 52%, 100% { opacity: 1; } }
 @keyframes ws-lift { 0%, 25% { transform: none; } 55%, 100% { transform: translateY(-36px); box-shadow: 0 2px 6px rgb(0 0 0 / .4); } }
 @keyframes ws-down { 0%, 25% { transform: none; } 55%, 100% { transform: translateY(18px); } }
+/* The car plays inside the picked playlist */
+.ws-carlist .ws-lt { top: 5px; }
+.ws-carlist .ws-song { inset-inline: 10px; height: 14px; border-radius: 4px; background: rgb(var(--fg-rgb) / .08); }
+.ws-carlist .ws-s1 { top: 17px; } .ws-carlist .ws-s2 { top: 33px; animation: ws-car2 4.4s ease infinite; } .ws-carlist .ws-s3 { top: 49px; animation: ws-car3 4.4s ease infinite; }
+.ws-carlist .ws-sart { top: 3px; inset-inline-start: 6px; width: 8px; height: 8px; border-radius: 2px; background: linear-gradient(160deg, #8a5cf0, #35206b); }
+.ws-carlist .ws-stx { top: 3px; inset-inline-start: 20px; white-space: nowrap; }
+.ws-carlist .ws-tap { top: 38px; inset-inline-end: 22px; width: 10px; height: 10px; border-radius: 50%; background: rgb(var(--fg-rgb) / .5); animation: ws-cartap 4.4s ease infinite; }
+.ws-carlist .ws-chip { bottom: 4px; inset-inline-end: 8px; padding: 2px 6px; border-radius: 9px; background: #2fbf71; color: #fff; font-weight: 700; white-space: nowrap; animation: ws-pop 4.4s var(--ease) infinite; }
+@keyframes ws-car2 { 0%, 30% { background: rgb(var(--fg-rgb) / .08); box-shadow: none; } 42%, 100% { background: rgb(232 185 49 / .2); box-shadow: inset 2px 0 0 #e8b931; color: #e8b931; } }
+@keyframes ws-car3 { 0%, 55% { opacity: .55; } 70%, 100% { opacity: 1; } }
+@keyframes ws-cartap { 0%, 20% { opacity: 0; transform: scale(1.6); } 30% { opacity: 1; transform: none; } 45%, 100% { opacity: 0; } }
+/* The home-screen widget: navy glass, gold accent */
+.ws-widgetglass { background: linear-gradient(160deg, #3a4a68, #1b2438); }
+.ws-widgetglass .ws-wg { top: 9px; bottom: 9px; inset-inline: 22px; border-radius: 12px; background: rgb(18 30 58 / .72); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18), 0 4px 12px rgb(0 0 0 / .4); }
+.ws-widgetglass .ws-wart { top: 8px; inset-inline-start: 8px; width: 34px; height: 34px; border-radius: 7px; background: linear-gradient(160deg, #8a5cf0, #35206b); }
+.ws-widgetglass .ws-wl1 { top: 11px; inset-inline-start: 50px; width: 28px; height: 5px; border-radius: 3px; background: rgb(255 255 255 / .85); }
+.ws-widgetglass .ws-wl2 { top: 21px; inset-inline-start: 50px; width: 20px; height: 4px; border-radius: 3px; background: rgb(255 255 255 / .45); }
+.ws-widgetglass .ws-wbar { bottom: 10px; inset-inline: 8px; height: 3px; border-radius: 2px; background: rgb(255 255 255 / .22); overflow: hidden; }
+.ws-widgetglass .ws-wfill { top: 0; bottom: 0; inset-inline-start: 0; width: 100%; background: #e8b931; transform-origin: left; animation: ws-wfill 4.4s ease-in-out infinite; }
+[dir="rtl"] .ws-widgetglass .ws-wfill { transform-origin: right; }
+.ws-widgetglass .ws-wbtn { top: 14px; inset-inline-end: 8px; width: 14px; height: 14px; border-radius: 50%; background: #e8b931; box-shadow: 0 0 8px rgb(232 185 49 / .6); }
+@keyframes ws-wfill { 0% { transform: scaleX(.15); } 100% { transform: scaleX(.8); } }
 /* Honest signed-in marks */
 .ws-marks .ws-mt { top: 14px; width: 62px; height: 50px; border-radius: 8px; background: rgb(var(--fg-rgb) / .1); }
 .ws-marks .ws-m1 { inset-inline-start: 12px; } .ws-marks .ws-m2 { inset-inline-end: 12px; }
