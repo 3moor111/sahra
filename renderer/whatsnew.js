@@ -10,6 +10,13 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.2.3': {
+      items: [
+        { a: 'music', s: 'backtolist', ar: ['الأغنية من الويدجت وترجع لقايمتك', 'لما تفتح شاشة الأغنية من الويدجت وتقفلها، بترجع لصفحة القايمة اللي الأغنية اتشغلت منها، مش للشاشة الرئيسية.'], en: ['Open a song from the widget, return to your playlist', 'When you open the song screen from the widget and close it, you land on the page the song was played from, not the home screen.'] },
+        { a: 'music', s: 'carlist', ar: ['الأغاني من السيارة من البلايليست الصح', 'لما تشغّل أغنية من شاشة السيارة والتطبيق مقفول، التشغيل بقى يكمل من نفس القايمة اللي اخترتها بدل أغاني مقترحة، والقوايم في السيارة بتتحدّث أول ما تقفل التطبيق.'], en: ['Car music plays from the right playlist', 'Playing a song from the car screen while Sahra is closed now carries on inside the list you picked instead of suggested songs, and the car lists update as soon as you leave the app.'] },
+        { a: 'tiles', s: 'widgetglass', ar: ['ويدجت بتصميم جديد', 'ويدجت الشاشة الرئيسية بقت زجاجية شفافة بلون كحلي ولمسة دهبية هادية.'], en: ['A new widget look', 'The home-screen widgets are now translucent navy glass with a soft gold accent.'] },
+      ],
+    },
     '1.2.2': {
       items: [
         { a: 'music', s: 'carlist', ar: ['الأغاني من السيارة من البلايليست الصح', 'لما تشغّل أغنية من شاشة السيارة والتطبيق مقفول، التشغيل بقى يكمل من نفس القايمة اللي اخترتها بدل أغاني مقترحة، والقوايم في السيارة بتتحدّث أول ما تقفل التطبيق.'], en: ['Car music plays from the right playlist', 'Playing a song from the car screen while Sahra is closed now carries on inside the list you picked instead of suggested songs, and the car lists update as soon as you leave the app.'] },

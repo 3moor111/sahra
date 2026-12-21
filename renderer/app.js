@@ -228,6 +228,12 @@ const App = {
         s('ws-tap'),
         s('ws-chip ws-ok', '✓ ' + T('من نفس القايمة', 'Same playlist')),
       ],
+      // Closing the song screen opened from the widget returns to the playlist it came from.
+      backtolist: () => [
+        s('ws-lt', T('قايمتي', 'My playlist')),
+        ...['A', 'B', 'C'].map((k, i) => s('ws-song ws-s' + (i + 1), s('ws-sart'), s('ws-stx', (ar ? 'أغنية ' : 'Song ') + k))),
+        s('ws-sheet', s('ws-shl1'), s('ws-shl2'), s('ws-shbtn')),
+      ],
       // The home-screen widget: translucent navy glass with a gold accent.
       widgetglass: () => [
         s('ws-wg', s('ws-wart'), s('ws-wl1'), s('ws-wl2'), s('ws-wbar', s('ws-wfill')), s('ws-wbtn')),
