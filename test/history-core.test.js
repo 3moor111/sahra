@@ -36,7 +36,7 @@ test('visible: one card per series, newest first, finished hidden', () => {
     { key: 'iptv:h:movies:9', kind: 'iptv', title: 'Done film', source: { kind: 'iptv', host: 'h', streamType: 'movies', streamId: '9' }, position: 1990, duration: 2000 },
   ];
   const v = H.visible(rows);
-  assert.deepEqual(v.map((r) => r.key), ['iptv:h:series:77', 'music:a']);
+  assert.deepEqual(v.map((r) => r.key), ['iptv:h:series:77']);
   assert.deepEqual(H.visible(rows, 'music').map((r) => r.key), ['music:a']);
   assert.deepEqual(H.visible(rows, 'youtube'), []);
 });

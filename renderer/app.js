@@ -1166,7 +1166,8 @@ const App = {
     const all = HistoryCore.visible(Account.history);
     this.pushWidget(all, lang);
     // Filter chips: one per kind that has something to continue, plus All.
-    const cats = HistoryCore.CATEGORIES.filter((c) => c === 'all' || all.some((h) => HistoryCore.category(h) === c));
+    const songs = HistoryCore.visible(Account.history, 'music');
+    const cats = HistoryCore.CATEGORIES.filter((c) => c === 'all' || (c === 'music' ? songs.length : all.some((h) => HistoryCore.category(h) === c)));
     let cat = localStorage.getItem('sahra.cwFilter') || 'all';
     if (!cats.includes(cat)) cat = 'all';
     const items = HistoryCore.visible(Account.history, cat).slice(0, 12);
@@ -1176,7 +1177,7 @@ const App = {
     if (sig === this.recentSig) return;
     const firstShow = this.recentSig === undefined;
     this.recentSig = sig;
-    if (!all.length) return box.replaceChildren();
+    if (!all.length && !songs.length) return box.replaceChildren();
     const scrolled = box.querySelector('.cw-row')?.scrollLeft || 0;
     box.classList.toggle('cw-static', !firstShow && !this._cwSwitch); // only the first appearance animates
     box.classList.toggle('cw-switch', !!this._cwSwitch); // a filter chip pressed: the cards come in quickly
@@ -3169,7 +3170,7 @@ const Home = {
     const sz = await Home.size(url);
     if (!sz) return null;
     const mine = [];
-    for (const h of HistoryCore.visible(Account.history)) { const s = h.source || {}; if (h.kind === 'music' || s.kind === 'music') mine.push(s.art || s.image); }
+    for (const h of HistoryCore.visible(Account.history, 'music')) { const s = h.source || {}; mine.push(s.art || s.image); }
     try {
       const lib = MusicUI.lib.load();
       for (const x of lib.liked || []) mine.push(x.art);

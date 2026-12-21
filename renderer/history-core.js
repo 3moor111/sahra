@@ -110,7 +110,8 @@ const HistoryCore = {
   /** What Continue watching shows: unfinished, one per title, optionally one kind only. */
   visible(rows, cat = 'all') {
     return HistoryCore.dedupe((rows || []).filter((h) => h && h.title && !HistoryCore.isFinished(h)))
-      .filter((h) => cat === 'all' || HistoryCore.category(h) === cat);
+      // Songs have their own chip: "All" is for films, series and videos, so songs don't crowd them out.
+      .filter((h) => cat === 'all' ? HistoryCore.category(h) !== 'music' : HistoryCore.category(h) === cat);
   },
 
   /** Titles to base suggestions on: IPTV films and series watched lately (finished ones count too),
