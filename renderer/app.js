@@ -1254,15 +1254,23 @@ const App = {
       // was paused, for its play button), or the last song played, started again.
       if (what === 'music-open' || what === 'music-play') {
         if (Player.adapter instanceof MusicAdapter) {
+          this.musicUnderSong();
           SongSheet.open();
           if (what === 'music-play' && Player.adapter.last?.paused) Player.adapter.toggle();
           return;
         }
         const last = HistoryCore.visible(Account.history, 'music')[0] || Account.history.find((x) => HistoryCore.category(x) === 'music');
-        if (last) return this.resume(last);
+        if (last) { if (last.source?.kind === 'music') this.musicUnderSong(); return this.resume(last); }
       }
       if (what === 'music' || what === 'music-play' || what === 'music-open') return this.go('music');
     });
+  },
+
+  /** Put the music page the song came from under the song screen, so closing the song returns there and not to the home screen. */
+  musicUnderSong() {
+    if (this.screen === 'player' || typeof Music === 'undefined') return;
+    if (this.screen !== 'music') this.go('music', { instant: true });
+    Music.showOrigin();
   },
 
   resume(h) {
@@ -1273,7 +1281,7 @@ const App = {
       const url = IPTV.resolveForGuest(s, this.accounts);
       if (!url) return toast('Add the playlist this came from to play it again.');
       this.startPlayback('media', s, { url, live: s.live }, !s.live && h.position > 5 ? h.position : 0);
-    } else if (s.kind === 'music') Music.play([{ ...s }], 0);
+    } else if (s.kind === 'music') Music.play([{ ...s }], 0, { keepOrigin: true });
     else if (s.yt) YouTube.play({ videoId: s.yt, title: s.title, thumb: s.image });
     else if (s.platform === 'stardima' && typeof Stardima !== 'undefined') Stardima.openFromHistory(h);
     else if (s.platform === 'mycima' && typeof Mycima !== 'undefined') Mycima.openFromHistory(h);

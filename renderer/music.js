@@ -635,6 +635,18 @@ const Music = {
     prev.show();
     return true;
   },
+  /** Open the music page the playing song was picked from (a playlist, Liked songs), under the song screen. After a restart only the
+   * pages that can be rebuilt from their key come back (a Sahra playlist, a library view); otherwise the Music home. */
+  showOrigin() {
+    let key = this.origin?.key, show = this.origin?.show;
+    if (!key) { try { key = localStorage.getItem('sahra.musicOrigin') || ''; } catch { key = ''; } }
+    if (!show && key) {
+      if (/^sahra:/.test(key)) show = () => this.openSahraPlaylist(key.slice(6));
+      else if (/^view:/.test(key)) show = () => this.renderView(key.slice(5));
+    }
+    if (!show || this.here?.key === key) return;
+    try { show(); } catch {}
+  },
   goBack(fallback = 'home') { if (!this.back()) { this.goingBack = true; this.renderView(fallback); } },
 
   bind() {
@@ -1381,8 +1393,13 @@ const Music = {
   },
 
   /** Play songs[i]; with one song, the rest of the queue comes from its radio. */
-  async play(songs, i, { keep, change = 'open', from = '' } = {}) {
+  async play(songs, i, { keep, change = 'open', from = '', keepOrigin = false } = {}) {
     if (!App.canStart()) return;
+    // The music page the song was picked from: the song screen opened later (from a home-screen widget) closes back to it.
+    if (!keepOrigin && this.here) {
+      this.origin = { key: this.here.key, show: this.here.show };
+      try { localStorage.setItem('sahra.musicOrigin', this.here.key); } catch {}
+    }
     this.from = from; // where the list came from, for the car's player ("Liked songs")
     this.change = change; // a song picked from a list opens the player
     this.queue = songs.slice();
