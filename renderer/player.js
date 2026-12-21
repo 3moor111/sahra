@@ -2584,6 +2584,13 @@ const CarLib = {
     MusicNotify.bind(); // the car's taps are heard even before the first song
     this.schedule(1500);
     setTimeout(() => this.loadAccount(), 4000);
+    // The app goes to the background (or closes): send a change that is still waiting, so the car doesn't show an old copy.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'hidden' || !this.waiting) return;
+      clearTimeout(this.timer);
+      this.waiting = false;
+      try { this.send(); } catch {}
+    });
   },
   /** Read the signed-in account's liked songs and playlists (each playlist's songs too), then send the
    * car's library again. Again after a sign-in or switch (force), and at most every 20 minutes otherwise. */
@@ -2612,7 +2619,8 @@ const CarLib = {
   schedule(ms = 3000) {
     if (!this.api()) return;
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.send(), ms);
+    this.waiting = true;
+    this.timer = setTimeout(() => { this.waiting = false; this.send(); }, ms);
   },
   /** The music home found its Quick picks and Egypt's top songs: the car's Home gets the same rows. */
   setHome(picks, top) {
@@ -2693,9 +2701,20 @@ const CarLib = {
       const songs = this.lists[d.list] || this.songs(d.songs, 300);
       return Music.playShuffled(songs, { from });
     }
+    // The page was just opened by the car tap: its lists are not built yet.
+    if (!this.lists[d.list] && typeof MusicUI !== 'undefined') { try { this.build(); } catch {} }
     let songs = this.lists[d.list], i = Number(d.index) || 0;
-    // The car showed an older copy of this list: play the tapped song itself.
-    if (!songs || songs[i]?.videoId !== d.song?.videoId) { songs = d.song ? [MusicLib.songOf(d.song)].filter(Boolean) : []; i = 0; }
+    if (!songs || songs[i]?.videoId !== d.song?.videoId) {
+      // The car showed an older copy of this list: find the song in the list now, else in the car's copy of it,
+      // so the queue stays inside the list. Only then play the tapped song alone.
+      const vid = d.song?.videoId;
+      const now = songs ? songs.findIndex((x) => x.videoId === vid) : -1;
+      const car = now < 0 ? this.songs(d.songs, 300) : [];
+      const old = car.findIndex((x) => x.videoId === vid);
+      if (now >= 0) i = now;
+      else if (old >= 0) { songs = car; i = old; }
+      else { songs = d.song ? [MusicLib.songOf(d.song)].filter(Boolean) : []; i = 0; }
+    }
     if (!songs.length) return;
     const keep = d.list === 'liked' || d.list === 'recent' || d.list.startsWith('pl:');
     Music.play(songs, i, { keep, from });

@@ -227,6 +227,8 @@ public class SahraCarService extends MediaBrowserServiceCompat {
             int i = Integer.parseInt(rest);
             out.put("index", i);
             out.put("song", songs.optJSONObject(i));
+            // The list as the car showed it, for a page that is still opening and has no lists yet.
+            if (songs.toString().length() < 120000) out.put("songs", songs);
             return out.toString();
         } catch (Exception e) { return null; }
     }

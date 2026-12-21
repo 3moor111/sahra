@@ -10,6 +10,12 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.2.2': {
+      items: [
+        { a: 'music', ar: ['الأغاني من السيارة من البلايليست الصح', 'لما تشغّل أغنية من شاشة السيارة والتطبيق مقفول، التشغيل بقى يكمل من نفس القايمة اللي اخترتها بدل أغاني مقترحة، والقوايم في السيارة بتتحدّث أول ما تقفل التطبيق.'], en: ['Car music plays from the right playlist', 'Playing a song from the car screen while Sahra is closed now carries on inside the list you picked instead of suggested songs, and the car lists update as soon as you leave the app.'] },
+        { a: 'tiles', ar: ['ويدجت بتصميم جديد', 'ويدجت الشاشة الرئيسية بقت زجاجية شفافة بلون كحلي ولمسة دهبية هادية.'], en: ['A new widget look', 'The home-screen widgets are now translucent navy glass with a soft gold accent.'] },
+      ],
+    },
     '1.2.1': {
       items: [
         { a: 'music', s: 'playing', ar: ['الأغنية اللي شغالة باينة', 'في أي قايمة، الأغنية اللي بتشتغل دلوقتي لونها دهبي وعليها خط جنبها وصورتها عليها أعمدة بتتحرك، فتفرّقها عن باقي الأغاني.'], en: ['The playing song stands out', 'In every list, the song that is playing now is gold with a bar beside it and moving bars on its cover, so you can tell it from the rest.'] },
