@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Behind a poster or cover while its picture loads, and when there is none. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <gradient android:angle="270" android:startColor="#27272F" android:endColor="#1D1D23" />
+    <gradient android:angle="270" android:startColor="#33508F" android:endColor="#1B2F63" />
     <corners android:radius="14dp" />
 </shape>
