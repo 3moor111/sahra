@@ -228,6 +228,19 @@ const App = {
         s('ws-tap'),
         s('ws-chip ws-ok', '✓ ' + T('من نفس القايمة', 'Same playlist')),
       ],
+      // The car shows the whole playlist: the list scrolls past 150 to the last song.
+      carfull: () => [
+        s('ws-lt', T('أندرويد أوتو · قايمتي', 'Android Auto · My playlist')),
+        s('ws-view', s('ws-roll', ...[149, 150, 151, 152, 153, 154].map((n) => s('ws-row', s('ws-sart'), s('ws-stx', (ar ? 'أغنية ' : 'Song ') + n))))),
+        s('ws-chip ws-ok', '✓ ' + T('كل الأغاني', 'All songs')),
+      ],
+      // Continue watching: "All" keeps films and series, the songs sit under the Music chip.
+      musicchip: () => [
+        s('ws-tab ws-all', T('الكل', 'All')),
+        s('ws-tab ws-mus', T('الموسيقى', 'Music')),
+        s('ws-group ws-films', ...[1, 2, 3].map((k) => s('ws-film ws-f' + k))),
+        s('ws-group ws-songs', ...[1, 2, 3].map((k) => s('ws-disc ws-d' + k, '♪'))),
+      ],
       // Closing the song screen opened from the widget returns to the playlist it came from.
       backtolist: () => [
         s('ws-lt', T('قايمتي', 'My playlist')),

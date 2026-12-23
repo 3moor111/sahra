@@ -10,6 +10,12 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.2.4': {
+      items: [
+        { a: 'music', s: 'carfull', ar: ['القايمة كاملة في العربية', 'قوايم التشغيل في أندرويد أوتو بقت تظهر بكل أغانيها لحد 1000 أغنية، بدل ما تقف عند 150. افتح سهرة على الموبايل مرة بعد التحديث.'], en: ['Whole playlists in the car', 'Playlists on Android Auto now show all their songs, up to 1000, instead of stopping at 150. Open Sahra on the phone once after updating.'] },
+        { a: 'tabs', s: 'musicchip', ar: ['الأغاني ليها تبويبها', '«الكل» في كمّل المشاهدة بقى للأفلام والمسلسلات والفيديوهات بس، والأغاني تلاقيها في تبويب الموسيقى.'], en: ['Songs have their own chip', '“All” in Continue watching is now for films, series and videos only. Your songs are under the Music chip.'] },
+      ],
+    },
     '1.2.3': {
       items: [
         { a: 'music', s: 'backtolist', ar: ['الأغنية من الويدجت وترجع لقايمتك', 'لما تفتح شاشة الأغنية من الويدجت وتقفلها، بترجع لصفحة القايمة اللي الأغنية اتشغلت منها، مش للشاشة الرئيسية.'], en: ['Open a song from the widget, return to your playlist', 'When you open the song screen from the widget and close it, you land on the page the song was played from, not the home screen.'] },

@@ -1934,6 +1934,30 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 @keyframes ws-car2 { 0%, 30% { background: rgb(var(--fg-rgb) / .08); box-shadow: none; } 42%, 100% { background: rgb(232 185 49 / .2); box-shadow: inset 2px 0 0 #e8b931; color: #e8b931; } }
 @keyframes ws-car3 { 0%, 55% { opacity: .55; } 70%, 100% { opacity: 1; } }
 @keyframes ws-cartap { 0%, 20% { opacity: 0; transform: scale(1.6); } 30% { opacity: 1; transform: none; } 45%, 100% { opacity: 0; } }
+/* The car shows the whole playlist */
+.ws-carfull .ws-lt { top: 5px; }
+.ws-carfull .ws-view { top: 17px; bottom: 4px; inset-inline: 10px; overflow: hidden; }
+.ws-carfull .ws-roll { top: 0; inset-inline: 0; height: 96px; animation: ws-roll 4.4s ease-in-out infinite; }
+.ws-scene.ws-carfull .ws-row { position: relative; height: 14px; margin-bottom: 2px; border-radius: 4px; background: rgb(var(--fg-rgb) / .08); }
+.ws-carfull .ws-sart { top: 3px; inset-inline-start: 6px; width: 8px; height: 8px; border-radius: 2px; background: linear-gradient(160deg, #8a5cf0, #35206b); }
+.ws-carfull .ws-stx { top: 3px; inset-inline-start: 20px; white-space: nowrap; }
+.ws-carfull .ws-chip { bottom: 6px; inset-inline-end: 16px; padding: 2px 7px; border-radius: 8px; background: #e8b931; color: #1a1400; font-weight: 700; white-space: nowrap; animation: ws-late 4.4s var(--ease) infinite; }
+@keyframes ws-roll { 0%, 20% { transform: none; } 70%, 100% { transform: translateY(-48px); } }
+/* Continue watching: songs sit under the Music chip */
+.ws-musicchip .ws-tab { top: 8px; padding: 3px 10px; border-radius: 9px; background: rgb(var(--fg-rgb) / .12); white-space: nowrap; }
+.ws-musicchip .ws-all { inset-inline-start: 12px; animation: ws-chipa 4.4s ease-in-out infinite; }
+.ws-musicchip .ws-mus { inset-inline-start: 58px; animation: ws-chipm 4.4s ease-in-out infinite; }
+.ws-musicchip .ws-group { top: 30px; bottom: 8px; inset-inline: 0; }
+.ws-musicchip .ws-films { animation: ws-showa 4.4s ease-in-out infinite; }
+.ws-musicchip .ws-songs { animation: ws-showm 4.4s ease-in-out infinite; }
+.ws-musicchip .ws-film { top: 0; width: 38px; height: 36px; border-radius: 5px; background: linear-gradient(160deg, #3c8de0, #173a63); }
+.ws-musicchip .ws-f1 { inset-inline-start: 16px; } .ws-musicchip .ws-f2 { inset-inline-start: 58px; background: linear-gradient(160deg, #e04b3c, #6b1f18); } .ws-musicchip .ws-f3 { inset-inline-start: 100px; background: linear-gradient(160deg, #2fbf71, #14533a); }
+.ws-musicchip .ws-disc { top: 2px; width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(160deg, #8a5cf0, #35206b); color: #fff; font-size: 14px; line-height: 32px; text-align: center; }
+.ws-musicchip .ws-d1 { inset-inline-start: 16px; } .ws-musicchip .ws-d2 { inset-inline-start: 58px; } .ws-musicchip .ws-d3 { inset-inline-start: 100px; }
+@keyframes ws-chipa { 0%, 45% { background: #e8b931; color: #1a1400; font-weight: 700; } 55%, 92% { background: rgb(var(--fg-rgb) / .12); color: var(--text); } 100% { background: #e8b931; color: #1a1400; } }
+@keyframes ws-chipm { 0%, 45% { background: rgb(var(--fg-rgb) / .12); color: var(--text); } 55%, 92% { background: #e8b931; color: #1a1400; font-weight: 700; } 100% { background: rgb(var(--fg-rgb) / .12); color: var(--text); } }
+@keyframes ws-showa { 0%, 45% { opacity: 1; } 55%, 92% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes ws-showm { 0%, 45% { opacity: 0; } 55%, 92% { opacity: 1; } 100% { opacity: 0; } }
 /* Closing the song screen from the widget returns to the playlist */
 .ws-backtolist .ws-lt { top: 5px; }
 .ws-backtolist .ws-song { inset-inline: 10px; height: 14px; border-radius: 4px; background: rgb(var(--fg-rgb) / .08); }
