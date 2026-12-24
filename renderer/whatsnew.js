@@ -10,6 +10,14 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.4.0': {
+      items: [
+        { a: 'music', s: 'subcontrols', ar: ['اتحكم في الترجمة', 'من زرار CC: قدّم أو أخّر التوقيت، غيّر الحجم واللون، أو حمّل ملف ترجمة من جهازك.'], en: ['Control your subtitles', 'From the CC button: shift the timing, change the size and colour, or load a subtitle file from your device.'] },
+        { a: 'resume', s: 'nextep', ar: ['كمّل من مكانك', 'زرار «كمّل» في صفحة العنوان، وعلّم الحلقة أو الموسم أو الفيلم إنه اتشاف، وآخر الحلقة بيعد على اللي بعدها.'], en: ['Pick up where you left off', 'A Resume button on the title page, marking an episode, season or film as watched, and a countdown to the next episode. Covers are sharper too.'] },
+        { a: 'tiles', s: 'browsemore', ar: ['اكتشف أكتر في Streaming', 'دوس على المخرج أو الممثل تشوف أعماله، واقتراحات زي اللي بتتفرج عليه، وفلترة لمكتبتك، وتقويم شهري للحلقات.'], en: ['More ways to browse', 'Open a director or actor to see their work, find similar titles, filter My library and see episodes on a month calendar.'] },
+        { a: 'tabs', s: 'addoncards', ar: ['شاشة الإضافات اتغيرت', 'إضافاتك في كروت بتقول كل واحدة بتعمل إيه، ومفتاح للرئيسية، ولو مسحت واحدة تقدر ترجّعها.'], en: ['A clearer Addons screen', 'Each addon is a card that says what it does, with an On Home switch, and a removed one can be brought back.'] },
+      ],
+    },
     '1.3.1': {
       items: [
         { a: 'tiles', s: 'tutorial', ar: ['قسم Streaming بقى بيشرح نفسه', 'أول مرة تفتح Streaming بتظهر تلات كروت بتفهمك إزاي الإضافات بتشتغل، وبعدها زر ؟ في الركن بيفتح نفس الشرح في أي وقت.'], en: ['Streaming explains itself now', 'The first time you open Streaming, three cards walk you through how addons work. After that the ? button in the corner brings the same steps back any time.'] },

@@ -190,6 +190,26 @@ const App = {
         s('ws-lt', 'Streaming'), s('ws-name', T('الفيل الأزرق', 'Breaking Bad')), s('ws-go', '▶ ' + T('شوف المصادر', 'See sources')),
         ...[1, 2, 3, 4, 5].map((k) => s('ws-pos ws-k' + k)),
       ],
+      // A film's picture with a subtitle that gets bigger and yellow, and the timing buttons.
+      subcontrols: () => [
+        s('ws-screen'), s('ws-line', T('إزيك عامل إيه؟', 'How have you been?')),
+        s('ws-chip ws-early', '−0.5'), s('ws-chip ws-later', '+0.5'),
+      ],
+      // The end of an episode: the card for the next one, counting down.
+      nextep: () => [
+        s('ws-lt', T('الحلقة خلصت', 'Episode over')),
+        s('ws-up', s('ws-ut', T('الحلقة اللي بعدها', 'Next episode')), s('ws-un n3', '3'), s('ws-un n2', '2'), s('ws-un n1', '1'), s('ws-ubtn', '▶ ' + T('شغّل دلوقتي', 'Play now'))),
+      ],
+      // A name is picked and that person's films come up.
+      browsemore: () => [
+        s('ws-who', T('المخرج · مروان حامد', 'Director · Christopher Nolan')),
+        ...[1, 2, 3, 4, 5].map((k) => s('ws-pos ws-k' + k)),
+      ],
+      // Two addon cards, what each does, and the On Home switch moving.
+      addoncards: () => [1, 2].map((k) => s('ws-ad1 ws-a' + k,
+        s('ws-logo'), s('ws-an', k === 1 ? 'Cinemeta' : T('إضافتك', 'Your addon')),
+        s('ws-tag', k === 1 ? T('قوايم', 'Lists') : T('ترجمة', 'Subtitles')),
+        s('ws-sw', s('ws-knob')))),
       // The two tiles side by side, the old one under its new name.
       renamed: () => [s('ws-tile ws-t1', 'Platforms'), s('ws-tile ws-t2', 'Streaming')],
       // MyCima inside Sahra: a search box, posters, an ad that is stopped.
