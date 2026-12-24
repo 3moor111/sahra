@@ -516,7 +516,8 @@ const Library = {
   torrentStrip() {
     if (!this._strip || !this._strip.isConnected) {
       this._strip = el('div', { class: 'torrent-strip hidden', role: 'status', 'aria-live': 'polite' });
-      document.body.append(this._strip);
+      // Inside the player, so it sits above the picture whatever the player's own layers are.
+      ($('#s-player') || document.body).append(this._strip);
     }
     return this._strip;
   },
