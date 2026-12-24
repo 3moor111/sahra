@@ -8,26 +8,26 @@ Object.assign(I18N.en, {
   'lib.search': 'Search films and series', 'lib.continue': 'Continue watching', 'lib.top10': 'Top 10 films', 'lib.series': 'Popular series', 'lib.best': 'Top rated',
   'lib.movies': 'Films', 'lib.shows': 'Series', 'lib.movie': 'Film', 'lib.show': 'Series', 'lib.allGenres': 'All genres', 'lib.sources': 'See sources', 'lib.sourcesHead': 'Sources', 'lib.add': 'Add to library', 'lib.added': 'In your library',
   'lib.together': 'Watch together', 'lib.roomReady': 'The room is ready. Pick a source and it plays for everyone.', 'lib.trailer': 'Trailer', 'lib.cast': 'Cast', 'lib.genre': 'Genre', 'lib.season': 'Season {n}', 'lib.special': 'Specials', 'lib.episodes': 'Back to episodes',
-  'lib.noAddons': 'No addon plays this yet. Add one that does, by its address.', 'lib.manage': 'Manage addons', 'lib.skipped': '{n} left out (torrents or outside links)', 'lib.addonFail': 'Did not answer', 'lib.copy': 'Copy link', 'lib.copied': 'Link copied',
+  'lib.noAddons': 'No addon plays this yet. Add one that does, from the directory below or by its address.', 'lib.manage': 'Manage addons', 'lib.skipped': '{n} left out (torrents or outside links)', 'lib.addonFail': 'Did not answer', 'lib.copy': 'Copy link', 'lib.copied': 'Link copied',
   'lib.watched': 'Watched', 'lib.next': 'Next episode', 'lib.playFail': "That source didn't play. Pick another one.", 'lib.empty': 'Your library is empty. Open a film or a series and add it.',
   'lib.noResults': 'No results. Try the name in English or part of it.', 'lib.failed': "The lists didn't arrive. Check your connection.", 'lib.retry': 'Try again',
   'lib.calEmpty': 'Add series to your library and their new episodes show here.', 'lib.upcoming': 'Coming soon', 'lib.recent': 'Out lately',
   'lib.paste': 'Add an addon', 'lib.addBtn': 'Add', 'lib.badUrl': 'The address must start with https or stremio and end with manifest.json.', 'lib.badAddon': "That address isn't an addon, or it didn't answer.",
   'lib.rights': 'Add only sources you have the right to watch from.', 'lib.installed': 'Your addons', 'lib.remove': 'Remove', 'lib.configure': 'Configure', 'lib.directory': 'Addon directory',
-  'lib.directoryNote': "Lists, info and subtitle addons from Stremio's directory. Addons that play video are added by their address.", 'lib.install': 'Install', 'lib.isInstalled': 'Installed', 'lib.builtin': 'Built in', 'lib.findAddon': 'Search addons', 'lib.ara': 'Arabic', 'lib.eng': 'English',
+  'lib.directoryNote': "Every addon in Stremio's directory: lists, info, subtitles, and the ones that play video.", 'lib.plays': 'Plays video', 'lib.install': 'Install', 'lib.isInstalled': 'Installed', 'lib.builtin': 'Built in', 'lib.findAddon': 'Search addons', 'lib.ara': 'Arabic', 'lib.eng': 'English',
 });
 Object.assign(I18N.ar, {
   'lib.title': 'Streaming', 'lib.home': 'الرئيسية', 'lib.discover': 'اكتشف', 'lib.mine': 'مكتبتي', 'lib.calendar': 'المواعيد', 'lib.addons': 'الإضافات',
   'lib.search': 'دوّر على فيلم أو مسلسل', 'lib.continue': 'كمّل فرجة', 'lib.top10': 'أعلى ١٠ أفلام', 'lib.series': 'مسلسلات رائجة', 'lib.best': 'أعلى تقييم',
   'lib.movies': 'أفلام', 'lib.shows': 'مسلسلات', 'lib.movie': 'فيلم', 'lib.show': 'مسلسل', 'lib.allGenres': 'كل الأنواع', 'lib.sources': 'شوف المصادر', 'lib.sourcesHead': 'المصادر', 'lib.add': 'ضيف لمكتبتي', 'lib.added': 'في مكتبتك',
   'lib.together': 'اتفرجوا سوا', 'lib.roomReady': 'الأوضة جاهزة. اختار مصدر وهيشتغل عند الكل.', 'lib.trailer': 'الإعلان', 'lib.cast': 'الأبطال', 'lib.genre': 'النوع', 'lib.season': 'الموسم {n}', 'lib.special': 'حلقات خاصة', 'lib.episodes': 'رجوع للحلقات',
-  'lib.noAddons': 'مفيش إضافة بتشغّل ده لسه. ضيف واحدة بلينكها.', 'lib.manage': 'إدارة الإضافات', 'lib.skipped': '{n} مش ظاهرين (تورنت أو لينكات خارجية)', 'lib.addonFail': 'مردّتش', 'lib.copy': 'انسخ اللينك', 'lib.copied': 'اللينك اتنسخ',
+  'lib.noAddons': 'مفيش إضافة بتشغّل ده لسه. ضيف واحدة من الدليل تحت أو بلينكها.', 'lib.manage': 'إدارة الإضافات', 'lib.skipped': '{n} مش ظاهرين (تورنت أو لينكات خارجية)', 'lib.addonFail': 'مردّتش', 'lib.copy': 'انسخ اللينك', 'lib.copied': 'اللينك اتنسخ',
   'lib.watched': 'اتشافت', 'lib.next': 'الحلقة اللي بعدها', 'lib.playFail': 'المصدر ده ما اشتغلش. اختار غيره.', 'lib.empty': 'مكتبتك فاضية. افتح فيلم أو مسلسل وضيفه.',
   'lib.noResults': 'مفيش نتيجة. جرّب الاسم بالإنجليزي أو جزء منه.', 'lib.failed': 'القوايم مجتش. اتأكد من النت.', 'lib.retry': 'حاول تاني',
   'lib.calEmpty': 'ضيف مسلسلات لمكتبتك وحلقاتها الجديدة هتظهر هنا.', 'lib.upcoming': 'قريب', 'lib.recent': 'نزلت قريب',
   'lib.paste': 'ضيف إضافة', 'lib.addBtn': 'ضيف', 'lib.badUrl': 'اللينك لازم يبدأ بـ https أو stremio وينتهي بـ manifest.json.', 'lib.badAddon': 'اللينك ده مش إضافة، أو مردّش.',
   'lib.rights': 'ضيف بس مصادر ليك حق تشوف منها.', 'lib.installed': 'إضافاتك', 'lib.remove': 'امسح', 'lib.configure': 'إعدادات', 'lib.directory': 'دليل الإضافات',
-  'lib.directoryNote': 'إضافات القوايم والمعلومات والترجمة من دليل ستريميو. إضافات التشغيل بتتضاف بلينكها.', 'lib.install': 'ثبّت', 'lib.isInstalled': 'متثبتة', 'lib.builtin': 'أساسية', 'lib.findAddon': 'دوّر في الإضافات', 'lib.ara': 'عربي', 'lib.eng': 'إنجليزي',
+  'lib.directoryNote': 'كل الإضافات اللي في دليل ستريميو: قوايم ومعلومات وترجمة والإضافات اللي بتشغّل فيديو.', 'lib.plays': 'بتشغّل فيديو', 'lib.install': 'ثبّت', 'lib.isInstalled': 'متثبتة', 'lib.builtin': 'أساسية', 'lib.findAddon': 'دوّر في الإضافات', 'lib.ara': 'عربي', 'lib.eng': 'إنجليزي',
 });
 
 const Library = {
@@ -408,7 +408,8 @@ const Library = {
       this.stage = null;
       const all = await this.addons();
       const card = (a, ...buttons) => el('div', { class: 'lib-addon' }, a.logo ? this.img(a.logo) : el('span', { class: 'lib-initial' }, a.name.slice(0, 1)),
-        el('div', {}, el('b', {}, a.name), el('small', {}, a.description)), el('div', { class: 'lib-btns' }, buttons));
+        el('div', {}, el('b', {}, a.name), el('small', {}, a.description),
+          AddonCore.givesStreams(a) ? el('small', { class: 'lib-tag' }, t('lib.plays')) : null), el('div', { class: 'lib-btns' }, buttons));
       const configure = (a) => (a.configurable ? el('button', { class: 'btn btn-sm', type: 'button', onclick: () => window.sahra.openExternal(AddonCore.configureUrl(a)) }, t('lib.configure')) : null);
       const error = el('p', { class: 'err', role: 'alert' });
       const input = el('input', { class: 'input', placeholder: 'https://…/manifest.json', dir: 'ltr', 'aria-label': t('lib.paste') });
@@ -428,7 +429,7 @@ const Library = {
         const paint = () => {
           const q = find.value.trim().toLowerCase();
           const have = new Set([this.core, ...this.saved()].map((a) => a.id));
-          dir.replaceChildren(...list.filter((a) => !q || `${a.name} ${a.description}`.toLowerCase().includes(q)).slice(0, 60).map((a) => card(a, configure(a),
+          dir.replaceChildren(...list.filter((a) => !q || `${a.name} ${a.description}`.toLowerCase().includes(q)).map((a) => card(a, configure(a),
             have.has(a.id) ? el('small', {}, t('lib.isInstalled'))
               : el('button', { class: 'btn btn-sm', type: 'button', onclick: () => { this.keep([...this.saved(), a]); this.render(); } }, t('lib.install')))));
         };

@@ -102,6 +102,9 @@
 .lib-addon > img, .lib-initial { flex: none; width: 48px; height: 48px; border-radius: 12px; object-fit: contain; background: var(--bg-3); display: grid; place-items: center; font-weight: 700; font-size: 20px; }
 .lib-addon > div:nth-child(2) { flex: 1; min-width: 0; unicode-bidi: plaintext; }
 .lib-addon small { color: var(--muted); display: block; font-size: 13px; }
+/* An addon that gives streams: the directory shows it, and says so, because installing it is what makes
+a title playable (its streams go through the local server when it asks for its own headers). */
+.lib-addon .lib-tag { display: inline-block; margin-top: 6px; padding: 2px 9px; border-radius: 999px; background: rgb(255 255 255 / .12); color: var(--text); font-size: 11px; font-weight: 600; }
 .lib-skel { height: 200px; border-radius: 16px; }
 
 @media (max-width: 900px) {

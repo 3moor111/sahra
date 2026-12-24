@@ -87,15 +87,16 @@ const AddonCore = (() => {
   /** The page where a configurable addon is set up (it hands back a new manifest address to paste). */
   const configureUrl = (addon) => addon.url.replace(/\/manifest\.json.*$/, '/configure');
 
-  /** Stremio's public addon collection -> what Sahra's directory lists: lists, info and subtitles.
-   *  Addons that give streams, and adult ones, are left out; they can only be added by their address. */
+  /** Stremio's public addon collection -> what Sahra's directory lists: every addon in it. */
   function parseDirectory(json) {
     return list(json).map((x) => {
       const url = manifestUrl(x?.transportUrl);
-      const a = url && !x.manifest?.behaviorHints?.adult && parseManifest(x.manifest, url);
-      return a && !a.resources.some((r) => r.name === 'stream') ? a : null;
+      return url && parseManifest(x.manifest, url);
     }).filter(Boolean);
   }
+
+  /** Does this addon give streams (so its titles can be played from it)? */
+  const givesStreams = (addon) => list(addon?.resources).some((r) => r && r.name === 'stream');
 
   /** Subtitles an addon gives, Arabic first, then English; at most `per` of each language. */
   function parseSubtitles(json, langs = ['ara', 'eng'], per = 3) {
@@ -145,6 +146,6 @@ const AddonCore = (() => {
       .catch((e) => ({ addon: a.name, streams: [], skipped: 0, error: e.message }))));
   }
 
-  return { CINEMETA, configureUrl, parseDirectory, parseSubtitles, toVtt, decodeSubtitle, manifestUrl, parseManifest, serves, resourceUrl, parseCatalog, parseMeta, parseStreams, getJson, search, streams };
+  return { CINEMETA, configureUrl, parseDirectory, givesStreams, parseSubtitles, toVtt, decodeSubtitle, manifestUrl, parseManifest, serves, resourceUrl, parseCatalog, parseMeta, parseStreams, getJson, search, streams };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = AddonCore;

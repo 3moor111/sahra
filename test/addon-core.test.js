@@ -64,9 +64,12 @@ test('meta: an episode keeps its own text', () => {
   assert.equal(meta.episodes[2].overview, '', 'no text is an empty string, not undefined');
 });
 
-test('directory: stream and adult addons are left out', () => {
+test('directory: every addon in the collection is listed, and stream addons are marked', () => {
   const entry = (name, extra) => ({ transportUrl: `https://${name}.example/manifest.json`, manifest: { id: name, name, types: ['movie'], resources: ['catalog'], ...extra } });
-  assert.deepEqual(A.parseDirectory([entry('lists'), entry('play', { resources: ['stream'] }), entry('adult', { behaviorHints: { adult: true } }), entry('subs', { resources: [{ name: 'subtitles' }] })]).map((a) => a.name), ['lists', 'subs']);
+  const all = A.parseDirectory([entry('lists'), entry('play', { resources: ['stream'] }), entry('adult', { behaviorHints: { adult: true } }),
+    entry('subs', { resources: [{ name: 'subtitles' }] }), { transportUrl: 'https://broken.example/manifest.json', manifest: { name: 'no id' } }]);
+  assert.deepEqual(all.map((a) => a.name), ['lists', 'play', 'adult', 'subs'], 'nothing is hidden; an address that is not a manifest is not an addon');
+  assert.deepEqual(all.map(A.givesStreams), [false, true, false, false]);
 });
 
 test('subtitles: Arabic first, SRT turned into VTT, old Arabic encoding read', () => {
