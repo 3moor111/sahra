@@ -79,8 +79,11 @@ const AddonCore = (() => {
       // A link that asks for its own request headers still plays: it goes through Sahra's local server,
       // which sends them (stream-proxy-core.js). Torrents and links that lead to another site do not.
       const proxy = s?.behaviorHints?.proxyHeaders;
+      // A torrent: the local server runs it and hands the player the file a byte range at a time (torrent-core.js).
+      const hash = /^[0-9a-f]{40}$/i.test(s?.infoHash || '') ? String(s.infoHash).toLowerCase() : '';
       if (webUrl(s?.url)) out.push({ kind: 'url', url: s.url, label, detail, hls: /\.m3u8(\?|#|$)/i.test(s.url), ...(proxy && typeof proxy === 'object' ? { proxyHeaders: proxy } : {}) });
       else if (/^[\w-]{11}$/.test(s?.ytId || '')) out.push({ kind: 'youtube', ytId: s.ytId, label, detail });
+      else if (hash) out.push({ kind: 'torrent', infoHash: hash, fileIdx: Number.isInteger(s.fileIdx) && s.fileIdx >= 0 ? s.fileIdx : null, sources: list(s.sources).slice(0, 12).map((x) => str(x, 300)), label, detail });
       else skipped++;
     }
     return { streams: out, skipped };

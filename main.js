@@ -1464,6 +1464,7 @@ appHandle('app:recovered', () => { const r = recovered; recovered = false; retur
 // the answer back with its real status and its byte ranges, so seeking works. It listens on 127.0.0.1 only and
 // needs the token made when it starts, so no other program on the computer can use it to fetch anything.
 const StreamProxy = require('./renderer/stream-proxy-core.js');
+const TorrentCore = require('./renderer/torrent-core.js');
 const STREAM_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag', 'cache-control', 'content-disposition'];
 const STREAM_CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -1518,8 +1519,9 @@ function pipeStream(req, res, target, headers, asked, state, depth) {
 function answerStreamRequest(req, res, token) {
   const u = new URL(req.url, 'http://127.0.0.1');
   if (req.method === 'OPTIONS') { res.writeHead(204, STREAM_CORS); return res.end(); }
-  if (u.pathname !== '/proxy') return streamFail(res, 404, 'not found');
   if (u.searchParams.get('t') !== token) return streamFail(res, 403, 'no token');
+  if (u.pathname.startsWith('/torrent/')) return answerTorrentRequest(req, res, u).catch(() => streamFail(res, 500, 'torrent'));
+  if (u.pathname !== '/proxy') return streamFail(res, 404, 'not found');
   const target = u.searchParams.get('url') || '';
   if (!/^https?:\/\//i.test(target)) return streamFail(res, 400, 'bad url');
   let asked = {};
@@ -1533,6 +1535,88 @@ function answerStreamRequest(req, res, token) {
   pipeStream(req, res, target, headers, asked, state, 0);
 }
 appHandle('stream:server', () => streamServer());
+
+// ---------- Torrents, on the same server (the Streaming section) ----------
+// An addon can give a stream as an info hash instead of a link. WebTorrent runs here, picks the largest video
+// file in the torrent, and hands the player a byte range at a time, so seeking works the way it does on any
+// other file. Nothing is downloaded that is not being watched, and a torrent is forgotten a while after the
+// player moves on.
+let torrentClient = null;
+const torrentAdded = new Map(); // hash -> when it was added
+const torrentUsed = new Map(); // hash -> when it was last asked for
+function torrents() {
+  if (torrentClient) return torrentClient;
+  const WebTorrent = require('webtorrent');
+  torrentClient = new WebTorrent({ maxConns: 60 });
+  torrentClient.on('error', (e) => console.warn('torrent client:', e.message));
+  const sweep = setInterval(() => {
+    const now = Date.now();
+    for (const [hash, at] of torrentUsed) {
+      if (now - at < 10 * 60 * 1000) continue;
+      const t = torrentClient.get(hash);
+      if (t) t.destroy({ destroyStore: true });
+      torrentUsed.delete(hash);
+      torrentAdded.delete(hash);
+    }
+  }, 60 * 1000);
+  sweep.unref?.();
+  return torrentClient;
+}
+const torrentDir = () => {
+  const dir = path.join(app.getPath('userData'), 'torrents');
+  try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+  return dir;
+};
+const torrentSnapshot = (t) => TorrentCore.state({ numPeers: t.numPeers, progress: t.progress, downloadSpeed: t.downloadSpeed, downloaded: t.downloaded, length: t.length, ready: t.ready });
+function torrentJson(res, body) {
+  const raw = Buffer.from(JSON.stringify(body));
+  res.writeHead(200, { ...STREAM_CORS, 'Content-Type': 'application/json', 'Content-Length': String(raw.length), 'Cache-Control': 'no-store' });
+  res.end(raw);
+}
+async function answerTorrentRequest(req, res, u) {
+  const p = TorrentCore.parsePath(u.pathname.replace(/\/status$/, ''));
+  if (!p) return streamFail(res, 404, 'not found');
+  let client;
+  try { client = torrents(); } catch (e) { return streamFail(res, 503, 'torrent engine'); }
+  let t = client.get(p.hash);
+  if (!t) {
+    const sources = u.searchParams.getAll('tr').slice(0, 12);
+    try { t = client.add(TorrentCore.magnet(p.hash, { sources }), { path: torrentDir() }); } catch { return streamFail(res, 400, 'bad torrent'); }
+    torrentAdded.set(p.hash, Date.now());
+  }
+  torrentUsed.set(p.hash, Date.now());
+  const waited = (Date.now() - (torrentAdded.get(p.hash) || Date.now())) / 1000;
+  const snapshot = { ...torrentSnapshot(t), metadata: !!t.ready };
+  if (/\/status$/.test(u.pathname)) return torrentJson(res, { ...snapshot, phase: TorrentCore.phase(snapshot, waited), file: t.ready ? (TorrentCore.pickFile(t.files) || {}).name || '' : '' });
+  // The player needs the file list before it can ask for bytes: wait for it, but not forever.
+  if (!t.ready) {
+    const until = Date.now() + 25000;
+    while (!t.ready && !t.destroyed && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
+    if (!t.ready) return streamFail(res, 504, 'no metadata');
+  }
+  const picked = TorrentCore.pickFile(t.files);
+  const index = p.index != null && t.files[p.index] ? p.index : picked && picked.index;
+  const file = index == null ? null : t.files[index];
+  if (!file) return streamFail(res, 404, 'no file');
+  const size = file.length;
+  const range = StreamProxy.resolveRange(StreamProxy.parseRange(req.headers.range), size);
+  if (range && range.unsatisfiable) {
+    res.writeHead(416, { ...STREAM_CORS, 'Content-Range': `bytes */${size}` });
+    return res.end();
+  }
+  const start = range ? range.start : 0;
+  const end = range ? range.end : size - 1;
+  const out = { ...STREAM_CORS, 'Content-Type': TorrentCore.videoType(file.name), 'Accept-Ranges': 'bytes',
+    'Content-Length': String(end - start + 1), 'X-Sahra-Torrent': String(torrentSnapshot(t).percent) };
+  if (range) out['Content-Range'] = StreamProxy.contentRange(range, size);
+  res.writeHead(range ? 206 : 200, out);
+  if (req.method === 'HEAD') return res.end();
+  const bytes = file.createReadStream({ start, end });
+  bytes.on('error', () => res.destroy());
+  res.on('close', () => bytes.destroy());
+  bytes.pipe(res);
+}
+app.on('before-quit', () => { try { torrentClient?.destroy(); } catch {} });
 
 // ---------- YouTube account (official YouTube Data API) ----------
 // Google refuses sign-in inside embedded browsers, so YouTube sign-in happens in the person's own

@@ -105,6 +105,15 @@
 /* An addon that gives streams: the directory shows it, and says so, because installing it is what makes
 a title playable (its streams go through the local server when it asks for its own headers). */
 .lib-addon .lib-tag { display: inline-block; margin-top: 6px; padding: 2px 9px; border-radius: 999px; background: rgb(255 255 255 / .12); color: var(--text); font-size: 11px; font-weight: 600; }
+/* A torrent while it fills: peers, how far in, and a sentence when nothing comes. It sits where the other
+   short messages sit and goes away once the picture is playing. */
+.torrent-strip { position: fixed; inset-inline-start: 24px; bottom: 24px; z-index: 62; display: flex; align-items: center; gap: 10px; max-width: min(520px, calc(100vw - 48px)); padding: 10px 16px; border-radius: 999px; background: rgb(var(--bg-rgb) / .94); border: 1px solid var(--line-2); color: var(--text); font-size: 13px; box-shadow: var(--shadow); backdrop-filter: blur(14px); }
+.torrent-strip.hidden { display: none; }
+.torrent-strip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); animation: tor-pulse 1.4s ease-in-out infinite; }
+.torrent-strip .bar { width: 90px; height: 4px; border-radius: 4px; background: rgb(var(--fg-rgb) / .18); overflow: hidden; }
+.torrent-strip .bar i { display: block; height: 100%; width: 2%; background: var(--gold); transition: width 1s linear; }
+@keyframes tor-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .torrent-strip .dot { animation: none; } }
 .lib-skel { height: 200px; border-radius: 16px; }
 
 @media (max-width: 900px) {

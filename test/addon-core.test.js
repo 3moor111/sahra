@@ -32,13 +32,15 @@ test('streams: direct links play, including ones that ask for their own headers;
   const r = A.parseStreams({ streams: [
     { url: 'https://v.example/a.m3u8', name: 'HD' },
     { ytId: 'dQw4w9WgXcQ' },
-    { infoHash: 'abc' }, { externalUrl: 'https://x.example' }, { url: 'magnet:?xt=1' },
+    { infoHash: '08ADA5A7A6183AAE1E09D831DF6748D566095A10', fileIdx: 2, sources: ['dht:abc'] },
+    { externalUrl: 'https://x.example' }, { url: 'magnet:?xt=1' },
     { url: 'https://v.example/b.mp4', behaviorHints: { proxyHeaders: { request: { Referer: 'https://v.example/' } } } },
   ] });
-  assert.deepEqual(r.streams.map((s) => [s.kind, s.hls]), [['url', true], ['youtube', undefined], ['url', false]]);
-  assert.deepEqual(r.streams[2].proxyHeaders, { request: { Referer: 'https://v.example/' } }, 'the headers are kept for the local server');
+  assert.deepEqual(r.streams.map((s) => [s.kind, s.hls]), [['url', true], ['youtube', undefined], ['torrent', undefined], ['url', false]]);
+  assert.deepEqual(r.streams[2], { kind: 'torrent', infoHash: '08ada5a7a6183aae1e09d831df6748d566095a10', fileIdx: 2, sources: ['dht:abc'], label: '', detail: '' });
+  assert.deepEqual(r.streams[3].proxyHeaders, { request: { Referer: 'https://v.example/' } }, 'the headers are kept for the local server');
   assert.equal(r.streams[0].proxyHeaders, undefined, 'a plain link carries none');
-  assert.equal(r.skipped, 3);
+  assert.equal(r.skipped, 2);
 });
 
 test('search: one card per title, a failing addon does not break it', async () => {

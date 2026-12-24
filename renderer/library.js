@@ -11,6 +11,7 @@ Object.assign(I18N.en, {
   'lib.noAddons': 'No addon plays this yet. Add one that does, from the directory below or by its address.', 'lib.manage': 'Manage addons', 'lib.skipped': '{n} left out (torrents or outside links)', 'lib.addonFail': 'Did not answer', 'lib.copy': 'Copy link', 'lib.copied': 'Link copied',
   'lib.watched': 'Watched', 'lib.next': 'Next episode', 'lib.playFail': "That source didn't play. Pick another one.", 'lib.empty': 'Your library is empty. Open a film or a series and add it.',
   'lib.srcRefused': 'The source refused Sahra ({n}). Try another one.', 'lib.srcGone': 'That source is gone ({n}).', 'lib.srcTimeout': 'The source did not answer in time ({n}).', 'lib.srcBusy': 'The source is busy ({n}). Try again in a moment.', 'lib.srcUpstream': 'The source answered with an error ({n}).', 'lib.srcUnreachable': 'Sahra could not reach the source.', 'lib.srcFailed': 'That source did not answer ({n}).',
+  'lib.torBuffering': 'Buffering', 'lib.torPeers': '{n} peers', 'lib.torNoPeers': 'No peers are sharing this yet.', 'lib.torDead': 'Nothing came back for this torrent.', 'lib.torNoEngine': 'The torrent engine is not available.',
   'lib.noResults': 'No results. Try the name in English or part of it.', 'lib.failed': "The lists didn't arrive. Check your connection.", 'lib.retry': 'Try again',
   'lib.calEmpty': 'Add series to your library and their new episodes show here.', 'lib.upcoming': 'Coming soon', 'lib.recent': 'Out lately',
   'lib.paste': 'Add an addon', 'lib.addBtn': 'Add', 'lib.badUrl': 'The address must start with https or stremio and end with manifest.json.', 'lib.badAddon': "That address isn't an addon, or it didn't answer.",
@@ -25,6 +26,7 @@ Object.assign(I18N.ar, {
   'lib.noAddons': 'مفيش إضافة بتشغّل ده لسه. ضيف واحدة من الدليل تحت أو بلينكها.', 'lib.manage': 'إدارة الإضافات', 'lib.skipped': '{n} مش ظاهرين (تورنت أو لينكات خارجية)', 'lib.addonFail': 'مردّتش', 'lib.copy': 'انسخ اللينك', 'lib.copied': 'اللينك اتنسخ',
   'lib.watched': 'اتشافت', 'lib.next': 'الحلقة اللي بعدها', 'lib.playFail': 'المصدر ده ما اشتغلش. اختار غيره.', 'lib.empty': 'مكتبتك فاضية. افتح فيلم أو مسلسل وضيفه.',
   'lib.srcRefused': 'المصدر رفض سهرة ({n}). جرّب غيره.', 'lib.srcGone': 'المصدر ده مش موجود ({n}).', 'lib.srcTimeout': 'المصدر مردّش في الوقت ({n}).', 'lib.srcBusy': 'المصدر مشغول ({n}). جرّب بعد شوية.', 'lib.srcUpstream': 'المصدر رجّع خطأ ({n}).', 'lib.srcUnreachable': 'مش قادر أوصل للمصدر.', 'lib.srcFailed': 'المصدر مردّش ({n}).',
+  'lib.torBuffering': 'بيجهّز', 'lib.torPeers': '{n} مصدر', 'lib.torNoPeers': 'مفيش حد بيشارك التورنت ده لسه.', 'lib.torDead': 'التورنت ده مردّش بحاجة.', 'lib.torNoEngine': 'محرك التورنت مش متاح.',
   'lib.noResults': 'مفيش نتيجة. جرّب الاسم بالإنجليزي أو جزء منه.', 'lib.failed': 'القوايم مجتش. اتأكد من النت.', 'lib.retry': 'حاول تاني',
   'lib.calEmpty': 'ضيف مسلسلات لمكتبتك وحلقاتها الجديدة هتظهر هنا.', 'lib.upcoming': 'قريب', 'lib.recent': 'نزلت قريب',
   'lib.paste': 'ضيف إضافة', 'lib.addBtn': 'ضيف', 'lib.badUrl': 'اللينك لازم يبدأ بـ https أو stremio وينتهي بـ manifest.json.', 'lib.badAddon': 'اللينك ده مش إضافة، أو مردّش.',
@@ -466,14 +468,73 @@ const Library = {
     const key = { refused: 'lib.srcRefused', gone: 'lib.srcGone', timeout: 'lib.srcTimeout', busy: 'lib.srcBusy', upstream: 'lib.srcUpstream' }[StreamProxy.failure(status)] || 'lib.srcFailed';
     return t(key, { n: status });
   },
+  /** The address of a torrent, on the same local server: /torrent/<hash>[/<file>] with the token. The server
+   *  runs the torrent and hands the player a byte range at a time (torrent-core.js, main.js). */
+  async torrentUrl(stream) {
+    if (this._proxy === undefined) this._proxy = await Promise.resolve(window.sahra.streamServer?.()).catch(() => null);
+    if (!this._proxy || typeof TorrentCore === 'undefined') return '';
+    const q = new URLSearchParams({ t: this._proxy.token });
+    for (const tr of stream.sources || []) if (/^(udp|wss?|https?):\/\//i.test(tr)) q.append('tr', tr);
+    return `${this._proxy.base}${TorrentCore.path(stream.infoHash, stream.fileIdx)}?${q.toString()}`;
+  },
+  /** What a torrent is doing while it buffers: peers, how far in, and a plain sentence when nothing comes.
+   *  It goes away once the picture is actually playing. */
+  torrentWatch(url) {
+    const strip = this.torrentStrip();
+    const statusUrl = url.replace(/^([^?]+)(\?.*)?$/, (_m, p, q) => `${p}/status${q || ''}`);
+    const bar = el('span', { class: 'bar' }, el('i', {}));
+    const text = el('span', {});
+    strip.replaceChildren(el('span', { class: 'dot' }), text, bar);
+    strip.classList.remove('hidden');
+    clearInterval(this._torrentTimer);
+    let tries = 0;
+    const done = (say) => {
+      clearInterval(this._torrentTimer);
+      if (!say) return strip.classList.add('hidden');
+      strip.replaceChildren(el('span', { class: 'dot' }), el('span', {}, say));
+      setTimeout(() => strip.classList.add('hidden'), 8000);
+    };
+    const tick = async () => {
+      if (++tries > 600) return done('');
+      let st = null;
+      try { st = await (await fetch(statusUrl, { cache: 'no-store' })).json(); } catch { return; }
+      if (st.phase === 'dead') return done(t('lib.torDead'));
+      if (st.phase === 'noPeers') {
+        text.textContent = t('lib.torNoPeers');
+        bar.style.display = 'none';
+        return;
+      }
+      bar.style.display = '';
+      const video = Player.adapter?.video;
+      if ((video?.readyState || 0) >= 2 && st.percent > 0) return done('');
+      text.textContent = `${t('lib.torBuffering')} · ${t('lib.torPeers', { n: st.peers })} · ${st.percent}%`;
+      bar.firstChild.style.width = `${Math.max(2, st.percent)}%`;
+    };
+    this._torrentTimer = setInterval(tick, 1500);
+    tick();
+  },
+  torrentStrip() {
+    if (!this._strip || !this._strip.isConnected) {
+      this._strip = el('div', { class: 'torrent-strip hidden', role: 'status', 'aria-live': 'polite' });
+      document.body.append(this._strip);
+    }
+    return this._strip;
+  },
   async play(m, episode, stream, at, addonName) {
     const title = episode ? `${m.name} · S${episode.season} E${episode.episode}` : m.name;
     if (stream.kind === 'youtube') return YouTube.play({ videoId: stream.ytId, title, thumb: m.poster });
-    const url = await this.streamUrl(stream);
-    if (url === stream.url) await window.sahra.mediaPrepare?.({ url, referer: new URL(url).origin + '/' });
-    else {
-      const problem = await this.streamProblem(url);
-      if (problem) return toast(problem, 8000);
+    let url = stream.url;
+    if (stream.kind === 'torrent') {
+      url = await this.torrentUrl(stream);
+      if (!url) return toast(t('lib.torNoEngine'), 8000);
+      this.torrentWatch(url);
+    } else {
+      url = await this.streamUrl(stream);
+      if (url === stream.url) await window.sahra.mediaPrepare?.({ url, referer: new URL(url).origin + '/' });
+      else {
+        const problem = await this.streamProblem(url);
+        if (problem) return toast(problem, 8000);
+      }
     }
     const videoId = episode ? episode.id : m.id;
     const source = { kind: 'media', url, title, image: m.poster || undefined,
