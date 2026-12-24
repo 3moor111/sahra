@@ -10,6 +10,12 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.3.0': {
+      items: [
+        { a: 'tiles', s: 'library', ar: ['قسم Streaming الجديد', 'أفلام ومسلسلات بمواسمها وحلقاتها، بحث بالعربي، مكتبتك، ومواعيد الحلقات. التشغيل من الإضافات اللي بتضيفها بلينكها.'], en: ['The new Streaming section', 'Films and series with seasons and episodes, search, your own library and an episode calendar. Playing comes from the addons you add by their address.'] },
+        { a: 'tabs', s: 'renamed', ar: ['منصات البث بقت Platforms', 'نتفليكس وشاهد وباقي المنصات في مكانهم، بس اسم المربع بقى Platforms عشان مايتلخبطش مع Streaming.'], en: ['The platforms tile is now “Platforms”', 'Netflix, Shahid and the others are where they were; the tile is called Platforms so it is not confused with Streaming.'] },
+      ],
+    },
     '1.2.4': {
       items: [
         { a: 'music', s: 'carfull', ar: ['القايمة كاملة في العربية', 'قوايم التشغيل في أندرويد أوتو بقت تظهر بكل أغانيها لحد 1000 أغنية، بدل ما تقف عند 150. افتح سهرة على الموبايل مرة بعد التحديث.'], en: ['Whole playlists in the car', 'Playlists on Android Auto now show all their songs, up to 1000, instead of stopping at 150. Open Sahra on the phone once after updating.'] },

@@ -43,12 +43,12 @@ const Library = {
   saved() { try { return JSON.parse(localStorage.getItem('sahra.addons') || '[]').filter((a) => a && a.url && Array.isArray(a.resources) && Array.isArray(a.catalogs)); } catch { return []; } },
   keep(list) { localStorage.setItem('sahra.addons', JSON.stringify(list)); this.cache.clear(); },
   async addons() {
-    this.core ||= AddonCore.parseManifest(await AddonCore.getJson(fetch.bind(window), AddonCore.CINEMETA), AddonCore.CINEMETA);
+    this.core ||= AddonCore.parseManifest(await AddonCore.getJson(fetch.bind(window), AddonCore.CINEMETA, 25000), AddonCore.CINEMETA);
     return [this.core, ...this.saved()];
   },
   json(url) {
     if (!this.cache.has(url)) {
-      const p = AddonCore.getJson(fetch.bind(window), url);
+      const p = AddonCore.getJson(fetch.bind(window), url, 25000);
       p.catch(() => this.cache.delete(url));
       this.cache.set(url, p);
     }
@@ -230,12 +230,18 @@ const Library = {
     const box = this.stage;
     if (!box?.isConnected) return;
     clearTimeout(this.previewTimer);
-    this.previewTimer = setTimeout(async () => {
-      const full = await this.meta(m).catch(() => m);
-      if (box !== this.stage || !box.isConnected) return;
+    // The card's own name at once; story and facts follow when they arrive (a weak network takes a while).
+    const paint = (full) => {
       this.backdrop(this.art('background', m.id));
       box.replaceChildren(this.titleArt(full), this.facts(full), el('p', { class: 'lib-plot' }, full.description || ''),
         el('div', { class: 'lib-btns' }, el('button', { class: 'btn lib-white', type: 'button', onclick: () => this.open(m, m.resume) }, icon('i-play'), t('lib.sources')), this.listButton(full)));
+    };
+    this.wanted = m.id;
+    this.previewTimer = setTimeout(async () => {
+      if (box !== this.stage || !box.isConnected) return;
+      paint(m);
+      const full = await this.meta(m).catch(() => null);
+      if (full && this.wanted === m.id && box === this.stage && box.isConnected && !box.contains(document.activeElement)) paint(full);
     }, 180);
   },
   continueCards() {
@@ -253,7 +259,8 @@ const Library = {
     async home() {
       const extras = this.saved().flatMap((a) => a.catalogs.filter((c) => c.browse).slice(0, 4).map((c) => ({ a, c }))).slice(0, 10);
       const [movies, series, best, ...more] = await Promise.all([this.cine('movie', 'top'), this.cine('series', 'top'), this.cine('movie', 'imdbRating'),
-        ...extras.map(({ a, c }) => this.catalog(a, c.type, c.id).catch(() => []))]);
+        ...extras.map(({ a, c }) => this.catalog(a, c.type, c.id))].map((p) => p.catch(() => [])));
+      if (!movies.length && !series.length && !best.length) throw new Error('no lists');
       const stage = this.stage = el('div', { class: 'lib-stage' });
       const view = el('div', { class: 'lib-home' }, stage, el('div', { class: 'lib-rows' },
         this.continueRow(),
@@ -261,7 +268,8 @@ const Library = {
         this.row(t('lib.series'), series.slice(0, 24)),
         this.row(t('lib.best'), best.slice(0, 24)),
         more.map((l, i) => this.row(`${extras[i].c.name} · ${extras[i].a.name}`, l.slice(0, 24)))));
-      return [view, () => movies[0] && this.preview(this.continueCards()[0] || movies[0])];
+      const first = this.continueCards()[0] || movies[0] || series[0] || best[0];
+      return [view, () => first && this.preview(first)];
     },
     async discover() {
       const all = (await this.addons()).flatMap((a) => a.catalogs.filter((c) => c.browse).map((c) => ({ a, c, key: `${a.url}|${c.type}|${c.id}` })));

@@ -8,7 +8,7 @@
 [dir="rtl"] .lib-bg::after { background: linear-gradient(to left, rgb(11 11 14 / .96) 12%, rgb(11 11 14 / .55) 45%, transparent 75%), linear-gradient(to top, var(--bg) 14%, rgb(11 11 14 / .35) 55%, rgb(11 11 14 / .3)); }
 .lib-dim .lib-bg::after { background: rgb(11 11 14 / .93); }
 /* The page is always a night picture, in the light theme too. */
-#s-library { color: #f4eee4; --fg-rgb: 255 255 255; --text: #f4eee4; --muted: #aaa39b; --bg: #0b0b0e; --bg-2: #141418; --bg-3: #1d1d23; --line: rgb(255 255 255 / .1); }
+#s-library { color: #f4eee4; --fg-rgb: 255 255 255; --bg-rgb: 11 11 14; --text: #f4eee4; --muted: #aaa39b; --bg: #0b0b0e; --bg-2: #141418; --bg-3: #1d1d23; --line: rgb(255 255 255 / .1); }
 .lib-nav.tv-nav { position: relative; flex: none; }
 .lib-body { flex: 1; min-height: 0; overflow: auto; }
 
@@ -40,7 +40,7 @@
 .lib-logo-box { width: 100%; }
 .lib-logo { display: block; height: clamp(60px, 14vh, 130px); width: min(440px, 100%); object-fit: contain; object-position: left bottom; filter: drop-shadow(0 4px 18px rgb(0 0 0 / .7)); }
 [dir="rtl"] .lib-logo { object-position: right bottom; }
-.lib-name { margin: 0; font-size: clamp(32px, 5vw, 56px); line-height: 1.15; unicode-bidi: plaintext; }
+.lib-name { margin: 0; font-size: clamp(32px, 5vw, 56px); line-height: 1.4; unicode-bidi: plaintext; }
 .lib-facts { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 14px; }
 .lib-rate { background: var(--gold); color: #1a1408; border-radius: 6px; padding: 0 8px; font-weight: 700; font-size: 13px; }
 .lib-plot, .lib-story { margin: 0; max-width: 62ch; unicode-bidi: plaintext; text-align: start; }
@@ -86,7 +86,7 @@
 .lib-stream-play small { unicode-bidi: plaintext; white-space: pre-line; }
 .lib-copy { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; color: var(--muted); }
 
-.lib-page { max-width: 880px; margin: 0 auto; padding: 16px 24px 48px; display: grid; gap: 14px; align-content: start; }
+.lib-page { max-width: 880px; margin: 0 auto; padding: 16px 24px 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; width: 100%; box-sizing: border-box; }
 .lib-page.wide { max-width: none; padding-inline: 48px; }
 .lib-page .lib-row { padding-inline: 0; }
 .lib-cal { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
@@ -116,3 +116,18 @@
 /* The screen has its own header: the simple one above single-purpose screens stays away. */
 .app[data-screen="library"] .head { display: none; }
 .app[data-screen="library"] #nowPlaying { display: none !important; }
+/* The light theme paints fields white; this page stays dark. */
+#s-library .input, #s-library .tv-search input { background-color: #1d1d23 !important; color: #f4eee4 !important; }
+#s-library .tv-search input { background-color: transparent !important; }
+/* Upright tablets and phones: back and name, then the tabs, then search. The ids outrank android.css. */
+@media (max-width: 900px) {
+  #s-library .lib-nav { height: auto; flex-wrap: wrap; row-gap: 8px; padding: calc(env(safe-area-inset-top) + 12px) 12px 8px; }
+  #s-library .lib-nav > .tv-section { flex: 1 1 0; margin: 0; }
+  #s-library .lib-nav > .back { margin: 0; }
+  #s-library .lib-nav > .tv-tabs { order: 5; flex: 1 0 100%; min-width: 0; margin: 0; overflow-x: auto; scrollbar-width: none; }
+  #s-library .lib-nav > .tv-tabs button { flex: none; }
+  #s-library .lib-nav > .tv-search { display: flex; order: 10; flex: 1 0 100%; width: auto; margin: 0; }
+  #s-library .lib-nav .tv-search input { width: 100%; min-width: 0; }
+}
+#s-library .lib-nav { background: linear-gradient(rgb(11 11 14 / .94), rgb(11 11 14 / 0)) !important; }
+@media (max-width: 900px) { #s-library .lib-form .input { flex: none; } }

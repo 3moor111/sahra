@@ -185,6 +185,13 @@ const App = {
     const s = (cls, ...kids) => el('span', { class: cls }, ...kids);
     const T = (a, e) => (ar ? a : e);
     const scenes = {
+      // Streaming: a title over a row of posters.
+      library: () => [
+        s('ws-lt', 'Streaming'), s('ws-name', T('الفيل الأزرق', 'Breaking Bad')), s('ws-go', '▶ ' + T('شوف المصادر', 'See sources')),
+        ...[1, 2, 3, 4, 5].map((k) => s('ws-pos ws-k' + k)),
+      ],
+      // The two tiles side by side, the old one under its new name.
+      renamed: () => [s('ws-tile ws-t1', 'Platforms'), s('ws-tile ws-t2', 'Streaming')],
       // MyCima inside Sahra: a search box, posters, an ad that is stopped.
       mycima: () => [
         s('ws-bar', s('ws-search', T('ابحث في سيما وبس', 'Search MyCima'))),
