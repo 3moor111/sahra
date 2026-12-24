@@ -30,6 +30,7 @@
 .lib-poster.ranked img { width: 138px; position: relative; }
 .lib-bar { display: block; height: 4px; border-radius: 2px; background: rgb(255 255 255 / .2); margin-top: 8px; overflow: hidden; }
 .lib-bar i { display: block; height: 100%; background: var(--red); }
+.lib-seen-mark { position: absolute; top: 6px; inset-inline-start: 6px; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; background: rgb(0 0 0 / .68); color: var(--ok); font-size: 13px; font-weight: 700; line-height: 1; backdrop-filter: blur(6px); box-shadow: 0 2px 10px -4px #000; }
 .lib-removable { position: relative; display: flex; flex: none; }
 .lib-removable .lib-poster { width: 138px; }
 .lib-removable .lib-poster.wide { width: 250px; }
@@ -98,9 +99,10 @@
 .lib-form { display: flex; gap: 10px; }
 .lib-form .input { flex: 1; }
 .lib-dir { display: grid; gap: 10px; }
-.lib-addon { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 18px; background: rgb(20 20 26 / .72); border: 1px solid var(--line); }
+.lib-addon { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 18px; background: rgb(20 20 26 / .72); border: 1px solid var(--line); }
 .lib-addon > img, .lib-initial { flex: none; width: 48px; height: 48px; border-radius: 12px; object-fit: contain; background: var(--bg-3); display: grid; place-items: center; font-weight: 700; font-size: 20px; }
-.lib-addon > div:nth-child(2) { flex: 1; min-width: 0; unicode-bidi: plaintext; }
+.lib-addon > div:nth-child(2) { flex: 1 1 auto; min-width: 0; unicode-bidi: plaintext; }
+.lib-addon > .lib-btns { flex: 0 0 auto; justify-content: flex-end; }
 .lib-addon small { color: var(--muted); display: block; font-size: 13px; }
 /* An addon that gives streams: the directory shows it, and says so, because installing it is what makes
 a title playable (its streams go through the local server when it asks for its own headers). */

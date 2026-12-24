@@ -51,11 +51,12 @@ const MediaPlan = (() => {
   }
 
   /**
-   * The ffmpeg arguments that produce a playable MP4 on stdout.
+   * The ffmpeg arguments that produce a playable MP4, on stdout or in a file that grows as it goes.
    * start: seconds to begin at (a seek in a stream that cannot be ranged), 0 for the beginning.
+   * out: where the MP4 goes. 'pipe:1' streams it; a path leaves a file the server can range into.
    */
-  function ffmpegArgs({ input, action, copyAudio, start = 0, headers }) {
-    const args = ['-hide_banner', '-loglevel', 'error', '-nostdin'];
+  function ffmpegArgs({ input, action, copyAudio, start = 0, headers, out = 'pipe:1' }) {
+    const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y'];
     const h = headerArg(headers);
     if (h) args.push('-headers', h);
     if (Number(start) > 0) args.push('-ss', String(Math.round(Number(start) * 1000) / 1000));
@@ -64,23 +65,61 @@ const MediaPlan = (() => {
     if (action === 'remux' && !copyAudio) args.push('-c:a', 'aac', '-b:a', '192k', '-ac', '2');
     else args.push('-c:a', 'copy');
     // Fragmented, so the player can start on the first bytes instead of waiting for the whole film.
-    args.push('-movflags', '+frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');
+    args.push('-movflags', '+frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', String(out));
     return args;
   }
 
-  /** ffprobe's JSON -> what plan() wants. */
+  /**
+   * How long the file will be, in seconds, from what ffprobe said: the player shows this length from the
+   * first second, because a file that is still being written has no length of its own to report.
+   */
+  function lengthOf(probe) {
+    const d = Number(probe && probe.duration) || 0;
+    return d > 0 ? d : 0;
+  }
+
+  /**
+   * How big the MP4 will be, before it exists. A player that can range needs a total to work out which byte
+   * a minute is; a growing file has none of its own yet, so it is worked out from the bit rates the probe
+   * reported - the audio counted at what it will be (AAC 192k) rather than what it was.
+   * -> bytes, or 0 when the probe did not say enough to guess.
+   */
+  function estimateSize(probe, copyAudio) {
+    const p = probe && typeof probe === 'object' ? probe : {};
+    const d = Number(p.duration) || 0;
+    if (!(d > 0)) return 0;
+    const AUDIO_OUT = 192000;
+    const audioIn = Number(p.audioBitRate) || 0;
+    const audio = copyAudio ? audioIn : AUDIO_OUT;
+    const video = Number(p.videoBitRate) || 0;
+    let bits = 0;
+    if (video > 0) bits = video + audio;
+    else if (Number(p.bitRate) > 0) bits = Number(p.bitRate) - audioIn + audio; // the file's total, its audio replaced
+    if (!(bits > 0)) return 0;
+    // The boxes around the samples add about half a percent, and every keyframe starts a fragment.
+    return Math.round((bits * d) / 8 * 1.008);
+  }
+
+  /** ffprobe's JSON -> what plan() wants, plus the length and the bit rates a growing remux needs. */
   function readProbe(json) {
     const streams = Array.isArray(json && json.streams) ? json.streams : [];
     const v = streams.find((s) => s && s.codec_type === 'video' && !(s.disposition && s.disposition.attached_pic));
     const a = streams.find((s) => s && s.codec_type === 'audio');
+    const fmt = (json && json.format) || {};
+    const num = (x) => { const n = Number(x); return Number.isFinite(n) && n > 0 ? n : 0; };
     return {
-      container: str(json && json.format && json.format.format_name, 120),
+      container: str(fmt.format_name, 120),
       video: v ? str(v.codec_name) : '',
       audio: a ? str(a.codec_name) : '',
+      duration: num(fmt.duration),
+      size: num(fmt.size),
+      bitRate: num(fmt.bit_rate),
+      videoBitRate: v ? num(v.bit_rate) : 0,
+      audioBitRate: a ? num(a.bit_rate) : 0,
     };
   }
 
-  const api = { plan, ffmpegArgs, headerArg, readProbe, byName, OK_VIDEO, OK_AUDIO };
+  const api = { plan, ffmpegArgs, headerArg, readProbe, byName, lengthOf, estimateSize, OK_VIDEO, OK_AUDIO };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();

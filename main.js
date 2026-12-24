@@ -1622,7 +1622,7 @@ async function answerTorrentRequest(req, res, u) {
   res.on('close', () => bytes.destroy());
   bytes.pipe(res);
 }
-app.on('before-quit', () => { try { torrentClient?.destroy(); } catch {} });
+app.on('before-quit', () => { try { torrentClient?.destroy(); } catch {} for (const job of [...remuxJobs.values()]) stopRemux(job, true); });
 
 // ---------- Remux, and audio-only transcode (the Streaming section) ----------
 // Chromium cannot open an MKV and cannot decode AC-3, E-AC-3 or DTS. The picture inside those files is almost
@@ -1652,6 +1652,97 @@ function probeStream(target, headers) {
   setTimeout(() => probeCache.delete(target), 10 * 60 * 1000).unref?.();
   return job;
 }
+// The remux writes a fragmented MP4 into a file that grows, and that file is served with byte ranges from the
+// part already written. A player that can range works out where a minute is from the total it was given; a
+// growing file has no total of its own yet, so the probe's length and bit rates give one up front.
+const REMUX_WAIT_MS = 45000; // how long a range request waits for bytes ffmpeg has not written yet
+const REMUX_IDLE_MS = 90 * 1000; // a remux nothing has asked about for this long is stopped and its file removed
+const remuxJobs = new Map(); // key -> job
+let remuxPruned = false;
+
+function remuxDir() {
+  const d = path.join(app.getPath('userData'), 'remux');
+  try { fs.mkdirSync(d, { recursive: true }); } catch {}
+  // Leftovers from an earlier run are films nobody is watching: the folder starts empty.
+  if (!remuxPruned) {
+    remuxPruned = true;
+    try { for (const f of fs.readdirSync(d)) fs.unlinkSync(path.join(d, f)); } catch {}
+  }
+  return d;
+}
+const remuxBytes = (job) => { try { return fs.statSync(job.file).size; } catch { return 0; } };
+const remuxKey = (target, headers, start) =>
+  require('crypto').createHash('sha1').update(start + '\n' + target + '\n' + JSON.stringify(headers || {})).digest('hex').slice(0, 24);
+function stopRemux(job, remove) {
+  try { job.child?.kill('SIGKILL'); } catch {}
+  if (remove) { try { fs.unlinkSync(job.file); } catch {} }
+  remuxJobs.delete(job.key);
+}
+/** The ffmpeg writing this source into a file, or a new one. One per source and seek point, so the second
+ *  request for the same film goes on reading the file the first one started. */
+function remuxJob(target, headers, plan, start, probe) {
+  const key = remuxKey(target, headers, start);
+  let job = remuxJobs.get(key);
+  if (job && !job.failed) { job.used = Date.now(); return job; }
+  if (job) stopRemux(job, true);
+  const file = path.join(remuxDir(), key + '.mp4');
+  try { fs.unlinkSync(file); } catch {}
+  job = { key, file, start, used: Date.now(), done: false, failed: '', estimate: MediaPlan.estimateSize(probe, plan.copyAudio) || 0 };
+  try {
+    job.child = spawn(FFMPEG, MediaPlan.ffmpegArgs({ input: target, action: plan.action, copyAudio: plan.copyAudio, start, headers, out: file }), { windowsHide: true });
+  } catch {
+    job.done = true; job.failed = 'ffmpeg';
+    return job;
+  }
+  job.child.stderr.on('data', (d) => { const line = d.toString().trim().slice(0, 300); if (line) console.warn('ffmpeg:', line); });
+  job.child.on('error', () => { job.done = true; job.failed = job.failed || 'ffmpeg'; });
+  job.child.on('close', (code) => { job.done = true; if (code) job.failed = job.failed || 'ffmpeg'; });
+  remuxJobs.set(key, job);
+  return job;
+}
+/** The total the player is given: the file's own size once ffmpeg has finished, the estimate before that. */
+const remuxTotal = (job) => (job.done ? remuxBytes(job) : job.estimate || remuxBytes(job));
+/** Resolves true when the file holds more than `need` bytes, false when it will not (done, failed, or the wait ran out). */
+function remuxWait(job, need, ms) {
+  return new Promise((resolve) => {
+    const until = Date.now() + ms;
+    const tick = () => {
+      if (remuxBytes(job) > need || job.done || job.failed || Date.now() > until) return resolve(remuxBytes(job) > need);
+      setTimeout(tick, 120);
+    };
+    tick();
+  });
+}
+/** One stretch of the file, copied to the answer. */
+function remuxSlice(res, job, start, end) {
+  return new Promise((resolve) => {
+    const bytes = fs.createReadStream(job.file, { start, end });
+    let settled = false;
+    const closed = () => done(false);
+    const done = (ok) => { if (settled) return; settled = true; res.off('close', closed); bytes.destroy(); resolve(ok); };
+    res.once('close', closed);
+    bytes.on('error', () => done(false));
+    bytes.on('end', () => done(true));
+    bytes.on('data', (b) => { if (!res.write(b)) { bytes.pause(); res.once('drain', () => bytes.resume()); } });
+  });
+}
+/** Sends the range that was asked for, waiting for the part ffmpeg has not written yet, so a seek ahead lands
+ *  as soon as the remux reaches it. Ends when the file ends, the wait runs out, or the player moves on. */
+async function remuxPump(res, job, from, to) {
+  let at = from;
+  while (!res.destroyed && at <= to) {
+    const size = remuxBytes(job);
+    if (size > at) {
+      const stop = Math.min(to, size - 1);
+      if (!(await remuxSlice(res, job, at, stop))) return;
+      at = stop + 1;
+      continue;
+    }
+    if (job.done || job.failed) break;
+    if (!(await remuxWait(job, at, REMUX_WAIT_MS))) break;
+  }
+  if (!res.writableEnded && !res.destroyed) res.end();
+}
 async function answerRemuxRequest(req, res, u) {
   const target = u.searchParams.get('url') || '';
   if (!/^https?:\/\//i.test(target)) return streamFail(res, 400, 'bad url');
@@ -1660,25 +1751,36 @@ async function answerRemuxRequest(req, res, u) {
   const headers = StreamProxy.requestHeaders(asked);
   const probe = await probeStream(target, headers);
   const plan = probe ? MediaPlan.plan(probe) : { action: 'remux', copyAudio: false, why: '' };
-  if (u.searchParams.get('plan')) return torrentJson(res, { probe, plan });
+  const duration = probe ? MediaPlan.lengthOf(probe) : 0;
+  if (u.searchParams.get('plan')) return torrentJson(res, { probe, plan, duration });
   if (plan.action === 'unsupported') return streamFail(res, 415, 'format:' + ((probe && probe.video) || ''));
   if (plan.action === 'direct') return streamFail(res, 409, 'direct');
   const start = Math.max(0, Number(u.searchParams.get('ss')) || 0);
-  // The answer is made as it goes, so there is no length and no byte range to give: the player takes it as a
-  // stream and can seek inside what it already has.
-  res.writeHead(200, { ...STREAM_CORS, 'Content-Type': 'video/mp4', 'Accept-Ranges': 'none', 'Cache-Control': 'no-store' });
-  let child;
-  try {
-    child = spawn(FFMPEG, MediaPlan.ffmpegArgs({ input: target, action: plan.action, copyAudio: plan.copyAudio, start, headers }), { windowsHide: true });
-  } catch {
-    return res.destroy();
+  const job = remuxJob(target, headers, plan, start, probe);
+  job.used = Date.now();
+  if (u.searchParams.get('status')) return torrentJson(res, { done: !!job.done, failed: job.failed || '', bytes: remuxBytes(job), total: remuxTotal(job), duration });
+  const total = remuxTotal(job);
+  const range = total > 0 ? StreamProxy.resolveRange(StreamProxy.parseRange(req.headers.range), total) : null;
+  if (range && range.unsatisfiable) {
+    res.writeHead(416, { ...STREAM_CORS, 'Content-Range': `bytes */${total}` });
+    return res.end();
   }
-  child.stdout.pipe(res);
-  child.stderr.on('data', (d) => { const line = d.toString().trim().slice(0, 300); if (line) console.warn('ffmpeg:', line); });
-  child.on('error', () => res.destroy());
-  // The player moving on (another source, a closed tab): stop the work.
-  res.on('close', () => { try { child.kill('SIGKILL'); } catch {} });
+  const from = range ? range.start : 0;
+  const to = range ? range.end : (total > 0 ? total - 1 : Number.MAX_SAFE_INTEGER);
+  const head = { ...STREAM_CORS, 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store', 'Accept-Ranges': total > 0 ? 'bytes' : 'none' };
+  if (total > 0) head['Content-Length'] = String(to - from + 1);
+  if (range) head['Content-Range'] = StreamProxy.contentRange(range, total);
+  res.writeHead(range ? 206 : 200, head);
+  if (req.method === 'HEAD') return res.end();
+  await remuxPump(res, job, from, to);
+  job.used = Date.now();
 }
+// Nothing is kept for a player that has moved on: the remux stops and its file goes.
+const remuxSweep = setInterval(() => {
+  const now = Date.now();
+  for (const job of [...remuxJobs.values()]) if (now - job.used > REMUX_IDLE_MS) stopRemux(job, true);
+}, 30 * 1000);
+remuxSweep.unref?.();
 
 // ---------- YouTube account (official YouTube Data API) ----------
 // Google refuses sign-in inside embedded browsers, so YouTube sign-in happens in the person's own

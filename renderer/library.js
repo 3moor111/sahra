@@ -193,6 +193,18 @@ const Library = {
     if (App.screen !== 'library') App.go('library');
     this.open({ id: p.id, type: p.type, name: h.title, poster: h.source.image || '' }, { videoId: p.videoId, at: h.position });
   },
+  /** Watched to the end, the same way an episode is: from the title's own row in the history, with the same
+   *  rule (history-core.js), so a film and an episode are marked by the same thing. */
+  seen(m) {
+    const done = (pos, dur) => (typeof HistoryCore !== 'undefined' ? HistoryCore.watchedTo(pos, dur) : Number(dur) > 0 && Number(pos) / Number(dur) > 0.9);
+    const row = (typeof Account !== 'undefined' && Account.history || []).find((h) => h.source?.platform === this.ID && this.parseUrl(h.source.url)?.id === m.id);
+    if (!row) return false;
+    if (m.type === 'series') {
+      const eps = (row.source && row.source.eps) || [];
+      return eps.length > 0 && eps.every(([, pos, dur]) => done(pos, dur));
+    }
+    return done(row.position, row.duration);
+  },
   /** How far each episode of a series got (from the series' one history row). */
   marks(m) {
     const row = (typeof Account !== 'undefined' && Account.history || []).find((h) => h.source?.platform === this.ID && this.parseUrl(h.source.url)?.id === m.id);
@@ -392,12 +404,13 @@ const Library = {
     paint();
     return b;
   },
-  poster(m, { wide, rank, done, onRemove } = {}) {
+  poster(m, { wide, rank, done, seen, onRemove } = {}) {
     const b = el('button', { class: 'lib-poster' + (wide ? ' wide' : '') + (rank ? ' ranked' : ''), type: 'button', 'aria-label': m.name,
       onclick: () => this.open(m, m.resume), onfocus: () => this.preview(m), onmouseenter: () => this.preview(m) },
       rank ? el('b', { 'aria-hidden': 'true' }, String(rank)) : null,
       this.img(wide ? this.art('background', m.id, 'small') || m.poster : m.poster),
       done != null ? el('span', { class: 'lib-bar' }, el('i', { style: `width:${done}%` })) : null,
+      seen ? el('span', { class: 'lib-seen-mark', title: t('lib.watched'), 'aria-label': t('lib.watched') }, '\u2713') : null,
       rank ? null : el('span', { class: 'lib-cap' }, m.name));
     if (!onRemove) return b;
     return el('span', { class: 'lib-removable' }, b, el('button', { class: 'lib-x', type: 'button', 'aria-label': t('lib.remove') + ' ' + m.name, onclick: onRemove }, icon('i-x')));
@@ -563,7 +576,7 @@ const Library = {
       this.stage = null;
       const list = this.mylist();
       return [el('div', { class: 'lib-page wide' }, this.continueRow(),
-        list.length ? [el('h3', {}, t('lib.mine')), el('div', { class: 'lib-grid' }, list.map((m) => this.poster(m, { onRemove: () => { ReadySite.toggle(this.ID, this.listItem(m)); this.render(); } })))] : el('p', {}, t('lib.empty')))];
+        list.length ? [el('h3', {}, t('lib.mine')), el('div', { class: 'lib-grid' }, list.map((m) => this.poster(m, { seen: this.seen(m), onRemove: () => { ReadySite.toggle(this.ID, this.listItem(m)); this.render(); } })))] : el('p', {}, t('lib.empty')))];
     },
     async calendar() {
       this.stage = null;
@@ -774,12 +787,13 @@ const Library = {
     let plan = null;
     try { plan = await (await fetch(`${base}&plan=1`, { cache: 'no-store' })).json(); } catch { return { url: base }; }
     if (plan && plan.plan && plan.plan.action === 'unsupported') return { unsupported: (plan.probe && plan.probe.video) || 'HEVC' };
-    return { url: base };
+    // The length the file will have: a remux is written while it plays, so the player is told up front.
+    return { url: base, duration: (plan && plan.duration) || 0 };
   },
   async play(m, episode, stream, at, addonName) {
     const title = episode ? `${m.name} · S${episode.season} E${episode.episode}` : m.name;
     if (stream.kind === 'youtube') return YouTube.play({ videoId: stream.ytId, title, thumb: m.poster });
-    let url = stream.url;
+    let url = stream.url, remuxDur = 0;
     if (stream.kind === 'torrent') {
       url = await this.torrentUrl(stream);
       if (!url) return toast(t('lib.torNoEngine'), 8000);
@@ -789,6 +803,7 @@ const Library = {
       if (made.unsupported) return toast(t('lib.fmtNo', { v: made.unsupported.toUpperCase() }), 8000);
       if (!made.url) return toast(t('lib.playFail'), 6000);
       url = made.url;
+      remuxDur = made.duration || 0;
     } else {
       url = await this.streamUrl(stream);
       if (url === stream.url) await window.sahra.mediaPrepare?.({ url, referer: new URL(url).origin + '/' });
@@ -808,7 +823,7 @@ const Library = {
       if (!triedRemux && stream.kind === 'url') { triedRemux = true; this.play(m, episode, { ...stream, forceRemux: true }, at, addonName); return; }
       toast(t('lib.playFail'), 6000);
     };
-    App.startPlayback('media', source, { url, hls: stream.hls, onDead }, at > 5 ? at : 0);
+    App.startPlayback('media', source, { url, hls: stream.hls, onDead, duration: remuxDur }, at > 5 ? at : 0);
     if (Player.source !== source) return;
     this.subtitles(m.type, videoId, source);
     this.nextEpisode(m, episode, source, addonName);
