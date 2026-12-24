@@ -52,7 +52,7 @@ function duckable(media) {
 
 class MediaAdapter {
   // Direct media: IPTV streams (.m3u8 / .ts), .mp4 links, local files.
-  constructor(stage, { url, file, live, title, onDead, full, hls, audio, found, how, duration }) {
+  constructor(stage, { url, file, live, title, onDead, full, hls, audio, found, how }) {
     this.live = !!live;
     this.suppressUntil = 0;
     this.onLocal = () => {};
@@ -100,8 +100,7 @@ class MediaAdapter {
     // "Play video only" on a site that sends the sound as its own file: play it beside the picture.
     if (audio && !file) this.pairSound(v, audio);
     if (found) this.foundDiag = setTimeout(() => this.reportFound(found, how), 8000);
-    // duration: the length the source reported (a remuxed file is written as it plays, so it has none of its own).
-    this.controls = new VideoControls(stage, v, { live, hls: this.hls, full, duration });
+    this.controls = new VideoControls(stage, v, { live, hls: this.hls, full });
     // A channel or video that never sends a picture: say so instead of leaving a black screen. Only when
     // nothing has played yet (a jump back or forward that waits a moment is not "offline"), and the note
     // goes away as soon as the picture moves.

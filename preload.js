@@ -66,7 +66,6 @@ contextBridge.exposeInMainWorld('sahra', {
   // A link clicked on a website that opens a new tab: Sahra opens it as a tab of its own page view.
   onOpenTab: (fn) => ipcRenderer.on('web:open-tab', (_e, d) => fn(d)),
   mediaPrepare: (info) => ipcRenderer.invoke('media:prepare', info),
-  streamServer: () => ipcRenderer.invoke('stream:server'), // the local streaming server's address and token
   stardimaGet: (url, opts) => ipcRenderer.invoke('stardima:get', { url, ...(opts || {}) }),
   mycimaGet: (url, opts) => ipcRenderer.invoke('mycima:get', { url, ...(opts || {}) }),
   stardimaPass: (url) => ipcRenderer.invoke('stardima:pass', url),

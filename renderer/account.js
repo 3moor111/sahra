@@ -390,9 +390,6 @@ const Account = {
     // MyCima: an episode's address carries its series (&show=), so its episodes share one row too.
     const mc = source.platform === 'mycima' && String(source.url || '').match(/mycima\.cc\/watch\.php\?vid=[0-9a-z]+&show=([0-9a-z]+)/i);
     if (mc) return `web:mycima:show:${mc[1]}`;
-    // Streaming (library.js): one row per film or series; an episode's address carries its own id after the series'.
-    const lib = source.platform === 'lib' && String(source.url || '').match(/library\.sahra\/series\/([^/?#]+)/);
-    if (lib) return `web:lib:show:${lib[1]}`;
     if (source.kind === 'iptv') return `iptv:${source.host || ''}:${source.streamType}:${source.streamId || source.title}`;
     if (source.kind === 'web' || source.kind === 'media') return `${source.kind}:${source.url}`;
     if (source.kind === 'music') return `music:${source.videoId}`;
@@ -511,11 +508,6 @@ const Account = {
     if (mcEp) {
       const prev = this.history.find((h) => h.key === key);
       source = { ...source, eps: HistoryCore.mergeEps(prev?.source?.eps, mcEp[1], position, duration) };
-    }
-    const libEp = source.platform === 'lib' && typeof HistoryCore !== 'undefined' && String(source.url || '').match(/library\.sahra\/series\/[^/]+\/([^/?#]+)/);
-    if (libEp) {
-      const prev = this.history.find((h) => h.key === key);
-      source = { ...source, eps: HistoryCore.mergeEps(prev?.source?.eps, decodeURIComponent(libEp[1]), position, duration) };
     }
     if (source.direct) { source = { ...source }; delete source.direct; } // the host's IPTV login stays out of history
     const row = { key, kind: source.kind, title: source.title, source, position: Math.floor(position || 0), duration: Number.isFinite(duration) ? Math.floor(duration) : null, updated_at: new Date().toISOString() };

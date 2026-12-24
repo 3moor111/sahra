@@ -15,7 +15,6 @@
   <link rel="stylesheet" href="../node_modules/@fontsource/readex-pro/arabic-600.css" />
   <link rel="stylesheet" href="../node_modules/@fontsource/readex-pro/arabic-700.css" />
   <link rel="stylesheet" href="styles.css" />
-  <link rel="stylesheet" href="library.css" />
   <script src="theme.js"></script>
 </head>
 <body>
@@ -33,7 +32,6 @@
       <symbol id="o-screen" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="10" width="50" height="34" rx="6"/><path d="M24 54h16M32 44v10"/><path d="M19 36a12 12 0 0 1 12-12M19 29a5 5 0 0 1 5-5"/></symbol>
       <symbol id="o-link" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path d="M28 36a10 10 0 0 0 14 0l8-8a10 10 0 0 0-14-14l-3 3"/><path d="M36 28a10 10 0 0 0-14 0l-8 8a10 10 0 0 0 14 14l3-3"/></symbol>
       <symbol id="o-stream" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="21" height="21" rx="6"/><rect x="35" y="8" width="21" height="21" rx="6"/><rect x="8" y="35" width="21" height="21" rx="6"/><rect x="35" y="35" width="21" height="21" rx="6"/><path d="M42.5 40.5v10l8-5z" fill="currentColor"/></symbol>
-      <symbol id="o-library" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="20" width="48" height="36" rx="8"/><path d="M15 13h34M21 6h22"/><path d="M27 30v16l13-8z" fill="currentColor"/></symbol>
       <symbol id="o-together"viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="23" cy="24" r="8"/><circle cx="44" cy="26" r="6"/><path d="M8 52a15 15 0 0 1 30 0M38 46a11 11 0 0 1 18 6"/></symbol>
       <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14" /><path d="M19 5v14L8 12z" fill="currentColor"/></symbol>
       <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14" /><path d="M5 5v14l11-7z" fill="currentColor"/></symbol>
@@ -235,11 +233,7 @@
             </button>
             <button class="card" data-pick="streaming" style="--c1:#6D6BFF;--c2:#2A237A" type="button" role="listitem">
               <span class="card-art"><svg><use href="#o-stream"/></svg></span>
-              <b data-i18n="card.streamT">Platforms</b><small data-i18n="card.stream">Netflix, Shahid, OSN+ and more</small>
-            </button>
-            <button class="card" data-pick="library" style="--c1:#C9547A;--c2:#5A1C3A" type="button" role="listitem">
-              <span class="card-art"><svg><use href="#o-library"/></svg></span>
-              <b data-i18n="card.libT">Streaming</b><small data-i18n="card.lib">Films, series and addons</small>
+              <b data-i18n="card.streamT">Streaming</b><small data-i18n="card.stream">Netflix, Shahid, OSN+ and more</small>
             </button>
             <button class="card" data-pick="youtube" style="--c1:#FF5A36;--c2:#D81F3C" type="button" role="listitem">
               <span class="card-art"><svg><use href="#o-youtube"/></svg></span>
@@ -336,37 +330,17 @@
         <div class="tv-body browse-mode sd-body" id="sdBody"></div>
       </section>
 
-      <!-- ============ STREAMING (library.js): films and series from addons ============ -->
-      <section class="screen" id="s-library">
-        <div class="lib-bg" id="libBg" aria-hidden="true"><img alt=""><img alt=""></div>
-        <header class="tv-nav lib-nav">
-          <button class="back" id="libBack" type="button" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
-          <b class="tv-section">Streaming</b>
-          <nav class="tv-tabs" id="libTabs">
-            <button class="active" data-lib="home" type="button" data-i18n="lib.home">Home</button>
-            <button data-lib="discover" type="button" data-i18n="lib.discover">Discover</button>
-            <button data-lib="mine" type="button" data-i18n="lib.mine">My library</button>
-            <button data-lib="calendar" type="button" data-i18n="lib.calendar">Calendar</button>
-            <button data-lib="addons" type="button" data-i18n="lib.addons">Addons</button>
-          </nav>
-          <label class="tv-search"><svg class="ic"><use href="#i-search"/></svg><input id="libSearch" type="search" placeholder="Search films and series" data-i18n-ph="lib.search" autocomplete="off" /></label>
-          <!-- The help panel, from anywhere in the section; it docks into the nav on a narrow window. -->
-          <button class="lib-help" id="libHelp" type="button"><i aria-hidden="true">?</i><span data-i18n="tut.chip">How Streaming works</span></button>
-        </header>
-        <div class="lib-body" id="libBody"></div>
-      </section>
-
       <!-- ============ STREAMING PLATFORMS ============ -->
       <section class="screen" id="s-streaming">
         <header class="tv-nav">
           <button class="back" data-home type="button" aria-label="Back to start"><svg class="ic"><use href="#i-back"/></svg></button>
           <svg class="tv-logo" aria-hidden="true"><use href="#logo"/></svg>
-          <b class="tv-section" data-i18n="screen.streaming">Platforms</b>
+          <b class="tv-section" data-i18n="screen.streaming">Streaming platforms</b>
         </header>
         <div class="tv-body browse-mode" id="streamBody">
           <div class="stream-wrap">
             <div class="stream-head">
-              <h2 data-i18n="stream.title">Platforms</h2>
+              <h2 data-i18n="stream.title">Streaming platforms</h2>
               <p class="muted" data-i18n="stream.sub">Each one opens inside Sahra with your own account. Sign in once and it stays signed in. With Watch together on, everyone in your room opens the same page.</p>
             </div>
             <div class="stream-grid" id="streamGrid" role="list"></div>
@@ -783,14 +757,6 @@
   <script src="ready-site.js"></script>
   <script src="stardima-core.js"></script>
   <script src="stardima.js"></script>
-  <script src="addon-store.js"></script>
-  <script src="stream-proxy-core.js"></script>
-  <script src="torrent-core.js"></script>
-  <script src="media-plan-core.js"></script>
-  <script src="addon-core.js"></script>
-  <script src="library-browse-core.js"></script>
-  <script src="tutorial-core.js"></script>
-  <script src="library.js"></script>
   <script src="wrapped-core.js"></script>
   <script src="activity.js"></script>
   <script src="wrapped.js"></script>

@@ -109,7 +109,8 @@ const HistoryCore = {
 
   /** What Continue watching shows: unfinished, one per title, optionally one kind only. */
   visible(rows, cat = 'all') {
-    return HistoryCore.dedupe((rows || []).filter((h) => h && h.title && !HistoryCore.isFinished(h)))
+    // 'lib' rows were saved by the Streaming section of 1.3.0 to 1.4.0, which is gone: nothing can open them.
+    return HistoryCore.dedupe((rows || []).filter((h) => h && h.title && h.source?.platform !== 'lib' && !HistoryCore.isFinished(h)))
       // Songs have their own chip: "All" is for films, series and videos, so songs don't crowd them out.
       .filter((h) => cat === 'all' ? HistoryCore.category(h) !== 'music' : HistoryCore.category(h) === cat);
   },

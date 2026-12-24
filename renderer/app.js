@@ -19,7 +19,7 @@ const PLATFORM_SITES = { 'amazon.com': 'prime', 'shahid.net': 'shahid' };
 /** The streaming platform (or ready site) a web address belongs to (its own site, or a sign-in site it uses), if any. */
 const platformOf = (url) => { const s = siteOf(hostOf(url)); return [...PLATFORMS, ...READY_SITES].find((p) => siteOf(hostOf(p.url)) === s || PLATFORM_SITES[s] === p.id) || null; };
 const platformIcon = (p) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostOf(p.url))}&sz=128`;
-const TITLES = { stardima: 'sd.title', mycima: 'mc.title',streaming:'screen.streaming', library: 'card.libT', music: 'screen.music',link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
+const TITLES = { stardima: 'sd.title', mycima: 'mc.title',streaming:'screen.streaming', music: 'screen.music',link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
 
 const App = {
   accounts: [],
@@ -185,33 +185,8 @@ const App = {
     const s = (cls, ...kids) => el('span', { class: cls }, ...kids);
     const T = (a, e) => (ar ? a : e);
     const scenes = {
-      // Streaming: a title over a row of posters.
-      library: () => [
-        s('ws-lt', 'Streaming'), s('ws-name', T('الفيل الأزرق', 'Breaking Bad')), s('ws-go', '▶ ' + T('شوف المصادر', 'See sources')),
-        ...[1, 2, 3, 4, 5].map((k) => s('ws-pos ws-k' + k)),
-      ],
-      // A film's picture with a subtitle that gets bigger and yellow, and the timing buttons.
-      subcontrols: () => [
-        s('ws-screen'), s('ws-line', T('إزيك عامل إيه؟', 'How have you been?')),
-        s('ws-chip ws-early', '−0.5'), s('ws-chip ws-later', '+0.5'),
-      ],
-      // The end of an episode: the card for the next one, counting down.
-      nextep: () => [
-        s('ws-lt', T('الحلقة خلصت', 'Episode over')),
-        s('ws-up', s('ws-ut', T('الحلقة اللي بعدها', 'Next episode')), s('ws-un n3', '3'), s('ws-un n2', '2'), s('ws-un n1', '1'), s('ws-ubtn', '▶ ' + T('شغّل دلوقتي', 'Play now'))),
-      ],
-      // A name is picked and that person's films come up.
-      browsemore: () => [
-        s('ws-who', T('المخرج · مروان حامد', 'Director · Christopher Nolan')),
-        ...[1, 2, 3, 4, 5].map((k) => s('ws-pos ws-k' + k)),
-      ],
-      // Two addon cards, what each does, and the On Home switch moving.
-      addoncards: () => [1, 2].map((k) => s('ws-ad1 ws-a' + k,
-        s('ws-logo'), s('ws-an', k === 1 ? 'Cinemeta' : T('إضافتك', 'Your addon')),
-        s('ws-tag', k === 1 ? T('قوايم', 'Lists') : T('ترجمة', 'Subtitles')),
-        s('ws-sw', s('ws-knob')))),
-      // The two tiles side by side, the old one under its new name.
-      renamed: () => [s('ws-tile ws-t1', 'Platforms'), s('ws-tile ws-t2', 'Streaming')],
+      // The added section fades away and the platforms tile takes its name back.
+      removed: () => [s('ws-tile ws-t1', 'Streaming'), s('ws-tile ws-t2', T('أفلام وإضافات', 'Addons'))],
       // MyCima inside Sahra: a search box, posters, an ad that is stopped.
       mycima: () => [
         s('ws-bar', s('ws-search', T('ابحث في سيما وبس', 'Search MyCima'))),
@@ -404,7 +379,6 @@ const App = {
     Account.onSignedOut = (id) => { this._savedPulled = null; this.savedSync().signedOut(id); this.renderSavedLinks(); };
     MusicUI.bindAccount();
     UserDocs.start();
-    Library.bindAccount(); // the Streaming addons follow the account like My list does
     UserDocs.on('music_history', () => { if (typeof CarLib !== 'undefined') CarLib.schedule(); });
     SyncCore.every('history', () => Account.refreshHistory());
     SyncCore.every('savedLinks', () => { if (Account.user?.id) this.savedSync().poll().then((changed) => { if (changed) this.renderSavedLinks(); }); });
@@ -478,7 +452,6 @@ const App = {
     // In Stardima, Back steps back through its pages (a title, a list, search) before it leaves.
     if (this.screen === 'stardima' && typeof Stardima !== 'undefined' && Stardima.back()) return;
     if (this.screen === 'mycima' && typeof Mycima !== 'undefined' && Mycima.back()) return;
-    if (this.screen === 'library' && typeof Library !== 'undefined' && Library.back()) return;
     // A video played from a page with "Play video only": Back returns to that page.
     if (this.screen === 'player' && this.isFoundPlayback()) return this.stop();
     // Leaving a film, an episode, a channel or a page with Back (Escape, the phone's Back) stops it, the same as the
@@ -501,7 +474,6 @@ const App = {
     if (name === 'youtube') YouTube.enter(); else YouTube.leave?.();
     if (name === 'stardima' && typeof Stardima !== 'undefined') Stardima.enter();
     if (name === 'mycima' && typeof Mycima !== 'undefined') Mycima.enter();
-    if (name === 'library' && typeof Library !== 'undefined') Library.enter();
     if (name === 'screen') this.loadScreenSources();
     if (name === 'playlists') this.renderAccounts();
     if (name === 'settings') this.renderSettings();
@@ -717,8 +689,7 @@ const App = {
     const s = h.source || {};
     // A film or a series gets its scene across the screen; a song, a video, a channel or a page has its
     // picture big and sharp at the end side, fading under the title.
-    const cover = typeof Library !== 'undefined' ? Library.cover(h) : '';
-    const media = !cover && !(h.kind === 'iptv' && !s.live && ['movies', 'episode', 'series'].includes(s.streamType));
+    const media = !(h.kind === 'iptv' && !s.live && ['movies', 'episode', 'series'].includes(s.streamType));
     return {
       id: 'last', media,
       title: HistoryCore.displayTitle(h, lang),
@@ -736,7 +707,7 @@ const App = {
           const url = (big !== img && await Home.size(big)) ? big : (await Home.size(img)) ? img : '';
           return url ? { url, mode: 'side' } : null;
         }
-        const scene = cover && await Home.size(cover) ? cover : await this.featureBackdrop(h).catch(() => '');
+        const scene = await this.featureBackdrop(h).catch(() => '');
         if (scene && await Home.size(scene)) return { url: scene, mode: 'wide' };
         const d = await Home.size(img);
         return d ? { url: img, mode: d.w >= d.h * 1.3 ? 'wide' : 'tall' } : null;
@@ -1246,16 +1217,14 @@ const App = {
         this._cwT = setTimeout(() => { localStorage.setItem('sahra.cwFilter', c); this._cwSwitch = true; this.renderSideRecent(); }, 150);
       },
     }, t('cw.f.' + c)))) : null;
-    box.replaceChildren(el('div', { class: 'cw-head' }, el('h3', {}, t('browse.continue')), actions), chips, el('div', { class: 'cw-row' }, items.map((h, i) => {
+    box.replaceChildren(el('div', { class: 'cw-head' }, el('h3', {}, t('browse.continue')), actions), chips || '', el('div', { class: 'cw-row' }, items.map((h, i) => {
       const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
       const img = h.source?.image || h.source?.art || '';
-      // The poster stays underneath for a title that has no scene.
-      const art = [typeof Library !== 'undefined' ? Library.cover(h) : '', img].filter(Boolean).map((u) => `url("${u.replace(/"/g, '%22')}")`).join(',');
       const name = HistoryCore.displayTitle(h, lang);
       const item = el('div', { class: 'cw-item', style: `--i:${i}` });
       item.append(el('button', { class: 'cw-card', type: 'button', title: name, onclick: () => this.resume(h) },
-        el('span', { class: 'cw-img', style: art ? `background-image:${art}` : '' },
-          art ? null : el('span', { class: 'ph' }, shortLabel(name)),
+        el('span', { class: 'cw-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' },
+          img ? null : el('span', { class: 'ph' }, shortLabel(name)),
           el('span', { class: 'cw-play', 'aria-hidden': 'true' }, icon('i-play')),
           pct ? el('i', { class: 'cw-bar' }, el('i', { style: `width:${pct}%` })) : null),
         el('span', { class: 'cw-text' }, el('b', {}, name), el('small', {}, this.sourceLabel(h)))),
@@ -1296,7 +1265,7 @@ const App = {
         key: h.key, title: name, sub: [ep, this.sourceLabel(h)].filter(Boolean).join(' · '),
         left: leftMin ? t('ml.sleepLeft', { n: leftMin }) : '',
         pct: h.duration ? Math.min(1, h.position / h.duration) : 0,
-        image: (typeof Library !== 'undefined' && Library.cover(h)) || h.source?.image || h.source?.art || '',
+        image: h.source?.image || h.source?.art || '',
       };
     }
     Object.assign(d, { label: t('browse.continue'), play: t('cw.play'), empty: t('browse.cwEmpty'), nowPlaying: t('ml.nowPlaying'), musicEmpty: t('widget.musicEmpty') });
@@ -1349,7 +1318,6 @@ const App = {
     else if (s.yt) YouTube.play({ videoId: s.yt, title: s.title, thumb: s.image });
     else if (s.platform === 'stardima' && typeof Stardima !== 'undefined') Stardima.openFromHistory(h);
     else if (s.platform === 'mycima' && typeof Mycima !== 'undefined') Mycima.openFromHistory(h);
-    else if (s.platform === 'lib' && typeof Library !== 'undefined') Library.openFromHistory(h);
     else if (s.url) this.openLink(s.url, s.platform ? s.title : undefined, s.platform && h.position > 5 ? { resumeAt: h.position, resumeDur: h.duration } : undefined);
   },
 

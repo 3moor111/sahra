@@ -10,25 +10,9 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
-    '1.4.0': {
+    '1.4.1': {
       items: [
-        { a: 'music', s: 'subcontrols', ar: ['اتحكم في الترجمة', 'من زرار CC: قدّم أو أخّر التوقيت، غيّر الحجم واللون، أو حمّل ملف ترجمة من جهازك.'], en: ['Control your subtitles', 'From the CC button: shift the timing, change the size and colour, or load a subtitle file from your device.'] },
-        { a: 'resume', s: 'nextep', ar: ['كمّل من مكانك', 'زرار «كمّل» في صفحة العنوان، وعلّم الحلقة أو الموسم أو الفيلم إنه اتشاف، وآخر الحلقة بيعد على اللي بعدها.'], en: ['Pick up where you left off', 'A Resume button on the title page, marking an episode, season or film as watched, and a countdown to the next episode. Covers are sharper too.'] },
-        { a: 'tiles', s: 'browsemore', ar: ['اكتشف أكتر في Streaming', 'دوس على المخرج أو الممثل تشوف أعماله، واقتراحات زي اللي بتتفرج عليه، وفلترة لمكتبتك، وتقويم شهري للحلقات.'], en: ['More ways to browse', 'Open a director or actor to see their work, find similar titles, filter My library and see episodes on a month calendar.'] },
-        { a: 'tabs', s: 'addoncards', ar: ['شاشة الإضافات اتغيرت', 'إضافاتك في كروت بتقول كل واحدة بتعمل إيه، ومفتاح للرئيسية، ولو مسحت واحدة تقدر ترجّعها.'], en: ['A clearer Addons screen', 'Each addon is a card that says what it does, with an On Home switch, and a removed one can be brought back.'] },
-      ],
-    },
-    '1.3.1': {
-      items: [
-        { a: 'tiles', s: 'tutorial', ar: ['قسم Streaming بقى بيشرح نفسه', 'أول مرة تفتح Streaming بتظهر تلات كروت بتفهمك إزاي الإضافات بتشتغل، وبعدها زر ؟ في الركن بيفتح نفس الشرح في أي وقت.'], en: ['Streaming explains itself now', 'The first time you open Streaming, three cards walk you through how addons work. After that the ? button in the corner brings the same steps back any time.'] },
-        { a: 'tabs', s: 'watchedfilm', ar: ['الأفلام بتاخد علامة watched', 'زي الحلقات بالظبط: الفيلم اللي تخلصه بيظهر عليه ✓ في مكتبتك، والمسلسل بياخدها لما كل حلقاته تتشاف.'], en: ['Films get the watched tick', 'Just like episodes: a film you finish carries a ✓ in My library, and a series gets it once all its episodes are watched.'] },
-        { a: 'music', s: 'remuxseek', ar: ['التقديم في الأفلام اللي بتتحوّل بقى شغال', 'أفلام MKV بصوت AC-3 أو DTS بتشتغل عن طريق تحويل لـMP4 أثناء التشغيل. المدة بقت صح من أول ثانية، والقفزة لقدام أو لورا بتوصل.'], en: ['Seeking works on remuxed films', 'MKV films with AC-3 or DTS play through a remux. The length is right from the first second, and jumping ahead or back now lands where you asked.'] },
-      ],
-    },
-    '1.3.0': {
-      items: [
-        { a: 'tiles', s: 'library', ar: ['قسم Streaming الجديد', 'أفلام ومسلسلات بمواسمها وحلقاتها، بحث بالعربي، مكتبتك، ومواعيد الحلقات. التشغيل من الإضافات اللي بتضيفها بلينكها.'], en: ['The new Streaming section', 'Films and series with seasons and episodes, search, your own library and an episode calendar. Playing comes from the addons you add by their address.'] },
-        { a: 'tabs', s: 'renamed', ar: ['منصات البث بقت Platforms', 'نتفليكس وشاهد وباقي المنصات في مكانهم، بس اسم المربع بقى Platforms عشان مايتلخبطش مع Streaming.'], en: ['The platforms tile is now “Platforms”', 'Netflix, Shahid and the others are where they were; the tile is called Platforms so it is not confused with Streaming.'] },
+        { a: 'tiles', s: 'removed', ar: ['قسم Streaming اتشال', 'شيلنا قسم الأفلام والمسلسلات بالإضافات. مربع المنصات رجع اسمه Streaming زي الأول، وباقي سهرة زي ما هي.'], en: ['The Streaming section is gone', 'The films and series section with addons has been removed. The platforms tile is called Streaming again, and the rest of Sahra is unchanged.'] },
       ],
     },
     '1.2.4': {

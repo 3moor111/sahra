@@ -1,13 +1,13 @@
 {
   "name": "sahra",
   "productName": "Sahra",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Watch together: IPTV (Xtream / M3U), YouTube, music with synced lyrics, video files, screen share and any website, in sync for everyone in the room.",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "server": "node server/server.js",
-    "test": "node --test \"test/*.test.js\"",
+    "test": "node --test test/",
     "dist:win": "electron-builder --win",
     "dist:mac": "electron-builder --mac",
     "release:win": "electron-builder --win --publish always",
@@ -114,13 +114,10 @@
     "@supabase/supabase-js": "^2.119.2",
     "adhan": "^4.4.6",
     "electron-updater": "^6.8.11",
-    "ffmpeg-static": "^5.3.0",
-    "ffprobe-static": "^3.1.0",
     "hls.js": "^1.7.4",
     "jsqr": "^1.4.0",
     "mpegts.js": "^1.8.2",
     "qrcode-generator": "^2.0.4",
-    "webtorrent": "^1.9.7",
     "ws": "^8.23.1"
   },
   "devDependencies": {
