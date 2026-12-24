@@ -6,6 +6,8 @@
 Object.assign(I18N.en, {
   'lib.title': 'Streaming', 'lib.home': 'Home', 'lib.discover': 'Discover', 'lib.mine': 'My library', 'lib.calendar': 'Calendar', 'lib.addons': 'Addons',
   'lib.search': 'Search films and series', 'lib.continue': 'Continue watching', 'lib.top10': 'Top 10 films', 'lib.series': 'Popular series', 'lib.best': 'Top rated',
+  'lib.orderNote': 'Home shows these in this order. Switch a list off to keep the addon for streams and drop its rows.', 'lib.moveUp': 'Move up', 'lib.moveDown': 'Move down', 'lib.listsOn': 'Lists: on', 'lib.listsOff': 'Lists: off',
+  'lib.more': 'More', 'lib.loading': 'Loading…', 'lib.sort': 'Order sources by', 'lib.sort.quality': 'Best picture', 'lib.sort.seeders': 'Most seeders', 'lib.sort.addon': 'Addon order', 'lib.bestSource': 'Play the best source',
   'lib.movies': 'Films', 'lib.shows': 'Series', 'lib.movie': 'Film', 'lib.show': 'Series', 'lib.allGenres': 'All genres', 'lib.sources': 'See sources', 'lib.sourcesHead': 'Sources', 'lib.add': 'Add to library', 'lib.added': 'In your library',
   'lib.together': 'Watch together', 'lib.roomReady': 'The room is ready. Pick a source and it plays for everyone.', 'lib.trailer': 'Trailer', 'lib.cast': 'Cast', 'lib.genre': 'Genre', 'lib.season': 'Season {n}', 'lib.special': 'Specials', 'lib.episodes': 'Back to episodes',
   'lib.noAddons': 'No addon plays this yet. Add one that does, from the directory below or by its address.', 'lib.manage': 'Manage addons', 'lib.skipped': '{n} left out (torrents or outside links)', 'lib.addonFail': 'Did not answer', 'lib.copy': 'Copy link', 'lib.copied': 'Link copied',
@@ -22,6 +24,8 @@ Object.assign(I18N.en, {
 Object.assign(I18N.ar, {
   'lib.title': 'Streaming', 'lib.home': 'الرئيسية', 'lib.discover': 'اكتشف', 'lib.mine': 'مكتبتي', 'lib.calendar': 'المواعيد', 'lib.addons': 'الإضافات',
   'lib.search': 'دوّر على فيلم أو مسلسل', 'lib.continue': 'كمّل فرجة', 'lib.top10': 'أعلى ١٠ أفلام', 'lib.series': 'مسلسلات رائجة', 'lib.best': 'أعلى تقييم',
+  'lib.orderNote': 'الرئيسية بتعرض دول بالترتيب ده. اقفل قوائم إضافة تفضل شغالة للمصادر وتشيل صفوفها.', 'lib.moveUp': 'طلّع', 'lib.moveDown': 'نزّل', 'lib.listsOn': 'القوائم: شغالة', 'lib.listsOff': 'القوائم: مقفولة',
+  'lib.more': 'المزيد', 'lib.loading': 'بيحمّل…', 'lib.sort': 'رتّب المصادر', 'lib.sort.quality': 'أحسن صورة', 'lib.sort.seeders': 'أكتر سيدرز', 'lib.sort.addon': 'ترتيب الإضافات', 'lib.bestSource': 'شغّل أحسن مصدر',
   'lib.movies': 'أفلام', 'lib.shows': 'مسلسلات', 'lib.movie': 'فيلم', 'lib.show': 'مسلسل', 'lib.allGenres': 'كل الأنواع', 'lib.sources': 'شوف المصادر', 'lib.sourcesHead': 'المصادر', 'lib.add': 'ضيف لمكتبتي', 'lib.added': 'في مكتبتك',
   'lib.together': 'اتفرجوا سوا', 'lib.roomReady': 'الأوضة جاهزة. اختار مصدر وهيشتغل عند الكل.', 'lib.trailer': 'الإعلان', 'lib.cast': 'الأبطال', 'lib.genre': 'النوع', 'lib.season': 'الموسم {n}', 'lib.special': 'حلقات خاصة', 'lib.episodes': 'رجوع للحلقات',
   'lib.noAddons': 'مفيش إضافة بتشغّل ده لسه. ضيف واحدة من الدليل تحت أو بلينكها.', 'lib.manage': 'إدارة الإضافات', 'lib.skipped': '{n} مش ظاهرين (تورنت أو لينكات خارجية)', 'lib.addonFail': 'مردّتش', 'lib.copy': 'انسخ اللينك', 'lib.copied': 'اللينك اتنسخ',
@@ -48,7 +52,27 @@ const Library = {
   genre(g) { return (this.ar() && this.GENRES_AR[g]) || g; },
   saved() { return this.store().addons(); },
   keep(list) { this.store().set(list); this.cache.clear(); },
-  /** The addons the person added: on this device, and on the account when signed in (addon-store.js). */
+  /** The addon whose lists are on, in the order the person put them: the order decides what Home shows first. */
+  browsing() { return this.saved().filter((a) => !a.off); },
+  /** Moves an addon up or down in the order (and with it, the order of Home's rows). */
+  moveAddon(url, dir) {
+    const list = this.saved();
+    const i = list.findIndex((a) => a.url === url);
+    const j = i + (dir < 0 ? -1 : 1);
+    if (i < 0 || j < 0 || j >= list.length) return false;
+    [list[i], list[j]] = [list[j], list[i]];
+    this.keep(list);
+    return true;
+  },
+  /** Keeps an addon installed but takes its lists off Home and Discover, or puts them back. */
+  toggleAddon(url) {
+    const list = this.saved();
+    const a = list.find((x) => x.url === url);
+    if (!a) return false;
+    a.off = !a.off;
+    this.keep(list);
+    return !!a.off;
+  },
   store() { return (this._store ||= AddonStore.createStore(undefined, () => this.sync()?.schedule())); },
   /** The same addons on every device of the account (table user_docs, kind 'addons'). */
   sync() {
@@ -115,8 +139,8 @@ const Library = {
     // The room server may be asleep: the English page shows rather than waiting on it.
     return Promise.race([this.cache.get(key), new Promise((ok) => setTimeout(ok, 5000, null))]);
   },
-  async search(q) {
-    const found = await AddonCore.search(fetch.bind(window), await this.addons(), q);
+  async search(q, skip) {
+    const found = await AddonCore.search(fetch.bind(window), await this.addons(), q, skip);
     // Cinemeta knows no Arabic names: TMDB finds them, and its ids are turned into IMDb ids.
     if (/[\u0600-\u06ff]/.test(q) && typeof Ratings !== 'undefined' && Ratings.tmdbReady()) {
       const j = await Ratings.tmdbJson('search/multi', `query=${encodeURIComponent(q)}&language=ar`).catch(() => null);
@@ -257,8 +281,40 @@ const Library = {
     if (!onRemove) return b;
     return el('span', { class: 'lib-removable' }, b, el('button', { class: 'lib-x', type: 'button', 'aria-label': t('lib.remove') + ' ' + m.name, onclick: onRemove }, icon('i-x')));
   },
-  row(name, items, opts = () => ({})) {
-    return items.length ? el('section', { class: 'lib-row' }, el('h3', {}, name), el('div', { class: 'lib-strip' }, items.map((m, i) => this.poster(m, opts(m, i))))) : null;
+  /** A row of posters, ROW at a time. onMore(skip) -> the next page from the catalog. "More" first shows what
+   *  the page already holds, then asks for the page after it, so nothing repeats and nothing stops at 24. */
+  row(name, items, opts, onMore) {
+    if (!items.length) return null;
+    if (typeof opts !== 'function') opts = () => ({});
+    const all = [...items];
+    let shown = Math.min(all.length, LibraryBrowse.ROW);
+    let asked = all.length;
+    const strip = el('div', { class: 'lib-strip' }, all.slice(0, shown).map((m) => this.poster(m, opts(m, all.indexOf(m)))));
+    const section = el('section', { class: 'lib-row' }, el('h3', {}, name), strip);
+    if (!onMore) return section;
+    let busy = false, end = false, pageSize = 0;
+    const btn = el('button', { class: 'btn btn-sm lib-more', type: 'button' }, t('lib.more'));
+    const settle = () => { if (shown < all.length || !end) btn.textContent = t('lib.more'); else btn.remove(); };
+    btn.addEventListener('click', async () => {
+      if (busy) return;
+      busy = true;
+      btn.textContent = t('lib.loading');
+      if (shown >= all.length && !end) {
+        const next = (await onMore(asked).catch(() => [])) || [];
+        pageSize ||= next.length;
+        end = !LibraryBrowse.hasMore(next, pageSize);
+        asked += next.length;
+        all.push(...next);
+      }
+      const from = shown;
+      shown = Math.min(all.length, shown + LibraryBrowse.ROW);
+      strip.append(...all.slice(from, shown).map((m) => this.poster(m, opts(m, all.indexOf(m)))));
+      busy = false;
+      settle();
+    });
+    settle();
+    section.append(btn);
+    return section;
   },
   /** Home and Discover: what is under the mouse or the remote fills the top (or the side panel). */
   preview(m) {
@@ -292,50 +348,95 @@ const Library = {
   // ---------- Views ----------
   views: {
     async home() {
-      const extras = this.saved().flatMap((a) => a.catalogs.filter((c) => c.browse).slice(0, 4).map((c) => ({ a, c }))).slice(0, 10);
+      // Only the addons whose lists are on, in the order the person put them: that order is Home's order.
+      const extras = this.browsing().flatMap((a) => a.catalogs.filter((c) => c.browse).slice(0, 4).map((c) => ({ a, c }))).slice(0, 10);
       const [movies, series, best, ...more] = await Promise.all([this.cine('movie', 'top'), this.cine('series', 'top'), this.cine('movie', 'imdbRating'),
-        ...extras.map(({ a, c }) => this.catalog(a, c.type, c.id))].map((p) => p.catch(() => [])));
+        ...extras.map(({ a, c }) => this.catalog(a, c.type, c.id, c.needsGenre && c.genres.length ? { genre: c.genres[0] } : null))].map((p) => p.catch(() => [])));
       if (!movies.length && !series.length && !best.length) throw new Error('no lists');
       const stage = this.stage = el('div', { class: 'lib-stage' });
       const view = el('div', { class: 'lib-home' }, stage, el('div', { class: 'lib-rows' },
         this.continueRow(),
         this.row(t('lib.top10'), movies.slice(0, 10), (_, i) => ({ rank: i + 1 })),
-        this.row(t('lib.series'), series.slice(0, 24)),
-        this.row(t('lib.best'), best.slice(0, 24)),
-        more.map((l, i) => this.row(`${extras[i].c.name} · ${extras[i].a.name}`, l.slice(0, 24)))));
+        this.row(t('lib.series'), series, null, (skip) => this.cine('series', 'top', { skip })),
+        this.row(t('lib.best'), best, null, (skip) => this.cine('movie', 'imdbRating', { skip })),
+        more.map((l, i) => this.row(`${extras[i].c.name} · ${extras[i].a.name}`, l, null,
+          (skip) => this.catalog(extras[i].a, extras[i].c.type, extras[i].c.id,
+            { ...(extras[i].c.needsGenre && extras[i].c.genres.length ? { genre: extras[i].c.genres[0] } : {}), skip })))));
       const first = this.continueCards()[0] || movies[0] || series[0] || best[0];
       return [view, () => first && this.preview(first)];
     },
     async discover() {
-      const all = (await this.addons()).flatMap((a) => a.catalogs.filter((c) => c.browse).map((c) => ({ a, c, key: `${a.url}|${c.type}|${c.id}` })));
+      const all = (await this.addons()).filter((a) => !a.off).flatMap((a) => a.catalogs.filter((c) => c.browse).map((c) => ({ a, c, key: `${a.url}|${c.type}|${c.id}` })));
       const f = this.filter;
       const types = [...new Set(all.map((x) => x.c.type))];
       if (!types.includes(f.type)) f.type = types[0];
       const cats = all.filter((x) => x.c.type === f.type);
       const cur = cats.find((x) => x.key === f.cat) || cats[0];
-      if (!cur.c.genres.includes(f.genre)) f.genre = '';
-      const items = await this.catalog(cur.a, cur.c.type, cur.c.id, f.genre ? { genre: f.genre } : null);
+      // A catalog whose genre is required (Cinemeta's "New") cannot answer without one, so it opens on its first genre.
+      if (!cur.c.genres.includes(f.genre)) f.genre = cur.c.needsGenre && cur.c.genres.length ? cur.c.genres[0] : '';
+      const items = await this.catalog(cur.a, cur.c.type, cur.c.id, LibraryBrowse.extra({ genre: f.genre }));
       const pick = (key, value, options) => el('select', { class: 'input input-sm', 'aria-label': key, onchange: (e) => { f[key] = e.target.value; this.render(); } },
         options.map(([v, n]) => el('option', { value: v, selected: v === value }, n)));
       const typeName = (v) => ({ movie: t('lib.movies'), series: t('lib.shows') }[v] || v);
       const stage = this.stage = el('aside', { class: 'lib-panel lib-preview' });
+      const grid = el('div', { class: 'lib-grid' }, items.map((m) => this.poster(m)));
+      const more = el('button', { class: 'btn lib-more', type: 'button' }, t('lib.more'));
+      const pageSize = items.length; // what this catalog gives at a time, whatever it is
+      let skip = items.length, busy = false;
+      more.addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
+        more.textContent = t('lib.loading');
+        const next = await this.catalog(cur.a, cur.c.type, cur.c.id, LibraryBrowse.extra({ genre: f.genre, skip })).catch(() => []);
+        busy = false;
+        skip += next.length;
+        grid.append(...next.map((m) => this.poster(m)));
+        if (LibraryBrowse.hasMore(next, pageSize)) more.textContent = t('lib.more');
+        else more.remove();
+      });
+      if (!LibraryBrowse.hasMore(items, pageSize)) more.remove();
       const view = el('div', { class: 'lib-discover' },
         el('div', { class: 'lib-scroll' }, el('div', { class: 'lib-filters' },
           pick('type', f.type, types.map((v) => [v, typeName(v)])),
           pick('cat', cur.key, cats.map((x) => [x.key, `${x.c.name} · ${x.a.name}`])),
           cur.c.genres.length ? pick('genre', f.genre, [['', t('lib.allGenres')], ...cur.c.genres.map((g) => [g, this.genre(g)])]) : null),
-          el('div', { class: 'lib-grid' }, items.slice(0, 100).map((m) => this.poster(m)))),
+          grid, more),
         stage);
       return [view, () => items[0] && this.preview(items[0])];
     },
     async search() {
       this.stage = null;
       const found = await this.search(this.q);
-      const groups = [['movie', t('lib.movies')], ['series', t('lib.shows')]]
-        .map(([type, name]) => [name, found.filter((m) => m.type === type)]).filter(([, l]) => l.length);
-      return [el('div', { class: 'lib-page wide' }, groups.length
-        ? groups.flatMap(([name, l]) => [el('h3', {}, name), el('div', { class: 'lib-grid' }, l.slice(0, 30).map((m) => this.poster(m)))])
-        : el('p', {}, t('lib.noResults')))];
+      const box = el('div', { class: 'lib-page wide' });
+      if (!found.length) return [el('div', { class: 'lib-page wide' }, el('p', {}, t('lib.noResults')))];
+      const grids = {};
+      const draw = (list) => {
+        for (const [type, name] of [['movie', t('lib.movies')], ['series', t('lib.shows')]]) {
+          const l = list.filter((m) => m.type === type);
+          if (!l.length) continue;
+          if (!grids[type]) box.append(el('h3', {}, name), (grids[type] = el('div', { class: 'lib-grid' })));
+          grids[type].append(...l.map((m) => this.poster(m)));
+        }
+      };
+      draw(found);
+      // Search pages too: the next page starts where this one ended.
+      const pageSize = found.length;
+      let skip = found.length, busy = false;
+      const more = el('button', { class: 'btn lib-more', type: 'button' }, t('lib.more'));
+      more.addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
+        more.textContent = t('lib.loading');
+        const next = (await this.search(this.q, skip).catch(() => [])) || [];
+        busy = false;
+        if (!next.length) return more.remove();
+        skip += next.length;
+        draw(next);
+        if (LibraryBrowse.hasMore(next, pageSize)) more.textContent = t('lib.more');
+        else more.remove();
+      });
+      if (LibraryBrowse.hasMore(found, pageSize)) box.append(more);
+      return [box];
     },
     async mine() {
       this.stage = null;
@@ -387,12 +488,21 @@ const Library = {
         const answers = await AddonCore.streams(fetch.bind(window), await this.addons(), m.type, videoId);
         if (!panel.isConnected) return;
         const manage = el('button', { class: 'btn btn-block', type: 'button', onclick: () => this.go('addons') }, t('lib.manage'));
-        panel.replaceChildren(head, ...(answers.length ? [] : [el('p', {}, t('lib.noAddons'))]), ...answers.flatMap((a) => [
-          el('p', { class: 'lib-group' }, a.addon),
-          ...a.streams.map((s) => el('span', { class: 'lib-stream' },
-            el('button', { type: 'button', class: 'lib-stream-play', onclick: () => this.play(m, episode, s, at, a.addon) },
-              el('span', {}, el('b', {}, s.label || a.addon), el('small', {}, s.detail || (s.kind === 'youtube' ? 'YouTube' : s.hls ? 'HLS' : ''))), icon('i-play')),
-            el('button', { type: 'button', class: 'lib-copy', 'aria-label': t('lib.copy'), title: t('lib.copy'), onclick: () => navigator.clipboard.writeText(s.url || `https://youtu.be/${s.ytId}`).then(() => toast(t('lib.copied'))) }, icon('i-copy')))),
+        // Every source in one list, in the order the person chose, with the best one offered first.
+        const flat = answers.flatMap((a) => a.streams.map((s) => ({ ...s, addon: a.addon })));
+        const mode = LibraryBrowse.read();
+        const ordered = LibraryBrowse.sortStreams(flat, mode);
+        const top = LibraryBrowse.best(flat);
+        const sort = flat.length ? el('div', { class: 'lib-sort' },
+          el('select', { class: 'input input-sm', 'aria-label': t('lib.sort'), onchange: (e) => { LibraryBrowse.write(e.target.value); sources(episode); } },
+            LibraryBrowse.MODES.map((v) => el('option', { value: v, selected: v === mode }, t(`lib.sort.${v}`)))),
+          top ? el('button', { class: 'btn btn-sm', type: 'button', onclick: () => this.play(m, episode, top, at, top.addon) }, t('lib.bestSource')) : null) : null;
+        const line = (s) => [s.detail || (s.kind === 'youtube' ? 'YouTube' : s.hls ? 'HLS' : ''), mode === 'addon' ? '' : s.addon].filter(Boolean).join(' · ');
+        panel.replaceChildren(head, ...(flat.length ? [] : [el('p', {}, t('lib.noAddons'))]), sort, ...ordered.map((s) => el('span', { class: 'lib-stream' },
+          el('button', { type: 'button', class: 'lib-stream-play', onclick: () => this.play(m, episode, s, at, s.addon) },
+            el('span', {}, el('b', {}, s.label || s.addon), el('small', {}, line(s))), icon('i-play')),
+          el('button', { type: 'button', class: 'lib-copy', 'aria-label': t('lib.copy'), title: t('lib.copy'), onclick: () => navigator.clipboard.writeText(s.url || `https://youtu.be/${s.ytId}`).then(() => toast(t('lib.copied'))) }, icon('i-copy')))),
+        ...answers.filter((a) => a.error || a.skipped).flatMap((a) => [
           a.error ? el('small', {}, t('lib.addonFail')) : null,
           a.skipped ? el('small', {}, t('lib.skipped', { n: a.skipped })) : null,
         ].filter(Boolean)), manage);
@@ -443,7 +553,12 @@ const Library = {
         paint();
       }).catch(() => dir.replaceChildren(el('p', {}, t('lib.failed'))));
       return [el('div', { class: 'lib-page' }, el('h3', {}, t('lib.paste')), form, error, el('p', { class: 'muted' }, t('lib.rights')),
-        el('h3', {}, t('lib.installed')), all.map((a, i) => card(a, configure(a),
+        el('h3', {}, t('lib.installed')), el('p', { class: 'muted' }, t('lib.orderNote')),
+        all.map((a, i) => card(a, configure(a),
+          // The order here is the order of Home's rows: the ones at the top get the space.
+          i > 1 ? el('button', { class: 'btn btn-sm', type: 'button', 'aria-label': t('lib.moveUp') + ' ' + a.name, title: t('lib.moveUp'), onclick: () => { this.moveAddon(a.url, -1); this.render(); } }, '\u25b2') : null,
+          i > 0 && i < all.length - 1 ? el('button', { class: 'btn btn-sm', type: 'button', 'aria-label': t('lib.moveDown') + ' ' + a.name, title: t('lib.moveDown'), onclick: () => { this.moveAddon(a.url, 1); this.render(); } }, '\u25bc') : null,
+          a.catalogs.some((c) => c.browse) ? el('button', { class: 'btn btn-sm', type: 'button', 'aria-pressed': String(!!a.off), onclick: () => { this.toggleAddon(a.url); this.render(); } }, a.off ? t('lib.listsOff') : t('lib.listsOn')) : null,
           i === 0 ? el('small', {}, t('lib.builtin')) : el('button', { class: 'btn btn-sm', type: 'button', onclick: () => { this.keep(this.saved().filter((x) => x.url !== a.url)); this.render(); } }, t('lib.remove')))),
         el('h3', {}, t('lib.directory')), el('p', { class: 'muted' }, t('lib.directoryNote')), find, dir)];
     },

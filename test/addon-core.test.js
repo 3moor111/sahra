@@ -16,7 +16,8 @@ test('addon address: https and stremio links only', () => {
 
 test('manifest: lists that open alone or search, and what it serves', () => {
   assert.equal(A.parseManifest({ name: 'no id' }, 'u'), null);
-  assert.deepEqual(addon.catalogs.map((c) => [c.id, c.search, c.browse]), [['top', true, true], ['year', false, false]]);
+  // A required genre is a default to fill in, not a reason to hide the list: Cinemeta's "New" was invisible.
+  assert.deepEqual(addon.catalogs.map((c) => [c.id, c.search, c.browse, !!c.needsGenre]), [['top', true, true, false], ['year', false, true, true]]);
   assert.ok(A.serves(addon, 'stream', 'movie', 'tt1'));
   assert.ok(!A.serves(addon, 'stream', 'series', 'tt1:1:1'));
   assert.ok(!A.serves(addon, 'stream', 'movie', 'kitsu:1'));

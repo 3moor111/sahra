@@ -76,3 +76,25 @@ test('addons: a change here goes to the account, a change there comes back', asy
   assert.deepEqual(names(store.addons()), ['A', 'B', 'C']);
   assert.equal(remote.ver, 2, 'and was not pushed straight back');
 });
+
+// An addon switched off keeps its place and its streams; only its lists go.
+test('an addon switched off survives saving and the merge, and keeps its order', () => {
+  const a = { ...addon('a'), off: true };
+  const kept = AddonStore.normalize([a, addon('b')]);
+  assert.equal(kept.addons[0].off, true, 'off is kept');
+  assert.equal(kept.addons[0].name, 'A');
+  const merged = AddonStore.merge([a], [addon('b')]);
+  assert.deepEqual(merged.addons.map((x) => [x.name, !!x.off]), [['A', true], ['B', false]], 'off survives a merge, order too');
+  const three = AddonStore.merge3([a], [a], [a]);
+  assert.equal(three.addons[0].off, true, 'off survives a three-way merge');
+  assert.equal(AddonStore.clean(addon('c')).off, undefined, 'an addon that is on carries no flag');
+});
+
+// Cinemeta's "New" catalog needs a genre; the flag has to come back after the list is saved and read.
+test('a catalog that needs a genre keeps that after saving', () => {
+  const c = { ...addon('a'), catalogs: [{ type: 'movie', id: 'year', name: 'New', search: false, genres: ['2024'], browse: true, needsGenre: true }] };
+  const kept = AddonStore.normalize([c]);
+  assert.equal(kept.addons[0].catalogs[0].needsGenre, true);
+  assert.equal(kept.addons[0].catalogs[0].browse, true);
+  assert.deepEqual(kept.addons[0].catalogs[0].genres, ['2024']);
+});

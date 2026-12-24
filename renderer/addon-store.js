@@ -31,9 +31,13 @@ const AddonStore = (() => {
     const catalogs = arr(a.catalogs).filter((c) => c && typeof c.type === 'string' && c.type && typeof c.id === 'string' && c.id).slice(0, 60).map((c) => ({
       type: str(c.type, 20), id: str(c.id, 80), name: str(c.name, 80) || str(c.id, 80),
       search: !!c.search, genres: arr(c.genres).slice(0, 40).map((g) => str(g, 40)), browse: !!c.browse,
+      // Cinemeta's "New" needs a genre to answer; without this it would come back empty after a reload.
+      ...(c.needsGenre ? { needsGenre: true } : {}),
     }));
     return { url: str(url, 500), id: str(a.id, 120), name: str(a.name, 60), description: str(a.description, 200),
-      logo: webUrl(a.logo), resources, catalogs, configurable: !!a.configurable };
+      logo: webUrl(a.logo), resources, catalogs, configurable: !!a.configurable,
+      // The addon is still installed and still answers searches; its lists are kept off Home and Discover.
+      ...(a.off ? { off: true } : {}) };
   }
 
   /** Anything (null, an old array, a half-filled document) becomes valid state, in order, no repeats. */

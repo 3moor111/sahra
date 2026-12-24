@@ -30,10 +30,14 @@ const AddonCore = (() => {
       : { name: str(r?.name), types: list(r?.types || json.types), idPrefixes: r?.idPrefixes || json.idPrefixes }));
     const catalogs = list(json.catalogs).filter((c) => c && str(c.type) && str(c.id)).map((c) => {
       const extra = list(c.extra).length ? list(c.extra) : list(c.extraSupported).map((name) => ({ name, isRequired: list(c.extraRequired).includes(name) }));
+      const required = extra.filter((e) => e && e.isRequired).map((e) => str(e.name));
       return { type: c.type, id: c.id, name: str(c.name) || c.id,
         search: extra.some((e) => e?.name === 'search'),
         genres: list(extra.find((e) => e?.name === 'genre')?.options).slice(0, 40).map((g) => str(g, 40)),
-        browse: !extra.some((e) => e?.isRequired) }; // a list that opens with nothing typed or chosen
+        // A list that wants a genre (Cinemeta's "New") can still be opened: one genre is picked for it. A list
+        // that wants something Sahra cannot supply - a search - stays out of the browse lists.
+        browse: !required.some((n) => n !== 'genre'),
+        needsGenre: required.includes('genre') };
     });
     return { url, id: str(json.id), name: str(json.name, 60), description: str(json.description, 200), logo: webUrl(json.logo), resources, catalogs, configurable: !!json.behaviorHints?.configurable };
   }
@@ -133,12 +137,15 @@ const AddonCore = (() => {
     } finally { clearTimeout(timer); }
   }
 
-  /** Searches every added addon that can, one card per title (the first addon to name it wins). */
-  async function search(fetchFn, addons, query) {
+  /** Searches every added addon that can, one card per title (the first addon to name it wins).
+   *  skip: where to start, for the next page of the same search. */
+  async function search(fetchFn, addons, query, skip) {
     const q = String(query || '').trim();
     if (!q) return [];
+    const extra = { search: q };
+    if (Number(skip) > 0) extra.skip = String(Math.round(Number(skip)));
     const calls = addons.flatMap((a) => a.catalogs.filter((c) => c.search)
-      .map((c) => getJson(fetchFn, resourceUrl(a, 'catalog', c.type, c.id, { search: q })).then(parseCatalog).catch(() => [])));
+      .map((c) => getJson(fetchFn, resourceUrl(a, 'catalog', c.type, c.id, extra)).then(parseCatalog).catch(() => [])));
     const seen = new Set();
     return (await Promise.all(calls)).flat().filter((m) => !seen.has(`${m.type}:${m.id}`) && seen.add(`${m.type}:${m.id}`));
   }
