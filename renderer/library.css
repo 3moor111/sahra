@@ -19,6 +19,16 @@
 .lib-body h3 { margin: 0; font-size: 18px; font-weight: 650; }
 .lib-strip { display: flex; gap: 16px; overflow-x: auto; padding: 14px 6px; scrollbar-width: none; }
 
+/* A new page rises in; a tab that is still loading dims (only when it takes a moment). */
+.lib-enter { animation: lib-enter var(--mid) var(--ease); }
+@keyframes lib-enter { from { opacity: 0; translate: 0 10px; } }
+.lib-body > * { transition: opacity var(--mid) var(--ease); }
+.lib-body[aria-busy="true"] > :not(.lib-enter) { opacity: .5; transition-delay: .25s; }
+.lib-panel > * { animation: lib-enter var(--mid) var(--ease); }
+.lib-stage > * { animation: lib-fade var(--mid) var(--ease); }
+@keyframes lib-fade { from { opacity: 0; } }
+.lib-poster:active { transform: scale(.98); }
+.lib-skel-text { width: min(440px, 100%); height: 90px; border-radius: 12px; }
 .lib-poster { flex: 0 0 138px; min-width: 0; display: block; text-align: start; padding: 0; transition: transform var(--mid) var(--ease); position: relative; }
 .lib-poster img { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 14px; background: var(--bg-3); box-shadow: 0 14px 26px -16px #000; }
 .lib-poster:hover, .lib-poster:focus-visible { transform: scale(1.07); }
@@ -38,7 +48,8 @@
 .lib-removable:hover .lib-x, .lib-removable:focus-within .lib-x, html.touch .lib-x { opacity: 1; }
 .lib-x .ic { width: 14px; height: 14px; }
 
-.lib-logo-box { width: 100%; }
+.lib-logo-box { width: 100%; min-height: clamp(60px, 14vh, 130px); display: flex; align-items: flex-end; }
+.lib-preview .lib-logo-box { min-height: 90px; }
 .lib-logo { display: block; height: clamp(60px, 14vh, 130px); width: min(440px, 100%); object-fit: contain; object-position: left bottom; filter: drop-shadow(0 4px 18px rgb(0 0 0 / .7)); }
 [dir="rtl"] .lib-logo { object-position: right bottom; }
 .lib-name { margin: 0; font-size: clamp(32px, 5vw, 56px); line-height: 1.4; unicode-bidi: plaintext; }
@@ -98,12 +109,12 @@
 .lib-cal { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
 .lib-form { display: flex; gap: 10px; }
 .lib-form .input { flex: 1; }
-.lib-dir { display: grid; gap: 10px; }
+.lib-dir { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .lib-addon { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 18px; background: rgb(20 20 26 / .72); border: 1px solid var(--line); }
 .lib-addon > img, .lib-initial { flex: none; width: 48px; height: 48px; border-radius: 12px; object-fit: contain; background: var(--bg-3); display: grid; place-items: center; font-weight: 700; font-size: 20px; }
 .lib-addon > div:nth-child(2) { flex: 1 1 auto; min-width: 0; unicode-bidi: plaintext; }
-.lib-addon > .lib-btns { flex: 0 0 auto; justify-content: flex-end; }
-.lib-addon small { color: var(--muted); display: block; font-size: 13px; }
+.lib-addon > .lib-btns { flex: 0 1 auto; margin-inline-start: auto; justify-content: flex-end; }
+.lib-addon small { color: var(--muted); display: block; font-size: 13px; overflow-wrap: anywhere; }
 /* An addon that gives streams: the directory shows it, and says so, because installing it is what makes
 a title playable (its streams go through the local server when it asks for its own headers). */
 .lib-addon .lib-tag { display: inline-block; margin-top: 6px; padding: 2px 9px; border-radius: 999px; background: rgb(255 255 255 / .12); color: var(--text); font-size: 11px; font-weight: 600; }
@@ -154,12 +165,16 @@ a title playable (its streams go through the local server when it asks for its o
 /* ---------- The tutorial: three cards the first time, and the panel that stays ---------- */
 /* The ? button: over the section in the corner, and in the nav on a narrow window, where a floating
    chip would sit on the list (the nav wraps there and the title row has the room). */
-.lib-help { position: fixed; inset-inline-start: 24px; bottom: 24px; z-index: 30; display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 16px 0 6px; border-radius: 999px; background: rgb(var(--bg-rgb) / .92); border: 1px solid var(--line-2); box-shadow: var(--shadow); backdrop-filter: blur(14px); font-size: 13px; color: var(--text); }
+.lib-help { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; margin-inline-end: 52px; padding: 0 12px 0 5px; border-radius: 999px; background: rgb(var(--fg-rgb) / .06); border: 1px solid var(--line-2); font-size: 13px; color: var(--text); }
 .lib-help:hover { background: rgb(var(--bg-rgb) / 1); border-color: rgb(232 185 49 / .45); }
-.lib-help i { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgb(232 185 49 / .14); border: 1px solid rgb(232 185 49 / .38); color: var(--gold); font-style: normal; font-weight: 700; font-size: 14px; }
+.lib-help i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: rgb(232 185 49 / .14); border: 1px solid rgb(232 185 49 / .38); color: var(--gold); font-style: normal; font-weight: 700; font-size: 14px; }
 @media (max-width: 900px) {
-  #s-library .lib-nav .lib-help { position: static; order: 3; margin-inline-start: auto; margin-inline-end: 44px; height: 32px; padding: 0 12px 0 4px; font-size: 12px; box-shadow: none; background: rgb(var(--fg-rgb) / .06); }
-  #s-library .lib-nav .lib-help i { width: 24px; height: 24px; font-size: 12px; }
+  #s-library .lib-nav .lib-help { order: 3; margin-inline-start: auto; margin-inline-end: 44px; height: 32px; font-size: 12px; }
+}
+/* A half-width window has no room for the words beside the tabs and search. */
+@media (min-width: 901px) and (max-width: 1150px) {
+  .lib-help span { display: none; }
+  .lib-help { padding: 0 4px; }
 }
 
 /* The panel: the same three things as the cards, for whoever arrives later. */
@@ -217,5 +232,6 @@ a title playable (its streams go through the local server when it asks for its o
   .lib-intro-jobs { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
+  .lib-enter, .lib-panel > *, .lib-stage > * { animation: none; }
   .lib-intro, .lib-intro-card { animation: none; }
 }

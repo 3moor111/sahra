@@ -211,6 +211,16 @@ const Library = {
     return new Map((row?.source?.eps || []).map(([id, pos, dur]) => [id, { pos, watched: dur > 0 && pos / dur > 0.9 }]));
   },
 
+  /** Where to pick this film or episode up, from the title's history row; 0 when new or watched to the end. */
+  position(m, videoId) {
+    if (m.type === 'series') {
+      const mk = this.marks(m).get(videoId);
+      return mk && !mk.watched ? mk.pos : 0;
+    }
+    const row = (typeof Account !== 'undefined' && Account.history || []).find((h) => h.source?.platform === this.ID && this.parseUrl(h.source.url)?.id === m.id);
+    return row && !this.seen(m) ? row.position || 0 : 0;
+  },
+
   // ---------- The tutorial: the three cards, and the panel behind the ? ----------
   /** What this account has already been shown. The ids are kept in UserDocs, so the cards read once per
    *  account and not once on every device signed in to it. */
@@ -332,8 +342,16 @@ const Library = {
     document.addEventListener('readysite-history', () => { if (App.screen === 'library') this.render(); });
   },
   go(view) { this.stack = []; this.view = view; this.q = ''; $('#libSearch').value = ''; this.render(); },
+  /** Every scrolled box of the page (the body, rows, strips), to put back later. */
+  scrolled() {
+    const body = $('#libBody');
+    return [body, ...$$('*', body)].filter((e) => e.scrollTop || e.scrollLeft).map((e) => [e, e.scrollTop, e.scrollLeft]);
+  },
   push(view, item) {
-    this.stack.push({ view: this.view, item: this.item });
+    const body = $('#libBody');
+    // Home, Discover and search are kept as they are, so Back returns to the same spot without loading again.
+    const node = !body.hasAttribute('aria-busy') && ['home', 'discover', 'search'].includes(this.view) ? body.firstElementChild : null;
+    this.stack.push({ view: this.view, item: this.item, node, scroll: node ? this.scrolled() : [], stage: this.stage, looked: this.looked, key: this.drawn });
     this.view = view; this.item = item || null;
     this.render();
   },
@@ -341,8 +359,30 @@ const Library = {
     const p = this.stack.pop();
     if (p) { this.view = p.view; this.item = p.item; } else if (this.view !== 'home') this.view = 'home'; else return false;
     if (this.view !== 'search') $('#libSearch').value = '';
-    this.render();
+    if (p?.node) this.restore(p); else this.render();
     return true;
+  },
+  restore(p) {
+    this.run++;
+    clearTimeout(this.previewTimer);
+    const body = $('#libBody');
+    body.removeAttribute('aria-busy');
+    this.chrome();
+    body.replaceChildren(p.node);
+    this.stage = p.stage;
+    this.drawn = p.key;
+    if (this.view === 'home') {
+      // What was watched meanwhile shows in Continue watching.
+      const rows = $('.lib-rows', p.node), old = $('[data-row="continue"]', p.node), fresh = this.continueRow();
+      if (old && fresh) old.replaceWith(fresh); else if (old) old.remove(); else if (fresh) rows.prepend(fresh);
+      if (fresh) RowArrows.wire($('.lib-strip', fresh));
+    }
+    for (const [e, top, left] of p.scroll) { e.scrollTop = top; e.scrollLeft = left; }
+    if (p.looked) this.preview(p.looked);
+  },
+  chrome() {
+    for (const b of $$('#libTabs button')) b.classList.toggle('active', b.dataset.lib === this.view);
+    $('#s-library').classList.toggle('lib-dim', !['home', 'title', 'discover'].includes(this.view));
   },
   open(m, resume) {
     if (this.view === 'title') { this.item = { ...m, resume }; return this.render(); }
@@ -351,15 +391,28 @@ const Library = {
   async render() {
     const run = ++this.run;
     const body = $('#libBody');
-    for (const b of $$('#libTabs button')) b.classList.toggle('active', b.dataset.lib === this.view);
-    $('#s-library').classList.toggle('lib-dim', !['home', 'title', 'discover'].includes(this.view));
+    this.chrome();
     clearTimeout(this.previewTimer);
+    // Drawing the same page again (an addon installed, a title removed) keeps the scroll and doesn't animate.
+    const key = [this.view, this.view === 'title' ? this.item.id : '', this.view === 'search' ? this.q : ''].join('|');
+    const same = key === this.drawn;
     if (!body.firstChild) body.append(el('div', { class: 'lib-page' }, el('div', { class: 'skel lib-skel' })));
+    // A title's page answers the click at once: its name, then the rest when it arrives.
+    else if (!same && this.view === 'title') {
+      this.drawn = '';
+      this.backdrop(this.art('background', this.item.id));
+      body.replaceChildren(el('div', { class: 'lib-detail lib-enter' }, el('div', { class: 'lib-about' }, this.titleArt(this.item), el('div', { class: 'skel lib-skel-text' })), el('aside', { class: 'lib-panel' }, el('div', { class: 'skel lib-skel' }))));
+    }
     body.setAttribute('aria-busy', 'true');
     try {
       const [node, after] = await this.views[this.view].call(this);
       if (run !== this.run) return;
+      const keep = ['', '.lib-rows', '.lib-scroll', '.lib-about'].map((q) => [q, (q ? $(q, body) : body)?.scrollTop || 0]);
+      if (!same) node.classList.add('lib-enter');
       body.replaceChildren(node);
+      this.drawn = key;
+      if (same) for (const [q, top] of keep) { const e = q ? $(q, body) : body; if (e) e.scrollTop = top; }
+      else body.scrollTop = 0;
       after?.();
       $$('.lib-strip', body).forEach((r) => RowArrows.wire(r));
     } catch (e) {
@@ -372,15 +425,21 @@ const Library = {
   art(kind, id, size = 'medium') { return /^tt\d+$/.test(id) ? `https://images.metahub.space/${kind}/${size}/${id}/img` : ''; },
   img(src, cls) {
     const i = el('img', { src: src || undefined, alt: '', decoding: 'async', class: cls });
-    if (!src) i.style.visibility = 'hidden';
-    i.addEventListener('error', () => { i.style.visibility = 'hidden'; });
+    // A missing picture leaves its empty box; one that arrives fades in.
+    i.addEventListener('error', () => i.removeAttribute('src'));
+    i.addEventListener('load', () => i.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' }), { once: true });
     return i;
   },
   /** The picture behind the page crossfades to the title looked at. */
   backdrop(src) {
-    if (!src || src === this.shown) return;
+    if (src === this.shown) return;
     this.shown = src;
-    const imgs = $('#libBg').children, next = imgs[this.layer ^= 1];
+    const imgs = $('#libBg').children;
+    // A title without a picture must not keep the previous title's.
+    const clear = () => { for (const i of imgs) i.classList.remove('on'); };
+    if (!src) return clear();
+    const next = imgs[this.layer ^= 1];
+    next.onerror = () => { if (this.shown === src) clear(); };
     next.onload = () => { if (this.shown !== src) return; next.classList.add('on'); imgs[this.layer ^ 1].classList.remove('on'); };
     next.src = src;
   },
@@ -389,8 +448,12 @@ const Library = {
     const name = () => box.replaceChildren(el('h2', { class: 'lib-name' }, m.name));
     const src = this.art('logo', m.id);
     // Title art is the English lettering: Arabic shows the name it got from TMDB.
-    if (!src || (this.ar() && /[\u0600-\u06ff]/.test(m.name))) name();
-    else { const l = el('img', { src, alt: m.name, class: 'lib-logo' }); l.addEventListener('error', name); box.append(l); }
+    // The name stands there until the lettering has arrived (some titles have none, or it is slow).
+    name();
+    if (src && !(this.ar() && /[\u0600-\u06ff]/.test(m.name))) {
+      const l = el('img', { src, alt: m.name, class: 'lib-logo' });
+      l.addEventListener('load', () => box.replaceChildren(l));
+    }
     return box;
   },
   facts(m) {
@@ -406,7 +469,7 @@ const Library = {
   },
   poster(m, { wide, rank, done, seen, onRemove } = {}) {
     const b = el('button', { class: 'lib-poster' + (wide ? ' wide' : '') + (rank ? ' ranked' : ''), type: 'button', 'aria-label': m.name,
-      onclick: () => this.open(m, m.resume), onfocus: () => this.preview(m), onmouseenter: () => this.preview(m) },
+      onclick: () => this.open(m, m.resume), onfocus: () => this.preview(m), onmouseenter: () => this.preview(m), onmouseleave: () => clearTimeout(this.previewTimer) },
       rank ? el('b', { 'aria-hidden': 'true' }, String(rank)) : null,
       this.img(wide ? this.art('background', m.id, 'small') || m.poster : m.poster),
       done != null ? el('span', { class: 'lib-bar' }, el('i', { style: `width:${done}%` })) : null,
@@ -462,6 +525,7 @@ const Library = {
         el('div', { class: 'lib-btns' }, el('button', { class: 'btn lib-white', type: 'button', onclick: () => this.open(m, m.resume) }, icon('i-play'), t('lib.sources')), this.listButton(full)));
     };
     this.wanted = m.id;
+    this.looked = m;
     this.previewTimer = setTimeout(async () => {
       if (box !== this.stage || !box.isConnected) return;
       paint(m);
@@ -476,7 +540,9 @@ const Library = {
     });
   },
   continueRow() {
-    return this.row(t('lib.continue'), this.continueCards(), (m) => ({ wide: true, done: m.done, onRemove: () => ReadySite.removeContinue(m.h).then(() => this.render()) }));
+    const row = this.row(t('lib.continue'), this.continueCards(), (m) => ({ wide: true, done: m.done, onRemove: () => ReadySite.removeContinue(m.h).then(() => this.render()) }));
+    if (row) row.dataset.row = 'continue';
+    return row;
   },
 
   // ---------- Views ----------
@@ -596,9 +662,10 @@ const Library = {
       const want = this.item, m = await this.meta(want);
       this.backdrop(this.art('background', m.id));
       const panel = el('aside', { class: 'lib-panel' });
-      const resume = want.resume;
       const eps = m.episodes;
       const episodes = (season) => {
+        want.season = season;
+        delete want.resume;
         const marks = this.marks(m);
         const seasons = [...new Set(eps.map((e) => e.season))].sort((a, b) => (a || 999) - (b || 999));
         const select = el('select', { class: 'input input-sm', 'aria-label': t('lib.season', { n: '' }), onchange: (e) => episodes(Number(e.target.value)) },
@@ -612,7 +679,9 @@ const Library = {
       };
       const sources = async (episode) => {
         const videoId = episode ? episode.id : m.id;
-        const at = resume?.videoId === videoId ? resume.at : this.marks(m).get(videoId)?.watched ? 0 : this.marks(m).get(videoId)?.pos || 0;
+        const at = this.position(m, videoId) || (want.resume?.videoId === videoId && want.resume.at) || 0;
+        // Back from the player lands on this episode's sources, not on the first season.
+        if (episode) want.resume = { videoId, at };
         const head = episode
           ? el('div', { class: 'lib-ep-head' },
             el('button', { class: 'btn btn-sm', type: 'button', onclick: () => episodes(episode.season) }, `${t('lib.episodes')} · S${episode.season} E${episode.episode}`),
@@ -632,7 +701,7 @@ const Library = {
             LibraryBrowse.MODES.map((v) => el('option', { value: v, selected: v === mode }, t(`lib.sort.${v}`)))),
           top ? el('button', { class: 'btn btn-sm', type: 'button', onclick: () => this.play(m, episode, top, at, top.addon) }, t('lib.bestSource')) : null) : null;
         const line = (s) => [s.detail || (s.kind === 'youtube' ? 'YouTube' : s.hls ? 'HLS' : ''), mode === 'addon' ? '' : s.addon].filter(Boolean).join(' · ');
-        panel.replaceChildren(head, ...(flat.length ? [] : [el('p', {}, t('lib.noAddons'))]), sort, ...ordered.map((s) => el('span', { class: 'lib-stream' },
+        panel.replaceChildren(head, ...(flat.length ? [sort] : [el('p', {}, t('lib.noAddons'))]), ...ordered.map((s) => el('span', { class: 'lib-stream' },
           el('button', { type: 'button', class: 'lib-stream-play', onclick: () => this.play(m, episode, s, at, s.addon) },
             el('span', {}, el('b', {}, s.label || s.addon), el('small', {}, line(s))), icon('i-play')),
           el('button', { type: 'button', class: 'lib-copy', 'aria-label': t('lib.copy'), title: t('lib.copy'), onclick: () => navigator.clipboard.writeText(s.url || `https://youtu.be/${s.ytId}`).then(() => toast(t('lib.copied'))) }, icon('i-copy')))),
@@ -642,8 +711,8 @@ const Library = {
         ].filter(Boolean)), manage);
       };
       if (m.type === 'series' && eps.length) {
-        const current = eps.find((e) => e.id === resume?.videoId);
-        if (current) sources(current); else episodes(eps.find((e) => e.season)?.season ?? eps[0].season);
+        const current = eps.find((e) => e.id === want.resume?.videoId);
+        if (current) sources(current); else episodes(want.season ?? eps.find((e) => e.season)?.season ?? eps[0].season);
       } else setTimeout(() => sources(null));
       const tags = (name, l) => (l.length ? el('div', { class: 'lib-tags' }, el('small', {}, name), l.map((x) => el('span', {}, x))) : null);
       const view = el('div', { class: 'lib-detail' }, el('div', { class: 'lib-about' },
@@ -674,8 +743,7 @@ const Library = {
       } }, input, el('button', { class: 'btn btn-primary', type: 'submit' }, t('lib.addBtn')));
       const dir = el('div', { class: 'lib-dir' }, el('div', { class: 'skel lib-skel' }));
       const find = el('input', { class: 'input', type: 'search', placeholder: t('lib.findAddon'), 'aria-label': t('lib.findAddon') });
-      this.json('https://api.strem.io/addonscollection.json').then((j) => {
-        const list = AddonCore.parseDirectory(j);
+      const show = (list) => {
         const paint = () => {
           const q = find.value.trim().toLowerCase();
           const have = new Set([this.core, ...this.saved()].map((a) => a.id));
@@ -685,7 +753,11 @@ const Library = {
         };
         find.addEventListener('input', paint);
         paint();
-      }).catch(() => dir.replaceChildren(el('p', {}, t('lib.failed'))));
+      };
+      // Kept apart from the cache an install clears, so the list stays put under the person's finger.
+      if (this.directory) show(this.directory);
+      else this.json('https://api.strem.io/addonscollection.json').then((j) => show((this.directory = AddonCore.parseDirectory(j))))
+        .catch(() => dir.replaceChildren(el('p', {}, t('lib.failed'))));
       const page = el('div', { class: 'lib-page' }, el('h3', {}, t('lib.paste')), form, error, el('p', { class: 'muted' }, t('lib.rights')),
         el('h3', {}, t('lib.installed')), el('p', { class: 'muted' }, t('lib.orderNote')),
         all.map((a, i) => card(a, configure(a),
@@ -818,10 +890,12 @@ const Library = {
     // A stream that fails anyway gets one more try with the picture put into an MP4 - that is what fixes the
     // addons whose links do not say what is inside them.
     let triedRemux = !!stream.forceRemux;
-    const onDead = () => {
+    const onDead = (played) => {
       if (Player.source !== source) return;
       if (!triedRemux && stream.kind === 'url') { triedRemux = true; this.play(m, episode, { ...stream, forceRemux: true }, at, addonName); return; }
       toast(t('lib.playFail'), 6000);
+      // Nothing ever played: back to the sources instead of a spinner that never ends.
+      if (!played && App.screen === 'player') App.back();
     };
     App.startPlayback('media', source, { url, hls: stream.hls, onDead, duration: remuxDur }, at > 5 ? at : 0);
     if (Player.source !== source) return;
