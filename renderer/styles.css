@@ -954,6 +954,12 @@ body.revealing .app { animation: appReveal .55s ease both; }
 [dir="rtl"] .vp-nav > .ic { transform: scaleX(-1); }
 .vp-empty { padding: 10px; color: var(--muted); font-size: 14px; }
 .stage video::cue { background: rgba(0,0,0,.6); font-family: var(--font); font-size: 1.15em; }
+/* The person's own choice of subtitle look (player's subtitle menu). */
+.cue-s video::cue { font-size: .9em; }
+.cue-l video::cue { font-size: 1.5em; }
+.cue-xl video::cue { font-size: 2em; }
+.cue-yellow video::cue { color: #ffe14d; }
+.cue-clear video::cue { background: transparent; text-shadow: 0 0 4px #000, 0 0 2px #000; }
 
 
 

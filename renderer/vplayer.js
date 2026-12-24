@@ -2,6 +2,11 @@
  * ±10 s, volume, speed, subtitles, audio language, quality, picture-in-picture, fullscreen,
  * keyboard shortcuts. Used for IPTV, video links, files and room streams. */
 
+if (typeof I18N !== 'undefined') {
+  Object.assign(I18N.en, { 'vp.subDelay': 'Timing', 'vp.subLater': 'Later (+0.5 s)', 'vp.subEarlier': 'Earlier (-0.5 s)', 'vp.subReset': 'Reset timing', 'vp.subLook': 'Look', 'vp.subSize': 'Size', 'vp.size.s': 'Small', 'vp.size.m': 'Normal', 'vp.size.l': 'Large', 'vp.size.xl': 'Very large', 'vp.subYellow': 'Yellow text', 'vp.subClear': 'No background', 'vp.subFile': 'Load from a file (.srt, .vtt)', 'vp.subBad': "That file isn't a subtitle." });
+  Object.assign(I18N.ar, { 'vp.subDelay': 'التوقيت', 'vp.subLater': 'أخّر (+0.5 ث)', 'vp.subEarlier': 'قدّم (-0.5 ث)', 'vp.subReset': 'التوقيت الأصلي', 'vp.subLook': 'الشكل', 'vp.subSize': 'الحجم', 'vp.size.s': 'صغير', 'vp.size.m': 'عادي', 'vp.size.l': 'كبير', 'vp.size.xl': 'كبير جداً', 'vp.subYellow': 'خط أصفر', 'vp.subClear': 'من غير خلفية', 'vp.subFile': 'حمّل ملف من الجهاز (.srt, .vtt)', 'vp.subBad': 'الملف ده مش ترجمة.' });
+}
+
 const VP_ICONS = {
   play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/>',
   pause: '<rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/>',
@@ -48,6 +53,8 @@ class VideoControls {
     const prefs = VP_PREFS.get();
     this.screenEl = host.closest('#s-player');
     this.screenEl?.classList.toggle('vfull', opts.full ?? !!prefs.full);
+    this.delay = 0; // subtitle shift in seconds, for this video only
+    this.styleSubs();
     video.controls = false;
     if (typeof prefs.volume === 'number') video.volume = prefs.volume;
     if (prefs.muted) video.muted = true;
@@ -115,6 +122,7 @@ class VideoControls {
     const sync = () => this.render();
     for (const ev of ['play', 'pause', 'timeupdate', 'durationchange', 'progress', 'volumechange', 'ratechange', 'loadedmetadata', 'seeked'])
       video.addEventListener(ev, sync);
+    video.addEventListener('timeupdate', () => this.shiftCues());
     video.addEventListener('waiting', () => this.ui.classList.add('buffering'));
     for (const ev of ['playing', 'canplay', 'seeked', 'pause']) video.addEventListener(ev, () => this.ui.classList.remove('buffering'));
     video.addEventListener('loadstart', () => this.ui.classList.add('buffering'));
@@ -248,15 +256,73 @@ class VideoControls {
   subTracks() {
     if (this.opts.tracks) return this.opts.tracks.subs();
     const h = this.opts.hls;
-    if (h && h.subtitleTracks && h.subtitleTracks.length) return h.subtitleTracks.map((tr, i) => ({ id: i, label: tr.name || tr.lang || t('vp.track', { n: i + 1 }), on: h.subtitleTrack === i && h.subtitleDisplay !== false }));
+    if (h && h.subtitleTracks && h.subtitleTracks.length) {
+      const list = h.subtitleTracks.map((tr, i) => ({ id: i, label: tr.name || tr.lang || t('vp.track', { n: i + 1 }), on: h.subtitleTrack === i && h.subtitleDisplay !== false }));
+      if (this.file) list.push({ id: 'file', label: this.file.label, on: this.file.track.mode === 'showing' });
+      return list;
+    }
     return [...this.v.textTracks].filter((t) => /subtitles|captions/.test(t.kind)).map((tr, i) => ({ id: i, label: tr.label || tr.language || t('vp.track', { n: i + 1 }), on: tr.mode === 'showing' }));
   }
   setSub(id) {
     if (this.opts.tracks) return this.opts.tracks.setSub(id);
     const h = this.opts.hls;
-    if (h && h.subtitleTracks && h.subtitleTracks.length) { h.subtitleTrack = id; h.subtitleDisplay = id >= 0; }
+    if (h && h.subtitleTracks && h.subtitleTracks.length) {
+      if (this.file) this.file.track.mode = id === 'file' ? 'showing' : 'disabled';
+      h.subtitleTrack = id === 'file' ? -1 : id; h.subtitleDisplay = id !== 'file' && id >= 0;
+    }
     else [...this.v.textTracks].filter((t) => /subtitles|captions/.test(t.kind)).forEach((t, i) => (t.mode = i === id ? 'showing' : 'disabled'));
-    if (id >= 0) VP_PREFS.set({ subLang: this.subTracks()[id]?.label }); else VP_PREFS.set({ subLang: null });
+    VP_PREFS.set({ subLang: this.subTracks().find((x) => x.id === id)?.label || null });
+  }
+  /** Subtitles from the person's device work on anything Sahra plays itself, except live TV. */
+  get canLoadSubs() { return !this.opts.tracks && !this.isLive && typeof AddonCore !== 'undefined'; }
+  pickSubFile() {
+    const input = el('input', { type: 'file', accept: '.srt,.vtt' });
+    input.addEventListener('change', async () => {
+      const f = input.files[0];
+      if (f) this.addSubFile(f.name, await f.arrayBuffer());
+    });
+    input.click();
+  }
+  addSubFile(name, buffer) {
+    const vtt = AddonCore.toVtt(AddonCore.decodeSubtitle(buffer));
+    if (!vtt.includes('-->')) return toast(t('vp.subBad'));
+    this.file?.remove();
+    this.file = el('track', { kind: 'subtitles', label: name, src: URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' })) });
+    this.v.append(this.file);
+    const file = this.file;
+    const only = () => {
+      if (this.file !== file) return;
+      const h = this.opts.hls;
+      this.setSub(h?.subtitleTracks?.length ? 'file' : this.subTracks().length - 1);
+      this.render();
+    };
+    only();
+    // Chromium may switch on an English track of its own when a track is added: choose again once loaded.
+    file.addEventListener('load', only, { once: true });
+  }
+  setDelay(d) {
+    this.delay = Math.round(d * 10) / 10;
+    this.shiftCues();
+  }
+  /** Moves the shown subtitles by `delay`, always from their own times (streams keep adding cues). */
+  shiftCues() {
+    if (!this.delay && !this.shifted) return;
+    this.shifted = true;
+    for (const track of this.v.textTracks) {
+      if (track.mode === 'disabled' || !track.cues) continue;
+      for (const c of [...track.cues]) {
+        c.sahraAt ||= [c.startTime, c.endTime];
+        const start = Math.max(0, c.sahraAt[0] + this.delay), end = Math.max(start, c.sahraAt[1] + this.delay);
+        if (c.startTime !== start || c.endTime !== end) { c.endTime = end; c.startTime = start; }
+      }
+    }
+  }
+  /** Size, colour and background of the subtitles, remembered. */
+  styleSubs() {
+    const p = VP_PREFS.get();
+    for (const s of ['s', 'l', 'xl']) this.host.classList.toggle('cue-' + s, p.subSize === s);
+    this.host.classList.toggle('cue-yellow', !!p.subYellow);
+    this.host.classList.toggle('cue-clear', !!p.subClear);
   }
   toggleSubs() {
     const tr = this.subTracks();
@@ -305,8 +371,27 @@ class VideoControls {
     const render = {
       cc: () => {
         const tr = this.subTracks();
-        if (!tr.length) return list(t('vp.subs'), [el('p', { class: 'vp-empty' }, t('vp.noSubs')), siteMenu()].filter(Boolean));
-        list(t('vp.subs'), [item(t('vp.off'), !tr.some((t) => t.on), () => { this.setSub(-1); render.cc(); }), ...tr.map((t) => item(t.label, t.on, () => { this.setSub(t.id); render.cc(); }))]);
+        const nav = (label, sub, fn) => el('button', { class: 'vp-item vp-nav', type: 'button', onclick: fn }, el('span', { class: 'vp-check' }), el('span', {}, label), sub ? el('span', { class: 'vp-sub' }, sub) : null, vpIcon('chevron'));
+        const rows = tr.length
+          ? [item(t('vp.off'), !tr.some((t) => t.on), () => { this.setSub(-1); render.cc(); }), ...tr.map((t) => item(t.label, t.on, () => { this.setSub(t.id); render.cc(); }))]
+          : [el('p', { class: 'vp-empty' }, t('vp.noSubs'))];
+        if (tr.length && !this.opts.tracks) rows.push(nav(t('vp.subDelay'), this.delay ? `${this.delay > 0 ? '+' : ''}${this.delay} s` : '', () => render.delay()), nav(t('vp.subLook'), '', () => render.look()));
+        if (this.canLoadSubs) rows.push(nav(t('vp.subFile'), '', () => { this.pop.classList.add('hidden'); this.pickSubFile(); }));
+        if (siteMenu()) rows.push(siteMenu());
+        list(t('vp.subs'), rows);
+      },
+      delay: () => list(`${t('vp.subDelay')} ${this.delay > 0 ? '+' : ''}${this.delay} s`, [
+        item(t('vp.subEarlier'), false, () => { this.setDelay(this.delay - 0.5); render.delay(); }),
+        item(t('vp.subLater'), false, () => { this.setDelay(this.delay + 0.5); render.delay(); }),
+        item(t('vp.subReset'), !this.delay, () => { this.setDelay(0); render.delay(); }),
+      ], () => render.cc()),
+      look: () => {
+        const p = VP_PREFS.get(), set = (patch) => { VP_PREFS.set(patch); this.styleSubs(); render.look(); };
+        list(t('vp.subLook'), [
+          ...['s', 'm', 'l', 'xl'].map((s) => item(t('vp.size.' + s), (p.subSize || 'm') === s, () => set({ subSize: s }))),
+          item(t('vp.subYellow'), !!p.subYellow, () => set({ subYellow: !p.subYellow })),
+          item(t('vp.subClear'), !!p.subClear, () => set({ subClear: !p.subClear })),
+        ], () => render.cc());
       },
       settings: () => {
         const rate = this.v.sahraBaseRate || this.v.playbackRate; // without the room's catch-up nudge
@@ -345,7 +430,7 @@ class VideoControls {
     this.setIcon(this.fullBtn, fs ? 'exitFull' : 'full');
     this.fullBtn.setAttribute('aria-label', fs ? t('vp.exitFullKey') : t('vp.fullKey'));
     this.pipBtn.classList.toggle('hidden', !!this.opts.noPip || !document.pictureInPictureEnabled || !!v.srcObject && !v.videoWidth);
-    this.ccBtn.classList.toggle('hidden', !this.subTracks().length && !this.opts.siteMenu);
+    this.ccBtn.classList.toggle('hidden', !this.subTracks().length && !this.opts.siteMenu && !this.canLoadSubs);
     const d = this.dur;
     if (!live && Number.isFinite(d) && d > 0) {
       const t = this.scrub ? this.scrubFrac * d : v.currentTime;

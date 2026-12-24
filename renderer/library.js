@@ -59,11 +59,18 @@ Object.assign(I18N.ar, {
   'tut.help3.t': 'لازم حاجة تشغّل الفيديو.', 'tut.help3.b': 'علامة بتشغّل فيديو بتحدد الإضافات اللي بتدي مصادر. افتح عنوان، شوف مصادره، اختار واحد، وهيشتغل هنا.',
 });
 
+Object.assign(I18N.en, { 'lib.resume': 'Resume', 'lib.playEp': 'Play', 'lib.markSeen': 'Mark as watched', 'lib.unmarkSeen': 'Mark as not watched', 'lib.markSeason': 'Mark season watched', 'lib.unmarkSeason': 'Mark season not watched', 'lib.upNext': 'Next episode', 'lib.startsIn': 'Starts in {n}', 'lib.playNow': 'Play now', 'lib.cancel': 'Cancel' });
+Object.assign(I18N.ar, { 'lib.resume': 'كمّل', 'lib.playEp': 'شغّل', 'lib.markSeen': 'علّم إنها اتشافت', 'lib.unmarkSeen': 'شيل علامة اتشافت', 'lib.markSeason': 'الموسم كله اتشاف', 'lib.unmarkSeason': 'الموسم ما اتشافش', 'lib.upNext': 'الحلقة اللي بعدها', 'lib.startsIn': 'هتبدأ بعد {n}', 'lib.playNow': 'شغّل دلوقتي', 'lib.cancel': 'إلغاء' });
+
+Object.assign(I18N.en, { 'lib.director': 'Director', 'lib.similar': 'More like this', 'lib.worksOf': 'Films and series: {name}', 'lib.noWorks': 'Nothing found for this name.', 'lib.all': 'All', 'lib.seenOnly': 'Watched', 'lib.unseenOnly': 'Not watched', 'lib.byAdded': 'Recently added', 'lib.byName': 'Name', 'lib.byYear': 'Newest year', 'lib.noMatch': 'Nothing here matches.', 'lib.recentQ': 'Recent searches', 'lib.clear': 'Clear', 'lib.month': 'Month', 'lib.list': 'List', 'lib.prevMonth': 'Previous month', 'lib.nextMonth': 'Next month', 'lib.today': 'Today', 'lib.noDay': 'No episodes on this day.' });
+Object.assign(I18N.ar, { 'lib.director': 'المخرج', 'lib.similar': 'زي ده', 'lib.worksOf': 'أعمال {name}', 'lib.noWorks': 'مفيش أعمال بالاسم ده.', 'lib.all': 'الكل', 'lib.seenOnly': 'اتشافت', 'lib.unseenOnly': 'ما اتشافتش', 'lib.byAdded': 'المضافة أخيراً', 'lib.byName': 'الاسم', 'lib.byYear': 'الأحدث', 'lib.noMatch': 'مفيش حاجة بالفلتر ده.', 'lib.recentQ': 'بحثت عن', 'lib.clear': 'امسح', 'lib.month': 'الشهر', 'lib.list': 'قايمة', 'lib.prevMonth': 'الشهر اللي فات', 'lib.nextMonth': 'الشهر الجاي', 'lib.today': 'النهارده', 'lib.noDay': 'مفيش حلقات اليوم ده.' });
+
 const Library = {
   ID: 'lib', // the platform id in history and in My library (ReadySite)
   BASE: 'https://library.sahra/', // history rows are named by this; nothing is loaded from it
   view: 'home', item: null, stack: [], q: '', filter: { type: 'movie', cat: '', genre: '' },
-  core: null, cache: new Map(), playing: null, run: 0, shown: '', layer: 0,
+  core: null, cache: new Map(), playing: null, pick: 0,
+  mineFilter: { type: '', seen: '', sort: 'added' }, cal: { mode: 'month', month: 0, day: '' }, run: 0, shown: '', layer: 0,
 
   // ---------- Data ----------
   ar() { return settings.get().lang === 'ar'; },
@@ -101,6 +108,8 @@ const Library = {
   },
   /** Addons follow the account: pulled when signing in, sent on a change, dropped on signing out. */
   bindAccount() {
+    this.seenList();
+    this.searches();
     if (this._accountBound || typeof Account === 'undefined' || typeof AddonStore === 'undefined') return;
     this._accountBound = true;
     const pull = () => this.sync()?.poll().then((changed) => {
@@ -164,17 +173,85 @@ const Library = {
     if (/[\u0600-\u06ff]/.test(q) && typeof Ratings !== 'undefined' && Ratings.tmdbReady()) {
       const j = await Ratings.tmdbJson('search/multi', `query=${encodeURIComponent(q)}&language=ar`).catch(() => null);
       const hits = (j?.results || []).filter((r) => r.media_type === 'movie' || r.media_type === 'tv').slice(0, 12);
-      const arabic = await Promise.all(hits.map(async (r) => {
-        const x = await Ratings.tmdbJson(`${r.media_type}/${r.id}/external_ids`).catch(() => null);
-        return /^tt\d+$/.test(x?.imdb_id || '')
-          ? { id: x.imdb_id, type: r.media_type === 'tv' ? 'series' : 'movie', name: r.title || r.name, poster: r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : '', year: String(r.release_date || r.first_air_date || '').slice(0, 4), rating: '' }
-          : null;
-      }));
+      const arabic = await this.fromTmdb(hits);
       const have = new Set(found.map((m) => m.id));
-      return [...arabic.filter((m) => m && !have.has(m.id)), ...found];
+      return [...arabic.filter((m) => !have.has(m.id)), ...found];
     }
     return found;
   },
+  /** TMDB rows (with media_type) as Sahra's cards, under their IMDb ids; rows without one are dropped. */
+  async fromTmdb(rows) {
+    const cards = await Promise.all(rows.map(async (r) => {
+      const key = `ext:${r.media_type}:${r.id}`;
+      if (!this.cache.has(key)) this.cache.set(key, Ratings.tmdbJson(`${r.media_type}/${r.id}/external_ids`).catch(() => { this.cache.delete(key); return null; }));
+      const x = await this.cache.get(key);
+      return /^tt\d+$/.test(x?.imdb_id || '')
+        ? { id: x.imdb_id, type: r.media_type === 'tv' ? 'series' : 'movie', name: r.title || r.name, poster: r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : '', year: String(r.release_date || r.first_air_date || '').slice(0, 4), rating: '' }
+        : null;
+    }));
+    return cards.filter(Boolean);
+  },
+  tmdb() { return typeof Ratings !== 'undefined' && Ratings.tmdbReady(); },
+  lang() { return `language=${this.ar() ? 'ar' : 'en-US'}`; },
+  /** A person's films and series, the best known first. The full list needs a room server that allows
+   *  person lookups; an older one still gives the few titles a name search carries. */
+  async works(name) {
+    if (!this.tmdb()) return [];
+    const q = `query=${encodeURIComponent(name)}&${this.lang()}`;
+    let rows = [];
+    const person = (await Ratings.tmdbJson('search/person', q).catch(() => null))?.results?.[0];
+    if (person) {
+      const c = await Ratings.tmdbJson(`person/${person.id}/combined_credits`, this.lang()).catch(() => null);
+      rows = [...(c?.crew || []).filter((r) => r.job === 'Director'), ...(c?.cast || [])];
+    }
+    if (!rows.length) {
+      const j = await Ratings.tmdbJson('search/multi', q).catch(() => null);
+      rows = (j?.results || []).find((r) => r.media_type === 'person')?.known_for || [];
+    }
+    const seen = new Set();
+    // Talk shows and appearances as themselves are not "their work".
+    const own = rows.filter((r) => (r.media_type === 'movie' || r.media_type === 'tv') && !(r.genre_ids || []).some((g) => [10763, 10764, 10767].includes(g))
+      && !/^(self|himself|herself)\b/i.test(r.character || '') && !seen.has(r.media_type + r.id) && seen.add(r.media_type + r.id))
+      .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0)).slice(0, 30);
+    return this.fromTmdb(own);
+  },
+  /** Titles like this one: TMDB's suggestions, or the popular ones of its first genre without TMDB. */
+  async similar(m) {
+    if (this.tmdb() && /^tt\d+$/.test(m.id)) {
+      const f = await Ratings.tmdbJson(`find/${m.id}`, 'external_source=imdb_id').catch(() => null);
+      const hit = m.type === 'series' ? f?.tv_results?.[0] : f?.movie_results?.[0];
+      if (hit) {
+        const kind = m.type === 'series' ? 'tv' : 'movie';
+        const j = await Ratings.tmdbJson(`${kind}/${hit.id}/recommendations`, this.lang()).catch(() => null);
+        const cards = await this.fromTmdb((j?.results || []).slice(0, 12).map((r) => ({ ...r, media_type: kind })));
+        if (cards.length) return cards;
+      }
+    }
+    if (!m.genres?.length) return [];
+    return (await this.cine(m.type, 'top', { genre: m.genres[0] }).catch(() => [])).filter((x) => x.id !== m.id).slice(0, 12);
+  },
+
+  // ---------- Recent searches (follow the account) ----------
+  searches() {
+    if (this._searches !== undefined || typeof UserDocs === 'undefined') return this._searches || null;
+    return (this._searches = UserDocs.register({
+      kind: 'rs_libsearch', key: 'sahra.lib.searches', max: 12, id: (x) => x.q.toLowerCase(),
+      clean: (x) => { const q = String(x?.q || '').trim().slice(0, 120); return q.length >= 2 ? { q } : null; },
+    }));
+  },
+  remember(q) { this.searches()?.add({ q }); },
+  showRecent() {
+    this.hideRecent();
+    const input = $('#libSearch'), items = this.searches()?.items() || [];
+    if (input.value.trim() || !items.length) return;
+    const r = input.closest('.tv-search').getBoundingClientRect(), box = $('#s-library').getBoundingClientRect();
+    // mousedown is held back so the search box keeps the focus while the list is used.
+    this.recentEl = el('div', { class: 'lib-recent', onmousedown: (e) => e.preventDefault(), style: `top:${r.bottom - box.top + 6}px;left:${Math.max(8, Math.min(r.left - box.left, box.width - 268))}px` },
+      el('div', { class: 'lib-recent-top' }, el('small', {}, t('lib.recentQ')), el('button', { type: 'button', onclick: () => { this.searches().empty(); this.hideRecent(); } }, t('lib.clear'))),
+      items.map((x) => el('button', { type: 'button', class: 'lib-recent-q', onclick: () => { input.value = x.q; input.dispatchEvent(new Event('input')); this.remember(x.q); this.hideRecent(); input.blur(); } }, x.q)));
+    $('#s-library').append(this.recentEl);
+  },
+  hideRecent() { this.recentEl?.remove(); this.recentEl = null; },
 
   // ---------- My library and Continue watching ----------
   pageUrl(m, videoId) { return `${this.BASE}${m.type}/${encodeURIComponent(m.id)}${videoId && videoId !== m.id ? '/' + encodeURIComponent(videoId) : ''}`; },
@@ -186,7 +263,15 @@ const Library = {
     const m = String(url || '').startsWith(this.BASE) && String(url).slice(this.BASE.length).split('/');
     return m && m.length >= 2 ? { type: m[0], id: decodeURIComponent(m[1]), videoId: decodeURIComponent(m[2] || m[1]) } : null;
   },
-  continueRows() { return ReadySite.continueRows(this.ID, (h) => !!this.parseUrl(h.source?.url), 20); },
+  /** The wide, sharp scene for a history row saved with a film's small upright poster (a Streaming title or
+   *  its trailer), which is a blur once stretched across a card or the start screen. '' for any other row. */
+  cover(h, size = 'medium') {
+    const id = String(h?.source?.image || '').match(/^https:\/\/images\.metahub\.space\/poster\/\w+\/(tt\d+)\//)?.[1];
+    return id ? this.art('background', id, size) : '';
+  },
+  continueRows() {
+    return ReadySite.continueRows(this.ID, (h) => { const p = this.parseUrl(h.source?.url); return !!p && !(p.type === 'movie' && this.override(p.id)); }, 20);
+  },
   openFromHistory(h) {
     const p = this.parseUrl(h.source?.url);
     if (!p) return;
@@ -195,30 +280,56 @@ const Library = {
   },
   /** Watched to the end, the same way an episode is: from the title's own row in the history, with the same
    *  rule (history-core.js), so a film and an episode are marked by the same thing. */
-  seen(m) {
-    const done = (pos, dur) => (typeof HistoryCore !== 'undefined' ? HistoryCore.watchedTo(pos, dur) : Number(dur) > 0 && Number(pos) / Number(dur) > 0.9);
-    const row = (typeof Account !== 'undefined' && Account.history || []).find((h) => h.source?.platform === this.ID && this.parseUrl(h.source.url)?.id === m.id);
-    if (!row) return false;
-    if (m.type === 'series') {
-      const eps = (row.source && row.source.eps) || [];
-      return eps.length > 0 && eps.every(([, pos, dur]) => done(pos, dur));
-    }
-    return done(row.position, row.duration);
-  },
+  /** A series counts once every released episode does (syncSeries keeps that flag under its own id). */
+  seen(m) { return m.type === 'series' ? this.override(m.id) === true : this.watched(m, m.id); },
+  historyRow(m) { return (typeof Account !== 'undefined' && Account.history || []).find((h) => h.source?.platform === this.ID && this.parseUrl(h.source.url)?.id === m.id) || null; },
   /** How far each episode of a series got (from the series' one history row). */
   marks(m) {
-    const row = (typeof Account !== 'undefined' && Account.history || []).find((h) => h.source?.platform === this.ID && this.parseUrl(h.source.url)?.id === m.id);
-    return new Map((row?.source?.eps || []).map(([id, pos, dur]) => [id, { pos, watched: dur > 0 && pos / dur > 0.9 }]));
+    return new Map((this.historyRow(m)?.source?.eps || []).map(([id, pos, dur]) => [id, { pos, watched: HistoryCore.watchedTo(pos, dur) }]));
   },
 
-  /** Where to pick this film or episode up, from the title's history row; 0 when new or watched to the end. */
+  // ---------- Marked by hand (follows the account, like My list) ----------
+  seenList() {
+    if (this._seen !== undefined || typeof UserDocs === 'undefined') return this._seen || null;
+    this._seen = UserDocs.register({
+      kind: 'rs_libseen', key: 'sahra.lib.seen', max: 3000, id: (x) => x.id,
+      clean: (x) => (x && x.id ? { id: String(x.id).slice(0, 160), on: !!x.on } : null),
+    });
+    UserDocs.on('rs_libseen', () => { if (typeof App !== 'undefined' && App.screen === 'library') this.render(); });
+    return this._seen;
+  },
+  /** true or false when the person said so, null when only the history knows. */
+  override(id) { const x = this.seenList()?.items().find((i) => i.id === id); return x ? x.on : null; },
+  setSeen(id, on) { this.seenList()?.add({ id, on }); },
+  watched(m, videoId) {
+    const said = this.override(videoId);
+    if (said !== null) return said;
+    if (m.type === 'series') return !!this.marks(m).get(videoId)?.watched;
+    const row = this.historyRow(m);
+    return !!row && HistoryCore.watchedTo(row.position, row.duration);
+  },
+  released(e) { return !e.released || Date.parse(e.released) <= Date.now(); },
+  syncSeries(m) {
+    const eps = m.episodes.filter((e) => e.season && this.released(e));
+    if (eps.length && eps.every((e) => this.watched(m, e.id))) { if (this.override(m.id) !== true) this.setSeen(m.id, true); }
+    else if (this.override(m.id)) this.seenList()?.remove({ id: m.id });
+  },
+  /** Where to pick this film or episode up; 0 when new or watched. */
   position(m, videoId) {
-    if (m.type === 'series') {
-      const mk = this.marks(m).get(videoId);
-      return mk && !mk.watched ? mk.pos : 0;
-    }
-    const row = (typeof Account !== 'undefined' && Account.history || []).find((h) => h.source?.platform === this.ID && this.parseUrl(h.source.url)?.id === m.id);
-    return row && !this.seen(m) ? row.position || 0 : 0;
+    if (this.watched(m, videoId)) return 0;
+    return (m.type === 'series' ? this.marks(m).get(videoId)?.pos : this.historyRow(m)?.position) || 0;
+  },
+  /** What the title page's main button plays: where it stopped, or the episode after the last one finished. */
+  resumeTarget(m) {
+    const row = this.historyRow(m);
+    if (!row) return null;
+    if (m.type !== 'series') { const at = this.position(m, m.id); return at > 5 ? { episode: null, at } : null; }
+    const i = m.episodes.findIndex((e) => e.id === this.parseUrl(row.source.url)?.videoId);
+    if (i < 0) return null;
+    const last = m.episodes[i];
+    if (!this.watched(m, last.id)) { const at = this.position(m, last.id); return at > 5 ? { episode: last, at } : null; }
+    const next = m.episodes.slice(i + 1).find((e) => e.season && this.released(e) && !this.watched(m, e.id));
+    return next ? { episode: next, at: 0 } : null;
   },
 
   // ---------- The tutorial: the three cards, and the panel behind the ? ----------
@@ -328,7 +439,15 @@ const Library = {
     this.bound = true;
     for (const b of $$('#libTabs button')) b.addEventListener('click', () => this.go(b.dataset.lib));
     let typing;
-    $('#libSearch').addEventListener('input', (e) => {
+    const box = $('#libSearch');
+    box.addEventListener('focus', () => this.showRecent());
+    box.addEventListener('blur', () => this.hideRecent());
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && box.value.trim()) this.remember(box.value);
+      if (e.key === 'Escape') this.hideRecent();
+    });
+    box.addEventListener('input', (e) => {
+      if (e.target.value.trim()) this.hideRecent(); else if (document.activeElement === box) this.showRecent();
       clearTimeout(typing);
       typing = setTimeout(() => {
         this.q = e.target.value.trim();
@@ -350,7 +469,7 @@ const Library = {
   push(view, item) {
     const body = $('#libBody');
     // Home, Discover and search are kept as they are, so Back returns to the same spot without loading again.
-    const node = !body.hasAttribute('aria-busy') && ['home', 'discover', 'search'].includes(this.view) ? body.firstElementChild : null;
+    const node = !body.hasAttribute('aria-busy') && ['home', 'discover', 'search', 'person'].includes(this.view) ? body.firstElementChild : null;
     this.stack.push({ view: this.view, item: this.item, node, scroll: node ? this.scrolled() : [], stage: this.stage, looked: this.looked, key: this.drawn });
     this.view = view; this.item = item || null;
     this.render();
@@ -385,7 +504,9 @@ const Library = {
     $('#s-library').classList.toggle('lib-dim', !['home', 'title', 'discover'].includes(this.view));
   },
   open(m, resume) {
-    if (this.view === 'title') { this.item = { ...m, resume }; return this.render(); }
+    // A search that led somewhere is worth keeping.
+    if (this.view === 'search' && this.q) this.remember(this.q);
+    if (this.view === 'title' && this.item.id === m.id) { this.item = { ...m, resume }; return this.render(); }
     this.push('title', { ...m, resume });
   },
   async render() {
@@ -394,7 +515,7 @@ const Library = {
     this.chrome();
     clearTimeout(this.previewTimer);
     // Drawing the same page again (an addon installed, a title removed) keeps the scroll and doesn't animate.
-    const key = [this.view, this.view === 'title' ? this.item.id : '', this.view === 'search' ? this.q : ''].join('|');
+    const key = [this.view, this.view === 'title' || this.view === 'person' ? this.item.id || this.item.name : '', this.view === 'search' ? this.q : ''].join('|');
     const same = key === this.drawn;
     if (!body.firstChild) body.append(el('div', { class: 'lib-page' }, el('div', { class: 'skel lib-skel' })));
     // A title's page answers the click at once: its name, then the rest when it arrives.
@@ -471,7 +592,7 @@ const Library = {
     const b = el('button', { class: 'lib-poster' + (wide ? ' wide' : '') + (rank ? ' ranked' : ''), type: 'button', 'aria-label': m.name,
       onclick: () => this.open(m, m.resume), onfocus: () => this.preview(m), onmouseenter: () => this.preview(m), onmouseleave: () => clearTimeout(this.previewTimer) },
       rank ? el('b', { 'aria-hidden': 'true' }, String(rank)) : null,
-      this.img(wide ? this.art('background', m.id, 'small') || m.poster : m.poster),
+      this.img(wide ? this.art('background', m.id, done != null ? 'medium' : 'small') || m.poster : m.poster),
       done != null ? el('span', { class: 'lib-bar' }, el('i', { style: `width:${done}%` })) : null,
       seen ? el('span', { class: 'lib-seen-mark', title: t('lib.watched'), 'aria-label': t('lib.watched') }, '\u2713') : null,
       rank ? null : el('span', { class: 'lib-cap' }, m.name));
@@ -640,22 +761,81 @@ const Library = {
     },
     async mine() {
       this.stage = null;
-      const list = this.mylist();
+      const all = this.mylist(), f = this.mineFilter;
+      let list = all.filter((m) => (!f.type || m.type === f.type) && (!f.seen || this.seen(m) === (f.seen === 'yes')));
+      if (f.sort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name));
+      if (f.sort === 'year') list = [...list].sort((a, b) => (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0));
+      const pick = (key, label, options) => el('select', { class: 'input input-sm', 'aria-label': label, onchange: (e) => { f[key] = e.target.value; this.render(); } },
+        options.map(([v, n]) => el('option', { value: v, selected: v === f[key] }, n)));
       return [el('div', { class: 'lib-page wide' }, this.continueRow(),
-        list.length ? [el('h3', {}, t('lib.mine')), el('div', { class: 'lib-grid' }, list.map((m) => this.poster(m, { seen: this.seen(m), onRemove: () => { ReadySite.toggle(this.ID, this.listItem(m)); this.render(); } })))] : el('p', {}, t('lib.empty')))];
+        all.length ? [el('h3', {}, t('lib.mine')),
+          el('div', { class: 'lib-filters' },
+            pick('type', t('lib.mine'), [['', t('lib.all')], ['movie', t('lib.movies')], ['series', t('lib.shows')]]),
+            pick('seen', t('lib.watched'), [['', t('lib.all')], ['yes', t('lib.seenOnly')], ['no', t('lib.unseenOnly')]]),
+            pick('sort', t('lib.byAdded'), [['added', t('lib.byAdded')], ['name', t('lib.byName')], ['year', t('lib.byYear')]])),
+          list.length ? el('div', { class: 'lib-grid' }, list.map((m) => this.poster(m, { seen: this.seen(m), onRemove: () => { ReadySite.toggle(this.ID, this.listItem(m)); this.render(); } }))) : el('p', {}, t('lib.noMatch'))]
+          : el('p', {}, t('lib.empty')))];
+    },
+    async person() {
+      this.stage = null;
+      const { name } = this.item;
+      const found = await this.works(name);
+      return [el('div', { class: 'lib-page wide' }, el('h3', {}, t('lib.worksOf', { name })),
+        found.length ? el('div', { class: 'lib-grid' }, found.map((m) => this.poster(m))) : el('p', {}, t('lib.noWorks')))];
     },
     async calendar() {
       this.stage = null;
       const shows = this.mylist().filter((m) => m.type === 'series').slice(0, 30);
       const metas = await Promise.all(shows.map((m) => this.meta(m).catch(() => null)));
       const now = Date.now(), DAY = 86400000;
-      const eps = metas.filter(Boolean).flatMap((s) => s.episodes.map((e) => ({ s, e, at: Date.parse(e.released) })))
-        .filter((x) => x.at > now - 30 * DAY && x.at < now + 60 * DAY);
+      const every = metas.filter(Boolean).flatMap((s) => s.episodes.map((e) => ({ s, e, at: Date.parse(e.released) }))).filter((x) => x.at);
+      const eps = every.filter((x) => x.at > now - 30 * DAY && x.at < now + 60 * DAY);
       const day = new Intl.DateTimeFormat(this.ar() ? 'ar-EG' : 'en', { weekday: 'long', day: 'numeric', month: 'long' });
       const group = (name, l) => (l.length ? [el('h3', {}, name), el('div', { class: 'lib-cal' }, l.map(({ s, e, at }) => el('button', { class: 'lib-ep', type: 'button', onclick: () => this.open(s, { videoId: e.id }) },
         this.img(e.thumb || s.poster), el('span', {}, el('b', {}, s.name), el('small', {}, `S${e.season} E${e.episode} · ${e.title}`), el('small', {}, day.format(at))))))] : null);
       const soon = eps.filter((x) => x.at > now).sort((a, b) => a.at - b.at), out = eps.filter((x) => x.at <= now).sort((a, b) => b.at - a.at);
-      return [el('div', { class: 'lib-page' }, eps.length ? [...(group(t('lib.upcoming'), soon) || []), ...(group(t('lib.recent'), out) || [])] : el('p', {}, t('lib.calEmpty')))];
+      if (!shows.length) return [el('div', { class: 'lib-page' }, el('p', {}, t('lib.calEmpty')))];
+      const cal = this.cal;
+      const mode = el('div', { class: 'lib-btns' }, ['month', 'list'].map((v) => el('button', { class: 'btn btn-sm' + (cal.mode === v ? ' lib-white' : ' lib-glass'), type: 'button', 'aria-pressed': String(cal.mode === v), onclick: () => { cal.mode = v; this.render(); } }, t('lib.' + v))));
+      if (cal.mode === 'list') return [el('div', { class: 'lib-page' }, mode, eps.length ? [...(group(t('lib.upcoming'), soon) || []), ...(group(t('lib.recent'), out) || [])] : el('p', {}, t('lib.calEmpty')))];
+      const locale = this.ar() ? 'ar-EG' : 'en';
+      const today = new Date();
+      const first = new Date(today.getFullYear(), today.getMonth() + cal.month, 1);
+      // Days are compared by the calendar date the episode is listed under, as the list above does.
+      const keyOf = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      const byDay = new Map();
+      for (const x of every) { const k = keyOf(new Date(x.at)); byDay.set(k, [...(byDay.get(k) || []), x]); }
+      const startsOn = this.ar() ? 6 : 0; // Saturday first in Arabic
+      const lead = (first.getDay() - startsOn + 7) % 7;
+      const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+      const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
+      const dayBox = el('div', { class: 'lib-day' });
+      const cells = [];
+      const show = (k) => {
+        cal.day = k;
+        for (const c of cells) c.classList.toggle('on', c.dataset.day === k);
+        const l = byDay.get(k);
+        dayBox.replaceChildren(...(l ? group(day.format(l[0].at), l) : [el('p', { class: 'muted' }, t('lib.noDay'))]));
+      };
+      for (let n = 1; n <= count; n++) {
+        const d = new Date(first.getFullYear(), first.getMonth(), n), k = keyOf(d), l = byDay.get(k) || [];
+        cells.push(el('button', { type: 'button', class: 'lib-date' + (k === keyOf(today) ? ' today' : '') + (l.length ? ' has' : ''), 'data-day': k, 'aria-label': `${day.format(d)} (${l.length})`, onclick: () => show(k) },
+          el('b', {}, new Intl.NumberFormat(locale).format(n)),
+          l.slice(0, 2).map((x) => el('span', {}, `${x.s.name} ${x.e.season}×${x.e.episode}`)),
+          l.length > 2 ? el('span', {}, `+${l.length - 2}`) : null));
+      }
+      const move = (by, label, turn) => el('button', { type: 'button', class: 'btn btn-sm lib-glass' + (turn ? ' lib-prev' : ''), 'aria-label': label, title: label, onclick: () => { cal.month += by; cal.day = ''; this.render(); } }, icon('i-back'));
+      const head = el('div', { class: 'lib-cal-head' }, move(-1, t('lib.prevMonth'), true), el('h3', {}, new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(first)), move(1, t('lib.nextMonth'), false),
+        cal.month ? el('button', { type: 'button', class: 'btn btn-sm lib-glass', onclick: () => { cal.month = 0; cal.day = ''; this.render(); } }, t('lib.today')) : null, mode);
+      const grid = el('div', { class: 'lib-month' },
+        // 2023-01-01 was a Sunday: a fixed week to read the day names from.
+        Array.from({ length: 7 }, (_, i) => el('small', {}, weekday.format(new Date(2023, 0, 1 + ((i + startsOn) % 7))))),
+        Array.from({ length: lead }, () => el('i')), cells);
+      // Open on the day picked before, else today, else the month's first day with something.
+      const has = cells.find((c) => c.classList.contains('has'));
+      const open = cells.find((c) => c.dataset.day === cal.day) || cells.find((c) => c.dataset.day === keyOf(today) && c.classList.contains('has')) || has || cells[0];
+      show(open.dataset.day);
+      return [el('div', { class: 'lib-page' }, head, grid, dayBox)];
     },
     async title() {
       this.stage = null;
@@ -668,13 +848,30 @@ const Library = {
         delete want.resume;
         const marks = this.marks(m);
         const seasons = [...new Set(eps.map((e) => e.season))].sort((a, b) => (a || 999) - (b || 999));
+        this.pick++;
         const select = el('select', { class: 'input input-sm', 'aria-label': t('lib.season', { n: '' }), onchange: (e) => episodes(Number(e.target.value)) },
           seasons.map((n) => el('option', { value: n, selected: n === season }, n ? t('lib.season', { n }) : t('lib.special'))));
-        panel.replaceChildren(select, ...eps.filter((e) => e.season === season).map((e) => {
+        const list = eps.filter((e) => e.season === season);
+        const out = list.filter((e) => this.released(e));
+        const whole = out.length > 0 && out.every((e) => this.watched(m, e.id));
+        // Marking redraws the list where it is.
+        const mark = (items, on) => {
+          for (const e of items) this.setSeen(e.id, on);
+          this.syncSeries(m);
+          const top = panel.scrollTop;
+          episodes(season);
+          panel.scrollTop = top;
+          paintMain();
+        };
+        panel.replaceChildren(select, out.length ? el('button', { class: 'btn btn-sm lib-season-seen', type: 'button', onclick: () => mark(out, !whole) }, t(whole ? 'lib.unmarkSeason' : 'lib.markSeason')) : '', ...list.map((e) => {
+          const done = this.watched(m, e.id);
           const mk = marks.get(e.id);
-          return el('button', { class: 'lib-ep', type: 'button', onclick: () => sources(e) }, this.img(e.thumb),
-            el('span', {}, el('b', {}, `${e.episode}. ${e.title}`), mk?.watched ? el('small', { class: 'lib-seen' }, '✓ ' + t('lib.watched')) : el('small', {}, e.released.slice(0, 10)),
-              e.overview ? el('small', { class: 'lib-ep-story' }, e.overview) : null));
+          const label = t(done ? 'lib.unmarkSeen' : 'lib.markSeen');
+          return el('span', { class: 'lib-stream' },
+            el('button', { class: 'lib-ep', type: 'button', onclick: () => sources(e) }, this.img(e.thumb),
+              el('span', {}, el('b', {}, `${e.episode}. ${e.title}`), done ? el('small', { class: 'lib-seen' }, '✓ ' + t('lib.watched')) : el('small', {}, e.released.slice(0, 10) + (mk?.pos > 5 ? ' · ' + fmtTime(mk.pos) : '')),
+                e.overview ? el('small', { class: 'lib-ep-story' }, e.overview) : null)),
+            el('button', { type: 'button', class: 'lib-copy lib-mark' + (done ? ' on' : ''), 'aria-pressed': String(done), 'aria-label': label, title: label, onclick: () => mark([e], !done) }, '✓'));
         }));
       };
       const sources = async (episode) => {
@@ -688,8 +885,9 @@ const Library = {
             episode.overview ? el('p', { class: 'lib-ep-story' }, episode.overview) : null)
           : el('h3', {}, t('lib.sourcesHead'));
         panel.replaceChildren(head, el('div', { class: 'skel lib-skel' }));
+        const mine = ++this.pick;
         const answers = await AddonCore.streams(fetch.bind(window), await this.addons(), m.type, videoId);
-        if (!panel.isConnected) return;
+        if (!panel.isConnected || mine !== this.pick) return;
         const manage = el('button', { class: 'btn btn-block', type: 'button', onclick: () => this.go('addons') }, t('lib.manage'));
         // Every source in one list, in the order the person chose, with the best one offered first.
         const flat = answers.flatMap((a) => a.streams.map((s) => ({ ...s, addon: a.addon })));
@@ -709,18 +907,43 @@ const Library = {
           a.error ? el('small', {}, t('lib.addonFail')) : null,
           a.skipped ? el('small', {}, t('lib.skipped', { n: a.skipped })) : null,
         ].filter(Boolean)), manage);
+        return ordered;
       };
+      // The main button (resume) and the film's watched mark follow what was just marked.
+      const main = el('span', { class: 'lib-main' });
+      const paintMain = () => {
+        const to = this.resumeTarget(m);
+        const e = to?.episode;
+        const resumeBtn = to ? el('button', { class: 'btn btn-primary btn-lg', type: 'button', onclick: async () => {
+          const list = await sources(e);
+          if (list?.length) this.play(m, e, list[0], to.at, list[0].addon);
+        } }, icon('i-play'), [t(to.at ? 'lib.resume' : 'lib.playEp'), e ? `S${e.season} E${e.episode}` : '', to.at ? fmtTime(to.at) : ''].filter(Boolean).join(' · ')) : null;
+        const done = m.type !== 'series' && this.watched(m, m.id);
+        main.replaceChildren(...[resumeBtn,
+          el('button', { class: 'btn btn-lg ' + (to ? 'lib-glass' : 'btn-primary'), type: 'button', onclick: async () => { if (await App.ensureRoom()) toast(t('lib.roomReady'), 6000); } }, icon('i-users'), t('lib.together')),
+          m.type === 'series' ? null : el('button', { class: 'btn lib-glass', type: 'button', 'aria-pressed': String(done), onclick: () => { this.setSeen(m.id, !done); paintMain(); } }, done ? '✓ ' + t('lib.watched') : t('lib.markSeen'))].filter(Boolean));
+      };
+      if (m.type === 'series') this.syncSeries(m);
+      paintMain();
       if (m.type === 'series' && eps.length) {
         const current = eps.find((e) => e.id === want.resume?.videoId);
-        if (current) sources(current); else episodes(want.season ?? eps.find((e) => e.season)?.season ?? eps[0].season);
+        if (current) sources(current); else episodes(want.season ?? this.resumeTarget(m)?.episode?.season ?? eps.find((e) => e.season)?.season ?? eps[0].season);
       } else setTimeout(() => sources(null));
-      const tags = (name, l) => (l.length ? el('div', { class: 'lib-tags' }, el('small', {}, name), l.map((x) => el('span', {}, x))) : null);
+      const tags = (name, l, onPick) => (l.length ? el('div', { class: 'lib-tags' }, el('small', {}, name), l.map((x) => (onPick ? el('button', { type: 'button', class: 'lib-tag-btn', onclick: () => onPick(x) }, x) : el('span', {}, x)))) : null);
+      const person = (name) => this.push('person', { name });
+      // Arrives after the page: nothing waits on it.
+      const like = el('section', { class: 'lib-similar' });
+      this.similar(m).then((list) => {
+        if (!list.length || !like.isConnected) return;
+        like.replaceChildren(el('h3', {}, t('lib.similar')), el('div', { class: 'lib-strip' }, list.map((x) => this.poster(x))));
+        RowArrows.wire($('.lib-strip', like));
+      }).catch((e) => console.warn('library similar:', e.message || e));
       const view = el('div', { class: 'lib-detail' }, el('div', { class: 'lib-about' },
-        this.titleArt(m), this.facts(m), el('p', { class: 'lib-story' }, m.description), tags(t('lib.genre'), m.genres.map((g) => this.genre(g))), tags(t('lib.cast'), m.cast.slice(0, 5)),
+        this.titleArt(m), this.facts(m), el('p', { class: 'lib-story' }, m.description), tags(t('lib.genre'), m.genres.map((g) => this.genre(g))), tags(t('lib.director'), m.director || [], person), tags(t('lib.cast'), m.cast.slice(0, 5), person),
         el('div', { class: 'lib-btns' },
-          el('button', { class: 'btn btn-primary btn-lg', type: 'button', onclick: async () => { if (await App.ensureRoom()) toast(t('lib.roomReady'), 6000); } }, icon('i-users'), t('lib.together')),
+          main,
           m.trailer ? el('button', { class: 'btn lib-glass', type: 'button', onclick: () => YouTube.play({ videoId: m.trailer, title: m.name, thumb: m.poster }) }, t('lib.trailer')) : null,
-          this.listButton(m))), panel);
+          this.listButton(m)), like), panel);
       return [view];
     },
     async addons() {
@@ -885,6 +1108,7 @@ const Library = {
       }
     }
     const videoId = episode ? episode.id : m.id;
+    if (this.override(videoId) === false) this.seenList()?.remove({ id: videoId });
     const source = { kind: 'media', url, title, image: m.poster || undefined,
       page: { url: this.pageUrl(m, videoId), title, image: m.poster || undefined, platform: this.ID, site: t('lib.title'), ...(episode ? { season: episode.season, number: episode.episode } : {}) } };
     // A stream that fails anyway gets one more try with the picture put into an MP4 - that is what fixes the
@@ -936,7 +1160,39 @@ const Library = {
       if (!same?.streams.length) { App.go('library'); return this.open(m, { videoId: next.id }); }
       this.play(m, next, same.streams[0], 0, same.addon);
     };
-    Player.adapter?.controls?.addButton('chevron', t('lib.next'), playNext);
-    Player.adapter?.video?.addEventListener('ended', playNext, { once: true });
+    const controls = Player.adapter?.controls, video = Player.adapter?.video;
+    if (!controls || !video) return;
+    controls.addButton('chevron', t('lib.next'), playNext);
+    // A card in the last half minute; when the episode ends it counts down, unless it was cancelled.
+    let card = null, timer = null, cancelled = false, count = null;
+    const close = () => { clearInterval(timer); timer = null; card?.remove(); card = null; };
+    const show = () => {
+      if (card || cancelled || Player.source !== source) return;
+      count = el('small', {}, `S${next.season} E${next.episode} · ${next.title}`);
+      card = el('div', { class: 'lib-upnext' }, el('b', {}, t('lib.upNext')), count,
+        el('div', { class: 'lib-btns' },
+          el('button', { class: 'btn btn-sm lib-white', type: 'button', onclick: () => { close(); playNext(); } }, t('lib.playNow')),
+          el('button', { class: 'btn btn-sm lib-glass', type: 'button', onclick: () => { cancelled = true; close(); } }, t('lib.cancel'))));
+      controls.ui.append(card);
+    };
+    video.addEventListener('timeupdate', () => {
+      const left = controls.dur - video.currentTime;
+      if (left <= 30 && left > 0) show();
+      else if (left > 30 && card) close();
+    });
+    video.addEventListener('ended', () => {
+      show();
+      if (!card || timer) return;
+      let n = 10;
+      const tick = () => {
+        if (Player.source !== source || !card?.isConnected) return close();
+        if (n <= 0) { close(); return playNext(); }
+        count.textContent = `S${next.season} E${next.episode} · ${t('lib.startsIn', { n: n-- })}`;
+      };
+      timer = setInterval(tick, 1000);
+      tick();
+    });
+    // Watching again or jumping back stops the count.
+    video.addEventListener('play', () => { if (timer) close(); });
   },
 };

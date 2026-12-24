@@ -21,6 +21,9 @@ test('clean: allowed paths keep only known params; api_key and unknown ones are 
   assert.equal(p.clean('/tmdb/3/search/movie?query=Dune&api_key=evil&language=ar&foo=1'), 'search/movie?language=ar&query=Dune&include_adult=false');
   assert.equal(p.clean('/tmdb/3/trending/tv/day?language=en-US'), 'trending/tv/day?language=en-US');
   assert.equal(p.clean('/tmdb/3/movie/550/watch/providers'), 'movie/550/watch/providers');
+  assert.equal(p.clean('/tmdb/3/search/person?query=Nolan'), 'search/person?query=Nolan&include_adult=false');
+  assert.equal(p.clean('/tmdb/3/person/525/combined_credits'), 'person/525/combined_credits');
+  assert.equal(p.clean('/tmdb/3/person/525'), null);
   assert.equal(p.clean('/tmdb/3/account/123'), null);
   assert.equal(p.clean('/tmdb/3/movie/550/../../account'), null);
   assert.equal(p.clean('/tmdb/3/authentication/token/new'), null);

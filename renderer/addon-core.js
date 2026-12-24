@@ -71,7 +71,8 @@ const AddonCore = (() => {
       .sort((a, b) => a.season - b.season || a.episode - b.episode);
     return { ...base, background: webUrl(m.background), description: str(m.description, 2000), runtime: str(m.runtime, 20),
       genres: list(m.genres || m.genre).slice(0, 5).map((g) => str(g, 30)),
-      trailer: [...list(m.trailers).map((x) => x?.source), ...list(m.trailerStreams).map((x) => x?.ytId)].find((x) => /^[\w-]{11}$/.test(x || '')) || '', cast: list(m.cast).slice(0, 8).map((c) => str(c, 60)), episodes };
+      trailer: [...list(m.trailers).map((x) => x?.source), ...list(m.trailerStreams).map((x) => x?.ytId)].find((x) => /^[\w-]{11}$/.test(x || '')) || '', cast: list(m.cast).slice(0, 8).map((c) => str(c, 60)),
+      director: list(m.director).map((c) => str(c, 60)).filter(Boolean).slice(0, 3), episodes };
   }
 
   /** What Sahra can play from a stream answer, and how many it had to leave out. */

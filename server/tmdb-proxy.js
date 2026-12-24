@@ -10,7 +10,8 @@
 const UPSTREAM = 'https://api.themoviedb.org/3';
 
 const PATHS = [
-  /^search\/(movie|tv|multi)$/,
+  /^search\/(movie|tv|multi|person)$/,
+  /^person\/\d{1,9}\/combined_credits$/,
   /^trending\/(movie|tv|all)\/(day|week)$/,
   /^discover\/(movie|tv)$/,
   /^(movie|tv)\/\d{1,9}$/,

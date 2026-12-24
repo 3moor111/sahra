@@ -697,7 +697,8 @@ const App = {
     const s = h.source || {};
     // A film or a series gets its scene across the screen; a song, a video, a channel or a page has its
     // picture big and sharp at the end side, fading under the title.
-    const media = !(h.kind === 'iptv' && !s.live && ['movies', 'episode', 'series'].includes(s.streamType));
+    const cover = typeof Library !== 'undefined' ? Library.cover(h) : '';
+    const media = !cover && !(h.kind === 'iptv' && !s.live && ['movies', 'episode', 'series'].includes(s.streamType));
     return {
       id: 'last', media,
       title: HistoryCore.displayTitle(h, lang),
@@ -715,7 +716,7 @@ const App = {
           const url = (big !== img && await Home.size(big)) ? big : (await Home.size(img)) ? img : '';
           return url ? { url, mode: 'side' } : null;
         }
-        const scene = await this.featureBackdrop(h).catch(() => '');
+        const scene = cover && await Home.size(cover) ? cover : await this.featureBackdrop(h).catch(() => '');
         if (scene && await Home.size(scene)) return { url: scene, mode: 'wide' };
         const d = await Home.size(img);
         return d ? { url: img, mode: d.w >= d.h * 1.3 ? 'wide' : 'tall' } : null;
@@ -1228,11 +1229,13 @@ const App = {
     box.replaceChildren(el('div', { class: 'cw-head' }, el('h3', {}, t('browse.continue')), actions), chips, el('div', { class: 'cw-row' }, items.map((h, i) => {
       const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
       const img = h.source?.image || h.source?.art || '';
+      // The poster stays underneath for a title that has no scene.
+      const art = [typeof Library !== 'undefined' ? Library.cover(h) : '', img].filter(Boolean).map((u) => `url("${u.replace(/"/g, '%22')}")`).join(',');
       const name = HistoryCore.displayTitle(h, lang);
       const item = el('div', { class: 'cw-item', style: `--i:${i}` });
       item.append(el('button', { class: 'cw-card', type: 'button', title: name, onclick: () => this.resume(h) },
-        el('span', { class: 'cw-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' },
-          img ? null : el('span', { class: 'ph' }, shortLabel(name)),
+        el('span', { class: 'cw-img', style: art ? `background-image:${art}` : '' },
+          art ? null : el('span', { class: 'ph' }, shortLabel(name)),
           el('span', { class: 'cw-play', 'aria-hidden': 'true' }, icon('i-play')),
           pct ? el('i', { class: 'cw-bar' }, el('i', { style: `width:${pct}%` })) : null),
         el('span', { class: 'cw-text' }, el('b', {}, name), el('small', {}, this.sourceLabel(h)))),
@@ -1273,7 +1276,7 @@ const App = {
         key: h.key, title: name, sub: [ep, this.sourceLabel(h)].filter(Boolean).join(' · '),
         left: leftMin ? t('ml.sleepLeft', { n: leftMin }) : '',
         pct: h.duration ? Math.min(1, h.position / h.duration) : 0,
-        image: h.source?.image || h.source?.art || '',
+        image: (typeof Library !== 'undefined' && Library.cover(h)) || h.source?.image || h.source?.art || '',
       };
     }
     Object.assign(d, { label: t('browse.continue'), play: t('cw.play'), empty: t('browse.cwEmpty'), nowPlaying: t('ml.nowPlaying'), musicEmpty: t('widget.musicEmpty') });
