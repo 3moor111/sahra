@@ -38,7 +38,8 @@ class VideoControls {
   /**
    * @param host     element that holds the video (fullscreen target is the whole player)
    * @param video    the <video>
-   * @param opts     { live, hls, canSeek, full } (full: open as the video alone, whatever was remembered)
+   * @param opts     { live, hls, canSeek, full, duration } (full: open as the video alone, whatever was
+   *                 remembered; duration: the length the source reported, for a file that is still growing)
    */
   constructor(host, video, opts = {}) {
     this.v = video;
@@ -127,7 +128,15 @@ class VideoControls {
     this.render();
   }
 
-  get isLive() { return !!this.opts.live || (this.v.readyState > 0 && !Number.isFinite(this.v.duration)); }
+  /** The length to show and to seek within: the video's own once it knows it, and before that the length the
+   *  source reported - a file that is being written as it plays has none of its own until the end. */
+  get dur() {
+    const own = this.v.duration;
+    if (Number.isFinite(own) && own > 0) return own;
+    const told = Number(this.opts.duration);
+    return Number.isFinite(told) && told > 0 ? told : NaN;
+  }
+  get isLive() { return !!this.opts.live || (this.v.readyState > 0 && !Number.isFinite(this.dur)); }
   get canSeek() { return this.opts.canSeek !== false && !this.isLive; }
 
   toggle(flash) {
@@ -140,7 +149,7 @@ class VideoControls {
   }
   skip(s) {
     if (!this.canSeek) return;
-    this.v.currentTime = Math.max(0, Math.min((this.v.duration || 0) - 0.5, this.v.currentTime + s));
+    this.v.currentTime = Math.max(0, Math.min((this.dur || 0) - 0.5, this.v.currentTime + s));
     this.showFlash(s < 0 ? 'back10' : 'fwd10');
   }
   setMuted(m) {
@@ -188,13 +197,13 @@ class VideoControls {
     const isRtl = () => getComputedStyle(this.bar).direction === 'rtl';
     const frac = (e) => { const p = pos(e); return { ...p, frac: isRtl() ? 1 - p.frac : p.frac }; };
     this.bar.addEventListener('mousemove', (e) => {
-      if (!this.canSeek || !this.v.duration) return;
+      if (!this.canSeek || !this.dur) return;
       const p = frac(e);
-      this.tip.textContent = fmtTime(p.frac * this.v.duration);
+      this.tip.textContent = fmtTime(p.frac * this.dur);
       this.tip.style.left = pos(e).x + 'px';
     });
     this.bar.addEventListener('pointerdown', (e) => {
-      if (!this.canSeek || !this.v.duration) return;
+      if (!this.canSeek || !this.dur) return;
       e.stopPropagation();
       this.bar.setPointerCapture(e.pointerId);
       this.scrub = true;
@@ -205,7 +214,7 @@ class VideoControls {
         this.bar.removeEventListener('pointerup', up);
         this.scrub = false;
         this.ui.classList.remove('scrubbing');
-        this.v.currentTime = frac(ev).frac * this.v.duration;
+        this.v.currentTime = frac(ev).frac * this.dur;
       };
       move(e);
       this.bar.addEventListener('pointermove', move);
@@ -337,7 +346,7 @@ class VideoControls {
     this.fullBtn.setAttribute('aria-label', fs ? t('vp.exitFullKey') : t('vp.fullKey'));
     this.pipBtn.classList.toggle('hidden', !!this.opts.noPip || !document.pictureInPictureEnabled || !!v.srcObject && !v.videoWidth);
     this.ccBtn.classList.toggle('hidden', !this.subTracks().length && !this.opts.siteMenu);
-    const d = v.duration;
+    const d = this.dur;
     if (!live && Number.isFinite(d) && d > 0) {
       const t = this.scrub ? this.scrubFrac * d : v.currentTime;
       const p = (t / d) * 100;

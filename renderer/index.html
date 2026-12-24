@@ -350,6 +350,8 @@
             <button data-lib="addons" type="button" data-i18n="lib.addons">Addons</button>
           </nav>
           <label class="tv-search"><svg class="ic"><use href="#i-search"/></svg><input id="libSearch" type="search" placeholder="Search films and series" data-i18n-ph="lib.search" autocomplete="off" /></label>
+          <!-- The help panel, from anywhere in the section; it docks into the nav on a narrow window. -->
+          <button class="lib-help" id="libHelp" type="button"><i aria-hidden="true">?</i><span data-i18n="tut.chip">How Streaming works</span></button>
         </header>
         <div class="lib-body" id="libBody"></div>
       </section>
@@ -781,7 +783,13 @@
   <script src="ready-site.js"></script>
   <script src="stardima-core.js"></script>
   <script src="stardima.js"></script>
+  <script src="addon-store.js"></script>
+  <script src="stream-proxy-core.js"></script>
+  <script src="torrent-core.js"></script>
+  <script src="media-plan-core.js"></script>
   <script src="addon-core.js"></script>
+  <script src="library-browse-core.js"></script>
+  <script src="tutorial-core.js"></script>
   <script src="library.js"></script>
   <script src="wrapped-core.js"></script>
   <script src="activity.js"></script>

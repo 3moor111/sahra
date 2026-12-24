@@ -384,6 +384,7 @@ const App = {
     Account.onSignedOut = (id) => { this._savedPulled = null; this.savedSync().signedOut(id); this.renderSavedLinks(); };
     MusicUI.bindAccount();
     UserDocs.start();
+    Library.bindAccount(); // the Streaming addons follow the account like My list does
     UserDocs.on('music_history', () => { if (typeof CarLib !== 'undefined') CarLib.schedule(); });
     SyncCore.every('history', () => Account.refreshHistory());
     SyncCore.every('savedLinks', () => { if (Account.user?.id) this.savedSync().poll().then((changed) => { if (changed) this.renderSavedLinks(); }); });

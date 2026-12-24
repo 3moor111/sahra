@@ -4,6 +4,7 @@
  *   music_searches  recent music searches (12)
  *   mylist          IPTV "My list", for each IPTV provider (the same provider and user on any device)
  *   dismissed       banners closed with their X (the yearly recap banner)
+ *   tutorial        what Streaming has shown and the person has closed (the three cards, the help panel)
  * Each is kept on this device too, so it works signed out, offline, or before the table exists.
  * Ready sites' "My list" (ReadySite, ready-site.js) register their own kind, rs_<site>, with register().
  * Pure parts (createList, providerKey) run in node tests with a fake storage. */
@@ -106,6 +107,12 @@ const UserDocs = (() => {
     // Things the person closed for good (an X on a home banner), the same on every device.
     dismissed: {
       kind: 'dismissed', key: 'sahra.dismissed.v1', max: 50, id: (x) => x.id,
+      clean: (x) => { const id = str(typeof x === 'string' ? x : x?.id, 60); return /^[a-z0-9_.:-]+$/i.test(id) ? { id } : null; },
+    },
+    // What the person has been shown and closed in Streaming (the three cards, the How-this-works panel).
+    // On the account, so the cards read once per account and not once on every device they sign in to.
+    tutorial: {
+      kind: 'tutorial', key: 'sahra.tutorial.v1', max: 20, id: (x) => x.id,
       clean: (x) => { const id = str(typeof x === 'string' ? x : x?.id, 60); return /^[a-z0-9_.:-]+$/i.test(id) ? { id } : null; },
     },
   };

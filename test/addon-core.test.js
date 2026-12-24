@@ -16,7 +16,8 @@ test('addon address: https and stremio links only', () => {
 
 test('manifest: lists that open alone or search, and what it serves', () => {
   assert.equal(A.parseManifest({ name: 'no id' }, 'u'), null);
-  assert.deepEqual(addon.catalogs.map((c) => [c.id, c.search, c.browse]), [['top', true, true], ['year', false, false]]);
+  // A required genre is a default to fill in, not a reason to hide the list: Cinemeta's "New" was invisible.
+  assert.deepEqual(addon.catalogs.map((c) => [c.id, c.search, c.browse, !!c.needsGenre]), [['top', true, true, false], ['year', false, true, true]]);
   assert.ok(A.serves(addon, 'stream', 'movie', 'tt1'));
   assert.ok(!A.serves(addon, 'stream', 'series', 'tt1:1:1'));
   assert.ok(!A.serves(addon, 'stream', 'movie', 'kitsu:1'));
@@ -28,15 +29,19 @@ test('resource addresses keep the addon path and encode what is typed', () => {
   assert.equal(A.resourceUrl(a, 'catalog', 'movie', 'top', { search: 'blue elephant' }), 'https://addon.example/cfg/catalog/movie/top/search=blue%20elephant.json');
 });
 
-test('streams: direct links and YouTube play, torrents and outside links are left out', () => {
+test('streams: direct links play, including ones that ask for their own headers; torrents and outside links do not', () => {
   const r = A.parseStreams({ streams: [
     { url: 'https://v.example/a.m3u8', name: 'HD' },
     { ytId: 'dQw4w9WgXcQ' },
-    { infoHash: 'abc' }, { externalUrl: 'https://x.example' }, { url: 'magnet:?xt=1' },
-    { url: 'https://v.example/b.mp4', behaviorHints: { proxyHeaders: { request: {} } } },
+    { infoHash: '08ADA5A7A6183AAE1E09D831DF6748D566095A10', fileIdx: 2, sources: ['dht:abc'] },
+    { externalUrl: 'https://x.example' }, { url: 'magnet:?xt=1' },
+    { url: 'https://v.example/b.mp4', behaviorHints: { proxyHeaders: { request: { Referer: 'https://v.example/' } } } },
   ] });
-  assert.deepEqual(r.streams.map((s) => [s.kind, s.hls]), [['url', true], ['youtube', undefined]]);
-  assert.equal(r.skipped, 4);
+  assert.deepEqual(r.streams.map((s) => [s.kind, s.hls]), [['url', true], ['youtube', undefined], ['torrent', undefined], ['url', false]]);
+  assert.deepEqual(r.streams[2], { kind: 'torrent', infoHash: '08ada5a7a6183aae1e09d831df6748d566095a10', fileIdx: 2, sources: ['dht:abc'], label: '', detail: '' });
+  assert.deepEqual(r.streams[3].proxyHeaders, { request: { Referer: 'https://v.example/' } }, 'the headers are kept for the local server');
+  assert.equal(r.streams[0].proxyHeaders, undefined, 'a plain link carries none');
+  assert.equal(r.skipped, 2);
 });
 
 test('search: one card per title, a failing addon does not break it', async () => {
@@ -52,9 +57,24 @@ test('episodes come in order; streams answer per addon, errors included', async 
   assert.deepEqual(r, [{ addon: 'Test', streams: [], skipped: 0, error: 'offline' }]);
 });
 
-test('directory: stream and adult addons are left out', () => {
+test('meta: an episode keeps its own text', () => {
+  const meta = A.parseMeta({ meta: { id: 'tt9', type: 'series', name: 'S', videos: [
+    { id: 'tt9:1:1', season: 1, episode: 1, name: 'Pilot', overview: 'A teacher gets bad news.' },
+    { id: 'tt9:1:2', season: 1, episode: 2, name: 'Cat in the Bag', description: 'He decides to cook.' },
+    { id: 'tt9:1:3', season: 1, episode: 3, name: 'No text' },
+    { id: 'tt9:1:4', season: 1, episode: 4, name: 'Long', overview: 'x'.repeat(2000) },
+  ] } });
+  assert.deepEqual(meta.episodes.map((e) => e.overview.slice(0, 24)), ['A teacher gets bad news.', 'He decides to cook.', '', 'xxxxxxxxxxxxxxxxxxxxxxxx']);
+  assert.equal(meta.episodes[3].overview.length, 800, 'an episode text is capped');
+  assert.equal(meta.episodes[2].overview, '', 'no text is an empty string, not undefined');
+});
+
+test('directory: every addon in the collection is listed, and stream addons are marked', () => {
   const entry = (name, extra) => ({ transportUrl: `https://${name}.example/manifest.json`, manifest: { id: name, name, types: ['movie'], resources: ['catalog'], ...extra } });
-  assert.deepEqual(A.parseDirectory([entry('lists'), entry('play', { resources: ['stream'] }), entry('adult', { behaviorHints: { adult: true } }), entry('subs', { resources: [{ name: 'subtitles' }] })]).map((a) => a.name), ['lists', 'subs']);
+  const all = A.parseDirectory([entry('lists'), entry('play', { resources: ['stream'] }), entry('adult', { behaviorHints: { adult: true } }),
+    entry('subs', { resources: [{ name: 'subtitles' }] }), { transportUrl: 'https://broken.example/manifest.json', manifest: { name: 'no id' } }]);
+  assert.deepEqual(all.map((a) => a.name), ['lists', 'play', 'adult', 'subs'], 'nothing is hidden; an address that is not a manifest is not an addon');
+  assert.deepEqual(all.map(A.givesStreams), [false, true, false, false]);
 });
 
 test('subtitles: Arabic first, SRT turned into VTT, old Arabic encoding read', () => {

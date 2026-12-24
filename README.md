@@ -43,7 +43,8 @@ On a Mac, new versions are downloaded from the Releases page (updating itself ne
 | | |
 |---|---|
 | **IPTV** | Xtream Codes (server + username + password) or an M3U link. Live TV, Movies and Series with categories, search, posters, ratings, cast and seasons. Logins are stored **encrypted on your computer** and never sent to a room. |
-| **Streaming** | Netflix, Shahid, OSN+, Disney+, Prime Video, WATCH IT, Yango Play and Apple TV in one tab, each opened inside the app with your own account. Sign-ins are kept, and the email you sign in with is remembered (encrypted on your computer) and filled in for you. |
+| **Platforms** | Netflix, Shahid, OSN+, Disney+, Prime Video, WATCH IT, Yango Play and Apple TV in one tab, each opened inside the app with your own account. Sign-ins are kept, and the email you sign in with is remembered (encrypted on your computer) and filled in for you. |
+| **Streaming** | Sahra's own library of films and series, from Stremio-style addons: Home, Discover, search, title pages with seasons and episodes, My library, Continue watching, an episode calendar and an addons screen. Addons follow your account, so they are the same on every device. |
 | **YouTube** | The real YouTube site inside the app, with your own account. |
 | **Music** | Search songs and artists, quick picks and mixes, a full *Now playing* screen with **synced lyrics** (Arabic too) and *Up next*. |
 | **Video file** | Any file from your computer. |
@@ -58,6 +59,17 @@ On a Mac, new versions are downloaded from the Releases page (updating itself ne
   <img src="docs/screenshots/06-live-tv.png" alt="Live TV" width="49%" />
   <img src="docs/screenshots/09-websites.png" alt="Websites inside Sahra" width="49%" />
 </p>
+
+### 📚 Streaming (Stremio addons)
+
+Two tiles, two different things. **Platforms** opens the sites above in their own tab with your account. **Streaming** is Sahra's own library, built from [Stremio](https://www.stremio.com/)-style addons.
+
+- **Home** with Continue watching, a Top 10 of films, popular series, the best rated, and up to ten rows from the lists of the addons you added.
+- **Discover** by type, list and genre; search across your addons; a title's page with its seasons and episodes, each with its own name, date and text.
+- **Calendar** of new episodes of the series in My library, and **My library** and **Continue watching** of the section itself.
+- **Addons**: paste an address (`https://…/manifest.json`, or a `stremio://` link), or install from Stremio's own directory, which lists every addon in it and says which ones give streams. Sahra ships no addon that gives streams: add only sources you have the right to watch from.
+- A direct video link (`.mp4`, `.m3u8`, `.ts`) or a YouTube video plays. A link that asks for its own request headers plays too: Sahra asks for it through a small server on this computer (`127.0.0.1`), which sends those headers and hands the file back, byte ranges and all, so seeking works. Torrents and links that lead to another site are counted and left out.
+- The addons, My library and Continue watching follow your Sahra account (they are kept in `user_docs`, one row per list), so they are the same on every device, and they work signed out and offline on the device they were added on.
 
 ### 👨‍👩‍👧 Watch together
 Tick **Watch together** on the start screen and whatever you open plays for everyone in your room.

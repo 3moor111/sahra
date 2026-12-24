@@ -1237,12 +1237,13 @@ body.revealing .app { animation: appReveal .55s ease both; }
 #s-menu .start-foot:not(:has(.f)) { display: none; }
 #s-menu .friends-strip .f { backdrop-filter: blur(12px); }
 
-/* Smaller windows: the seven tiles fold into two rows (four, then three) */
+/* Smaller windows: the eight tiles fold into two even rows of four. (While there were seven, the last three
+   were a third each so the second row filled; with eight that left a lone tile under the row, so every tile
+   is a quarter and the two rows match.) */
 @media (max-width: 1180px) {
   #s-menu .cards { flex-wrap: wrap; }
   #s-menu .card { flex: 1 1 calc(25% - 12px); height: 120px; }
   #s-menu .card[data-pick="iptv"], #s-menu .card[data-pick="streaming"] { flex-grow: 1; }
-  #s-menu .card:nth-child(n+5) { flex-basis: calc(33.333% - 12px); }
 }
 /* The colour chip sits in the tile's own flow above the name, so the name and the line under it can never run
    over the chip, whatever the tile's height or the system's text size. (It used to float at a fixed spot at the

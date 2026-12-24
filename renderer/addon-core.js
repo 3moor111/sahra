@@ -30,10 +30,14 @@ const AddonCore = (() => {
       : { name: str(r?.name), types: list(r?.types || json.types), idPrefixes: r?.idPrefixes || json.idPrefixes }));
     const catalogs = list(json.catalogs).filter((c) => c && str(c.type) && str(c.id)).map((c) => {
       const extra = list(c.extra).length ? list(c.extra) : list(c.extraSupported).map((name) => ({ name, isRequired: list(c.extraRequired).includes(name) }));
+      const required = extra.filter((e) => e && e.isRequired).map((e) => str(e.name));
       return { type: c.type, id: c.id, name: str(c.name) || c.id,
         search: extra.some((e) => e?.name === 'search'),
         genres: list(extra.find((e) => e?.name === 'genre')?.options).slice(0, 40).map((g) => str(g, 40)),
-        browse: !extra.some((e) => e?.isRequired) }; // a list that opens with nothing typed or chosen
+        // A list that wants a genre (Cinemeta's "New") can still be opened: one genre is picked for it. A list
+        // that wants something Sahra cannot supply - a search - stays out of the browse lists.
+        browse: !required.some((n) => n !== 'genre'),
+        needsGenre: required.includes('genre') };
     });
     return { url, id: str(json.id), name: str(json.name, 60), description: str(json.description, 200), logo: webUrl(json.logo), resources, catalogs, configurable: !!json.behaviorHints?.configurable };
   }
@@ -61,7 +65,9 @@ const AddonCore = (() => {
     const m = json?.meta, base = card(m);
     if (!base) return null;
     const episodes = list(m.videos).filter((v) => v && str(v.id))
-      .map((v) => ({ id: str(v.id, 160), title: str(v.name || v.title), season: Number(v.season) || 0, episode: Number(v.episode || v.number) || 0, thumb: webUrl(v.thumbnail), released: str(v.released, 30) }))
+      .map((v) => ({ id: str(v.id, 160), title: str(v.name || v.title), season: Number(v.season) || 0, episode: Number(v.episode || v.number) || 0, thumb: webUrl(v.thumbnail), released: str(v.released, 30),
+        // The episode's own text: Cinemeta gives one for every episode, and other addons call it description.
+        overview: str(v.overview || v.description, 800) }))
       .sort((a, b) => a.season - b.season || a.episode - b.episode);
     return { ...base, background: webUrl(m.background), description: str(m.description, 2000), runtime: str(m.runtime, 20),
       genres: list(m.genres || m.genre).slice(0, 5).map((g) => str(g, 30)),
@@ -74,9 +80,14 @@ const AddonCore = (() => {
     let skipped = 0;
     for (const s of list(json?.streams)) {
       const label = str(s?.name, 80), detail = str(s?.title || s?.description, 200);
-      // Links that need their own request headers can't be opened by the player.
-      if (webUrl(s?.url) && !s.behaviorHints?.proxyHeaders) out.push({ kind: 'url', url: s.url, label, detail, hls: /\.m3u8(\?|#|$)/i.test(s.url) });
+      // A link that asks for its own request headers still plays: it goes through Sahra's local server,
+      // which sends them (stream-proxy-core.js). Torrents and links that lead to another site do not.
+      const proxy = s?.behaviorHints?.proxyHeaders;
+      // A torrent: the local server runs it and hands the player the file a byte range at a time (torrent-core.js).
+      const hash = /^[0-9a-f]{40}$/i.test(s?.infoHash || '') ? String(s.infoHash).toLowerCase() : '';
+      if (webUrl(s?.url)) out.push({ kind: 'url', url: s.url, label, detail, hls: /\.m3u8(\?|#|$)/i.test(s.url), ...(proxy && typeof proxy === 'object' ? { proxyHeaders: proxy } : {}) });
       else if (/^[\w-]{11}$/.test(s?.ytId || '')) out.push({ kind: 'youtube', ytId: s.ytId, label, detail });
+      else if (hash) out.push({ kind: 'torrent', infoHash: hash, fileIdx: Number.isInteger(s.fileIdx) && s.fileIdx >= 0 ? s.fileIdx : null, sources: list(s.sources).slice(0, 12).map((x) => str(x, 300)), label, detail });
       else skipped++;
     }
     return { streams: out, skipped };
@@ -85,15 +96,16 @@ const AddonCore = (() => {
   /** The page where a configurable addon is set up (it hands back a new manifest address to paste). */
   const configureUrl = (addon) => addon.url.replace(/\/manifest\.json.*$/, '/configure');
 
-  /** Stremio's public addon collection -> what Sahra's directory lists: lists, info and subtitles.
-   *  Addons that give streams, and adult ones, are left out; they can only be added by their address. */
+  /** Stremio's public addon collection -> what Sahra's directory lists: every addon in it. */
   function parseDirectory(json) {
     return list(json).map((x) => {
       const url = manifestUrl(x?.transportUrl);
-      const a = url && !x.manifest?.behaviorHints?.adult && parseManifest(x.manifest, url);
-      return a && !a.resources.some((r) => r.name === 'stream') ? a : null;
+      return url && parseManifest(x.manifest, url);
     }).filter(Boolean);
   }
+
+  /** Does this addon give streams (so its titles can be played from it)? */
+  const givesStreams = (addon) => list(addon?.resources).some((r) => r && r.name === 'stream');
 
   /** Subtitles an addon gives, Arabic first, then English; at most `per` of each language. */
   function parseSubtitles(json, langs = ['ara', 'eng'], per = 3) {
@@ -125,12 +137,15 @@ const AddonCore = (() => {
     } finally { clearTimeout(timer); }
   }
 
-  /** Searches every added addon that can, one card per title (the first addon to name it wins). */
-  async function search(fetchFn, addons, query) {
+  /** Searches every added addon that can, one card per title (the first addon to name it wins).
+   *  skip: where to start, for the next page of the same search. */
+  async function search(fetchFn, addons, query, skip) {
     const q = String(query || '').trim();
     if (!q) return [];
+    const extra = { search: q };
+    if (Number(skip) > 0) extra.skip = String(Math.round(Number(skip)));
     const calls = addons.flatMap((a) => a.catalogs.filter((c) => c.search)
-      .map((c) => getJson(fetchFn, resourceUrl(a, 'catalog', c.type, c.id, { search: q })).then(parseCatalog).catch(() => [])));
+      .map((c) => getJson(fetchFn, resourceUrl(a, 'catalog', c.type, c.id, extra)).then(parseCatalog).catch(() => [])));
     const seen = new Set();
     return (await Promise.all(calls)).flat().filter((m) => !seen.has(`${m.type}:${m.id}`) && seen.add(`${m.type}:${m.id}`));
   }
@@ -143,6 +158,6 @@ const AddonCore = (() => {
       .catch((e) => ({ addon: a.name, streams: [], skipped: 0, error: e.message }))));
   }
 
-  return { CINEMETA, configureUrl, parseDirectory, parseSubtitles, toVtt, decodeSubtitle, manifestUrl, parseManifest, serves, resourceUrl, parseCatalog, parseMeta, parseStreams, getJson, search, streams };
+  return { CINEMETA, configureUrl, parseDirectory, givesStreams, parseSubtitles, toVtt, decodeSubtitle, manifestUrl, parseManifest, serves, resourceUrl, parseCatalog, parseMeta, parseStreams, getJson, search, streams };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = AddonCore;
