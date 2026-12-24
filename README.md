@@ -67,8 +67,8 @@ Two tiles, two different things. **Platforms** opens the sites above in their ow
 - **Home** with Continue watching, a Top 10 of films, popular series, the best rated, and up to ten rows from the lists of the addons you added.
 - **Discover** by type, list and genre; search across your addons; a title's page with its seasons and episodes, each with its own name, date and text.
 - **Calendar** of new episodes of the series in My library, and **My library** and **Continue watching** of the section itself.
-- **Addons**: paste an address (`https://…/manifest.json`, or a `stremio://` link), or install from Stremio's own directory. Sahra ships no addon that gives streams, and the directory leaves out the ones that do (and the adult ones): add only sources you have the right to watch from.
-- Only a direct video link (`.mp4`, `.m3u8`, `.ts`) or a YouTube video plays. Torrents, and links that need their own request headers, are counted and left out.
+- **Addons**: paste an address (`https://…/manifest.json`, or a `stremio://` link), or install from Stremio's own directory, which lists every addon in it and says which ones give streams. Sahra ships no addon that gives streams: add only sources you have the right to watch from.
+- A direct video link (`.mp4`, `.m3u8`, `.ts`) or a YouTube video plays. A link that asks for its own request headers plays too: Sahra asks for it through a small server on this computer (`127.0.0.1`), which sends those headers and hands the file back, byte ranges and all, so seeking works. Torrents and links that lead to another site are counted and left out.
 - The addons, My library and Continue watching follow your Sahra account (they are kept in `user_docs`, one row per list), so they are the same on every device, and they work signed out and offline on the device they were added on.
 
 ### 👨‍👩‍👧 Watch together
