@@ -61,7 +61,9 @@ const AddonCore = (() => {
     const m = json?.meta, base = card(m);
     if (!base) return null;
     const episodes = list(m.videos).filter((v) => v && str(v.id))
-      .map((v) => ({ id: str(v.id, 160), title: str(v.name || v.title), season: Number(v.season) || 0, episode: Number(v.episode || v.number) || 0, thumb: webUrl(v.thumbnail), released: str(v.released, 30) }))
+      .map((v) => ({ id: str(v.id, 160), title: str(v.name || v.title), season: Number(v.season) || 0, episode: Number(v.episode || v.number) || 0, thumb: webUrl(v.thumbnail), released: str(v.released, 30),
+        // The episode's own text: Cinemeta gives one for every episode, and other addons call it description.
+        overview: str(v.overview || v.description, 800) }))
       .sort((a, b) => a.season - b.season || a.episode - b.episode);
     return { ...base, background: webUrl(m.background), description: str(m.description, 2000), runtime: str(m.runtime, 20),
       genres: list(m.genres || m.genre).slice(0, 5).map((g) => str(g, 30)),

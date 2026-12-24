@@ -52,6 +52,18 @@ test('episodes come in order; streams answer per addon, errors included', async 
   assert.deepEqual(r, [{ addon: 'Test', streams: [], skipped: 0, error: 'offline' }]);
 });
 
+test('meta: an episode keeps its own text', () => {
+  const meta = A.parseMeta({ meta: { id: 'tt9', type: 'series', name: 'S', videos: [
+    { id: 'tt9:1:1', season: 1, episode: 1, name: 'Pilot', overview: 'A teacher gets bad news.' },
+    { id: 'tt9:1:2', season: 1, episode: 2, name: 'Cat in the Bag', description: 'He decides to cook.' },
+    { id: 'tt9:1:3', season: 1, episode: 3, name: 'No text' },
+    { id: 'tt9:1:4', season: 1, episode: 4, name: 'Long', overview: 'x'.repeat(2000) },
+  ] } });
+  assert.deepEqual(meta.episodes.map((e) => e.overview.slice(0, 24)), ['A teacher gets bad news.', 'He decides to cook.', '', 'xxxxxxxxxxxxxxxxxxxxxxxx']);
+  assert.equal(meta.episodes[3].overview.length, 800, 'an episode text is capped');
+  assert.equal(meta.episodes[2].overview, '', 'no text is an empty string, not undefined');
+});
+
 test('directory: stream and adult addons are left out', () => {
   const entry = (name, extra) => ({ transportUrl: `https://${name}.example/manifest.json`, manifest: { id: name, name, types: ['movie'], resources: ['catalog'], ...extra } });
   assert.deepEqual(A.parseDirectory([entry('lists'), entry('play', { resources: ['stream'] }), entry('adult', { behaviorHints: { adult: true } }), entry('subs', { resources: [{ name: 'subtitles' }] })]).map((a) => a.name), ['lists', 'subs']);

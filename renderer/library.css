@@ -78,6 +78,11 @@
 .lib-ep b { font-size: 14px; unicode-bidi: plaintext; text-align: start; }
 .lib-ep small, .lib-panel small { color: var(--muted); font-size: 13px; display: block; }
 .lib-ep .lib-seen { color: var(--ok); }
+/* The episode's own text: two lines under its name in the list, the whole of it above the sources once the
+   episode is picked. Cinemeta writes one for every episode and it was being thrown away. */
+.lib-ep .lib-ep-story { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lib-ep-head { display: grid; gap: 8px; justify-items: start; }
+.lib-ep-head .lib-ep-story { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .lib-group { margin: 14px 0 4px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 .lib-stream { display: flex; gap: 4px; align-items: center; }
 .lib-stream-play { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; text-align: start; }

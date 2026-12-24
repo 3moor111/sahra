@@ -336,14 +336,17 @@ const Library = {
         panel.replaceChildren(select, ...eps.filter((e) => e.season === season).map((e) => {
           const mk = marks.get(e.id);
           return el('button', { class: 'lib-ep', type: 'button', onclick: () => sources(e) }, this.img(e.thumb),
-            el('span', {}, el('b', {}, `${e.episode}. ${e.title}`), mk?.watched ? el('small', { class: 'lib-seen' }, '✓ ' + t('lib.watched')) : el('small', {}, e.released.slice(0, 10))));
+            el('span', {}, el('b', {}, `${e.episode}. ${e.title}`), mk?.watched ? el('small', { class: 'lib-seen' }, '✓ ' + t('lib.watched')) : el('small', {}, e.released.slice(0, 10)),
+              e.overview ? el('small', { class: 'lib-ep-story' }, e.overview) : null));
         }));
       };
       const sources = async (episode) => {
         const videoId = episode ? episode.id : m.id;
         const at = resume?.videoId === videoId ? resume.at : this.marks(m).get(videoId)?.watched ? 0 : this.marks(m).get(videoId)?.pos || 0;
         const head = episode
-          ? el('button', { class: 'btn btn-sm', type: 'button', onclick: () => episodes(episode.season) }, `${t('lib.episodes')} · S${episode.season} E${episode.episode}`)
+          ? el('div', { class: 'lib-ep-head' },
+            el('button', { class: 'btn btn-sm', type: 'button', onclick: () => episodes(episode.season) }, `${t('lib.episodes')} · S${episode.season} E${episode.episode}`),
+            episode.overview ? el('p', { class: 'lib-ep-story' }, episode.overview) : null)
           : el('h3', {}, t('lib.sourcesHead'));
         panel.replaceChildren(head, el('div', { class: 'skel lib-skel' }));
         const answers = await AddonCore.streams(fetch.bind(window), await this.addons(), m.type, videoId);
