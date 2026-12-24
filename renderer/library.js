@@ -27,9 +27,9 @@ Object.assign(I18N.en, {
   'tut.intro2.t': 'An addon is one address.', 'tut.intro2.b': 'Paste a link that ends in {c}, or install one from Stremio\'s directory. Each addon does one job, and you decide which ones are here.',
   'tut.jobs.lists': 'Lists', 'tut.jobs.lists.d': 'Rows on Home and Discover', 'tut.jobs.titles': 'Titles', 'tut.jobs.titles.d': 'Pages, seasons, episodes', 'tut.jobs.video': 'Video', 'tut.jobs.video.d': 'The sources that play',
   'tut.intro3.t': 'One of them has to play video.', 'tut.intro3.b': 'The addons that give sources carry a <b>Plays video</b> tag. Open a title, pick a source, and it plays here, in Sahra, with the room in sync.', 'tut.tagNote': 'the tag on an addon that can start a film',
-  'tut.help1.t': 'An addon is one address.', 'tut.help1.b': 'Paste a link that ends in {c}, or install one from the directory below. It appears here, in this list.',
-  'tut.help2.t': 'Its lists are what Home shows.', 'tut.help2.b': 'Lists: on/off keeps an addon for streams but drops its rows. The order of this list is the order of Home.',
-  'tut.help3.t': 'Something has to play video.', 'tut.help3.b': 'The tag Plays video marks the addons that give sources. Open a title, see its sources, pick one, and it plays here.',
+  'tut.help1.t': 'An addon is one address.', 'tut.help1.b': 'Paste a link that ends in {c}, or install one from the Addon directory tab. It appears under Your addons.',
+  'tut.help2.t': 'Its lists are what Home shows.', 'tut.help2.b': 'Turn On Home off to keep an addon without its rows. The order of your addons is the order of Home.',
+  'tut.help3.t': 'Something has to play video.', 'tut.help3.b': 'The Video tag marks the addons that give sources. Open a title, see its sources, pick one, and it plays here.',
 });
 Object.assign(I18N.ar, {
   'lib.title': 'Streaming', 'lib.home': 'الرئيسية', 'lib.discover': 'اكتشف', 'lib.mine': 'مكتبتي', 'lib.calendar': 'المواعيد', 'lib.addons': 'الإضافات',
@@ -54,9 +54,9 @@ Object.assign(I18N.ar, {
   'tut.intro2.t': 'الإضافة عبارة عن لينك واحد.', 'tut.intro2.b': 'الصق لينك بينتهي بـ{c}، أو ثبّت واحدة من دليل ستريميو. كل إضافة بتعمل حاجة واحدة، وانت اللي بتقرر إيه اللي يبقى هنا.',
   'tut.jobs.lists': 'القوايم', 'tut.jobs.lists.d': 'صفوف في الرئيسية واكتشف', 'tut.jobs.titles': 'الصفحات', 'tut.jobs.titles.d': 'صفحة العنوان والمواسم والحلقات', 'tut.jobs.video': 'الفيديو', 'tut.jobs.video.d': 'المصادر اللي بتشغّل',
   'tut.intro3.t': 'لازم واحدة منهم تشغّل فيديو.', 'tut.intro3.b': 'الإضافات اللي بتدي مصادر عليها علامة <b>بتشغّل فيديو</b>. افتح عنوان، اختار مصدر، وهيشتغل هنا في سهرة، والأوضة متزامنة.', 'tut.tagNote': 'العلامة اللي بتقول إن الإضافة دي تشغّل أفلام',
-  'tut.help1.t': 'الإضافة عبارة عن لينك واحد.', 'tut.help1.b': 'الصق لينك بينتهي بـ{c}، أو ثبّت واحدة من الدليل اللي تحت. هتظهر هنا في الليستة دي.',
-  'tut.help2.t': 'قوايمها هي اللي الرئيسية بتعرضها.', 'tut.help2.b': 'زرار «القوائم» (شغالة/مقفولة) بيخلي الإضافة شغالة للمصادر ويشيل صفوفها. ترتيب الليستة دي هو ترتيب الرئيسية.',
-  'tut.help3.t': 'لازم حاجة تشغّل الفيديو.', 'tut.help3.b': 'علامة بتشغّل فيديو بتحدد الإضافات اللي بتدي مصادر. افتح عنوان، شوف مصادره، اختار واحد، وهيشتغل هنا.',
+  'tut.help1.t': 'الإضافة عبارة عن لينك واحد.', 'tut.help1.b': 'الصق لينك بينتهي بـ{c}، أو ثبّت واحدة من تبويب دليل الإضافات. هتظهر في إضافاتك.',
+  'tut.help2.t': 'قوايمها هي اللي الرئيسية بتعرضها.', 'tut.help2.b': 'اقفل «في الرئيسية» لو عايز الإضافة من غير صفوفها. ترتيب إضافاتك هو ترتيب الرئيسية.',
+  'tut.help3.t': 'لازم حاجة تشغّل الفيديو.', 'tut.help3.b': 'علامة «فيديو» بتحدد الإضافات اللي بتدي مصادر. افتح عنوان، شوف مصادره، اختار واحد، وهيشتغل هنا.',
 });
 
 Object.assign(I18N.en, { 'lib.resume': 'Resume', 'lib.playEp': 'Play', 'lib.markSeen': 'Mark as watched', 'lib.unmarkSeen': 'Mark as not watched', 'lib.markSeason': 'Mark season watched', 'lib.unmarkSeason': 'Mark season not watched', 'lib.upNext': 'Next episode', 'lib.startsIn': 'Starts in {n}', 'lib.playNow': 'Play now', 'lib.cancel': 'Cancel' });
@@ -65,11 +65,15 @@ Object.assign(I18N.ar, { 'lib.resume': 'كمّل', 'lib.playEp': 'شغّل', 'li
 Object.assign(I18N.en, { 'lib.director': 'Director', 'lib.similar': 'More like this', 'lib.worksOf': 'Films and series: {name}', 'lib.noWorks': 'Nothing found for this name.', 'lib.all': 'All', 'lib.seenOnly': 'Watched', 'lib.unseenOnly': 'Not watched', 'lib.byAdded': 'Recently added', 'lib.byName': 'Name', 'lib.byYear': 'Newest year', 'lib.noMatch': 'Nothing here matches.', 'lib.recentQ': 'Recent searches', 'lib.clear': 'Clear', 'lib.month': 'Month', 'lib.list': 'List', 'lib.prevMonth': 'Previous month', 'lib.nextMonth': 'Next month', 'lib.today': 'Today', 'lib.noDay': 'No episodes on this day.' });
 Object.assign(I18N.ar, { 'lib.director': 'المخرج', 'lib.similar': 'زي ده', 'lib.worksOf': 'أعمال {name}', 'lib.noWorks': 'مفيش أعمال بالاسم ده.', 'lib.all': 'الكل', 'lib.seenOnly': 'اتشافت', 'lib.unseenOnly': 'ما اتشافتش', 'lib.byAdded': 'المضافة أخيراً', 'lib.byName': 'الاسم', 'lib.byYear': 'الأحدث', 'lib.noMatch': 'مفيش حاجة بالفلتر ده.', 'lib.recentQ': 'بحثت عن', 'lib.clear': 'امسح', 'lib.month': 'الشهر', 'lib.list': 'قايمة', 'lib.prevMonth': 'الشهر اللي فات', 'lib.nextMonth': 'الشهر الجاي', 'lib.today': 'النهارده', 'lib.noDay': 'مفيش حلقات اليوم ده.' });
 
+Object.assign(I18N.en, { 'ad.lead': 'An addon is a link that adds something to Streaming: lists, information, subtitles or video.', 'ad.add': 'Add an addon', 'ad.addHint': 'Paste its link. It ends in manifest.json.', 'ad.adding': 'Adding…', 'ad.added': '{name} was added', 'ad.removed': '{name} was removed', 'ad.undo': 'Undo', 'ad.mine': 'Your addons', 'ad.cover': 'What you have now', 'ad.lists': 'Lists', 'ad.info': 'Information', 'ad.subs': 'Subtitles', 'ad.video': 'Video', 'ad.noVideo': 'Nothing plays video yet. Add an addon that does by its link.', 'ad.onHome': 'On Home', 'ad.order': 'The one higher up comes first on Home.' });
+Object.assign(I18N.ar, { 'ad.lead': 'الإضافة لينك بيزوّد حاجة على Streaming: قوايم أو معلومات أو ترجمة أو فيديو.', 'ad.add': 'ضيف إضافة', 'ad.addHint': 'الصق اللينك بتاعها. آخره manifest.json.', 'ad.adding': 'بتتضاف…', 'ad.added': '{name} اتضافت', 'ad.removed': '{name} اتمسحت', 'ad.undo': 'رجّعها', 'ad.mine': 'إضافاتك', 'ad.cover': 'اللي عندك دلوقتي', 'ad.lists': 'قوايم', 'ad.info': 'معلومات', 'ad.subs': 'ترجمة', 'ad.video': 'فيديو', 'ad.noVideo': 'مفيش حاجة بتشغّل فيديو لسه. ضيف إضافة بتشغّل باللينك بتاعها.', 'ad.onHome': 'في الرئيسية', 'ad.order': 'اللي فوق بتظهر الأول في الرئيسية.' });
+
 const Library = {
   ID: 'lib', // the platform id in history and in My library (ReadySite)
   BASE: 'https://library.sahra/', // history rows are named by this; nothing is loaded from it
   view: 'home', item: null, stack: [], q: '', filter: { type: 'movie', cat: '', genre: '' },
   core: null, cache: new Map(), playing: null, pick: 0,
+  addonTab: 'mine',
   mineFilter: { type: '', seen: '', sort: 'added' }, cal: { mode: 'month', month: 0, day: '' }, run: 0, shown: '', layer: 0,
 
   // ---------- Data ----------
@@ -80,6 +84,11 @@ const Library = {
   keep(list) { this.store().set(list); this.cache.clear(); },
   /** The addon whose lists are on, in the order the person put them: the order decides what Home shows first. */
   browsing() { return this.saved().filter((a) => !a.off); },
+  /** What an addon does, in words a person knows. */
+  does(a) {
+    const has = (name) => a.resources.some((r) => r.name === name);
+    return [a.catalogs.some((c) => c.browse) && 'lists', has('meta') && 'info', has('subtitles') && 'subs', AddonCore.givesStreams(a) && 'video'].filter(Boolean);
+  },
   /** Moves an addon up or down in the order (and with it, the order of Home's rows). */
   moveAddon(url, dir) {
     const list = this.saved();
@@ -954,16 +963,49 @@ const Library = {
           AddonCore.givesStreams(a) ? el('small', { class: 'lib-tag' }, t('lib.plays')) : null), el('div', { class: 'lib-btns' }, buttons));
       const configure = (a) => (a.configurable ? el('button', { class: 'btn btn-sm', type: 'button', onclick: () => window.sahra.openExternal(AddonCore.configureUrl(a)) }, t('lib.configure')) : null);
       const error = el('p', { class: 'err', role: 'alert' });
-      const input = el('input', { class: 'input', placeholder: 'https://…/manifest.json', dir: 'ltr', 'aria-label': t('lib.paste') });
+      const input = el('input', { class: 'input', placeholder: 'https://…/manifest.json', dir: 'ltr', 'aria-label': t('lib.paste'), oninput: () => { error.textContent = ''; } });
+      const submit = el('button', { class: 'btn btn-primary', type: 'submit' }, t('lib.addBtn'));
       const form = el('form', { class: 'lib-form', onsubmit: async (e) => {
         e.preventDefault();
         const url = AddonCore.manifestUrl(input.value);
         if (!url) { error.textContent = t('lib.badUrl'); return; }
+        submit.disabled = true;
+        submit.textContent = t('ad.adding');
         const addon = await AddonCore.getJson(fetch.bind(window), url).then((j) => AddonCore.parseManifest(j, url)).catch(() => null);
+        submit.disabled = false;
+        submit.textContent = t('lib.addBtn');
         if (!addon) { error.textContent = t('lib.badAddon'); return; }
         this.keep([...this.saved().filter((x) => x.id !== addon.id), addon]);
+        toast(t('ad.added', { name: addon.name }));
         this.render();
-      } }, input, el('button', { class: 'btn btn-primary', type: 'submit' }, t('lib.addBtn')));
+      } }, input, submit);
+      const iconBtn = (label, glyph, onclick, cls = '') => el('button', { class: 'lib-ad-btn ' + cls, type: 'button', 'aria-label': label, title: label, onclick }, glyph);
+      const remove = (a) => {
+        const before = this.saved();
+        this.keep(before.filter((x) => x.url !== a.url));
+        this.render();
+        toast(t('ad.removed', { name: a.name }), 6000, { label: t('ad.undo'), onclick: () => { this.keep(before); this.render(); } });
+      };
+      const installed = (a, i) => el('div', { class: 'lib-ad' + (a.off ? ' off' : '') },
+        a.logo ? this.img(a.logo) : el('span', { class: 'lib-initial' }, a.name.slice(0, 1)),
+        el('div', { class: 'lib-ad-text' },
+          el('b', {}, a.name, i === 0 ? el('span', { class: 'lib-ad-own' }, t('lib.builtin')) : null),
+          el('small', {}, a.description),
+          el('span', { class: 'lib-ad-does' }, this.does(a).map((k) => el('span', {}, t('ad.' + k))))),
+        el('div', { class: 'lib-ad-acts' },
+          i > 0 && a.catalogs.some((c) => c.browse) ? el('button', { class: 'lib-switch', type: 'button', role: 'switch', 'aria-checked': String(!a.off), onclick: () => { this.toggleAddon(a.url); this.render(); } }, el('i', {}), t('ad.onHome')) : null,
+          // The order here is the order of Home's rows: the ones at the top get the space.
+          i > 1 ? iconBtn(t('lib.moveUp') + ' ' + a.name, '\u2191', () => { this.moveAddon(a.url, -1); this.render(); }) : null,
+          i > 0 && i < all.length - 1 ? iconBtn(t('lib.moveDown') + ' ' + a.name, '\u2193', () => { this.moveAddon(a.url, 1); this.render(); }) : null,
+          a.configurable ? iconBtn(t('lib.configure') + ' ' + a.name, icon('i-settings'), () => window.sahra.openExternal(AddonCore.configureUrl(a))) : null,
+          i > 0 ? iconBtn(t('lib.remove') + ' ' + a.name, icon('i-trash'), () => remove(a), 'danger') : null));
+      const covered = new Set(all.flatMap((a) => this.does(a)));
+      const cover = el('div', { class: 'lib-cover' }, el('small', {}, t('ad.cover')),
+        ['lists', 'info', 'subs', 'video'].map((k) => el('span', { class: covered.has(k) ? 'on' : '' }, covered.has(k) ? icon('i-check') : icon('i-x'), t('ad.' + k))),
+        covered.has('video') ? null : el('p', {}, t('ad.noVideo')));
+      const tab = this.addonTab;
+      const tabs = el('div', { class: 'lib-ad-tabs' }, [['mine', `${t('ad.mine')} (${all.length})`], ['directory', t('lib.directory')]].map(([v, label]) =>
+        el('button', { type: 'button', class: tab === v ? 'on' : '', 'aria-pressed': String(tab === v), onclick: () => { this.addonTab = v; this.render(); } }, label)));
       const dir = el('div', { class: 'lib-dir' }, el('div', { class: 'skel lib-skel' }));
       const find = el('input', { class: 'input', type: 'search', placeholder: t('lib.findAddon'), 'aria-label': t('lib.findAddon') });
       const show = (list) => {
@@ -978,18 +1020,18 @@ const Library = {
         paint();
       };
       // Kept apart from the cache an install clears, so the list stays put under the person's finger.
-      if (this.directory) show(this.directory);
-      else this.json('https://api.strem.io/addonscollection.json').then((j) => show((this.directory = AddonCore.parseDirectory(j))))
-        .catch(() => dir.replaceChildren(el('p', {}, t('lib.failed'))));
-      const page = el('div', { class: 'lib-page' }, el('h3', {}, t('lib.paste')), form, error, el('p', { class: 'muted' }, t('lib.rights')),
-        el('h3', {}, t('lib.installed')), el('p', { class: 'muted' }, t('lib.orderNote')),
-        all.map((a, i) => card(a, configure(a),
-          // The order here is the order of Home's rows: the ones at the top get the space.
-          i > 1 ? el('button', { class: 'btn btn-sm', type: 'button', 'aria-label': t('lib.moveUp') + ' ' + a.name, title: t('lib.moveUp'), onclick: () => { this.moveAddon(a.url, -1); this.render(); } }, '\u25b2') : null,
-          i > 0 && i < all.length - 1 ? el('button', { class: 'btn btn-sm', type: 'button', 'aria-label': t('lib.moveDown') + ' ' + a.name, title: t('lib.moveDown'), onclick: () => { this.moveAddon(a.url, 1); this.render(); } }, '\u25bc') : null,
-          a.catalogs.some((c) => c.browse) ? el('button', { class: 'btn btn-sm', type: 'button', 'aria-pressed': String(!!a.off), onclick: () => { this.toggleAddon(a.url); this.render(); } }, a.off ? t('lib.listsOff') : t('lib.listsOn')) : null,
-          i === 0 ? el('small', {}, t('lib.builtin')) : el('button', { class: 'btn btn-sm', type: 'button', onclick: () => { this.keep(this.saved().filter((x) => x.url !== a.url)); this.render(); } }, t('lib.remove')))),
-        el('h3', {}, t('lib.directory')), el('p', { class: 'muted' }, t('lib.directoryNote')), find, dir);
+      if (tab === 'directory') {
+        if (this.directory) show(this.directory);
+        else this.json('https://api.strem.io/addonscollection.json').then((j) => show((this.directory = AddonCore.parseDirectory(j))))
+          .catch(() => dir.replaceChildren(el('p', {}, t('lib.failed'))));
+      }
+      const page = el('div', { class: 'lib-page lib-ads' },
+        el('div', {}, el('h2', {}, t('lib.addons')), el('p', { class: 'muted' }, t('ad.lead'))),
+        el('section', { class: 'lib-ad-add' }, el('h3', {}, t('ad.add')), el('p', { class: 'muted' }, t('ad.addHint')), form, error, el('small', { class: 'muted' }, t('lib.rights'))),
+        tabs,
+        ...(tab === 'mine'
+          ? [cover, el('div', { class: 'lib-dir' }, all.map(installed)), all.length > 2 ? el('small', { class: 'muted' }, t('ad.order')) : '']
+          : [el('p', { class: 'muted' }, t('lib.directoryNote')), find, dir]));
       // The steps sit above the paste field, so they are read in the order the page is used.
       if (this.tut().help) page.prepend(this.helpPanel());
       return [page];
