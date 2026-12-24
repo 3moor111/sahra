@@ -148,3 +148,72 @@ a title playable (its streams go through the local server when it asks for its o
 }
 #s-library .lib-nav { background: linear-gradient(rgb(11 11 14 / .94), rgb(11 11 14 / 0)) !important; }
 @media (max-width: 900px) { #s-library .lib-form .input { flex: none; } }
+
+/* ---------- The tutorial: three cards the first time, and the panel that stays ---------- */
+/* The ? button: over the section in the corner, and in the nav on a narrow window, where a floating
+   chip would sit on the list (the nav wraps there and the title row has the room). */
+.lib-help { position: fixed; inset-inline-start: 24px; bottom: 24px; z-index: 30; display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 16px 0 6px; border-radius: 999px; background: rgb(var(--bg-rgb) / .92); border: 1px solid var(--line-2); box-shadow: var(--shadow); backdrop-filter: blur(14px); font-size: 13px; color: var(--text); }
+.lib-help:hover { background: rgb(var(--bg-rgb) / 1); border-color: rgb(232 185 49 / .45); }
+.lib-help i { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgb(232 185 49 / .14); border: 1px solid rgb(232 185 49 / .38); color: var(--gold); font-style: normal; font-weight: 700; font-size: 14px; }
+@media (max-width: 900px) {
+  #s-library .lib-nav .lib-help { position: static; order: 3; margin-inline-start: auto; margin-inline-end: 44px; height: 32px; padding: 0 12px 0 4px; font-size: 12px; box-shadow: none; background: rgb(var(--fg-rgb) / .06); }
+  #s-library .lib-nav .lib-help i { width: 24px; height: 24px; font-size: 12px; }
+}
+
+/* The panel: the same three things as the cards, for whoever arrives later. */
+.lib-howto { display: grid; gap: 14px; padding: 20px 22px 18px; border-radius: 20px; background: rgb(26 26 33 / .82); border: 1px solid var(--line-2); backdrop-filter: blur(22px) saturate(1.25); box-shadow: 0 20px 50px -30px #000; }
+.lib-howto-top { display: flex; align-items: center; gap: 12px; }
+.lib-howto-top h3 { margin: 0; font-size: 18px; font-weight: 650; }
+.lib-howto-close { margin-inline-start: auto; color: var(--muted); font-size: 13px; height: 30px; padding: 0 10px; border-radius: 9px; }
+.lib-howto-close:hover { color: var(--text); background: rgb(var(--fg-rgb) / .06); }
+.lib-howto-steps { display: grid; gap: 12px; }
+.lib-howto-step { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: start; }
+.lib-howto-num { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: rgb(232 185 49 / .14); border: 1px solid rgb(232 185 49 / .35); color: var(--gold); font-size: 12px; font-weight: 700; }
+.lib-howto-step b { display: block; font-size: 13.5px; font-weight: 650; }
+.lib-howto-step small { display: block; font-size: 13px; color: var(--muted); line-height: 1.5; margin-top: 2px; max-width: 64ch; }
+.lib-howto-step code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; background: rgb(var(--fg-rgb) / .08); border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; color: var(--text); }
+.lib-howto-note { margin: 2px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted-2); font-size: 12.5px; }
+
+/* The three cards: over the section, the app blurred behind, the last one leaving for Addons. */
+/* A night picture, in the light theme too: the cards sit over the section, not in the theme's colours. */
+.lib-intro { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: rgb(5 5 8 / .5); backdrop-filter: blur(15px) saturate(.9); animation: lib-intro-fade 300ms var(--ease) both;
+  color: #f4eee4; color-scheme: dark; --text: #f4eee4; --muted: #aaa39b; --muted-2: #8f8982; --fg-rgb: 255 255 255; --bg-rgb: 11 11 14; --line: rgb(255 255 255 / .1); --line-2: rgb(255 255 255 / .16); --gold: #e8b931; --red: #d42d25; }
+/* The theme flips .btn-white in the light theme; inside the cards it stays the white button it is. */
+.lib-intro .btn.btn-white, :root[data-theme="light"] .lib-intro .btn-white { background: #fff; color: #111; }
+.lib-intro .btn.btn-white:hover, :root[data-theme="light"] .lib-intro .btn-white:hover { background: #e9e4da; }
+.lib-intro .btn.btn-primary, :root[data-theme="light"] .lib-intro .btn-primary { background: var(--red); color: #fff; }
+.lib-intro .btn.btn-primary:hover, :root[data-theme="light"] .lib-intro .btn-primary:hover { background: #bd2620; }
+@keyframes lib-intro-fade { from { opacity: 0; } }
+.lib-intro-card { width: min(760px, calc(100vw - 48px)); padding: 30px 34px 22px; border-radius: 26px; background: linear-gradient(180deg, rgb(26 26 33 / .96), rgb(18 18 23 / .96)); border: 1px solid var(--line-2); box-shadow: var(--shadow); display: grid; gap: 18px; animation: lib-intro-up 380ms var(--ease) both; }
+@keyframes lib-intro-up { from { opacity: 0; transform: translateY(14px) scale(.99); } }
+.lib-intro-top { display: flex; align-items: center; gap: 12px; }
+.lib-intro-kicker { display: flex; align-items: center; gap: 9px; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
+.lib-intro-kicker .ic { width: 15px; height: 15px; }
+.lib-intro-skip { margin-inline-start: auto; color: var(--muted); font-size: 13px; height: 32px; padding: 0 10px; border-radius: 9px; }
+.lib-intro-skip:hover { color: var(--text); background: rgb(var(--fg-rgb) / .06); }
+.lib-intro-h { font-size: 30px; line-height: 1.18; font-weight: 650; letter-spacing: -.02em; margin: 0; }
+.lib-intro-p { font-size: 15px; line-height: 1.6; color: var(--muted); margin: 0; max-width: 58ch; }
+.lib-intro-p b { color: var(--text); font-weight: 600; }
+.lib-intro-p code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; background: rgb(var(--fg-rgb) / .08); border: 1px solid var(--line); border-radius: 7px; padding: 1px 6px; color: var(--text); }
+.lib-intro-jobs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.lib-intro-job { padding: 14px 14px 13px; border-radius: 16px; background: rgb(var(--fg-rgb) / .045); border: 1px solid var(--line); display: grid; gap: 6px; justify-items: start; }
+.lib-intro-job .ic { width: 20px; height: 20px; color: var(--gold); }
+.lib-intro-job b { font-size: 13.5px; font-weight: 650; }
+.lib-intro-job small { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.lib-intro-look { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; background: rgb(var(--fg-rgb) / .045); border: 1px solid var(--line); }
+.lib-intro-look .lib-tag { margin-top: 0; font-size: 12px; padding: 4px 12px; }
+.lib-intro-look small { color: var(--muted); font-size: 13px; }
+.lib-intro-foot { display: flex; align-items: center; gap: 10px; padding-top: 4px; }
+.lib-intro-dots { display: flex; gap: 6px; margin-inline-end: auto; }
+.lib-intro-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--fg-rgb) / .18); display: block; }
+.lib-intro-dots i.on { background: var(--gold); width: 20px; border-radius: 4px; }
+.lib-intro-back { color: var(--muted); font-size: 13.5px; height: 40px; padding: 0 14px; border-radius: 11px; }
+.lib-intro-back:hover { color: var(--text); background: rgb(var(--fg-rgb) / .06); }
+@media (max-width: 640px) {
+  .lib-intro-card { padding: 22px 20px 18px; }
+  .lib-intro-h { font-size: 24px; }
+  .lib-intro-jobs { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib-intro, .lib-intro-card { animation: none; }
+}

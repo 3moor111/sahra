@@ -20,6 +20,16 @@ Object.assign(I18N.en, {
   'lib.paste': 'Add an addon', 'lib.addBtn': 'Add', 'lib.badUrl': 'The address must start with https or stremio and end with manifest.json.', 'lib.badAddon': "That address isn't an addon, or it didn't answer.",
   'lib.rights': 'Add only sources you have the right to watch from.', 'lib.installed': 'Your addons', 'lib.remove': 'Remove', 'lib.configure': 'Configure', 'lib.directory': 'Addon directory',
   'lib.directoryNote': "Every addon in Stremio's directory: lists, info, subtitles, and the ones that play video.", 'lib.plays': 'Plays video', 'lib.install': 'Install', 'lib.isInstalled': 'Installed', 'lib.builtin': 'Built in', 'lib.findAddon': 'Search addons', 'lib.ara': 'Arabic', 'lib.eng': 'English',
+  // The tutorial: three cards the first time, and the panel behind the ? button.
+  'tut.chip': 'How Streaming works', 'tut.help': 'How this works', 'tut.hide': 'Hide', 'tut.reopen': 'Reopen this any time from the ? button.',
+  'tut.next': 'Next', 'tut.back': 'Back', 'tut.skip': 'Skip', 'tut.goAddons': 'Take me to Addons', 'tut.of': 'Streaming · {n} of {total}',
+  'tut.intro1.t': "Sahra doesn't come with films.", 'tut.intro1.b': 'Streaming is a shelf, not a channel. <b>Addons</b> fill it, and you choose which ones are on it.',
+  'tut.intro2.t': 'An addon is one address.', 'tut.intro2.b': 'Paste a link that ends in {c}, or install one from Stremio\'s directory. Each addon does one job, and you decide which ones are here.',
+  'tut.jobs.lists': 'Lists', 'tut.jobs.lists.d': 'Rows on Home and Discover', 'tut.jobs.titles': 'Titles', 'tut.jobs.titles.d': 'Pages, seasons, episodes', 'tut.jobs.video': 'Video', 'tut.jobs.video.d': 'The sources that play',
+  'tut.intro3.t': 'One of them has to play video.', 'tut.intro3.b': 'The addons that give sources carry a <b>Plays video</b> tag. Open a title, pick a source, and it plays here, in Sahra, with the room in sync.', 'tut.tagNote': 'the tag on an addon that can start a film',
+  'tut.help1.t': 'An addon is one address.', 'tut.help1.b': 'Paste a link that ends in {c}, or install one from the directory below. It appears here, in this list.',
+  'tut.help2.t': 'Its lists are what Home shows.', 'tut.help2.b': 'Lists: on/off keeps an addon for streams but drops its rows. The order of this list is the order of Home.',
+  'tut.help3.t': 'Something has to play video.', 'tut.help3.b': 'The tag Plays video marks the addons that give sources. Open a title, see its sources, pick one, and it plays here.',
 });
 Object.assign(I18N.ar, {
   'lib.title': 'Streaming', 'lib.home': 'الرئيسية', 'lib.discover': 'اكتشف', 'lib.mine': 'مكتبتي', 'lib.calendar': 'المواعيد', 'lib.addons': 'الإضافات',
@@ -38,6 +48,15 @@ Object.assign(I18N.ar, {
   'lib.paste': 'ضيف إضافة', 'lib.addBtn': 'ضيف', 'lib.badUrl': 'اللينك لازم يبدأ بـ https أو stremio وينتهي بـ manifest.json.', 'lib.badAddon': 'اللينك ده مش إضافة، أو مردّش.',
   'lib.rights': 'ضيف بس مصادر ليك حق تشوف منها.', 'lib.installed': 'إضافاتك', 'lib.remove': 'امسح', 'lib.configure': 'إعدادات', 'lib.directory': 'دليل الإضافات',
   'lib.directoryNote': 'كل الإضافات اللي في دليل ستريميو: قوايم ومعلومات وترجمة والإضافات اللي بتشغّل فيديو.', 'lib.plays': 'بتشغّل فيديو', 'lib.install': 'ثبّت', 'lib.isInstalled': 'متثبتة', 'lib.builtin': 'أساسية', 'lib.findAddon': 'دوّر في الإضافات', 'lib.ara': 'عربي', 'lib.eng': 'إنجليزي',
+  'tut.chip': 'إزاي Streaming بيشتغل', 'tut.help': 'إيه اللي بيحصل هنا', 'tut.hide': 'اقفله', 'tut.reopen': 'افتحه تاني في أي وقت من زرار ?.',
+  'tut.next': 'اللي بعده', 'tut.back': 'رجوع', 'tut.skip': 'تخطي', 'tut.goAddons': 'خدني للإضافات', 'tut.of': 'Streaming · {n} من {total}',
+  'tut.intro1.t': 'سهرة مش بتيجي بأفلام.', 'tut.intro1.b': 'الـStreaming رفّ فاضي، مش قناة. <b>الإضافات</b> هي اللي بتملاه، وانت اللي بتختار إيه اللي يبقى فيه.',
+  'tut.intro2.t': 'الإضافة عبارة عن لينك واحد.', 'tut.intro2.b': 'الصق لينك بينتهي بـ{c}، أو ثبّت واحدة من دليل ستريميو. كل إضافة بتعمل حاجة واحدة، وانت اللي بتقرر إيه اللي يبقى هنا.',
+  'tut.jobs.lists': 'القوايم', 'tut.jobs.lists.d': 'صفوف في الرئيسية واكتشف', 'tut.jobs.titles': 'الصفحات', 'tut.jobs.titles.d': 'صفحة العنوان والمواسم والحلقات', 'tut.jobs.video': 'الفيديو', 'tut.jobs.video.d': 'المصادر اللي بتشغّل',
+  'tut.intro3.t': 'لازم واحدة منهم تشغّل فيديو.', 'tut.intro3.b': 'الإضافات اللي بتدي مصادر عليها علامة <b>بتشغّل فيديو</b>. افتح عنوان، اختار مصدر، وهيشتغل هنا في سهرة، والأوضة متزامنة.', 'tut.tagNote': 'العلامة اللي بتقول إن الإضافة دي تشغّل أفلام',
+  'tut.help1.t': 'الإضافة عبارة عن لينك واحد.', 'tut.help1.b': 'الصق لينك بينتهي بـ{c}، أو ثبّت واحدة من الدليل اللي تحت. هتظهر هنا في الليستة دي.',
+  'tut.help2.t': 'قوايمها هي اللي الرئيسية بتعرضها.', 'tut.help2.b': 'زرار «القوائم» (شغالة/مقفولة) بيخلي الإضافة شغالة للمصادر ويشيل صفوفها. ترتيب الليستة دي هو ترتيب الرئيسية.',
+  'tut.help3.t': 'لازم حاجة تشغّل الفيديو.', 'tut.help3.b': 'علامة بتشغّل فيديو بتحدد الإضافات اللي بتدي مصادر. افتح عنوان، شوف مصادره، اختار واحد، وهيشتغل هنا.',
 });
 
 const Library = {
@@ -180,8 +199,108 @@ const Library = {
     return new Map((row?.source?.eps || []).map(([id, pos, dur]) => [id, { pos, watched: dur > 0 && pos / dur > 0.9 }]));
   },
 
+  // ---------- The tutorial: the three cards, and the panel behind the ? ----------
+  /** What this account has already been shown. The ids are kept in UserDocs, so the cards read once per
+   *  account and not once on every device signed in to it. */
+  tut() { return TutorialCore.state(typeof UserDocs !== 'undefined' ? UserDocs.list('tutorial').items() : []); },
+  tutKeep(id) { if (typeof UserDocs !== 'undefined') UserDocs.list('tutorial').add({ id }); },
+  tutDrop(id) { if (typeof UserDocs !== 'undefined') UserDocs.list('tutorial').remove({ id }); },
+  /** A line of the copy; {c} stands for the address example, which reads as code. */
+  tutText(key, tag = 'p', cls = 'lib-intro-p') {
+    const n = el(tag, { class: cls });
+    n.innerHTML = t(key).replace('{c}', '<code>manifest.json</code>');
+    return n;
+  },
+  tutJobs() {
+    return el('div', { class: 'lib-intro-jobs' },
+      [['i-list', 'tut.jobs.lists'], ['i-bookmark', 'tut.jobs.titles'], ['i-play', 'tut.jobs.video']]
+        .map(([ic, key]) => el('div', { class: 'lib-intro-job' }, icon(ic), el('b', {}, t(key)), el('small', {}, t(key + '.d')))));
+  },
+  /** The cards wait their turn: for the release notes on a first launch (a minute at most), and for the
+   *  app to finish opening the section, which can still be handing over the screen it came from. */
+  introWhenFree(noteTries = 120, screenTries = 20) {
+    clearTimeout(this.introTimer);
+    if (document.querySelector('#whatsNew') && noteTries > 0) {
+      this.introTimer = setTimeout(() => this.introWhenFree(noteTries - 1, screenTries), 500);
+      return;
+    }
+    if (App.screen !== 'library' && screenTries > 0) {
+      this.introTimer = setTimeout(() => this.introWhenFree(noteTries, screenTries - 1), 500);
+      return;
+    }
+    if (App.screen === 'library' && this.tut().intro) this.showIntro();
+  },
+  /** The three cards, over the section, the first time this account opens Streaming. */
+  showIntro() {
+    if (this.introEl) return;
+    let i = 0;
+    const kicker = el('span', { class: 'lib-intro-kicker' });
+    const skip = el('button', { class: 'lib-intro-skip', type: 'button', onclick: () => this.closeIntro(false) }, t('tut.skip'));
+    const title = el('h2', { class: 'lib-intro-h' });
+    const body = el('div', { class: 'lib-intro-body' });
+    const dots = el('span', { class: 'lib-intro-dots' }, ...Array.from({ length: TutorialCore.CARDS }, () => el('i')));
+    const back = el('button', { class: 'lib-intro-back', type: 'button' }, t('tut.back'));
+    const go = el('button', { class: 'btn btn-white', type: 'button' });
+    const paint = () => {
+      kicker.replaceChildren(icon('o-stream'), t('tut.of', { n: i + 1, total: TutorialCore.CARDS }));
+      title.textContent = t(['tut.intro1.t', 'tut.intro2.t', 'tut.intro3.t'][i]);
+      body.replaceChildren(...(i === 1 ? [this.tutText('tut.intro2.b'), this.tutJobs()]
+        : i === 2 ? [this.tutText('tut.intro3.b'), el('div', { class: 'lib-intro-look' }, el('span', { class: 'lib-tag' }, t('lib.plays')), el('small', {}, t('tut.tagNote')))]
+          : [this.tutText('tut.intro1.b')]));
+      $$('i', dots).forEach((d, n) => d.classList.toggle('on', n === i));
+      back.hidden = i === 0;
+      go.textContent = TutorialCore.last(i) ? t('tut.goAddons') : t('tut.next');
+      go.classList.toggle('btn-primary', TutorialCore.last(i));
+      go.classList.toggle('btn-white', !TutorialCore.last(i));
+    };
+    back.addEventListener('click', () => { i = TutorialCore.back(i); paint(); });
+    // The last card is the one that leaves for Addons, where the addresses are pasted.
+    go.addEventListener('click', () => { if (TutorialCore.last(i)) this.closeIntro(true); else { i = TutorialCore.next(i); paint(); } });
+    const card = el('div', { class: 'lib-intro-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('lib.title') },
+      el('div', { class: 'lib-intro-top' }, kicker, skip), title, body, el('div', { class: 'lib-intro-foot' }, dots, back, go));
+    // Escape closes the cards; it must not also go back a screen, which is what Escape does in the app.
+    this.introKey = (e) => {
+      if (!['Escape', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.key === 'Escape') { this.closeIntro(false); return; }
+      i = e.key === 'ArrowRight' ? TutorialCore.next(i) : TutorialCore.back(i);
+      paint();
+    };
+    this.introEl = el('div', { class: 'lib-intro' }, card);
+    document.body.append(this.introEl);
+    document.addEventListener('keydown', this.introKey, true);
+    paint();
+  },
+  /** Read, skipped or finished: the account keeps the id, so the cards do not come back on any device. */
+  closeIntro(toAddons) {
+    clearTimeout(this.introTimer);
+    this.tutKeep(TutorialCore.INTRO);
+    if (this.introKey) document.removeEventListener('keydown', this.introKey, true);
+    this.introKey = null;
+    this.introEl?.remove();
+    this.introEl = null;
+    if (toAddons) this.go('addons');
+  },
+  /** The panel: the same three things as the cards, for whoever arrives later. */
+  helpPanel() {
+    const line = (n, key) => el('div', { class: 'lib-howto-step' }, el('span', { class: 'lib-howto-num' }, String(n)),
+      el('div', {}, el('b', {}, t(key + '.t')), this.tutText(key + '.b', 'small')));
+    return el('section', { class: 'lib-howto' },
+      el('div', { class: 'lib-howto-top' }, el('h3', {}, t('tut.help')),
+        el('button', { class: 'lib-howto-close', type: 'button', onclick: () => { this.tutKeep(TutorialCore.HELP); this.render(); } }, t('tut.hide'))),
+      el('div', { class: 'lib-howto-steps' }, line(1, 'tut.help1'), line(2, 'tut.help2'), line(3, 'tut.help3')),
+      el('p', { class: 'lib-howto-note' }, t('tut.reopen')));
+  },
+  /** The ? brings the panel back, from any view of the section. */
+  openHelp() {
+    this.tutDrop(TutorialCore.HELP);
+    const toPanel = () => setTimeout(() => $('.lib-howto')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 90);
+    if (this.view !== 'addons') { this.go('addons'); toPanel(); } else { this.render(); toPanel(); }
+  },
+
   // ---------- Screen and pages ----------
-  enter() { this.bind(); this.render(); },
+  enter() { this.bind(); this.render(); if (this.tut().intro) this.introWhenFree(); },
   bind() {
     if (this.bound) return;
     this.bound = true;
@@ -195,6 +314,8 @@ const Library = {
       }, 400);
     });
     $('#libBack').addEventListener('click', () => { if (!this.back()) App.back(); });
+    // The ? is the way back to the steps, from any view of the section.
+    $('#libHelp')?.addEventListener('click', () => this.openHelp());
     ReadySite.onRemoteChange(this.ID, () => { if (App.screen === 'library' && this.view === 'mine') this.render(); });
     document.addEventListener('readysite-history', () => { if (App.screen === 'library') this.render(); });
   },
@@ -552,7 +673,7 @@ const Library = {
         find.addEventListener('input', paint);
         paint();
       }).catch(() => dir.replaceChildren(el('p', {}, t('lib.failed'))));
-      return [el('div', { class: 'lib-page' }, el('h3', {}, t('lib.paste')), form, error, el('p', { class: 'muted' }, t('lib.rights')),
+      const page = el('div', { class: 'lib-page' }, el('h3', {}, t('lib.paste')), form, error, el('p', { class: 'muted' }, t('lib.rights')),
         el('h3', {}, t('lib.installed')), el('p', { class: 'muted' }, t('lib.orderNote')),
         all.map((a, i) => card(a, configure(a),
           // The order here is the order of Home's rows: the ones at the top get the space.
@@ -560,7 +681,10 @@ const Library = {
           i > 0 && i < all.length - 1 ? el('button', { class: 'btn btn-sm', type: 'button', 'aria-label': t('lib.moveDown') + ' ' + a.name, title: t('lib.moveDown'), onclick: () => { this.moveAddon(a.url, 1); this.render(); } }, '\u25bc') : null,
           a.catalogs.some((c) => c.browse) ? el('button', { class: 'btn btn-sm', type: 'button', 'aria-pressed': String(!!a.off), onclick: () => { this.toggleAddon(a.url); this.render(); } }, a.off ? t('lib.listsOff') : t('lib.listsOn')) : null,
           i === 0 ? el('small', {}, t('lib.builtin')) : el('button', { class: 'btn btn-sm', type: 'button', onclick: () => { this.keep(this.saved().filter((x) => x.url !== a.url)); this.render(); } }, t('lib.remove')))),
-        el('h3', {}, t('lib.directory')), el('p', { class: 'muted' }, t('lib.directoryNote')), find, dir)];
+        el('h3', {}, t('lib.directory')), el('p', { class: 'muted' }, t('lib.directoryNote')), find, dir);
+      // The steps sit above the paste field, so they are read in the order the page is used.
+      if (this.tut().help) page.prepend(this.helpPanel());
+      return [page];
     },
   },
 
