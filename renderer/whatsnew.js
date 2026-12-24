@@ -10,6 +10,13 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.3.1': {
+      items: [
+        { a: 'tiles', s: 'tutorial', ar: ['قسم Streaming بقى بيشرح نفسه', 'أول مرة تفتح Streaming بتظهر تلات كروت بتفهمك إزاي الإضافات بتشتغل، وبعدها زر ؟ في الركن بيفتح نفس الشرح في أي وقت.'], en: ['Streaming explains itself now', 'The first time you open Streaming, three cards walk you through how addons work. After that the ? button in the corner brings the same steps back any time.'] },
+        { a: 'tabs', s: 'watchedfilm', ar: ['الأفلام بتاخد علامة watched', 'زي الحلقات بالظبط: الفيلم اللي تخلصه بيظهر عليه ✓ في مكتبتك، والمسلسل بياخدها لما كل حلقاته تتشاف.'], en: ['Films get the watched tick', 'Just like episodes: a film you finish carries a ✓ in My library, and a series gets it once all its episodes are watched.'] },
+        { a: 'music', s: 'remuxseek', ar: ['التقديم في الأفلام اللي بتتحوّل بقى شغال', 'أفلام MKV بصوت AC-3 أو DTS بتشتغل عن طريق تحويل لـMP4 أثناء التشغيل. المدة بقت صح من أول ثانية، والقفزة لقدام أو لورا بتوصل.'], en: ['Seeking works on remuxed films', 'MKV films with AC-3 or DTS play through a remux. The length is right from the first second, and jumping ahead or back now lands where you asked.'] },
+      ],
+    },
     '1.3.0': {
       items: [
         { a: 'tiles', s: 'library', ar: ['قسم Streaming الجديد', 'أفلام ومسلسلات بمواسمها وحلقاتها، بحث بالعربي، مكتبتك، ومواعيد الحلقات. التشغيل من الإضافات اللي بتضيفها بلينكها.'], en: ['The new Streaming section', 'Films and series with seasons and episodes, search, your own library and an episode calendar. Playing comes from the addons you add by their address.'] },
