@@ -1,0 +1,65 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const A = require('../renderer/addon-core.js');
+
+const manifest = { id: 'x.test', name: 'Test', types: ['movie', 'series'], idPrefixes: ['tt'],
+  resources: ['catalog', 'meta', { name: 'stream', types: ['movie'] }],
+  catalogs: [{ type: 'movie', id: 'top', extra: [{ name: 'search' }] }, { type: 'movie', id: 'year', extra: [{ name: 'genre', isRequired: true }] }] };
+const addon = A.parseManifest(manifest, 'https://addon.example/manifest.json');
+const reply = (body) => async () => ({ ok: true, json: async () => body });
+
+test('addon address: https and stremio links only', () => {
+  assert.equal(A.manifestUrl(' stremio://addon.example/manifest.json '), 'https://addon.example/manifest.json');
+  assert.equal(A.manifestUrl('http://127.0.0.1:7000/manifest.json'), 'http://127.0.0.1:7000/manifest.json');
+  for (const bad of ['http://addon.example/manifest.json', 'https://addon.example/', 'file:///manifest.json', 'nonsense']) assert.equal(A.manifestUrl(bad), '', bad);
+});
+
+test('manifest: lists that open alone or search, and what it serves', () => {
+  assert.equal(A.parseManifest({ name: 'no id' }, 'u'), null);
+  assert.deepEqual(addon.catalogs.map((c) => [c.id, c.search, c.browse]), [['top', true, true], ['year', false, false]]);
+  assert.ok(A.serves(addon, 'stream', 'movie', 'tt1'));
+  assert.ok(!A.serves(addon, 'stream', 'series', 'tt1:1:1'));
+  assert.ok(!A.serves(addon, 'stream', 'movie', 'kitsu:1'));
+});
+
+test('resource addresses keep the addon path and encode what is typed', () => {
+  const a = { url: 'https://addon.example/cfg/manifest.json' };
+  assert.equal(A.resourceUrl(a, 'stream', 'series', 'tt1:1:2'), 'https://addon.example/cfg/stream/series/tt1%3A1%3A2.json');
+  assert.equal(A.resourceUrl(a, 'catalog', 'movie', 'top', { search: 'blue elephant' }), 'https://addon.example/cfg/catalog/movie/top/search=blue%20elephant.json');
+});
+
+test('streams: direct links and YouTube play, torrents and outside links are left out', () => {
+  const r = A.parseStreams({ streams: [
+    { url: 'https://v.example/a.m3u8', name: 'HD' },
+    { ytId: 'dQw4w9WgXcQ' },
+    { infoHash: 'abc' }, { externalUrl: 'https://x.example' }, { url: 'magnet:?xt=1' },
+    { url: 'https://v.example/b.mp4', behaviorHints: { proxyHeaders: { request: {} } } },
+  ] });
+  assert.deepEqual(r.streams.map((s) => [s.kind, s.hls]), [['url', true], ['youtube', undefined]]);
+  assert.equal(r.skipped, 4);
+});
+
+test('search: one card per title, a failing addon does not break it', async () => {
+  const metas = { metas: [{ id: 'tt1', type: 'movie', name: 'One' }, { id: 'tt1', type: 'movie', name: 'One again' }, { id: 'tt2' }] };
+  assert.deepEqual((await A.search(reply(metas), [addon], 'one')).map((m) => m.name), ['One']);
+  assert.deepEqual(await A.search(async () => ({ ok: false, status: 500 }), [addon], 'one'), []);
+});
+
+test('episodes come in order; streams answer per addon, errors included', async () => {
+  const meta = A.parseMeta({ meta: { id: 'tt9', type: 'series', name: 'S', videos: [{ id: 'tt9:2:1', season: 2, episode: 1 }, { id: 'tt9:1:2', season: 1, episode: 2 }] } });
+  assert.deepEqual(meta.episodes.map((e) => e.id), ['tt9:1:2', 'tt9:2:1']);
+  const r = await A.streams(async () => { throw new Error('offline'); }, [addon], 'movie', 'tt1');
+  assert.deepEqual(r, [{ addon: 'Test', streams: [], skipped: 0, error: 'offline' }]);
+});
+
+test('directory: stream and adult addons are left out', () => {
+  const entry = (name, extra) => ({ transportUrl: `https://${name}.example/manifest.json`, manifest: { id: name, name, types: ['movie'], resources: ['catalog'], ...extra } });
+  assert.deepEqual(A.parseDirectory([entry('lists'), entry('play', { resources: ['stream'] }), entry('adult', { behaviorHints: { adult: true } }), entry('subs', { resources: [{ name: 'subtitles' }] })]).map((a) => a.name), ['lists', 'subs']);
+});
+
+test('subtitles: Arabic first, SRT turned into VTT, old Arabic encoding read', () => {
+  const subs = A.parseSubtitles({ subtitles: [{ url: 'https://s.example/e', lang: 'eng' }, { url: 'https://s.example/f', lang: 'fre' }, { url: 'https://s.example/a', lang: 'ar' }] });
+  assert.deepEqual(subs.map((s) => s.lang), ['ara', 'eng']);
+  assert.equal(A.toVtt('1\r\n00:00:01,500 --> 00:00:02,000\r\nhi'), 'WEBVTT\n\n1\n00:00:01.500 --> 00:00:02.000\nhi');
+  assert.equal(A.decodeSubtitle(new Uint8Array([0xe3, 0xd1])), 'مر');
+});

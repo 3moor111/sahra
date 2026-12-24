@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سهرة — أشكال شاشة المكتبة</title>
+<link rel="stylesheet" href="../../node_modules/@fontsource/readex-pro/arabic-400.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/readex-pro/arabic-600.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/readex-pro/arabic-700.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/readex-pro/latin-400.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/readex-pro/latin-600.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/readex-pro/latin-700.css">
+<style>
+:root{--ground:#0b0b0e;--r1:#141418;--r2:#1d1d23;--r3:#27272f;--line:rgba(255,255,255,.09);--text:#f4eee4;--muted:#aaa39b;--red:#d42d25;--gold:#e8b931;--ease:cubic-bezier(.16,1,.3,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--ground);color:var(--text);font:15px/1.55 "Readex Pro","Segoe UI",Tahoma,sans-serif;min-height:100vh}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+bdi,.t{unicode-bidi:plaintext}
+.bar{position:sticky;top:0;z-index:9;display:flex;gap:18px;flex-wrap:wrap;align-items:center;padding:10px 20px;background:#000;border-bottom:1px solid var(--line)}
+.group{display:flex;gap:4px;align-items:center}
+.group b{font-size:13px;color:var(--muted);margin-inline-end:6px;font-weight:400}
+.group button{height:34px;padding:0 12px;border-radius:10px;font-size:13px;color:var(--muted)}
+.group button[aria-pressed=true]{background:var(--text);color:#111;font-weight:600}
+.why{padding:12px 48px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line)}
+.btn{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 22px;border-radius:12px;background:var(--r2);font-weight:600}
+.btn.red{background:var(--red);color:#fff}.btn.white{background:#fff;color:#111}
+.rate{display:inline-block;background:var(--gold);color:#1a1408;border-radius:6px;padding:0 8px;font-size:13px;font-weight:700}
+.search{height:46px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid var(--line);padding:0 16px;width:min(420px,100%)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.05);font-size:13px}
+.chip[aria-pressed=true]{background:var(--text);color:#111;font-weight:600}
+.head{display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:22px 48px 8px}
+.head h1{font-size:30px}
+img{display:block;object-fit:cover;background:var(--r2)}
+h2{font-size:19px;font-weight:600}
+
+/* 1 — الشاشة */
+.hero{position:relative;height:min(64vh,520px);overflow:hidden}
+.hero>img{width:100%;height:100%;object-position:top}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(to left,rgba(11,11,14,.94) 20%,transparent 70%),linear-gradient(to top,var(--ground) 2%,transparent 45%)}
+.hero .info{position:absolute;z-index:1;inset-inline-start:48px;bottom:34px;max-width:520px;display:grid;gap:14px;justify-items:start}
+.hero h1{font-size:clamp(36px,5vw,62px);line-height:1.1}
+.row{padding:14px 48px}
+.strip{display:flex;gap:14px;overflow-x:auto;padding:12px 2px}
+.poster{flex:0 0 160px;text-align:start;transition:transform .14s var(--ease)}
+.poster img{width:160px;height:240px;border-radius:14px}
+.poster:hover,.poster:focus-visible{transform:scale(1.05)}
+.poster span{display:block;font-size:13.5px;padding-top:8px}
+.side{display:grid;gap:8px;width:100%}
+.src{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;background:rgba(24,24,30,.82);border:1px solid var(--line);text-align:start;width:100%}
+.src small{display:block;color:var(--muted);font-size:13px}
+.src em{font-style:normal;font-weight:600;font-size:13px;white-space:nowrap}
+
+/* 2 — نادي الفيديو */
+.club{background:#140f0c}
+.sign{font-size:clamp(30px,4vw,46px);font-weight:700}
+.shelf{padding:26px 48px 0}
+.tapes{display:flex;align-items:flex-end;gap:4px;min-height:292px;padding:0 10px;overflow-x:auto;border-bottom:16px solid #6b4126;box-shadow:0 14px 24px -14px #000}
+.tape{flex:0 0 52px;height:270px;border-radius:5px 5px 2px 2px;background:var(--c);position:relative;overflow:hidden;transition:flex-basis .24s var(--ease)}
+.tape img{position:absolute;inset:0;width:180px;height:270px;opacity:0;transition:opacity .24s}
+.tape i{position:absolute;inset:14px 8px 40px;background:#f4eee4;color:#17120f;border-radius:3px;font-style:normal;font-weight:700;font-size:14px;writing-mode:vertical-rl;display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;padding:6px 0}
+.tape u{position:absolute;bottom:12px;inset-inline:0;text-decoration:none;font-size:11px;text-align:center;color:#fff}
+.tape:hover,.tape:focus-visible{flex-basis:180px}
+.tape:hover img,.tape:focus-visible img{opacity:1}
+.case{display:grid;grid-template-columns:auto 1fr;gap:44px;padding:40px 48px;align-items:start}
+.cover{width:270px;height:400px;border-radius:6px 14px 14px 6px;box-shadow:-14px 0 0 #1b1b1f,0 30px 50px -20px #000}
+.card{background:#f4eee4;color:#17120f;border-radius:6px;padding:22px 26px;max-width:560px}
+.card h1{font-size:34px;line-height:1.2}
+.card table{width:100%;border-collapse:collapse;margin-top:14px}
+.card td{border-top:1px solid #cbbfae;padding:10px 0}
+.card td:last-child{text-align:end}
+.card .btn{height:38px;padding:0 16px;background:#17120f;color:#f4eee4}
+.card .btn.red{background:var(--red)}
+
+/* 3 — شباك التذاكر */
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:18px;padding:18px 48px 48px}
+.ticket{display:flex;background:var(--c);border-radius:14px;overflow:hidden;text-align:start;min-height:170px;transition:transform .14s var(--ease);
+  -webkit-mask:radial-gradient(circle 11px at right 104px top,#0000 98%,#000) top/100% 51% no-repeat,radial-gradient(circle 11px at right 104px bottom,#0000 98%,#000) bottom/100% 51% no-repeat}
+.ticket:hover{transform:translateY(-4px)}
+.ticket img{width:104px;height:100%;min-height:170px}
+.ticket .body{flex:1;padding:14px 18px;border-inline-start:2px dashed rgba(255,255,255,.45);display:grid;align-content:space-between;gap:8px}
+.ticket b{font-size:20px;line-height:1.25}
+.ticket small{font-size:13px;opacity:.85}
+.big{margin:30px 48px;display:grid;grid-template-columns:300px 1fr 280px;border-radius:24px;overflow:hidden;background:#3a1010}
+.big>img{width:100%;height:100%;min-height:440px}
+.big .mid{padding:30px;display:grid;gap:14px;align-content:start;justify-items:start;border-inline:2px dashed rgba(255,255,255,.35)}
+.big h1{font-size:44px;line-height:1.15}
+.stubs{display:grid;grid-auto-rows:1fr}
+.stub{padding:16px 20px;text-align:start;border-bottom:2px dashed rgba(255,255,255,.3)}
+.stub:hover{background:rgba(0,0,0,.25)}
+.stub b{display:block;font-size:19px}
+
+/* إضافات */
+.addons{max-width:820px;margin:0 auto;padding:30px 24px;display:grid;gap:14px}
+.addons form{display:flex;gap:10px}.addons .search{flex:1;width:auto;direction:ltr}
+
+/* مكان الميزة */
+.home{max-width:1060px;margin:24px auto;padding:28px;border:1px solid var(--line);border-radius:24px;display:grid;gap:18px}
+.ask{height:64px;border-radius:18px;font-size:18px;width:100%}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}
+.tile{height:120px;border-radius:16px;background:color-mix(in srgb,var(--c) 22%,var(--r1));padding:12px;display:flex;align-items:end;font-weight:600}
+.new{box-shadow:0 0 0 2px var(--gold)}
+.last{height:170px;border-radius:18px;background:var(--r2);display:grid;place-items:center;color:var(--muted)}
+.room{margin-inline-start:auto;width:340px;max-width:100%;background:var(--r1);border:1px solid var(--line);border-radius:22px;padding:18px;display:grid;gap:12px}
+
+@media (max-width:900px){.head,.row,.shelf,.why,.wall{padding-inline:16px}.case{grid-template-columns:1fr;padding:20px 16px}.big{grid-template-columns:1fr;margin:16px}.big>img{max-height:320px;min-height:0}.hero .info{inset-inline:16px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<nav class="bar" aria-label="تبديل العرض">
+  <div class="group" data-k="look"><b>الشكل</b><button data-v="stage">١ الشاشة</button><button data-v="club">٢ نادي الفيديو</button><button data-v="ticket">٣ شباك التذاكر</button></div>
+  <div class="group" data-k="page"><b>الشاشة</b><button data-v="browse">المكتبة</button><button data-v="title">صفحة الفيلم</button><button data-v="search">البحث</button><button data-v="addons">الإضافات</button><button data-v="place">مكانها في سهرة</button></div>
+</nav>
+<p class="why" id="why"></p>
+<main id="view"></main>
+
+<script>
+// بيانات تجريبية: المصادر والمواعيد أمثلة للشكل بس.
+const M=[
+ ['tt3461252','الفيل الأزرق','2014','8.0','#1f4e79'],['tt10935956','كيرة والجن','2022','','#7a2e1d'],['tt15398776','Oppenheimer','2023','8.2','#8a4b12'],
+ ['tt0111161','The Shawshank Redemption','1994','9.3','#2f4a3a'],['tt6751668','Parasite','2019','8.5','#44602a'],['tt0903747','Breaking Bad','2008','9.5','#1d5c48'],
+ ['tt0468569','The Dark Knight','2008','9.1','#232b45'],['tt1375666','Inception','2010','8.8','#3d3560'],['tt0816692','Interstellar','2014','8.7','#5a3a2a']
+].map(([id,name,year,rate,c])=>({id,name,year,rate,c,poster:`https://images.metahub.space/poster/medium/${id}/img`,back:`https://images.metahub.space/background/medium/${id}/img`}));
+const SOURCES=[['IPTV بتاعك','عربي، 1080p','شغّل'],['Netflix','بحسابك','افتح'],['ملف على الجهاز','Inception.mkv','شغّل'],['إضافة: مكتبتي','لينك مباشر','شغّل']];
+const WHY={
+ stage:'امتداد لشكل سهرة الحالي: صورة كبيرة وصفوف أفيشات. أسهل في الاستخدام من على الكنبة وأسرع في التنفيذ، بس أقل شكل فيهم "جديد".',
+ club:'نادي الفيديو بتاع الحتة: شرايط على رفوف خشب، تقف على الشريط فيطلع الغلاف. أكتر شكل له شخصية، بس بيعرض أقل على الشاشة والتقليب بالريموت محتاج ضبط.',
+ ticket:'كل عمل تذكرة، وكل مصدر كعب تذكرة تقطعه عشان تشغّل. شكل مبهج وواضح فيه "تقدر تشوفه منين"، ومناسب لتصويت الأوضة.'};
+const PLACE='اقتراحي: (أ) خانة "عايزين تتفرجوا على إيه؟" فوق في الرئيسية، لأنها أقصر طريق للمشاهدة والمكتبة بتدوّر على كل المصادر مش مصدر جديد. (ج) مكمّل ليها جوه الأوضة. (ب) كارت تامن بيزحم الصف.';
+
+const $=(s,r=document)=>r.querySelector(s);
+const h=(tag,a={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(a))k==='onclick'?e.onclick=v:k==='c'?e.style.setProperty('--c',v):e.setAttribute(k,v);e.append(...kids.filter(Boolean));return e};
+const img=(src,alt='',cls='')=>h('img',{src,alt,class:cls,loading:'lazy'});
+const state={look:'stage',page:'browse',film:M[7],q:''};
+const open=m=>{state.film=m;state.page='title';draw()};
+const rate=m=>m.rate?h('span',{class:'rate'},`IMDb ${m.rate}`):null;
+const chips=()=>h('div',{class:'chips'},...['الكل','أفلام','مسلسلات','عربي','أجنبي'].map((x,i)=>h('button',{class:'chip','aria-pressed':i===0,onclick:e=>{for(const b of e.target.parentNode.children)b.setAttribute('aria-pressed',b===e.target)}},x)));
+const searchBox=()=>{const i=h('input',{class:'search',type:'search',placeholder:'دوّر على فيلم أو مسلسل','aria-label':'بحث',value:state.q});i.oninput=()=>{state.q=i.value;state.page='search';draw();const n=$('.search');n.focus();n.setSelectionRange(n.value.length,n.value.length)};return i};
+const head=t=>h('div',{class:'head'},h('h1',{},t),searchBox());
+
+const poster=m=>h('button',{class:'poster',onclick:()=>open(m)},img(m.poster,''),h('span',{class:'t'},m.name));
+const tape=m=>h('button',{class:'tape',c:m.c,'aria-label':m.name,onclick:()=>open(m)},h('i',{class:'t'},m.name),h('u',{},m.year),img(m.poster));
+const ticket=m=>h('button',{class:'ticket',c:`color-mix(in srgb,${m.c} 75%,#000)`,onclick:()=>open(m)},img(m.poster),h('span',{class:'body'},h('b',{class:'t'},m.name),h('small',{},`${m.year}، متاح من ${m.id.length%3+1} مصدر`),h('span',{},rate(m))));
+const list=items=>state.look==='stage'?h('div',{class:'strip'},...items.map(poster)):state.look==='club'?h('div',{class:'tapes'},...items.map(tape)):h('div',{class:'wall'},...items.map(ticket));
+const shelf=(t,items)=>state.look==='ticket'?[h('div',{class:'row'},h('h2',{},t)),list(items)]:[h('div',{class:state.look==='club'?'shelf':'row'},h('h2',{},t),list(items))];
+
+const PAGES={
+ browse(){
+  const bar=h('div',{class:'row'},chips()), rows=[...shelf('الرائج الأسبوع ده',M),...shelf('عندك في الـ IPTV',[M[1],M[0],M[5],M[8],M[6]])];
+  if(state.look==='stage'){const f=M[8];return[h('section',{class:'hero'},img(f.back),h('div',{class:'info'},h('h1',{class:'t'},f.name),h('p',{},'رحلة ورا ثقب دودي عشان يلاقوا للبشر بيت تاني.'),h('div',{class:'chips'},h('button',{class:'btn white',onclick:()=>open(f)},'اتفرج'),h('button',{class:'btn'},'ضيف لقائمتي')))),h('div',{class:'head'},chips(),searchBox()),...rows]}
+  return[head(state.look==='club'?'نادي فيديو سهرة':'شباك سهرة'),bar,...rows];
+ },
+ title(){
+  const m=state.film, facts=`${m.year}، دراما وإثارة`, back=h('button',{class:'btn',onclick:()=>{state.page='browse';draw()}},'رجوع للمكتبة');
+  if(state.look==='stage')return[h('section',{class:'hero',style:'height:auto;min-height:78vh'},img(m.back),h('div',{class:'info'},h('h1',{class:'t'},m.name),h('div',{class:'chips'},rate(m),h('span',{},facts)),h('div',{class:'side'},...SOURCES.map(([n,d,a])=>h('button',{class:'src'},h('span',{},h('b',{},n),h('small',{},d)),h('em',{},a)))),back))];
+  if(state.look==='club')return[h('div',{class:'case'},img(m.poster,'','cover'),h('div',{},h('div',{class:'card'},h('h1',{class:'t'},m.name),h('p',{},facts),h('table',{},...SOURCES.map(([n,d,a],i)=>h('tr',{},h('td',{},h('b',{},n),` — ${d}`),h('td',{},h('button',{class:i?'btn':'btn red'},a)))))),h('p',{style:'padding-top:18px'},back)))];
+  return[h('div',{class:'big'},img(m.poster),h('div',{class:'mid'},h('h1',{class:'t'},m.name),rate(m),h('p',{},facts+'. قصة قصيرة عن العمل وأبطاله بتظهر هنا.'),h('button',{class:'btn red'},'ابدأ تصويت الأوضة عليه'),back),h('div',{class:'stubs'},...SOURCES.map(([n,d,a])=>h('button',{class:'stub'},h('b',{},n),h('span',{},`${d}، ${a}`)))))];
+ },
+ search(){
+  const found=M.filter(m=>m.name.toLowerCase().includes(state.q.trim().toLowerCase()));
+  return[head('البحث'),h('div',{class:'row'},chips()),...(found.length?shelf(state.q?`نتايج "${state.q}"`:'اكتب اسم العمل',found):[h('div',{class:'row'},h('p',{},'مفيش نتيجة بالاسم ده. جرّب الاسم بالإنجليزي أو جزء منه.'))])];
+ },
+ addons(){
+  const card=(n,d,a)=>h('div',{class:'src'},h('span',{},h('b',{},n),h('small',{},d)),h('button',{class:'btn'},a));
+  return[h('div',{class:'addons'},h('h1',{},'الإضافات'),h('p',{},'الإضافة لينك بينتهي بـ manifest.json. سهرة مابتقترحش إضافات تشغيل، انت اللي بتضيف. ضيف بس مصادر ليك حق تشوف منها.'),h('form',{onsubmit:'return false'},h('input',{class:'search',placeholder:'https://…/manifest.json','aria-label':'لينك الإضافة'}),h('button',{class:'btn red'},'ضيف')),card('Cinemeta','أسماء وأفيشات بس، جاي مع سهرة','مقفول'),card('مكتبتي','تشغيل، ضفتها بنفسك','امسح'))];
+ },
+ place(){
+  const tiles=extra=>h('div',{class:'tiles'},...[['IPTV','#e0322a'],['Streaming','#6d6bff'],['YouTube','#ff5a36'],['موسيقى','#8e5cff'],['ملف','#12b5a0'],['الشاشة','#2d7cff'],['لينك','#f2b22c']].map(([n,c])=>h('div',{class:'tile',c},n)),extra&&h('div',{class:'tile new',c:'#c9547a'},'المكتبة'));
+  return[h('div',{class:'home'},h('h2',{},'(أ) خانة بحث فوق في الرئيسية'),h('button',{class:'search ask new',onclick:()=>{state.page='browse';draw()}},'عايزين تتفرجوا على إيه؟'),h('div',{class:'last'},'آخر حاجة اتفرجت عليها'),tiles(false)),
+   h('div',{class:'home'},h('h2',{},'(ب) كارت "المكتبة" جنب المصادر'),tiles(true)),
+   h('div',{class:'home'},h('h2',{},'(ج) جوه الأوضة: الكل يرشّح ويصوّت'),h('div',{class:'room'},h('b',{},'سهرة الليلة'),h('p',{},'٣ في الأوضة'),h('button',{class:'btn new'},'رشّح من المكتبة'),h('div',{class:'src'},'كيرة والجن',h('em',{},'صوتين')),h('div',{class:'src'},'Inception',h('em',{},'صوت'))))];
+ }};
+
+function draw(){
+ for(const g of document.querySelectorAll('.group'))for(const b of g.querySelectorAll('button'))b.setAttribute('aria-pressed',state[g.dataset.k]===b.dataset.v);
+ $('#why').textContent=state.page==='place'?PLACE:WHY[state.look];
+ $('#view').className=state.look==='club'&&state.page!=='place'?'club':'';
+ $('#view').replaceChildren(...PAGES[state.page]().flat());
+}
+$('.bar').onclick=e=>{const b=e.target.closest('button');if(!b)return;state[b.parentNode.dataset.k]=b.dataset.v;draw();scrollTo(0,0)};
+const p=new URLSearchParams(location.search);for(const k of['look','page'])if(p.get(k))state[k]=p.get(k);
+draw();
+</script>
+</body>
+</html>

@@ -19,7 +19,7 @@ const PLATFORM_SITES = { 'amazon.com': 'prime', 'shahid.net': 'shahid' };
 /** The streaming platform (or ready site) a web address belongs to (its own site, or a sign-in site it uses), if any. */
 const platformOf = (url) => { const s = siteOf(hostOf(url)); return [...PLATFORMS, ...READY_SITES].find((p) => siteOf(hostOf(p.url)) === s || PLATFORM_SITES[s] === p.id) || null; };
 const platformIcon = (p) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostOf(p.url))}&sz=128`;
-const TITLES = { stardima: 'sd.title', mycima: 'mc.title',streaming:'screen.streaming', music: 'screen.music',link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
+const TITLES = { stardima: 'sd.title', mycima: 'mc.title',streaming:'screen.streaming', library: 'card.libT', music: 'screen.music',link: 'screen.link', screen: 'screen.screen', file: 'screen.file', together: 'screen.together', playlists: 'screen.playlists', settings: 'screen.settings' };
 
 const App = {
   accounts: [],
@@ -450,6 +450,7 @@ const App = {
     // In Stardima, Back steps back through its pages (a title, a list, search) before it leaves.
     if (this.screen === 'stardima' && typeof Stardima !== 'undefined' && Stardima.back()) return;
     if (this.screen === 'mycima' && typeof Mycima !== 'undefined' && Mycima.back()) return;
+    if (this.screen === 'library' && typeof Library !== 'undefined' && Library.back()) return;
     // A video played from a page with "Play video only": Back returns to that page.
     if (this.screen === 'player' && this.isFoundPlayback()) return this.stop();
     // Leaving a film, an episode, a channel or a page with Back (Escape, the phone's Back) stops it, the same as the
@@ -472,6 +473,7 @@ const App = {
     if (name === 'youtube') YouTube.enter(); else YouTube.leave?.();
     if (name === 'stardima' && typeof Stardima !== 'undefined') Stardima.enter();
     if (name === 'mycima' && typeof Mycima !== 'undefined') Mycima.enter();
+    if (name === 'library' && typeof Library !== 'undefined') Library.enter();
     if (name === 'screen') this.loadScreenSources();
     if (name === 'playlists') this.renderAccounts();
     if (name === 'settings') this.renderSettings();
@@ -1316,6 +1318,7 @@ const App = {
     else if (s.yt) YouTube.play({ videoId: s.yt, title: s.title, thumb: s.image });
     else if (s.platform === 'stardima' && typeof Stardima !== 'undefined') Stardima.openFromHistory(h);
     else if (s.platform === 'mycima' && typeof Mycima !== 'undefined') Mycima.openFromHistory(h);
+    else if (s.platform === 'lib' && typeof Library !== 'undefined') Library.openFromHistory(h);
     else if (s.url) this.openLink(s.url, s.platform ? s.title : undefined, s.platform && h.position > 5 ? { resumeAt: h.position, resumeDur: h.duration } : undefined);
   },
 
