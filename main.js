@@ -1465,6 +1465,11 @@ appHandle('app:recovered', () => { const r = recovered; recovered = false; retur
 // needs the token made when it starts, so no other program on the computer can use it to fetch anything.
 const StreamProxy = require('./renderer/stream-proxy-core.js');
 const TorrentCore = require('./renderer/torrent-core.js');
+const MediaPlan = require('./renderer/media-plan-core.js');
+const { spawn } = require('child_process');
+// ffmpeg and ffprobe ship with the app (ffmpeg-static, ffprobe-static); a machine that has its own is fine too.
+const FFMPEG = (() => { try { return require('ffmpeg-static'); } catch { return 'ffmpeg'; } })();
+const FFPROBE = (() => { try { return require('ffprobe-static').path; } catch { return 'ffprobe'; } })();
 const STREAM_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag', 'cache-control', 'content-disposition'];
 const STREAM_CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -1521,6 +1526,7 @@ function answerStreamRequest(req, res, token) {
   if (req.method === 'OPTIONS') { res.writeHead(204, STREAM_CORS); return res.end(); }
   if (u.searchParams.get('t') !== token) return streamFail(res, 403, 'no token');
   if (u.pathname.startsWith('/torrent/')) return answerTorrentRequest(req, res, u).catch(() => streamFail(res, 500, 'torrent'));
+  if (u.pathname === '/remux') return answerRemuxRequest(req, res, u).catch(() => streamFail(res, 500, 'remux'));
   if (u.pathname !== '/proxy') return streamFail(res, 404, 'not found');
   const target = u.searchParams.get('url') || '';
   if (!/^https?:\/\//i.test(target)) return streamFail(res, 400, 'bad url');
@@ -1617,6 +1623,62 @@ async function answerTorrentRequest(req, res, u) {
   bytes.pipe(res);
 }
 app.on('before-quit', () => { try { torrentClient?.destroy(); } catch {} });
+
+// ---------- Remux, and audio-only transcode (the Streaming section) ----------
+// Chromium cannot open an MKV and cannot decode AC-3, E-AC-3 or DTS. The picture inside those files is almost
+// always H.264, which it plays happily - so the same tracks are put into a fragmented MP4 on the way to the
+// player, and only the audio is re-encoded when the audio itself is the blocker. The picture is never
+// re-encoded here: a format Chromium cannot decode (HEVC) is said plainly instead of playing black.
+const probeCache = new Map();
+function probeStream(target, headers) {
+  if (probeCache.has(target)) return probeCache.get(target);
+  const job = new Promise((resolve) => {
+    const args = ['-v', 'error', '-print_format', 'json', '-show_streams', '-show_format'];
+    const h = MediaPlan.headerArg(headers);
+    if (h) args.push('-headers', h);
+    args.push(target);
+    let out = '';
+    let child;
+    try { child = spawn(FFPROBE, args, { windowsHide: true }); } catch { return resolve(null); }
+    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, 20000);
+    child.stdout.on('data', (d) => { if (out.length < 400000) out += d.toString(); });
+    child.on('error', () => { clearTimeout(timer); resolve(null); });
+    child.on('close', () => {
+      clearTimeout(timer);
+      try { resolve(MediaPlan.readProbe(JSON.parse(out))); } catch { resolve(null); }
+    });
+  });
+  probeCache.set(target, job);
+  setTimeout(() => probeCache.delete(target), 10 * 60 * 1000).unref?.();
+  return job;
+}
+async function answerRemuxRequest(req, res, u) {
+  const target = u.searchParams.get('url') || '';
+  if (!/^https?:\/\//i.test(target)) return streamFail(res, 400, 'bad url');
+  let asked = {};
+  try { asked = JSON.parse(u.searchParams.get('h') || '{}'); } catch {}
+  const headers = StreamProxy.requestHeaders(asked);
+  const probe = await probeStream(target, headers);
+  const plan = probe ? MediaPlan.plan(probe) : { action: 'remux', copyAudio: false, why: '' };
+  if (u.searchParams.get('plan')) return torrentJson(res, { probe, plan });
+  if (plan.action === 'unsupported') return streamFail(res, 415, 'format:' + ((probe && probe.video) || ''));
+  if (plan.action === 'direct') return streamFail(res, 409, 'direct');
+  const start = Math.max(0, Number(u.searchParams.get('ss')) || 0);
+  // The answer is made as it goes, so there is no length and no byte range to give: the player takes it as a
+  // stream and can seek inside what it already has.
+  res.writeHead(200, { ...STREAM_CORS, 'Content-Type': 'video/mp4', 'Accept-Ranges': 'none', 'Cache-Control': 'no-store' });
+  let child;
+  try {
+    child = spawn(FFMPEG, MediaPlan.ffmpegArgs({ input: target, action: plan.action, copyAudio: plan.copyAudio, start, headers }), { windowsHide: true });
+  } catch {
+    return res.destroy();
+  }
+  child.stdout.pipe(res);
+  child.stderr.on('data', (d) => { const line = d.toString().trim().slice(0, 300); if (line) console.warn('ffmpeg:', line); });
+  child.on('error', () => res.destroy());
+  // The player moving on (another source, a closed tab): stop the work.
+  res.on('close', () => { try { child.kill('SIGKILL'); } catch {} });
+}
 
 // ---------- YouTube account (official YouTube Data API) ----------
 // Google refuses sign-in inside embedded browsers, so YouTube sign-in happens in the person's own

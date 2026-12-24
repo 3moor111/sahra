@@ -12,6 +12,7 @@ Object.assign(I18N.en, {
   'lib.watched': 'Watched', 'lib.next': 'Next episode', 'lib.playFail': "That source didn't play. Pick another one.", 'lib.empty': 'Your library is empty. Open a film or a series and add it.',
   'lib.srcRefused': 'The source refused Sahra ({n}). Try another one.', 'lib.srcGone': 'That source is gone ({n}).', 'lib.srcTimeout': 'The source did not answer in time ({n}).', 'lib.srcBusy': 'The source is busy ({n}). Try again in a moment.', 'lib.srcUpstream': 'The source answered with an error ({n}).', 'lib.srcUnreachable': 'Sahra could not reach the source.', 'lib.srcFailed': 'That source did not answer ({n}).',
   'lib.torBuffering': 'Buffering', 'lib.torPeers': '{n} peers', 'lib.torNoPeers': 'No peers are sharing this yet.', 'lib.torDead': 'Nothing came back for this torrent.', 'lib.torNoEngine': 'The torrent engine is not available.',
+  'lib.fmtNo': 'This one is {v}, which Sahra cannot play yet.',
   'lib.noResults': 'No results. Try the name in English or part of it.', 'lib.failed': "The lists didn't arrive. Check your connection.", 'lib.retry': 'Try again',
   'lib.calEmpty': 'Add series to your library and their new episodes show here.', 'lib.upcoming': 'Coming soon', 'lib.recent': 'Out lately',
   'lib.paste': 'Add an addon', 'lib.addBtn': 'Add', 'lib.badUrl': 'The address must start with https or stremio and end with manifest.json.', 'lib.badAddon': "That address isn't an addon, or it didn't answer.",
@@ -27,6 +28,7 @@ Object.assign(I18N.ar, {
   'lib.watched': 'اتشافت', 'lib.next': 'الحلقة اللي بعدها', 'lib.playFail': 'المصدر ده ما اشتغلش. اختار غيره.', 'lib.empty': 'مكتبتك فاضية. افتح فيلم أو مسلسل وضيفه.',
   'lib.srcRefused': 'المصدر رفض سهرة ({n}). جرّب غيره.', 'lib.srcGone': 'المصدر ده مش موجود ({n}).', 'lib.srcTimeout': 'المصدر مردّش في الوقت ({n}).', 'lib.srcBusy': 'المصدر مشغول ({n}). جرّب بعد شوية.', 'lib.srcUpstream': 'المصدر رجّع خطأ ({n}).', 'lib.srcUnreachable': 'مش قادر أوصل للمصدر.', 'lib.srcFailed': 'المصدر مردّش ({n}).',
   'lib.torBuffering': 'بيجهّز', 'lib.torPeers': '{n} مصدر', 'lib.torNoPeers': 'مفيش حد بيشارك التورنت ده لسه.', 'lib.torDead': 'التورنت ده مردّش بحاجة.', 'lib.torNoEngine': 'محرك التورنت مش متاح.',
+  'lib.fmtNo': 'ده {v} وسهرة مش بيشغّله لسه.',
   'lib.noResults': 'مفيش نتيجة. جرّب الاسم بالإنجليزي أو جزء منه.', 'lib.failed': 'القوايم مجتش. اتأكد من النت.', 'lib.retry': 'حاول تاني',
   'lib.calEmpty': 'ضيف مسلسلات لمكتبتك وحلقاتها الجديدة هتظهر هنا.', 'lib.upcoming': 'قريب', 'lib.recent': 'نزلت قريب',
   'lib.paste': 'ضيف إضافة', 'lib.addBtn': 'ضيف', 'lib.badUrl': 'اللينك لازم يبدأ بـ https أو stremio وينتهي بـ manifest.json.', 'lib.badAddon': 'اللينك ده مش إضافة، أو مردّش.',
@@ -521,6 +523,20 @@ const Library = {
     }
     return this._strip;
   },
+  /** The address that makes a stream playable when Chromium cannot open it as it is: the same picture in an MP4,
+   *  with the audio re-encoded only when the audio is the blocker. Returns { url } or { unsupported: codec }.
+   *  What to do is decided in media-plan-core.js; ffmpeg runs in main.js. */
+  async remuxUrl(stream) {
+    if (this._proxy === undefined) this._proxy = await Promise.resolve(window.sahra.streamServer?.()).catch(() => null);
+    if (!this._proxy || typeof MediaPlan === 'undefined') return { url: '' };
+    const q = new URLSearchParams({ t: this._proxy.token, url: stream.url });
+    if (stream.proxyHeaders && stream.proxyHeaders.request) q.set('h', JSON.stringify({ request: stream.proxyHeaders.request }));
+    const base = `${this._proxy.base}/remux?${q.toString()}`;
+    let plan = null;
+    try { plan = await (await fetch(`${base}&plan=1`, { cache: 'no-store' })).json(); } catch { return { url: base }; }
+    if (plan && plan.plan && plan.plan.action === 'unsupported') return { unsupported: (plan.probe && plan.probe.video) || 'HEVC' };
+    return { url: base };
+  },
   async play(m, episode, stream, at, addonName) {
     const title = episode ? `${m.name} · S${episode.season} E${episode.episode}` : m.name;
     if (stream.kind === 'youtube') return YouTube.play({ videoId: stream.ytId, title, thumb: m.poster });
@@ -529,6 +545,11 @@ const Library = {
       url = await this.torrentUrl(stream);
       if (!url) return toast(t('lib.torNoEngine'), 8000);
       this.torrentWatch(url);
+    } else if (stream.forceRemux || (typeof MediaPlan !== 'undefined' && MediaPlan.byName(stream.url))) {
+      const made = await this.remuxUrl(stream);
+      if (made.unsupported) return toast(t('lib.fmtNo', { v: made.unsupported.toUpperCase() }), 8000);
+      if (!made.url) return toast(t('lib.playFail'), 6000);
+      url = made.url;
     } else {
       url = await this.streamUrl(stream);
       if (url === stream.url) await window.sahra.mediaPrepare?.({ url, referer: new URL(url).origin + '/' });
@@ -540,7 +561,14 @@ const Library = {
     const videoId = episode ? episode.id : m.id;
     const source = { kind: 'media', url, title, image: m.poster || undefined,
       page: { url: this.pageUrl(m, videoId), title, image: m.poster || undefined, platform: this.ID, site: t('lib.title'), ...(episode ? { season: episode.season, number: episode.episode } : {}) } };
-    const onDead = () => { if (Player.source === source) toast(t('lib.playFail'), 6000); };
+    // A stream that fails anyway gets one more try with the picture put into an MP4 - that is what fixes the
+    // addons whose links do not say what is inside them.
+    let triedRemux = !!stream.forceRemux;
+    const onDead = () => {
+      if (Player.source !== source) return;
+      if (!triedRemux && stream.kind === 'url') { triedRemux = true; this.play(m, episode, { ...stream, forceRemux: true }, at, addonName); return; }
+      toast(t('lib.playFail'), 6000);
+    };
     App.startPlayback('media', source, { url, hls: stream.hls, onDead }, at > 5 ? at : 0);
     if (Player.source !== source) return;
     this.subtitles(m.type, videoId, source);
