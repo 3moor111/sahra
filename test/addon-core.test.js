@@ -28,15 +28,17 @@ test('resource addresses keep the addon path and encode what is typed', () => {
   assert.equal(A.resourceUrl(a, 'catalog', 'movie', 'top', { search: 'blue elephant' }), 'https://addon.example/cfg/catalog/movie/top/search=blue%20elephant.json');
 });
 
-test('streams: direct links and YouTube play, torrents and outside links are left out', () => {
+test('streams: direct links play, including ones that ask for their own headers; torrents and outside links do not', () => {
   const r = A.parseStreams({ streams: [
     { url: 'https://v.example/a.m3u8', name: 'HD' },
     { ytId: 'dQw4w9WgXcQ' },
     { infoHash: 'abc' }, { externalUrl: 'https://x.example' }, { url: 'magnet:?xt=1' },
-    { url: 'https://v.example/b.mp4', behaviorHints: { proxyHeaders: { request: {} } } },
+    { url: 'https://v.example/b.mp4', behaviorHints: { proxyHeaders: { request: { Referer: 'https://v.example/' } } } },
   ] });
-  assert.deepEqual(r.streams.map((s) => [s.kind, s.hls]), [['url', true], ['youtube', undefined]]);
-  assert.equal(r.skipped, 4);
+  assert.deepEqual(r.streams.map((s) => [s.kind, s.hls]), [['url', true], ['youtube', undefined], ['url', false]]);
+  assert.deepEqual(r.streams[2].proxyHeaders, { request: { Referer: 'https://v.example/' } }, 'the headers are kept for the local server');
+  assert.equal(r.streams[0].proxyHeaders, undefined, 'a plain link carries none');
+  assert.equal(r.skipped, 3);
 });
 
 test('search: one card per title, a failing addon does not break it', async () => {

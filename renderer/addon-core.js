@@ -76,8 +76,10 @@ const AddonCore = (() => {
     let skipped = 0;
     for (const s of list(json?.streams)) {
       const label = str(s?.name, 80), detail = str(s?.title || s?.description, 200);
-      // Links that need their own request headers can't be opened by the player.
-      if (webUrl(s?.url) && !s.behaviorHints?.proxyHeaders) out.push({ kind: 'url', url: s.url, label, detail, hls: /\.m3u8(\?|#|$)/i.test(s.url) });
+      // A link that asks for its own request headers still plays: it goes through Sahra's local server,
+      // which sends them (stream-proxy-core.js). Torrents and links that lead to another site do not.
+      const proxy = s?.behaviorHints?.proxyHeaders;
+      if (webUrl(s?.url)) out.push({ kind: 'url', url: s.url, label, detail, hls: /\.m3u8(\?|#|$)/i.test(s.url), ...(proxy && typeof proxy === 'object' ? { proxyHeaders: proxy } : {}) });
       else if (/^[\w-]{11}$/.test(s?.ytId || '')) out.push({ kind: 'youtube', ytId: s.ytId, label, detail });
       else skipped++;
     }

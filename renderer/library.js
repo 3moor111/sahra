@@ -10,6 +10,7 @@ Object.assign(I18N.en, {
   'lib.together': 'Watch together', 'lib.roomReady': 'The room is ready. Pick a source and it plays for everyone.', 'lib.trailer': 'Trailer', 'lib.cast': 'Cast', 'lib.genre': 'Genre', 'lib.season': 'Season {n}', 'lib.special': 'Specials', 'lib.episodes': 'Back to episodes',
   'lib.noAddons': 'No addon plays this yet. Add one that does, from the directory below or by its address.', 'lib.manage': 'Manage addons', 'lib.skipped': '{n} left out (torrents or outside links)', 'lib.addonFail': 'Did not answer', 'lib.copy': 'Copy link', 'lib.copied': 'Link copied',
   'lib.watched': 'Watched', 'lib.next': 'Next episode', 'lib.playFail': "That source didn't play. Pick another one.", 'lib.empty': 'Your library is empty. Open a film or a series and add it.',
+  'lib.srcRefused': 'The source refused Sahra ({n}). Try another one.', 'lib.srcGone': 'That source is gone ({n}).', 'lib.srcTimeout': 'The source did not answer in time ({n}).', 'lib.srcBusy': 'The source is busy ({n}). Try again in a moment.', 'lib.srcUpstream': 'The source answered with an error ({n}).', 'lib.srcUnreachable': 'Sahra could not reach the source.', 'lib.srcFailed': 'That source did not answer ({n}).',
   'lib.noResults': 'No results. Try the name in English or part of it.', 'lib.failed': "The lists didn't arrive. Check your connection.", 'lib.retry': 'Try again',
   'lib.calEmpty': 'Add series to your library and their new episodes show here.', 'lib.upcoming': 'Coming soon', 'lib.recent': 'Out lately',
   'lib.paste': 'Add an addon', 'lib.addBtn': 'Add', 'lib.badUrl': 'The address must start with https or stremio and end with manifest.json.', 'lib.badAddon': "That address isn't an addon, or it didn't answer.",
@@ -23,6 +24,7 @@ Object.assign(I18N.ar, {
   'lib.together': 'اتفرجوا سوا', 'lib.roomReady': 'الأوضة جاهزة. اختار مصدر وهيشتغل عند الكل.', 'lib.trailer': 'الإعلان', 'lib.cast': 'الأبطال', 'lib.genre': 'النوع', 'lib.season': 'الموسم {n}', 'lib.special': 'حلقات خاصة', 'lib.episodes': 'رجوع للحلقات',
   'lib.noAddons': 'مفيش إضافة بتشغّل ده لسه. ضيف واحدة من الدليل تحت أو بلينكها.', 'lib.manage': 'إدارة الإضافات', 'lib.skipped': '{n} مش ظاهرين (تورنت أو لينكات خارجية)', 'lib.addonFail': 'مردّتش', 'lib.copy': 'انسخ اللينك', 'lib.copied': 'اللينك اتنسخ',
   'lib.watched': 'اتشافت', 'lib.next': 'الحلقة اللي بعدها', 'lib.playFail': 'المصدر ده ما اشتغلش. اختار غيره.', 'lib.empty': 'مكتبتك فاضية. افتح فيلم أو مسلسل وضيفه.',
+  'lib.srcRefused': 'المصدر رفض سهرة ({n}). جرّب غيره.', 'lib.srcGone': 'المصدر ده مش موجود ({n}).', 'lib.srcTimeout': 'المصدر مردّش في الوقت ({n}).', 'lib.srcBusy': 'المصدر مشغول ({n}). جرّب بعد شوية.', 'lib.srcUpstream': 'المصدر رجّع خطأ ({n}).', 'lib.srcUnreachable': 'مش قادر أوصل للمصدر.', 'lib.srcFailed': 'المصدر مردّش ({n}).',
   'lib.noResults': 'مفيش نتيجة. جرّب الاسم بالإنجليزي أو جزء منه.', 'lib.failed': 'القوايم مجتش. اتأكد من النت.', 'lib.retry': 'حاول تاني',
   'lib.calEmpty': 'ضيف مسلسلات لمكتبتك وحلقاتها الجديدة هتظهر هنا.', 'lib.upcoming': 'قريب', 'lib.recent': 'نزلت قريب',
   'lib.paste': 'ضيف إضافة', 'lib.addBtn': 'ضيف', 'lib.badUrl': 'اللينك لازم يبدأ بـ https أو stremio وينتهي بـ manifest.json.', 'lib.badAddon': 'اللينك ده مش إضافة، أو مردّش.',
@@ -444,15 +446,40 @@ const Library = {
   },
 
   // ---------- Playing ----------
+  /** The address the player should ask for. A stream that names its own request headers (or that lives on a site
+   *  which will not let Sahra's page read it) goes through the local server in main.js, which makes the request
+   *  with those headers; anything else plays straight from the addon's own address. */
+  async streamUrl(stream) {
+    if (!stream.proxyHeaders) return stream.url;
+    if (this._proxy === undefined) this._proxy = await Promise.resolve(window.sahra.streamServer?.()).catch(() => null);
+    return (this._proxy && StreamProxy.proxyUrl(this._proxy.base, this._proxy.token, stream.url, stream.proxyHeaders)) || stream.url;
+  },
+  /** Ask for the first byte before playing, so a dead link and a source that refuses us stop looking the same.
+   *  '' when the source answers, otherwise the sentence to show. */
+  async streamProblem(url) {
+    let status = 0;
+    try {
+      const r = await fetch(url, { method: 'GET', headers: { Range: 'bytes=0-0' }, cache: 'no-store' });
+      if (r.ok) return '';
+      status = r.status;
+    } catch { return t('lib.srcUnreachable'); }
+    const key = { refused: 'lib.srcRefused', gone: 'lib.srcGone', timeout: 'lib.srcTimeout', busy: 'lib.srcBusy', upstream: 'lib.srcUpstream' }[StreamProxy.failure(status)] || 'lib.srcFailed';
+    return t(key, { n: status });
+  },
   async play(m, episode, stream, at, addonName) {
     const title = episode ? `${m.name} · S${episode.season} E${episode.episode}` : m.name;
     if (stream.kind === 'youtube') return YouTube.play({ videoId: stream.ytId, title, thumb: m.poster });
-    await window.sahra.mediaPrepare?.({ url: stream.url, referer: new URL(stream.url).origin + '/' });
+    const url = await this.streamUrl(stream);
+    if (url === stream.url) await window.sahra.mediaPrepare?.({ url, referer: new URL(url).origin + '/' });
+    else {
+      const problem = await this.streamProblem(url);
+      if (problem) return toast(problem, 8000);
+    }
     const videoId = episode ? episode.id : m.id;
-    const source = { kind: 'media', url: stream.url, title, image: m.poster || undefined,
+    const source = { kind: 'media', url, title, image: m.poster || undefined,
       page: { url: this.pageUrl(m, videoId), title, image: m.poster || undefined, platform: this.ID, site: t('lib.title'), ...(episode ? { season: episode.season, number: episode.episode } : {}) } };
     const onDead = () => { if (Player.source === source) toast(t('lib.playFail'), 6000); };
-    App.startPlayback('media', source, { url: stream.url, hls: stream.hls, onDead }, at > 5 ? at : 0);
+    App.startPlayback('media', source, { url, hls: stream.hls, onDead }, at > 5 ? at : 0);
     if (Player.source !== source) return;
     this.subtitles(m.type, videoId, source);
     this.nextEpisode(m, episode, source, addonName);

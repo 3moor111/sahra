@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, ipcMain, session, desktopCapturer, safeStorage
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+const https = require('https');
 const { autoUpdater } = require('electron-updater');
 const { ElectronBlocker } = require('@ghostery/adblocker-electron');
 
@@ -1455,6 +1456,83 @@ appHandle('media:prepare', (_e, { url, referer, wcId, domain }) => {
 appHandle('open-external', (_e, url) => { if (/^https?:/.test(url)) shell.openExternal(url); });
 appHandle('platform', () => process.platform);
 appHandle('app:recovered', () => { const r = recovered; recovered = false; return r; });
+
+// ---------- The local streaming server (the Streaming section) ----------
+// A stream an addon gives often only answers with the addon's own headers (behaviorHints.proxyHeaders), and a
+// file on another site cannot be read by Sahra's page at all (CORS). So the player asks this server instead:
+// it makes the request itself with those headers, follows the redirects the file server hands out, and passes
+// the answer back with its real status and its byte ranges, so seeking works. It listens on 127.0.0.1 only and
+// needs the token made when it starts, so no other program on the computer can use it to fetch anything.
+const StreamProxy = require('./renderer/stream-proxy-core.js');
+const STREAM_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag', 'cache-control', 'content-disposition'];
+const STREAM_CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'Range, Accept, Content-Type',
+  'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+  'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges, Content-Type, X-Sahra-Upstream',
+};
+let streamServerPromise = null;
+function streamServer() {
+  if (streamServerPromise) return streamServerPromise;
+  streamServerPromise = new Promise((resolve) => {
+    const token = require('crypto').randomBytes(18).toString('base64url');
+    const server = http.createServer((req, res) => answerStreamRequest(req, res, token));
+    server.on('error', (e) => { console.warn('stream server:', e.message); streamServerPromise = null; resolve(null); });
+    server.listen(0, '127.0.0.1', () => resolve({ base: `http://127.0.0.1:${server.address().port}`, token }));
+  });
+  return streamServerPromise;
+}
+function streamFail(res, code, why) {
+  if (res.headersSent) return res.destroy();
+  res.writeHead(code, { ...STREAM_CORS, 'Content-Type': 'text/plain; charset=utf-8', 'X-Sahra-Error': why });
+  res.end(why);
+}
+/** One request upstream, redirects followed (a file server almost always moves you to another host). */
+function pipeStream(req, res, target, headers, asked, state, depth) {
+  let up;
+  try { up = (target.startsWith('https:') ? https : http).request(target, { method: req.method === 'HEAD' ? 'HEAD' : 'GET', headers, timeout: 25000 }); }
+  catch { return streamFail(res, 400, 'bad url'); }
+  state.up = up;
+  let done = false;
+  up.on('timeout', () => up.destroy(new Error('timeout')));
+  up.on('error', (e) => { if (done) return; done = true; streamFail(res, /timeout/i.test(String(e && e.message)) ? 504 : 502, 'upstream'); });
+  up.on('response', (r) => {
+    done = true;
+    const loc = r.headers.location;
+    if (loc && [301, 302, 303, 307, 308].includes(r.statusCode) && depth < 5) {
+      r.resume();
+      let next = '';
+      try { next = new URL(loc, target).toString(); } catch {}
+      if (/^https?:\/\//i.test(next)) return pipeStream(req, res, next, headers, asked, state, depth + 1);
+    }
+    const out = { ...STREAM_CORS, 'X-Sahra-Upstream': String(r.statusCode || 0) };
+    for (const k of STREAM_HEADERS) if (r.headers[k] != null) out[k] = r.headers[k];
+    Object.assign(out, StreamProxy.responseHeaders(asked));
+    res.writeHead(r.statusCode || 502, out);
+    if (req.method === 'HEAD') { r.resume(); return res.end(); }
+    r.on('error', () => res.destroy());
+    r.pipe(res);
+  });
+  up.end();
+}
+function answerStreamRequest(req, res, token) {
+  const u = new URL(req.url, 'http://127.0.0.1');
+  if (req.method === 'OPTIONS') { res.writeHead(204, STREAM_CORS); return res.end(); }
+  if (u.pathname !== '/proxy') return streamFail(res, 404, 'not found');
+  if (u.searchParams.get('t') !== token) return streamFail(res, 403, 'no token');
+  const target = u.searchParams.get('url') || '';
+  if (!/^https?:\/\//i.test(target)) return streamFail(res, 400, 'bad url');
+  let asked = {};
+  try { asked = JSON.parse(u.searchParams.get('h') || '{}'); } catch {}
+  const headers = { 'Accept-Encoding': 'identity', ...StreamProxy.requestHeaders(asked) };
+  if (!Object.keys(headers).some((k) => k.toLowerCase() === 'user-agent')) headers['User-Agent'] = chromeUA();
+  if (req.headers.range) headers.Range = String(req.headers.range).slice(0, 100);
+  const state = { up: null };
+  // The player moving on (a seek, another source): stop asking for the bytes it no longer wants.
+  res.on('close', () => { if (!res.writableEnded && state.up) state.up.destroy(); });
+  pipeStream(req, res, target, headers, asked, state, 0);
+}
+appHandle('stream:server', () => streamServer());
 
 // ---------- YouTube account (official YouTube Data API) ----------
 // Google refuses sign-in inside embedded browsers, so YouTube sign-in happens in the person's own
