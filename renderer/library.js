@@ -40,8 +40,37 @@ const Library = {
   ar() { return settings.get().lang === 'ar'; },
   GENRES_AR: { Action: 'أكشن', Adventure: 'مغامرة', Animation: 'رسوم متحركة', Biography: 'سيرة ذاتية', Comedy: 'كوميدي', Crime: 'جريمة', Documentary: 'وثائقي', Drama: 'دراما', Family: 'عائلي', Fantasy: 'فانتازيا', History: 'تاريخي', Horror: 'رعب', Mystery: 'غموض', Romance: 'رومانسي', 'Sci-Fi': 'خيال علمي', Sport: 'رياضي', Thriller: 'إثارة', War: 'حرب', Western: 'ويسترن', Music: 'موسيقى', Musical: 'استعراضي', 'Reality-TV': 'واقعي', 'Talk-Show': 'حواري', 'Game-Show': 'مسابقات' },
   genre(g) { return (this.ar() && this.GENRES_AR[g]) || g; },
-  saved() { try { return JSON.parse(localStorage.getItem('sahra.addons') || '[]').filter((a) => a && a.url && Array.isArray(a.resources) && Array.isArray(a.catalogs)); } catch { return []; } },
-  keep(list) { localStorage.setItem('sahra.addons', JSON.stringify(list)); this.cache.clear(); },
+  saved() { return this.store().addons(); },
+  keep(list) { this.store().set(list); this.cache.clear(); },
+  /** The addons the person added: on this device, and on the account when signed in (addon-store.js). */
+  store() { return (this._store ||= AddonStore.createStore(undefined, () => this.sync()?.schedule())); },
+  /** The same addons on every device of the account (table user_docs, kind 'addons'). */
+  sync() {
+    if (this._sync) return this._sync;
+    if (typeof Account === 'undefined' || typeof AddonStore === 'undefined') return null;
+    return (this._sync = AddonStore.createSync({ store: this.store(), remote: Account.docRemote('user_docs', 'addons'), userId: () => Account.user?.id || null }));
+  },
+  /** Addons follow the account: pulled when signing in, sent on a change, dropped on signing out. */
+  bindAccount() {
+    if (this._accountBound || typeof Account === 'undefined' || typeof AddonStore === 'undefined') return;
+    this._accountBound = true;
+    const pull = () => this.sync()?.poll().then((changed) => {
+      this.cache.clear();
+      if (changed && App.screen === 'library') this.render();
+    }).catch(() => {});
+    let who = Account.user?.id || null;
+    Account.on(() => {
+      const id = Account.user?.id || null;
+      if (id === who) return;
+      who = id;
+      if (id) pull();
+    });
+    const before = Account.beforeSignOut, after = Account.onSignedOut;
+    Account.beforeSignOut = async () => { await Promise.all([before?.(), this.sync()?.flush()]); };
+    Account.onSignedOut = (id) => { after?.(id); this.sync()?.signedOut(id); this.cache.clear(); };
+    if (typeof SyncCore !== 'undefined') SyncCore.every('addons', () => { if (Account.user?.id) pull(); });
+    if (Account.user?.id) pull();
+  },
   async addons() {
     this.core ||= AddonCore.parseManifest(await AddonCore.getJson(fetch.bind(window), AddonCore.CINEMETA, 25000), AddonCore.CINEMETA);
     return [this.core, ...this.saved()];
