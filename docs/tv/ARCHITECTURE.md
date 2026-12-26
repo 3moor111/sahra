@@ -34,6 +34,8 @@ Both TV build types take extra files from `android/app/src/tv/`:
 
 Everything else (accounts, Supabase, rooms, sync, IPTV, the players, music through Media3, native web views for websites) is the same code as the phone app.
 
+One line of the shared player changed for every app: `renderer/player.js` no longer shows "This video format could not be played" for an error event that has no media error behind it. The TV tests caught that note flashing up as films started while they played fine. The phone and desktop apps get the same fix.
+
 ## The remote-control layer (`mobile/tv/tv.js`)
 
 See [REMOTE_NAVIGATION.md](REMOTE_NAVIGATION.md) for the rules. In short:

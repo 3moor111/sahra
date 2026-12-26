@@ -6,7 +6,7 @@ Sahra TV is tested on a real Android TV system image (not a phone emulator) by p
 
 | Where | What | Command |
 |---|---|---|
-| Any computer with Node | The app's Node tests (347) | `node --test test/*.test.js` |
+| Any computer with Node | The app's Node tests (352) | `node --test test/*.test.js` |
 | GitHub Actions, `build` job | Node tests, the phone app's own builds (`assembleDebug`, `assembleRelease`), Sahra TV (`assembleTvDebug`, `assembleTvRelease`), checks that the two apps have separate ids and that the phone APK has no TV layer | `.github/workflows/sahra-tv.yml` |
 | GitHub Actions, `tv-emulator` job | The remote tests on two Android TV emulators: 1080p (`tv_1080p`) and 720p (`tv_720p`), Android TV 14 (API 34) x86 system image, KVM | same workflow |
 | A computer with an Android TV emulator | The remote tests | `npm run test:tv` |
