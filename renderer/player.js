@@ -89,6 +89,9 @@ class MediaAdapter {
     }
     this.url = url;
     v.addEventListener('error', () => {
+      // An error event with no media error behind it (seen on Android TV as a video starts) is not a failure:
+      // the picture plays on, so no "could not be played" note.
+      if (!v.error) return;
       // A video taken from a platform's page that Sahra's player cannot play: back to the page, same minute.
       if (onDead) return onDead(v.currentTime || 0);
       // A film or episode whose connection the provider dropped (left playing or paused for a long time):

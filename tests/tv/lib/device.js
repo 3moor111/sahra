@@ -70,24 +70,25 @@ class Device {
   /** Types text into the box that has the keyboard (Android's input, as the TV keyboard would). */
   async type(text, { slow = false } = {}) {
     // On the Android TV 14 emulator image, `adb shell input text` silently drops the letters u, y and z (seen in
-    // CI runs: "playlist" arrived as "plalist"). Those letters are committed as keyboard text through the web
-    // view's debugging socket instead (Input.insertText, what an on-screen keyboard does); the rest goes through
-    // Android's input like the TV keyboard.
-    const DROPPED = /[uyzUYZ]/;
-    const runs = String(text).match(/[uyzUYZ]+|[^uyzUYZ]+/g) || [];
-    let viaSocket = 0;
-    for (const run of runs) {
-      if (DROPPED.test(run)) { for (const ch of run) { await this.send('Input.insertText', { text: ch }); viaSocket++; await wait(slow ? 250 : 60); } continue; }
-      if (slow) { // one character at a time, like a person on the TV keyboard (boxes that reformat as you type)
-        for (const ch of run) { this.sh(`input text ${/[A-Za-z0-9]/.test(ch) ? ch : '\\' + ch}`); await wait(250); }
-      } else {
-        const esc = run.replace(/([\\'"`$&|;<>()*?!#~ ])/g, (m) => (m === ' ' ? '%s' : '\\' + m));
-        this.sh(`input text ${esc}`);
-        await wait(300);
-      }
+    // CI runs: "playlist" arrived as "plalist"), and mixing the two ways loses letters still being composed. So a
+    // text with u, y or z is committed whole as keyboard text through the web view's debugging socket
+    // (Input.insertText, what an on-screen keyboard does); any other text goes through Android's input like the
+    // TV keyboard.
+    text = String(text);
+    if (/[uyzUYZ]/.test(text)) {
+      for (const ch of text) { await this.send('Input.insertText', { text: ch }); await wait(slow ? 250 : 40); }
+      this.keyLog.push(`type(${text.length} chars as keyboard text${slow ? ', slowly' : ''})`);
+      await wait(400);
+      return;
     }
-    this.keyLog.push(`type(${text.length} chars${slow ? ', slowly' : ''}${viaSocket ? `, ${viaSocket} of them u/y/z as keyboard text` : ''})`);
-    await wait(400);
+    if (slow) { // one character at a time, like a person on the TV keyboard (boxes that reformat as you type)
+      for (const ch of text) { this.sh(`input text ${/[A-Za-z0-9]/.test(ch) ? ch : '\\' + ch}`); await wait(250); }
+    } else {
+      const esc = text.replace(/([\\'"`$&|;<>()*?!#~ ])/g, (m) => (m === ' ' ? '%s' : '\\' + m));
+      this.sh(`input text ${esc}`);
+    }
+    this.keyLog.push(`type(${text.length} chars${slow ? ', slowly' : ''})`);
+    await wait(slow ? 400 : 500);
   }
 
   /** True while Android's on-screen keyboard is showing. */
