@@ -448,7 +448,7 @@
     // 5. The video player: Back first hides the controls, the next Back leaves (no half-size step on a TV).
     if (isPlayerScreen() && controls()) {
       const p = videoEl();
-      if (p && !p.classList.contains('idle') && ae && ae.closest('.vp-bottom, .player-top')) { log('back: hide the controls'); return hideControls(); }
+      if (p && !p.classList.contains('idle') && (!ae || ae === document.body || ae.closest('.vp-bottom, .player-top'))) { log('back: hide the controls'); return hideControls(); }
       log(`back: leave the player (controls ${p ? (p.classList.contains('idle') ? 'hidden' : 'showing') : 'none'})`);
       const A = app();
       if (A && !document.querySelector('.yt-modal') && document.getElementById('roomDrawer')?.classList.contains('hidden')) { A.back(); return true; }

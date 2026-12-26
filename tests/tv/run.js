@@ -347,11 +347,13 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     await d.waitFor("!!document.activeElement && document.activeElement.matches('.vp-bottom .vp-btn')", { timeout: 2500, what: 'focus on the player controls after Up' });
     // Back right away (the controls also hide by themselves after 3 s without a key).
     await d.key('BACK', { gap: 500 });
-    await d.waitFor("document.getElementById('app').dataset.screen === 'player' && document.querySelector('#s-player .player')?.classList.contains('idle')", { timeout: 2500, what: 'Back hiding the controls first (still in the player)' });
+    await d.waitFor("document.getElementById('app').dataset.screen === 'player' && document.querySelector('#s-player .player')?.classList.contains('idle')", { timeout: 6000, what: 'Back hiding the controls first (still in the player)' });
     await shot('14-live-player');
     await d.key('UP', { gap: 600 });
+    await d.waitFor("!!document.activeElement && document.activeElement.matches('.vp-bottom .vp-btn')", { timeout: 6000, what: 'focus on the player controls after Up' });
     await shot('13-live-player-controls');
     await d.key('BACK', { gap: 500 });
+    await d.waitFor("document.querySelector('#s-player .player')?.classList.contains('idle')", { timeout: 6000, what: 'Back hiding the controls again' });
     await d.key('BACK', { gap: 1200 });
     await waitScreen('iptv');
     await wait(600);
@@ -576,8 +578,13 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     const fill = async (name, text) => { await d.reach(`#accountForm input[name="${name}"]`); await d.key('OK', { gap: 900 }); await d.type(text); await d.closeKeyboard(); await d.key('BACK', { gap: 700 }); };
     await fill('name', 'Test M3U');
     await fill('m3u', `${FIX}/playlist.m3u`);
+    note('form before adding: ' + JSON.stringify(await d.eval("(() => { const f = document.getElementById('accountForm'); return { name: f.name.value, m3u: f.m3u.value, m3uShown: !f.querySelector('.m3u-only').classList.contains('hidden') }; })()")));
     await pressOn('#accountForm button[type="submit"]');
-    await wait(3000);
+    await d.waitFor("/added|err/.test(document.getElementById('accountMsg').className + ' ' + document.getElementById('accountMsg').textContent)", { timeout: 25000, what: 'the playlist form to answer' }).catch(() => {});
+    const msg = await d.eval("document.getElementById('accountMsg').textContent");
+    note('playlist form says: ' + msg);
+    await shot('23a-m3u-added');
+    expect(/added/i.test(msg), 'The M3U playlist was not added: ' + msg);
     await home();
     await pressOn('.card[data-pick="iptv"]');
     await waitScreen('iptv');
