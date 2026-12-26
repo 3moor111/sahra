@@ -111,6 +111,7 @@ async function scenario(name, fn, { needs = [] } = {}) {
   } catch (e) {
     current.status = 'fail';
     current.error = String(e && e.message || e);
+    try { const st = await d.state(); current.notes.push('at failure: screen ' + st.screen + ', layer ' + st.layer + ', focus ' + JSON.stringify(st.focus) + ', trace: ' + st.trace.join(' / ')); } catch {}
     try { await shot(`${name}-FAILED`); } catch {}
     const crash = d.crashed();
     if (crash) { current.error += ' | app crash: ' + crash.slice(-600); }
@@ -281,7 +282,7 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await d.waitFor("!!document.activeElement && document.activeElement.matches('.vp-bottom .vp-btn')", { timeout: 2500, what: 'focus on the player controls after Up' });
     await shot('13-live-player-controls');
     await d.key('BACK', { gap: 700 });
-    expect(await d.eval("document.querySelector('.player').classList.contains('idle')"), 'Back did not hide the controls first');
+    await d.waitFor("document.querySelector('#s-player .player')?.classList.contains('idle')", { timeout: 2500, what: 'Back hiding the controls first' });
     await shot('14-live-player');
     await d.key('BACK', { gap: 1200 });
     await waitScreen('iptv');
@@ -406,6 +407,8 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await home();
     await pressOn('#profileBtn', { max: 30 });
     await waitScreen('settings');
+    await pressOn('#setNav [data-sect="play"]', { max: 20 });
+    await wait(600);
     await pressOn('[data-go="playlists"]', { max: 40 });
     await waitScreen('playlists');
     await pressOn('#s-playlists .seg [data-tab="m3u"]');

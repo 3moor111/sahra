@@ -89,7 +89,18 @@ class Device {
     if (clear) this.sh(`pm clear ${this.pkg}`);
     this.closeCdp();
     this.sh(`am start -W -n ${this.pkg}/app.sahra.watchtogether.MainActivity`);
+    await this.toFront();
     await this.connect();
+  }
+  inFront() { return this.sh('dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"').includes(this.pkg); }
+  /** Right after Android starts, the TV launcher can come up over the app: bring the app back in front. */
+  async toFront() {
+    for (let i = 0; i < 5; i++) {
+      await wait(2500);
+      if (this.inFront()) return;
+      this.sh(`am start -W -n ${this.pkg}/app.sahra.watchtogether.MainActivity`);
+    }
+    if (!this.inFront()) throw new Error('Sahra TV did not stay in front after opening it');
   }
   async resume() {
     this.sh(`am start -W -n ${this.pkg}/app.sahra.watchtogether.MainActivity`);

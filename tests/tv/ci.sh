@@ -15,6 +15,9 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 adb shell input keyevent KEYCODE_WAKEUP
+# The TV launcher finishes starting a little after Android says it has booted: let it settle first.
+sleep 25
+adb shell input keyevent KEYCODE_HOME
 echo "Screen: $(adb shell wm size) $(adb shell wm density)"
 echo "TV device: leanback=$(adb shell pm has-feature android.software.leanback) touchscreen=$(adb shell pm has-feature android.hardware.touchscreen)"
 if [ -n "$PHONE_APK" ]; then adb install -r -g "$PHONE_APK" && echo "Phone test app installed next to Sahra TV"; fi

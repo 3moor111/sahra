@@ -112,10 +112,15 @@
     });
   }
 
+  // A short record of what the remote did (for the tests and for diagnosing a report from a TV).
+  const trace = [];
+  const log = (m) => { trace.push(`${(performance.now() / 1000).toFixed(1)} ${m}`); if (trace.length > 60) trace.shift(); };
+
   // ---------- Remembering ----------
   const railMemory = new WeakMap(); // row -> its last focused item
   const screenMemory = new Map(); // screen name -> last focused item
-  const layerStack = []; // [{ layer, focus }] under the current top layer
+  const openers = new WeakMap(); // a menu or dialog -> what had focus when it opened
+  const lastIn = new WeakMap(); // a menu or dialog -> its last focused item (it may come back, e.g. after the player)
   let lastLayer = null;
   let lastFocus = null;
 
@@ -153,6 +158,7 @@
   }
   function note(n) {
     lastFocus = n;
+    if (lastLayer && lastLayer.id !== 'app' && lastLayer.contains(n)) lastIn.set(lastLayer, n);
     const row = hRow(n);
     if (row) railMemory.set(row, n);
     const s = n.closest('.screen.active');
@@ -181,9 +187,14 @@
       return readingOrder(pool.filter((n) => n.matches(PREFERRED)))[0] || readingOrder(pool)[0];
     }
     // A menu or dialog: what is chosen now, the main button, else the first thing.
-    return list.find((n) => n.matches('[autofocus], .on, [aria-checked="true"], [aria-selected="true"]'))
-      || list.find((n) => n.matches('.btn-primary, button[type=submit]')) || readingOrder(list)[0];
+    const content = list.filter((n) => !n.matches('.back, .back-glass, [aria-label="Back"], [aria-label="Close"]'));
+    const pool = content.length ? content : list;
+    return pool.find((n) => n.matches('[autofocus], .on, [aria-checked="true"], [aria-selected="true"]'))
+      || pool.find((n) => n.matches('.btn-primary, .btn-white, button[type=submit]')) || readingOrder(pool)[0];
   }
+
+  // A menu or dialog that is gone (removed, hidden, closing), not just covered by another screen.
+  const closed = (n) => !n.isConnected || n.hidden || n.classList.contains('hidden') || n.classList.contains('leaving') || (!visible(n) && !n.closest('.screen:not(.active)'));
 
   // A search box that is only highlighted (not typing) shows no suggestions over the results.
   function hideIdleSuggestions() {
@@ -198,21 +209,26 @@
     hideIdleSuggestions();
     const layer = topLayer();
     if (layer !== lastLayer) {
-      const below = layerStack.findIndex((x) => x.layer === layer);
-      if (below >= 0) {
-        // A menu or dialog closed: back to what had focus under it.
-        const back = layerStack[below].focus;
-        layerStack.length = below;
-        lastLayer = layer;
-        if (back && back.isConnected && usable(back) && layer.contains(back)) { focusEl(back, { scroll: false }); return layer; }
-      } else if (lastLayer && lastLayer.isConnected && !layer.contains(lastLayer)) {
-        layerStack.push({ layer: lastLayer, focus: lastFocus });
-        lastLayer = layer;
-        const f = firstIn(layer);
-        if (f) focusEl(f);
+      const prev = lastLayer;
+      lastLayer = layer;
+      log(`layer ${prev ? prev.id || prev.className : '-'} -> ${layer.id || layer.className}`);
+      // The menu or dialog on top closed: focus goes back to what opened it.
+      if (prev && prev.id !== 'app' && closed(prev)) {
+        const op = openers.get(prev);
+        openers.delete(prev); lastIn.delete(prev);
+        if (op && op.isConnected && usable(op) && layer.contains(op)) { focusEl(op, { scroll: false }); return layer; }
+      }
+      // A menu or dialog came up (or back, after the player): its last item, else its first.
+      if (layer.id !== 'app') {
+        const op = openers.get(layer);
+        if ((!op || !op.isConnected) && lastFocus && !layer.contains(lastFocus)) openers.set(layer, lastFocus);
+        if (!layer.contains(document.activeElement)) {
+          const back = lastIn.get(layer);
+          const f = back && back.isConnected && usable(back) && layer.contains(back) ? back : firstIn(layer);
+          if (f) focusEl(f);
+        }
         return layer;
       }
-      lastLayer = layer;
     }
     if (!document.hasFocus()) return layer; // a website's own view (native) has the remote
     if (videoMode()) return layer; // the video's controls are hidden: keys go to the player
@@ -371,6 +387,7 @@
   // Called by mobile/android.js for the remote's Back before its usual steps. True = handled here.
   function back() {
     const ae = document.activeElement;
+    log(`back: screen ${screenName()}, focus ${ae ? ae.tagName + '.' + String(ae.className).split(' ')[0] : '-'}, layer ${topLayer().id || topLayer().className}`);
     // 1. Typing: Android already closed the keyboard; leave the box (the next Back leaves the screen).
     if (isText(ae) && !ae.readOnly) { ae.blur(); focusEl(ae, { scroll: false }); return true; }
     // 2. The player's own menu (subtitles, quality, speed).
@@ -401,7 +418,8 @@
     // 4. The video player: Back first hides the controls, the next Back leaves (no half-size step on a TV).
     if (isPlayerScreen() && controls()) {
       const p = videoEl();
-      if (p && !p.classList.contains('idle') && ae && ae.closest('.vp-bottom, .player-top')) return hideControls();
+      if (p && !p.classList.contains('idle') && ae && ae.closest('.vp-bottom, .player-top')) { log('back: hide the controls'); return hideControls(); }
+      log(`back: leave the player (controls ${p ? (p.classList.contains('idle') ? 'hidden' : 'showing') : 'none'})`);
       const A = app();
       if (A && !document.querySelector('.yt-modal') && document.getElementById('roomDrawer')?.classList.contains('hidden')) { A.back(); return true; }
     }
@@ -416,6 +434,7 @@
   addEventListener('keydown', (e) => {
     if (e.defaultPrevented) return;
     const k = e.key;
+    if (!(k in DIRS)) log(`key ${k} (${e.keyCode})${e.repeat ? ' held' : ''}`);
     // The yearly recap turns its own pages with the remote.
     if (document.querySelector('.wrap-ov') && !MEDIA[k]) return;
     const media = MEDIA[k] || MEDIA_CODES[e.keyCode];
@@ -427,7 +446,7 @@
     }
     const ae = document.activeElement;
     const typing = isText(ae) && !ae.readOnly;
-    if (isPlayerScreen()) wake(); // any key brings the controls back
+    if (isPlayerScreen() && !/^(GoBack|BrowserBack|Escape|Unidentified)$/.test(k)) wake(); // any key brings the controls back (not Back)
     if (videoMode() && (k in DIRS || k === 'Enter' || k === ' ')) {
       if (videoKey(e, k)) { e.preventDefault(); e.stopImmediatePropagation(); }
       return;
@@ -518,7 +537,7 @@
       return {
         screen: screenName(), layer: layer.id || layer.className || layer.tagName, focus: describe(document.activeElement),
         videoMode: videoMode(), canvas: [innerWidth, innerHeight], scale: window.visualViewport?.scale || 1,
-        candidates: candidates(layer).length, lang: document.documentElement.lang, dir: getComputedStyle(document.body).direction,
+        candidates: candidates(layer).length, lang: document.documentElement.lang, dir: getComputedStyle(document.body).direction, trace: trace.slice(-12),
       };
     },
     // Every focusable thing on the top layer with where it is, to check that nothing is out of reach.
