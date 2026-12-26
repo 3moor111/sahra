@@ -68,6 +68,11 @@ class Device {
     await wait(500);
   }
 
+  /** True while Android's on-screen keyboard is showing. */
+  imeShown() { return /mInputShown=true|isInputViewShown=true/.test(this.sh('dumpsys input_method')); }
+  /** Closes the TV keyboard with Back if it is showing (a TV with a keyboard attached shows none). */
+  async closeKeyboard() { if (this.imeShown()) { this.keyLog.push('(keyboard showing)'); await this.key('BACK', { gap: 700 }); return true; } return false; }
+
   // ---------- Screens ----------
   async screenshot(name) {
     const png = this.adb(['exec-out', 'screencap', '-p'], { binary: true, timeout: 30000 });
@@ -90,6 +95,12 @@ class Device {
     this.sh(`am start -W -n ${this.pkg}/app.sahra.watchtogether.MainActivity`);
     await wait(1500);
     if (!this.ws || this.ws.readyState !== 1) await this.connect();
+  }
+  /** Reloads the page in the running app (keeps what the page saved, unlike stopping the app). */
+  async reload() {
+    await this.send('Page.reload', { ignoreCache: false });
+    await wait(1500);
+    await this.waitFor('!!window.SahraTV && !!document.getElementById("app")', { timeout: 30000, what: 'the page after reloading' });
   }
   crashed() {
     const log = this.adb(['logcat', '-d', '-b', 'crash']);

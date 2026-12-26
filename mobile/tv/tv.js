@@ -72,10 +72,12 @@
   // ---------- Layers: only the top one takes the remote ----------
   // Small menus first, then dialogs over the page, the room panel, a film's details, then the screen itself.
   const POPUPS = '.vp-menu:not(.hidden), .sl-menu, .found-menu, .ytw-menu, .song-menu, [role="menu"]:not(.hidden):not(.vp-menu), [role="listbox"]:not(.hidden)';
+  // Suggestions under a search box are not a dialog: they take the remote only once Down has moved into them.
+  const isSuggest = (n) => n.matches('[role="listbox"]');
   const NOT_LAYERS = new Set(['app', 'intro', 'toast', 'inviteToast', 'updateCard', 'voiceAudio', 'fileInput']);
   const hasFocusable = (n) => [...n.querySelectorAll(FOCUSABLE)].some(usable) || (n.matches(FOCUSABLE) && usable(n));
   function topLayer() {
-    const pops = [...document.querySelectorAll(POPUPS)].filter((n) => visible(n) && hasFocusable(n));
+    const pops = [...document.querySelectorAll(POPUPS)].filter((n) => visible(n) && hasFocusable(n) && (!isSuggest(n) || n.contains(document.activeElement)));
     if (pops.length) return pops[pops.length - 1];
     const kids = [...document.body.children].reverse();
     for (const n of kids) {
@@ -159,6 +161,7 @@
   addEventListener('focusin', (e) => { if (e.target instanceof Element && e.target.matches(FOCUSABLE)) note(e.target); }, true);
   addEventListener('focusout', (e) => { const n = e.target; if (isText(n) && n.dataset.tvLocked) { n.readOnly = false; delete n.dataset.tvLocked; } }, true);
 
+  const CHROME = '.tv-nav, .head, .corner, .home-top, .back, [data-home], .row-nav, .seg, .tabs, [role="tablist"]';
   const PREFERRED = '.card, .hero button, .poster, .cw-card, .channel-card, .tile, .stream-tile, .yt-card, .music-card, .sd-card, .song-row, .btn-primary';
   // Reading order: top to bottom, then from the start of the line (right in Arabic).
   function readingOrder(list) {
@@ -171,7 +174,10 @@
     if (layer.id === 'app') {
       const inScreen = list.filter((n) => n.closest('.screen.active'));
       const onScreen = inScreen.filter((n) => { const r = n.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
-      const pool = onScreen.length ? onScreen : inScreen.length ? inScreen : list;
+      let pool = onScreen.length ? onScreen : inScreen.length ? inScreen : list;
+      // Start on the content, not on the screen's Back button, tabs or search box.
+      const content = pool.filter((n) => !n.closest(CHROME));
+      if (content.length) pool = content;
       return readingOrder(pool.filter((n) => n.matches(PREFERRED)))[0] || readingOrder(pool)[0];
     }
     // A menu or dialog: what is chosen now, the main button, else the first thing.
@@ -179,8 +185,17 @@
       || list.find((n) => n.matches('.btn-primary, button[type=submit]')) || readingOrder(list)[0];
   }
 
+  // A search box that is only highlighted (not typing) shows no suggestions over the results.
+  function hideIdleSuggestions() {
+    const ae = document.activeElement;
+    if (!ae || !ae.dataset || !ae.dataset.tvLocked) return;
+    for (const n of document.querySelectorAll('[role="listbox"]')) if (!n.contains(ae) && visible(n)) { n.hidden = true; n.classList.add('hidden'); }
+  }
+  const isSearch = (n) => isText(n) && (n.type === 'search' || !!n.closest('.tv-search, [role="search"]') || n.getAttribute('enterkeyhint') === 'search');
+
   // Keeps focus somewhere sensible: on the top layer, never on nothing. Runs on every key and a few times a second.
   function settle() {
+    hideIdleSuggestions();
     const layer = topLayer();
     if (layer !== lastLayer) {
       const below = layerStack.findIndex((x) => x.layer === layer);
@@ -373,11 +388,12 @@
       const esc = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
       esc.sahraBack = true;
       (layer.contains(ae) ? ae : layer).dispatchEvent(esc);
+      if (isSuggest(layer) && layer.isConnected && visible(layer)) { layer.hidden = true; layer.classList.add('hidden'); }
       if (topLayer() === layer && layer.isConnected) {
         // Still open: its own close button.
         const x = layer.querySelector('[data-close], .close, .x-btn, .modal-close, button[aria-label="Close"], button[aria-label="إغلاق"], .btn-ghost');
         if (x && usable(x)) x.click();
-        else if (layer.matches(POPUPS)) layer.remove();
+        else if (layer.matches(POPUPS)) { layer.hidden = true; layer.classList.add('hidden'); }
       }
       settle();
       return true;
@@ -439,7 +455,12 @@
         ae.blur(); ae.focus(); ae.click();
         return;
       }
-      if (typing) return; // the box's own Enter (search, send)
+      if (typing) {
+        // The box's own Enter (search, send). After a search, the keyboard closes and the box goes back to
+        // being highlighted, so Down goes straight to the results.
+        if (isSearch(ae)) setTimeout(() => { if (document.activeElement === ae && !ae.readOnly) { ae.blur(); focusEl(ae, { scroll: false }); setTimeout(hideIdleSuggestions, 250); } }, 120);
+        return;
+      }
       if (ae.tagName === 'SELECT') { // a list to pick from (a season): Android's own picker
         e.preventDefault();
         try { ae.showPicker(); } catch { ae.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); ae.click(); }

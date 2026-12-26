@@ -41,12 +41,14 @@ html.tvapp :is(.cw-card, .channel-card, .poster, .yt-card, .music-card, .sd-card
 html.tvapp :is(.card, .stream-tile, .tile):focus { box-shadow: var(--tv-ring) !important; }
 /* Rows that scroll sideways need room above and below for the grown card and its ring. */
 html.tvapp :is(.strip, .cw-row, .rail, .row-scroll, .channel-row) { padding-block: 14px 22px; scroll-padding-inline: 96px; }
+/* Older TV web views (Chrome 113 on Android TV 14) squash boxes that keep their shape with aspect-ratio
+   when they sit in a column: covers, thumbnails and posters keep their full height. */
+html.tvapp :is(.music-art, .yt-thumb, .poster-img, .channel-img, .cw-img, .sd-img, .ep-thumb, .sg-img, .sd-poster, .sp-poster) { flex-shrink: 0; }
 /* Things that only showed on mouse-over show when the card around them has focus. */
 html.tvapp :is(.cw-card, .song-row, .yt-res, .sl-item, .rl-item):focus-within :is(.cw-remove, .song-more, .yt-res-more, .rl-remove, .sl-more) { opacity: 1 !important; visibility: visible !important; }
 
 /* ---------- Overscan: everything inside the safe margin ---------- */
 html.tvapp .screen:not(#s-player) { padding-inline: var(--tv-safe-x); }
-html.tvapp .screen:not(#s-player) .strip { margin-inline: calc(-1 * var(--tv-safe-x)); padding-inline: var(--tv-safe-x); }
 html.tvapp .head { height: 84px; padding: var(--tv-safe-y) var(--tv-safe-x) 0; }
 html.tvapp .corner { top: var(--tv-safe-y); inset-inline-end: var(--tv-safe-x); }
 html.tvapp .page { padding-top: 96px; }
@@ -55,6 +57,11 @@ html.tvapp .toast { bottom: calc(var(--tv-safe-y) + 12px); }
 /* ---------- Bigger words for a screen three metres away ---------- */
 html.tvapp :is(p, li, label, .muted, small) { font-size: max(1em, 14px); }
 html.tvapp :is(button, .btn) { min-height: 40px; }
+
+/* ---------- Sign-in: fits the 720-line screen inside the safe margin ---------- */
+html.tvapp #s-auth .auth { padding-block: calc(var(--tv-safe-y) + 8px); gap: 10px; }
+html.tvapp #s-auth .auth-logo { width: 56px; height: 56px; }
+html.tvapp #s-auth .auth > .muted { display: none; }
 
 /* ---------- Start screen: big cards in one row, the rows below as rails ---------- */
 html.tvapp #s-menu .start { padding-top: 20px; }

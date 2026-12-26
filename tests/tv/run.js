@@ -200,8 +200,12 @@ async function scenario(name, fn, { needs = [] } = {}) {
       await d.reach(`#accountForm input[name="${name}"]`);
       await d.key('OK', { gap: 900 }); // opens the TV keyboard
       expect(await d.eval(`document.activeElement?.name === ${JSON.stringify(name)} && !document.activeElement.readOnly`), `OK did not open typing in the ${name} box`);
+      if (d.imeShown()) note('the TV keyboard showed for ' + name);
       await d.type(text);
-      await d.key('BACK', { gap: 700 }); // closes the keyboard
+      const got = await d.eval(`document.querySelector('#accountForm input[name="${name}"]').value`);
+      expect(got === text, `The ${name} box holds "${got}" instead of "${text}"`);
+      if (!(await d.closeKeyboard())) await d.key('BACK', { gap: 700 }); // Back leaves the box (and closes the keyboard first when one shows)
+      expect(await d.eval('!document.activeElement || document.activeElement.readOnly || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)'), `Back did not leave the ${name} box`);
     };
     await fill('name', 'Test IPTV');
     await fill('server', FIX);
@@ -209,7 +213,9 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await fill('password', 'tvtest');
     await shot('09-playlist-form');
     await pressOn('#accountForm button[type="submit"]');
-    await d.waitFor("document.querySelectorAll('#accountList > *').length > 0 || document.getElementById('app').dataset.screen === 'iptv'", { timeout: 20000, what: 'the new playlist' });
+    await d.waitFor("document.querySelectorAll('#accountList .account, #accountList li, #accountList > div').length > 0 || document.getElementById('app').dataset.screen === 'iptv'", { timeout: 20000, what: 'the new playlist' }).catch(async (e) => {
+      throw new Error(e.message + ' | form message: ' + (await d.eval("document.getElementById('accountMsg')?.textContent")));
+    });
     await shot('10-playlist-added');
   }, { needs: ['continue-without-account'] });
 
@@ -369,7 +375,7 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await pressOn('[data-go="playlists"]', { max: 40 });
     await waitScreen('playlists');
     await pressOn('#s-playlists .seg [data-tab="m3u"]');
-    const fill = async (name, text) => { await d.reach(`#accountForm input[name="${name}"]`); await d.key('OK', { gap: 900 }); await d.type(text); await d.key('BACK', { gap: 700 }); };
+    const fill = async (name, text) => { await d.reach(`#accountForm input[name="${name}"]`); await d.key('OK', { gap: 900 }); await d.type(text); if (!(await d.closeKeyboard())) await d.key('BACK', { gap: 700 }); };
     await fill('name', 'Test M3U');
     await fill('m3u', `${FIX}/playlist.m3u`);
     await pressOn('#accountForm button[type="submit"]');
@@ -398,7 +404,7 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await home();
     // The room server for this test runs on the computer: point the app to it (Settings > Advanced).
     await d.eval(`(() => { const s = JSON.parse(localStorage.getItem('sahra.settings') || '{}'); s.server = ${JSON.stringify(ROOM_WS)}; localStorage.setItem('sahra.settings', JSON.stringify(s)); return true; })()`);
-    await d.launch();
+    await d.reload();
     await waitScreen('menu', 30000);
     await dismissOverlays();
     // "Watch together" switch, by remote.
@@ -458,9 +464,9 @@ async function scenario(name, fn, { needs = [] } = {}) {
     if (search) {
       await d.reach('#s-music input[type=search], #s-music .tv-search input', { max: 20 });
       await d.key('OK', { gap: 900 }); await d.type('Fairuz'); await d.key('ENTER', { gap: 4000 });
+      await d.closeKeyboard();
       await shot('28-music-search');
-      await d.key('BACK', { gap: 600 });
-      await d.key('DOWN', { gap: 500 });
+      note('after search, focus: ' + JSON.stringify(await focus()) + ', layer: ' + (await d.state()).layer);
       const songs = await d.eval("document.querySelectorAll('#s-music .song-row, #s-music .ms-card, #s-music .music-card').length");
       note('music results: ' + songs);
       if (songs) {
@@ -520,9 +526,24 @@ async function scenario(name, fn, { needs = [] } = {}) {
 
   await scenario('arabic-rtl', async () => {
     await home();
-    await d.eval("(() => { const s = JSON.parse(localStorage.getItem('sahra.settings') || '{}'); s.lang = 'ar'; localStorage.setItem('sahra.settings', JSON.stringify(s)); return true; })()");
-    await d.launch();
-    await waitScreen('menu', 30000);
+    // Settings > Look & language > Language: Android's list picker, then Save, all by remote.
+    await pressOn('#profileBtn', { max: 30 });
+    await waitScreen('settings');
+    await d.reach('#setLang', { max: 40 });
+    await d.key('OK', { gap: 1200 });
+    await shot('35a-language-picker');
+    await d.key('DOWN', { gap: 500 }); await d.key('OK', { gap: 1000 });
+    let lang = await d.eval("document.getElementById('setLang').value");
+    note('language picked with the remote: ' + lang);
+    if (lang !== 'ar') {
+      note('the list picker did not change the language: setting it directly and reloading');
+      await d.eval("(() => { const s = JSON.parse(localStorage.getItem('sahra.settings') || '{}'); s.lang = 'ar'; localStorage.setItem('sahra.settings', JSON.stringify(s)); return true; })()");
+      await d.reload();
+    } else {
+      await pressOn('#saveSettings', { max: 40 });
+      await wait(1500);
+    }
+    await home();
     await dismissOverlays();
     await wait(1200);
     const st = await d.state();
@@ -538,6 +559,7 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await shot('36-settings-arabic');
     // Back to English for the rest.
     await d.eval("(() => { const s = JSON.parse(localStorage.getItem('sahra.settings') || '{}'); s.lang = 'en'; localStorage.setItem('sahra.settings', JSON.stringify(s)); return true; })()");
+    await d.reload();
   }, { needs: ['continue-without-account'] });
 
   await scenario('lifecycle', async () => {

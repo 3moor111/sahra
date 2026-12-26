@@ -95,6 +95,7 @@ function svg(name, w, h) {
 }
 
 const server = http.createServer((req, res) => {
+  res.on('finish', () => console.log(`${new Date().toISOString().slice(11, 19)} ${req.method} ${req.url.replace(/password=[^&]*/, 'password=***')} ${res.statusCode}`));
   const u = new URL(req.url, BASE);
   const q = Object.fromEntries(u.searchParams);
   const p = decodeURIComponent(u.pathname);
