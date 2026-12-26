@@ -325,9 +325,16 @@
     if (!isPlayerScreen() || !c || !p || !c.ui?.isConnected) return false;
     if (document.querySelector('.vp-menu:not(.hidden)')) return false;
     const ae = document.activeElement;
-    return p.classList.contains('idle') || !ae || ae === document.body || !ae.closest('.vp-bottom, .player-top, .vp-menu, #roomDrawer');
+    // Focus on any visible button of the player (the controls, the title bar, the Watch party button) stays there.
+    return p.classList.contains('idle') || !ae || ae === document.body || !ae.closest('#s-player, #roomDrawer, .vp-menu');
   }
   const wake = () => videoEl()?.dispatchEvent(new Event('mousemove'));
+  // While someone is choosing among the controls, keep them up a little longer than the app's 3 s after a key.
+  let lastKeyAt = 0;
+  setInterval(() => {
+    const ae = document.activeElement;
+    if (isPlayerScreen() && ae && ae.closest && ae.closest('#s-player') && !videoEl()?.classList.contains('idle') && Date.now() - lastKeyAt < 3000) wake();
+  }, 700);
   function hideControls() {
     const p = videoEl();
     if (!p) return false;
@@ -455,6 +462,7 @@
     if (e.defaultPrevented) return;
     const k = e.key;
     if (!(k in DIRS)) log(`key ${k} (${e.keyCode})${e.repeat ? ' held' : ''}`);
+    lastKeyAt = Date.now();
     // The yearly recap turns its own pages with the remote.
     if (document.querySelector('.wrap-ov') && !MEDIA[k]) return;
     const media = MEDIA[k] || MEDIA_CODES[e.keyCode];

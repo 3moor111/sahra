@@ -502,6 +502,8 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await d.key('BACK', { gap: 900 });
     expect(await d.eval("document.getElementById('roomDrawer').classList.contains('hidden')"), 'Back did not close the room panel');
     bot.close();
+    await home();
+    if (await d.eval("document.getElementById('togetherToggle').checked")) { await pressOn('label.tick:has(#togetherToggle)', { max: 30 }); await wait(1000); }
   }, { needs: ['iptv-browse'] });
 
   await scenario('watch-together-guest', async () => {
@@ -516,8 +518,10 @@ async function scenario(name, fn, { needs = [] } = {}) {
     if (!(await d.eval("document.getElementById('togetherToggle').checked"))) { await pressOn('label.tick:has(#togetherToggle)', { max: 30 }); await wait(800); }
     await d.reach('#quickJoinCode', { max: 20 });
     await d.key('OK', { gap: 900 });
-    await d.type(code);
+    await d.type(code, { slow: true });
     await d.closeKeyboard();
+    const typed = await d.eval("document.getElementById('quickJoinCode').value");
+    expect(typed.toUpperCase() === code, `The room code box holds "${typed}" instead of "${code}"`);
     await d.reach('#quickJoin button[type="submit"]', { max: 10 });
     await d.key('OK', { gap: 1500 });
     await d.waitFor(`Room.code === ${JSON.stringify(code)}`, { timeout: 15000, what: 'the TV in the host\'s room' });
@@ -535,6 +539,9 @@ async function scenario(name, fn, { needs = [] } = {}) {
     note('the TV followed the host: play, pause at 0:20, play from 0:30');
     host.close();
     await d.key('BACK', { gap: 1200 });
+    // Watch together off again, so the next screens open alone.
+    await home();
+    if (await d.eval("document.getElementById('togetherToggle').checked")) { await pressOn('label.tick:has(#togetherToggle)', { max: 30 }); await wait(800); }
   }, { needs: ['continue-without-account'] });
 
   await scenario('music', async () => {

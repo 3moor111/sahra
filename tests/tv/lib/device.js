@@ -61,7 +61,13 @@ class Device {
     await wait(400);
   }
   /** Types text into the box that has the keyboard (Android's input, as the TV keyboard would). */
-  async type(text) {
+  async type(text, { slow = false } = {}) {
+    if (slow) { // one character at a time, like a person on the TV keyboard (boxes that reformat as you type)
+      for (const ch of String(text)) { this.sh(`input text ${/[A-Za-z0-9]/.test(ch) ? ch : '\\' + ch}`); await wait(250); }
+      this.keyLog.push(`type(${text.length} chars, slowly)`);
+      await wait(400);
+      return;
+    }
     const esc = String(text).replace(/([\\'"`$&|;<>()*?!#~ ])/g, (m) => (m === ' ' ? '%s' : '\\' + m));
     this.sh(`input text ${esc}`);
     this.keyLog.push(`type(${text.length} chars)`);
