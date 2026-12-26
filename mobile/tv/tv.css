@@ -41,9 +41,10 @@ html.tvapp :is(.cw-card, .channel-card, .poster, .yt-card, .music-card, .sd-card
 html.tvapp :is(.card, .stream-tile, .tile):focus { box-shadow: var(--tv-ring) !important; }
 /* Rows that scroll sideways need room above and below for the grown card and its ring. */
 html.tvapp :is(.strip, .cw-row, .rail, .row-scroll, .channel-row) { padding-block: 14px 22px; scroll-padding-inline: 96px; }
-/* Older TV web views (Chrome 113 on Android TV 14) squash boxes that keep their shape with aspect-ratio
-   when they sit in a column: covers, thumbnails and posters keep their full height. */
-html.tvapp :is(.music-art, .yt-thumb, .poster-img, .channel-img, .cw-img, .sd-img, .ep-thumb, .sg-img, .sd-poster, .sp-poster) { flex-shrink: 0; }
+/* Older TV web views (Chrome 113, the one on Android TV 14) do not stretch a box that keeps its shape with
+   aspect-ratio inside a card that is a <button>: posters, covers and thumbnails shrank to a sliver.
+   Giving them the card's full width brings back their real size. */
+html.tvapp :is(.music-art, .yt-thumb, .poster-img, .channel-img, .cw-img, .sd-img, .ep-thumb, .sg-img, .sd-poster, .sp-poster, .home-card-img) { width: 100%; flex-shrink: 0; }
 /* Things that only showed on mouse-over show when the card around them has focus. */
 html.tvapp :is(.cw-card, .song-row, .yt-res, .sl-item, .rl-item):focus-within :is(.cw-remove, .song-more, .yt-res-more, .rl-remove, .sl-more) { opacity: 1 !important; visibility: visible !important; }
 
