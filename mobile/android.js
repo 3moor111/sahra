@@ -60,7 +60,9 @@
     try {
       const rel = await withTimeout(20000, (signal) => fetch(GH, { signal }).then((r) => r.json()));
       const next = String(rel.tag_name || '').replace(/^v/, '');
-      updAsset = (rel.assets || []).find((a) => /\.apk$/i.test(a.name));
+      // The phone app takes the phone APK; Sahra TV only a "-tv.apk" (none is published yet, so Sahra TV never
+      // offers to install the phone app over itself).
+      updAsset = (rel.assets || []).find((a) => (TVAPP ? /-tv\.apk$/i.test(a.name) : /\.apk$/i.test(a.name) && !/-tv\.apk$/i.test(a.name)));
       if (!next || !newer(next, VERSION) || !updAsset) setUpd({ state: 'latest' });
       else {
         setUpd({ state: 'downloading', next, percent: 0 });

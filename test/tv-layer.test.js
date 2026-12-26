@@ -51,3 +51,14 @@ test('only the TV app loads the TV layer, and its remote replaces the old TV mod
   // Websites never see the TV app's mark in the user agent.
   assert.equal((ANDROID_JS.match(/ Sahra\(Android\|TVApp\|TV\)\\b\/g/g) || []).length, 4);
 });
+
+test('the phone app never takes a Sahra TV APK as its update, and Sahra TV never takes the phone APK', () => {
+  const m = ANDROID_JS.match(/updAsset = \(rel\.assets \|\| \[\]\)\.find\(\(a\) => (.+)\);/);
+  assert.ok(m, 'updater asset choice not found');
+  const pick = (TVAPP, names) => names.find((name) => new Function('a', 'TVAPP', 'return ' + m[1])({ name }, TVAPP)) || null;
+  const assets = ['Sahra-1.5.0-android.apk', 'Sahra-1.5.0-tv.apk', 'Sahra-Setup-1.5.0.exe'];
+  assert.equal(pick(false, assets), 'Sahra-1.5.0-android.apk');
+  assert.equal(pick(false, ['Sahra-1.5.0-tv.apk', 'Sahra-1.5.0-android.apk']), 'Sahra-1.5.0-android.apk');
+  assert.equal(pick(true, assets), 'Sahra-1.5.0-tv.apk');
+  assert.equal(pick(true, ['Sahra-1.5.0-android.apk']), null);
+});

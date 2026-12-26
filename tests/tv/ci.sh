@@ -32,8 +32,8 @@ sleep 2
 adb logcat -c
 adb logcat -v time > "$TV_OUT/logcat-$TV_LABEL.txt" 2>&1 &
 trap 'kill $(jobs -p) 2>/dev/null' EXIT
-node tests/tv/run.js; code=$?
-adb logcat -d -b crash > "$TV_OUT/crash-$TV_LABEL.txt" 2>&1
+timeout 45m node tests/tv/run.js; code=$?
+timeout 30 adb logcat -d -b crash > "$TV_OUT/crash-$TV_LABEL.txt" 2>&1
 echo "--- pretend IPTV provider: last requests ---"; tail -40 "$TV_OUT/fixtures.log"
 echo "--- app console messages (errors) ---"; grep -E "chromium.*(Uncaught|Error|error)" "$TV_OUT/logcat-$TV_LABEL.txt" | tail -30
 echo "--- crashes ---"; cat "$TV_OUT/crash-$TV_LABEL.txt" | tail -40

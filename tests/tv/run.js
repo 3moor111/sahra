@@ -101,9 +101,24 @@ async function reachAll(label, { limit = 30 } = {}) {
 async function useLocalRoomServer() {
   const cur = await d.eval("JSON.parse(localStorage.getItem('sahra.settings') || '{}').server || ''");
   if (cur === ROOM_WS) return;
-  await d.eval(`(() => { const s = JSON.parse(localStorage.getItem('sahra.settings') || '{}'); s.server = ${JSON.stringify(ROOM_WS)}; localStorage.setItem('sahra.settings', JSON.stringify(s)); return true; })()`);
-  await d.reload();
-  await d.waitFor("document.getElementById('app')?.dataset.screen === 'menu'", { timeout: 30000, what: 'the start screen' });
+  // Settings > Room & voice > Advanced > Room server, typed with the remote, then Save.
+  await home();
+  await pressOn('#profileBtn', { max: 30 });
+  await waitScreen('settings');
+  await pressOn('#setNav [data-sect="room"]', { max: 20 });
+  await wait(600);
+  if (!(await d.eval("document.querySelector('details.advanced').open"))) await pressOn('details.advanced > summary', { max: 40 });
+  await d.reach('#setServer', { max: 20 });
+  await d.key('OK', { gap: 900 });
+  await d.type(ROOM_WS);
+  await d.closeKeyboard();
+  await d.key('BACK', { gap: 700 });
+  await pressOn('#saveSettings', { max: 40 });
+  await wait(1200);
+  const now = await d.eval("JSON.parse(localStorage.getItem('sahra.settings') || '{}').server || ''");
+  expect(now === ROOM_WS, `The room server setting holds "${now}" after Save`);
+  note('room server set in Settings with the remote');
+  await home();
 }
 
 async function scenario(name, fn, { needs = [] } = {}) {
@@ -115,8 +130,12 @@ async function scenario(name, fn, { needs = [] } = {}) {
   const t0 = Date.now();
   const k0 = d.keyLog.length;
   try {
-    if (name !== 'launch') { await foreground(); await closeLayers(); }
-    await fn();
+    // No scenario may hang the run: three minutes each at most.
+    let timer;
+    await Promise.race([
+      (async () => { if (name !== 'launch') { await foreground(); await closeLayers(); } await fn(); })(),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('The scenario took more than 3 minutes (stopped)')), 180000); }),
+    ]).finally(() => clearTimeout(timer));
   } catch (e) {
     current.status = 'fail';
     current.error = String(e && e.message || e);
@@ -126,7 +145,8 @@ async function scenario(name, fn, { needs = [] } = {}) {
       console.log(`  trace of ${name}:\n    ` + st.trace.join('\n    '));
     } catch {}
     try { await shot(`${name}-FAILED`); } catch {}
-    const crash = d.crashed();
+    let crash = '';
+    try { crash = d.crashed(); } catch (err) { crash = 'could not read (adb: ' + err.code + ')'; }
     if (crash) { current.error += ' | app crash: ' + crash.slice(-600); }
   }
   current.ms = Date.now() - t0;
@@ -419,40 +439,6 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await d.key('BACK', { gap: 900 });
   }, { needs: ['iptv-browse'] });
 
-  await scenario('mpegts-m3u', async () => {
-    await home();
-    await pressOn('#profileBtn', { max: 30 });
-    await waitScreen('settings');
-    await pressOn('#setNav [data-sect="play"]', { max: 20 });
-    await wait(600);
-    await pressOn('[data-go="playlists"]', { max: 40 });
-    await waitScreen('playlists');
-    await pressOn('#s-playlists .seg [data-tab="m3u"]');
-    const fill = async (name, text) => { await d.reach(`#accountForm input[name="${name}"]`); await d.key('OK', { gap: 900 }); await d.type(text); await d.closeKeyboard(); await d.key('BACK', { gap: 700 }); };
-    await fill('name', 'Test M3U');
-    await fill('m3u', `${FIX}/playlist.m3u`);
-    await pressOn('#accountForm button[type="submit"]');
-    await wait(3000);
-    await home();
-    await pressOn('.card[data-pick="iptv"]');
-    await waitScreen('iptv');
-    // Pick the M3U playlist in the playlist picker, then its MPEG-TS channel.
-    await d.eval("(() => { const s = document.getElementById('accountSelect'); return s && [...s.options].map((o) => o.textContent).join('|'); })()").then((o) => note('playlists: ' + o));
-    await d.reach('#accountSelect', { max: 30 });
-    await d.key('OK', { gap: 1200 });
-    await shot('23-playlist-picker');
-    // Android's own list: Down to the second playlist and OK.
-    await d.key('DOWN', { gap: 500 }); await d.key('OK', { gap: 2000 });
-    await pressOn('#tvTabs [data-tab="live"]', { max: 30 });
-    await d.waitFor("!!document.querySelector('#tvBody .channel-card[title=\"Sahra Test MPEG-TS\"]')", { timeout: 20000, what: 'the MPEG-TS channel' });
-    await d.reach('#tvBody .channel-card[title="Sahra Test MPEG-TS"]', { max: 30 });
-    await d.key('OK', { gap: 1500 });
-    await waitScreen('player');
-    await waitPlaying(40000);
-    await shot('24-mpegts-playing');
-    await d.key('BACK', { gap: 1200 });
-  }, { needs: ['iptv-browse'] });
-
   await scenario('watch-together', async () => {
     await home();
     // The room server for this test runs on the computer: point the app to it (Settings > Advanced).
@@ -543,6 +529,40 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await home();
     if (await d.eval("document.getElementById('togetherToggle').checked")) { await pressOn('label.tick:has(#togetherToggle)', { max: 30 }); await wait(800); }
   }, { needs: ['continue-without-account'] });
+
+  await scenario('mpegts-m3u', async () => {
+    await home();
+    await pressOn('#profileBtn', { max: 30 });
+    await waitScreen('settings');
+    await pressOn('#setNav [data-sect="play"]', { max: 20 });
+    await wait(600);
+    await pressOn('[data-go="playlists"]', { max: 40 });
+    await waitScreen('playlists');
+    await pressOn('#s-playlists .seg [data-tab="m3u"]');
+    const fill = async (name, text) => { await d.reach(`#accountForm input[name="${name}"]`); await d.key('OK', { gap: 900 }); await d.type(text); await d.closeKeyboard(); await d.key('BACK', { gap: 700 }); };
+    await fill('name', 'Test M3U');
+    await fill('m3u', `${FIX}/playlist.m3u`);
+    await pressOn('#accountForm button[type="submit"]');
+    await wait(3000);
+    await home();
+    await pressOn('.card[data-pick="iptv"]');
+    await waitScreen('iptv');
+    // Pick the M3U playlist in the playlist picker, then its MPEG-TS channel.
+    await d.eval("(() => { const s = document.getElementById('accountSelect'); return s && [...s.options].map((o) => o.textContent).join('|'); })()").then((o) => note('playlists: ' + o));
+    await d.reach('#accountSelect', { max: 30 });
+    await d.key('OK', { gap: 1200 });
+    await shot('23-playlist-picker');
+    // Android's own list: Down to the second playlist and OK.
+    await d.key('DOWN', { gap: 500 }); await d.key('OK', { gap: 2000 });
+    await pressOn('#tvTabs [data-tab="live"]', { max: 30 });
+    await d.waitFor("!!document.querySelector('#tvBody .channel-card[title=\"Sahra Test MPEG-TS\"]')", { timeout: 20000, what: 'the MPEG-TS channel' });
+    await d.reach('#tvBody .channel-card[title="Sahra Test MPEG-TS"]', { max: 30 });
+    await d.key('OK', { gap: 1500 });
+    await waitScreen('player');
+    await waitPlaying(40000);
+    await shot('24-mpegts-playing');
+    await d.key('BACK', { gap: 1200 });
+  }, { needs: ['iptv-browse'] });
 
   await scenario('music', async () => {
     await home();
@@ -656,9 +676,7 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await pressOn('#profileBtn', { max: 30 });
     await waitScreen('settings');
     await shot('36-settings-arabic');
-    // Back to English for the rest.
-    await d.eval("(() => { const s = JSON.parse(localStorage.getItem('sahra.settings') || '{}'); s.lang = 'en'; localStorage.setItem('sahra.settings', JSON.stringify(s)); return true; })()");
-    await d.reload();
+
   }, { needs: ['continue-without-account'] });
 
   await scenario('lifecycle', async () => {
@@ -678,16 +696,24 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await d.resume();
   }, { needs: ['launch'] });
 
-  // ---------- Report ----------
+  writeReport(env);
+  process.exit(results.some((r) => r.status === 'fail') ? 1 : 0);
+})().catch((e) => { console.error(e); try { writeReport({}); } catch {} process.exit(2); });
+
+// The whole run stops after 40 minutes, with the report of what ran.
+setTimeout(() => { console.log('The TV tests took more than 40 minutes: stopping with the results so far'); try { writeReport({}); } catch {} process.exit(3); }, 40 * 60000).unref();
+
+function writeReport(env) {
+  if (writeReport.done) return;
+  writeReport.done = true;
   const pass = results.filter((r) => r.status === 'pass').length;
   const fail = results.filter((r) => r.status === 'fail').length;
   const skip = results.filter((r) => r.status === 'skip').length;
   const report = { label: LABEL, when: new Date().toISOString(), device: env, pkg: PKG, total: results.length, pass, fail, skip, results };
   fs.writeFileSync(path.join(OUT, `report-${LABEL}.json`), JSON.stringify(report, null, 2));
-  const md = [`# Sahra TV remote tests (${LABEL})`, '', `Device: ${env.model}, Android ${env.android} (API ${env.sdk}), ${env.size}, ${env.density}, WebView ${env.webview}, app ${env.app}`, '',
+  const md = [`# Sahra TV remote tests (${LABEL})`, '', `Device: ${env.model || '?'}, Android ${env.android} (API ${env.sdk}), ${env.size}, ${env.density}, WebView ${env.webview}, app ${env.app}`, '',
     `**${results.length} scenarios: ${pass} passed, ${fail} failed, ${skip} skipped.**`, '', '| Scenario | Result | Time | Keys | Notes |', '|---|---|---|---|---|',
     ...results.map((r) => `| ${r.name} | ${r.status.toUpperCase()}${r.error ? ': ' + r.error.replace(/\|/g, '/').slice(0, 300) : ''} | ${(r.ms / 1000).toFixed(1)} s | ${r.keys.length} | ${r.notes.join('; ').replace(/\|/g, '/').slice(0, 400)} |`)].join('\n');
   fs.writeFileSync(path.join(OUT, `report-${LABEL}.md`), md + '\n');
   console.log('\n' + md);
-  process.exit(fail ? 1 : 0);
-})().catch((e) => { console.error(e); process.exit(2); });
+}

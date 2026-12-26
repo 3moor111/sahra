@@ -365,7 +365,10 @@
     if (k === 'ArrowUp' || k === 'ArrowDown') {
       wake();
       const p = videoEl();
-      setTimeout(() => { const b = p?.querySelector('.vp-bottom .vp-btn'); if (b) focusEl(b, { scroll: false }); }, 0);
+      const toControls = () => { const b = p?.querySelector('.vp-bottom .vp-btn'); if (b && document.activeElement !== b) { b.focus({ preventScroll: true }); note(b); } };
+      toControls();
+      setTimeout(toControls, 120); // the controls may still be fading in
+      log('video: up/down -> controls');
       return true;
     }
     return false;

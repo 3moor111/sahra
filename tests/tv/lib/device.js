@@ -33,9 +33,16 @@ class Device {
     fs.mkdirSync(outDir, { recursive: true });
   }
 
-  adb(args, { input, timeout = 60000, binary = false } = {}) {
+  adb(args, { input, timeout = 25000, binary = false } = {}) {
     const full = (this.serial ? ['-s', this.serial] : []).concat(args);
-    const r = spawnSync('adb', full, { input, timeout, maxBuffer: 64 * 1024 * 1024, encoding: binary ? 'buffer' : 'utf8' });
+    let r = spawnSync('adb', full, { input, timeout, maxBuffer: 64 * 1024 * 1024, encoding: binary ? 'buffer' : 'utf8' });
+    if (r.error && r.error.code === 'ETIMEDOUT') {
+      // adb lost the emulator for a moment: reconnect once and try again.
+      console.log(`  adb did not answer (${args.slice(0, 2).join(' ')}): reconnecting`);
+      spawnSync('adb', ['reconnect'], { timeout: 15000 });
+      spawnSync('adb', ['wait-for-device'], { timeout: 30000 });
+      r = spawnSync('adb', full, { input, timeout, maxBuffer: 64 * 1024 * 1024, encoding: binary ? 'buffer' : 'utf8' });
+    }
     if (r.error) throw r.error;
     return binary ? r.stdout : String(r.stdout || '') + String(r.stderr || '');
   }
