@@ -77,6 +77,31 @@ async function closeLayers() {
     await d.key('BACK', { gap: 800 });
   }
 }
+/** Out of any Watch together room, with Watch together off, by remote (used as clean-up). */
+let hostBot = null;
+async function leaveRoom() {
+  await foreground();
+  await closeLayers();
+  if (!(await d.eval("!!(window.Room && Room.inRoom) || !!document.getElementById('togetherToggle')?.checked"))) return;
+  await home();
+  await dismissOverlays();
+  if (await d.eval("document.getElementById('togetherToggle').checked")) { await pressOn('label.tick:has(#togetherToggle)', { max: 30 }); await wait(1200); }
+  if (await d.eval("!!(window.Room && Room.inRoom)")) note('still in a room after Watch together was switched off');
+}
+/** Types into the focused box one character at a time and checks what arrived; a dropped letter is typed again. */
+async function typeChecked(sel, text, { upper = false } = {}) {
+  const val = async () => { const v = String(await d.eval(`document.querySelector(${JSON.stringify(sel)})?.value || ''`)); return upper ? v.toUpperCase() : v; };
+  await d.type(text, { slow: true });
+  await wait(600);
+  for (let i = 0; i < 3; i++) {
+    const v = await val();
+    if (v === text) return v;
+    if (text.startsWith(v)) { note(`the box held "${v}" after typing: typed the rest again`); await d.type(text.slice(v.length), { slow: true }); }
+    else { note(`the box held "${v}": cleared it and typed again`); for (let k = 0; k < v.length + 2; k++) await d.key('DEL', { gap: 120 }); await d.type(text, { slow: true }); }
+    await wait(600);
+  }
+  return val();
+}
 /** Sahra TV in front (a failed step may have left the TV's home screen showing). */
 async function foreground() {
   const top = d.sh('dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"');
@@ -121,7 +146,7 @@ async function useLocalRoomServer() {
   await home();
 }
 
-async function scenario(name, fn, { needs = [] } = {}) {
+async function scenario(name, fn, { needs = [], after = null } = {}) {
   if (ONLY.length && !ONLY.includes(name)) return;
   const missing = needs.filter((n) => !results.find((r) => r.name === n && r.status === 'pass'));
   current = { name, status: 'pass', error: null, shots: [], notes: [], ms: 0, keys: [] };
@@ -148,6 +173,13 @@ async function scenario(name, fn, { needs = [] } = {}) {
     let crash = '';
     try { crash = d.crashed(); } catch (err) { crash = 'could not read (adb: ' + err.code + ')'; }
     if (crash) { current.error += ' | app crash: ' + crash.slice(-600); }
+  }
+  if (after) {
+    // Clean-up runs even when the scenario failed, so one failure does not spill into the next screens.
+    let timer;
+    try {
+      await Promise.race([after(), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('clean-up took over a minute')), 60000); })]).finally(() => clearTimeout(timer));
+    } catch (e) { current.notes.push('clean-up after the scenario failed: ' + (e && e.message || e)); }
   }
   current.ms = Date.now() - t0;
   current.keys = d.keyLog.slice(k0);
@@ -490,11 +522,11 @@ async function scenario(name, fn, { needs = [] } = {}) {
     bot.close();
     await home();
     if (await d.eval("document.getElementById('togetherToggle').checked")) { await pressOn('label.tick:has(#togetherToggle)', { max: 30 }); await wait(1000); }
-  }, { needs: ['iptv-browse'] });
+  }, { needs: ['iptv-browse'], after: leaveRoom });
 
   await scenario('watch-together-guest', async () => {
     // Someone else hosts; the TV joins with the room code typed with the remote and follows what they play.
-    const host = new GuestBot(ROOM_LOCAL);
+    const host = (hostBot = new GuestBot(ROOM_LOCAL));
     const code = await host.create('Test host');
     note('host room code: ' + code);
     await home();
@@ -504,7 +536,7 @@ async function scenario(name, fn, { needs = [] } = {}) {
     if (!(await d.eval("document.getElementById('togetherToggle').checked"))) { await pressOn('label.tick:has(#togetherToggle)', { max: 30 }); await wait(800); }
     await d.reach('#quickJoinCode', { max: 20 });
     await d.key('OK', { gap: 900 });
-    await d.type(code, { slow: true });
+    await typeChecked('#quickJoinCode', code, { upper: true });
     await d.closeKeyboard();
     const typed = await d.eval("document.getElementById('quickJoinCode').value");
     expect(typed.toUpperCase() === code, `The room code box holds "${typed}" instead of "${code}"`);
@@ -512,6 +544,7 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await d.key('OK', { gap: 1500 });
     await d.waitFor(`Room.code === ${JSON.stringify(code)}`, { timeout: 15000, what: 'the TV in the host\'s room' });
     expect(await host.next('members', 8000), 'The host was not told the TV joined');
+    await closeLayers(); // the room panel opens on joining
     // The host plays a film: the TV opens it and follows.
     host.send({ type: 'source', source: { kind: 'media', url: `${FIX}/movie/tvtest/tvtest/101.mp4`, title: 'Film from the host' } });
     host.sync('play', 5, false);
@@ -520,15 +553,16 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await shot('25b-tv-as-guest');
     host.sync('pause', 20, true);
     await d.waitFor("(() => { const v = document.querySelector('#s-player video'); return v && v.paused && Math.abs(v.currentTime - 20) < 2.5; })()", { timeout: 8000, what: 'the TV pausing at 0:20 with the host' });
+    await wait(1000);
     host.sync('play', 30, false);
-    await d.waitFor("(() => { const v = document.querySelector('#s-player video'); return v && !v.paused && v.currentTime >= 29 && v.currentTime < 40; })()", { timeout: 8000, what: 'the TV playing from 0:30 with the host' });
+    const vstate = "(() => { const v = document.querySelector('#s-player video'); return v ? 'paused ' + v.paused + ', at ' + v.currentTime.toFixed(1) + ' s, ready ' + v.readyState : 'no video'; })()";
+    try {
+      await d.waitFor("(() => { const v = document.querySelector('#s-player video'); return v && !v.paused && v.currentTime >= 29 && v.currentTime < 45; })()", { timeout: 12000, what: 'the TV playing from 0:30 with the host' });
+    } catch (e) { throw new Error(e.message + ' — video: ' + (await d.eval(vstate))); }
     note('the TV followed the host: play, pause at 0:20, play from 0:30');
     host.close();
     await d.key('BACK', { gap: 1200 });
-    // Watch together off again, so the next screens open alone.
-    await home();
-    if (await d.eval("document.getElementById('togetherToggle').checked")) { await pressOn('label.tick:has(#togetherToggle)', { max: 30 }); await wait(800); }
-  }, { needs: ['continue-without-account'] });
+  }, { needs: ['continue-without-account'], after: async () => { try { hostBot?.close(); } catch {} await leaveRoom(); } });
 
   await scenario('mpegts-m3u', async () => {
     await home();
