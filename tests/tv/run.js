@@ -449,6 +449,8 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await d.waitFor('Room.inRoom', { timeout: 20000, what: 'a room' });
     const code = await d.eval('Room.code');
     note('room code: ' + code);
+    // The room panel may open by itself with the new room: Back closes it.
+    if (await d.eval("!document.getElementById('roomDrawer').classList.contains('hidden')")) { await shot('25a-room-made'); await d.key('BACK', { gap: 900 }); }
     const bot = new GuestBot(ROOM_LOCAL);
     await bot.join(code, 'Test guest');
     await d.waitFor("Room.members.length >= 2", { timeout: 15000, what: 'the guest in the room' }).catch((e) => note('member list: ' + e.message));
