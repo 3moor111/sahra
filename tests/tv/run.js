@@ -1,0 +1,572 @@
+#!/usr/bin/env node
+// Sahra TV remote tests: `npm run test:tv` (docs/tv/TESTING.md).
+// Drives Sahra TV on an Android TV emulator (or a TV on ADB) with remote key presses only, checks where focus
+// goes and what plays, and takes screenshots. Writes tests/tv/out/report.json and report.md.
+//
+// Needs: adb on PATH with one Android TV device or emulator, Sahra TV installed (tvDebug build:
+// app.sahra.watchtogether.tv.test, or set SAHRA_TV_PKG), the fixture server running
+// (node tests/tv/fixtures/server.js), and for Watch together the room server (node server/server.js).
+const fs = require('node:fs');
+const path = require('node:path');
+const { Device, wait } = require('./lib/device');
+const { GuestBot } = require('./lib/guest');
+
+const OUT = path.resolve(process.env.TV_OUT || path.join(__dirname, 'out'));
+const PKG = process.env.SAHRA_TV_PKG || 'app.sahra.watchtogether.tv.test';
+const FIX = process.env.TV_FIXTURE_URL || 'http://10.0.2.2:8099'; // as the emulator sees the computer
+const ROOM_WS = process.env.TV_ROOM_WS || 'ws://10.0.2.2:8787';
+const ROOM_LOCAL = process.env.TV_ROOM_LOCAL || 'ws://127.0.0.1:8787';
+const ONLY = (process.env.TV_ONLY || '').split(',').filter(Boolean);
+const LABEL = process.env.TV_LABEL || 'tv1080';
+
+const d = new Device({ pkg: PKG, outDir: path.join(OUT, 'shots') });
+const results = [];
+let current = null;
+
+// ---------- Small helpers used by the scenarios ----------
+const shot = async (name) => { const f = await d.screenshot(`${LABEL}-${name}`); current?.shots.push(path.basename(f)); return f; };
+const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
+const note = (msg) => current?.notes.push(msg);
+const screen = async () => (await d.state())?.screen;
+const focus = async () => (await d.state())?.focus;
+const videoTime = () => d.eval("(() => { const v = document.querySelector('#s-player video'); return v ? { t: v.currentTime, paused: v.paused, d: v.duration, w: v.videoWidth, ready: v.readyState } : null; })()");
+async function waitScreen(name, timeout = 15000) { return d.waitFor(`document.getElementById('app')?.dataset.screen === ${JSON.stringify(name)}`, { timeout, what: `the ${name} screen` }); }
+async function waitPlaying(timeout = 30000) {
+  const end = Date.now() + timeout;
+  let first = null;
+  while (Date.now() < end) {
+    const v = await videoTime();
+    if (v && !v.paused && v.ready >= 2) { if (!first) first = v.t; else if (v.t > first + 0.8) return v; }
+    await wait(500);
+  }
+  throw new Error('The video did not play (its time did not move): ' + JSON.stringify(await videoTime()));
+}
+/** Closes What's new or any other card that opens over the screen by itself, with the remote. */
+async function dismissOverlays(max = 6) {
+  for (let i = 0; i < max; i++) {
+    const layer = (await d.state())?.layer;
+    if (!layer || layer === 'app') return;
+    note(`closed "${layer}" with Back`);
+    await d.key('BACK', { gap: 700 });
+  }
+}
+async function pressOn(sel, opts) { const n = await d.reach(sel, opts); await d.key('OK', { gap: 800 }); return n; }
+async function home() {
+  for (let i = 0; i < 8 && (await screen()) !== 'menu'; i++) await d.key('BACK', { gap: 700 });
+  expect((await screen()) === 'menu', 'Back did not lead to the start screen');
+}
+/** Everything the remote should reach on this screen: walks to each with the D-pad from the current focus. */
+async function reachAll(label, { limit = 30 } = {}) {
+  const items = await d.eval(`SahraTV.map().filter((n) => n.rect[2] > 0).slice(0, ${limit})`);
+  const failed = [];
+  let i = 0;
+  for (const it of items) {
+    i++;
+    const sel = it.id && /^[A-Za-z][\w-]*$/.test(it.id) ? `#${it.id}` : null;
+    if (!sel) continue; // only items with stable ids are walked one by one; the rest are covered by the paths
+    try { await d.reach(sel, { max: 20 }); } catch (e) { failed.push(`${sel}: ${e.message}`); }
+  }
+  note(`${label}: walked to ${i} items with ids, ${failed.length} not reachable`);
+  expect(!failed.length, `Not reachable with the remote on ${label}: ${failed.join('; ')}`);
+}
+
+async function scenario(name, fn, { needs = [] } = {}) {
+  if (ONLY.length && !ONLY.includes(name)) return;
+  const missing = needs.filter((n) => !results.find((r) => r.name === n && r.status === 'pass'));
+  current = { name, status: 'pass', error: null, shots: [], notes: [], ms: 0, keys: [] };
+  results.push(current);
+  if (missing.length) { current.status = 'skip'; current.error = `Skipped: needs ${missing.join(', ')}`; console.log(`- SKIP ${name} (${current.error})`); return; }
+  const t0 = Date.now();
+  const k0 = d.keyLog.length;
+  try {
+    await fn();
+  } catch (e) {
+    current.status = 'fail';
+    current.error = String(e && e.message || e);
+    try { await shot(`${name}-FAILED`); } catch {}
+    const crash = d.crashed();
+    if (crash) { current.error += ' | app crash: ' + crash.slice(-600); }
+  }
+  current.ms = Date.now() - t0;
+  current.keys = d.keyLog.slice(k0);
+  console.log(`${current.status === 'pass' ? '✓' : '✗'} ${name} (${(current.ms / 1000).toFixed(1)} s, ${current.keys.length} key presses)${current.error ? ' — ' + current.error : ''}`);
+}
+
+// =====================================================================
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const env = {
+    model: d.sh('getprop ro.product.model').trim(), android: d.sh('getprop ro.build.version.release').trim(), sdk: d.sh('getprop ro.build.version.sdk').trim(),
+    characteristics: d.sh('getprop ro.build.characteristics').trim(), size: d.sh('wm size').trim(), density: d.sh('wm density').trim(),
+    leanback: d.sh('pm has-feature android.software.leanback').trim(), touchscreen: d.sh('pm has-feature android.hardware.touchscreen').trim(),
+    webview: (d.sh('dumpsys webviewupdate').match(/Current WebView package \(name, version\): \(([^)]*)\)/) || [])[1] || 'unknown',
+    app: (d.sh(`dumpsys package ${PKG}`).match(/versionName=(\S+)/) || [])[1] || 'not installed',
+  };
+  console.log('Device:', JSON.stringify(env));
+
+  await scenario('launch', async () => {
+    expect(env.leanback.includes('true'), 'This device is not an Android TV (no leanback feature): refusing to test on it');
+    expect(d.installed(), `${PKG} is not installed`);
+    // It is on the TV home screen (the Android TV launcher lists it).
+    const leanback = d.sh('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER');
+    expect(leanback.includes(PKG), 'Sahra TV is not listed in the TV launcher (LEANBACK_LAUNCHER)');
+    d.adb(['logcat', '-c']);
+    await d.launch({ clear: true });
+    await d.waitFor("['auth','menu'].includes(document.getElementById('app')?.dataset.screen) && !document.querySelector('#intro:not(.gone)')", { timeout: 30000, what: 'the first screen' }).catch(() => {});
+    await wait(2500);
+    const st = await d.state();
+    note('state: ' + JSON.stringify(st));
+    expect(st.canvas[0] === 1280, `The page is not laid out on the 1280 wide TV canvas (it is ${st.canvas[0]} wide)`);
+    expect(Math.abs(st.canvas[1] - 720) <= 4, `The canvas is not 720 high (it is ${st.canvas[1]})`);
+    expect(await d.eval("document.documentElement.classList.contains('tvapp') && document.documentElement.classList.contains('tv')"), 'The TV layout is not on');
+    expect(!d.crashed(), 'The app crashed while starting');
+    await shot('01-start');
+  });
+
+  await scenario('qr-sign-in', async () => {
+    await dismissOverlays();
+    const s = await screen();
+    if (s !== 'auth') { note('Opened straight on the start screen (already signed in or accounts unavailable): QR screen not shown'); return; }
+    // The TV opens on the QR code; it needs the Supabase helper to answer from the emulator.
+    await d.waitFor("!document.getElementById('authQrBox').classList.contains('hidden') && !!document.querySelector('#authQrInner canvas, #authQrInner img, #authQrInner svg')", { timeout: 20000, what: 'the sign-in QR code' });
+    const f = await focus();
+    note('focus on the QR screen: ' + JSON.stringify(f));
+    expect(f, 'Nothing has focus on the QR sign-in screen');
+    await shot('02-qr-sign-in');
+  }, { needs: ['launch'] });
+
+  await scenario('continue-without-account', async () => {
+    await dismissOverlays();
+    if ((await screen()) === 'auth') {
+      // "Sign in with a username instead", then "Continue without an account", by remote only.
+      if (await d.eval("!document.getElementById('authQrBox').classList.contains('hidden')")) await pressOn('#authQrBack');
+      await shot('03-username-sign-in');
+      await pressOn('#authOffline', { max: 30 });
+    }
+    await waitScreen('menu', 20000);
+    await wait(1500);
+    await dismissOverlays();
+    const f = await focus();
+    note('first focus on the start screen: ' + JSON.stringify(f));
+    expect(f && /card|btn|home-resume|tick/.test(f.cls + ' ' + f.tag), 'The start screen did not give focus to a card or button');
+    await shot('04-home');
+  }, { needs: ['launch'] });
+
+  await scenario('home-navigation', async () => {
+    // Right along the cards, the Share screen card is hidden on TV, then back; Down/Up between rows.
+    await d.reach('.card[data-pick="iptv"]');
+    const order = [];
+    for (let i = 0; i < 6; i++) { await d.key('RIGHT'); const f = await focus(); order.push(f?.text?.slice(0, 14)); }
+    note('cards to the right: ' + order.join(' | '));
+    expect(!order.some((t) => /Share screen|مشاركة الشاشة/.test(t || '')), 'The Share screen card can be focused on a TV');
+    const atEnd = await focus();
+    await d.key('RIGHT');
+    expect(JSON.stringify(await focus()) === JSON.stringify(atEnd), 'Right at the end of the cards row jumped somewhere else');
+    await d.key('UP');
+    const up = await focus();
+    note('Up from the cards: ' + JSON.stringify(up));
+    await d.key('DOWN');
+    await shot('05-home-focus');
+    await reachAll('the start screen');
+  }, { needs: ['continue-without-account'] });
+
+  await scenario('settings', async () => {
+    await home();
+    await pressOn('#profileBtn', { max: 30 });
+    await waitScreen('settings');
+    await wait(800);
+    await shot('06-settings');
+    expect(await focus(), 'Nothing focused in Settings');
+    // Every control in Settings can be reached by walking down the page.
+    let last = '', same = 0, steps = 0;
+    for (; steps < 60 && same < 3; steps++) { await d.key('DOWN', { gap: 260 }); const f = JSON.stringify(await focus()); same = f === last ? same + 1 : 0; last = f; }
+    note(`walked down Settings in ${steps} presses`);
+    await shot('07-settings-bottom');
+    await d.key('BACK', { gap: 900 });
+    await waitScreen('menu');
+  }, { needs: ['continue-without-account'] });
+
+  await scenario('iptv-add-xtream', async () => {
+    await home();
+    await pressOn('.card[data-pick="iptv"]');
+    await waitScreen('iptv');
+    await wait(1200);
+    await shot('08-iptv-empty');
+    // No playlist yet: the empty page's button opens Playlists.
+    if ((await screen()) === 'iptv') await pressOn('#tvBody .empty .btn-primary');
+    await waitScreen('playlists');
+    await wait(600);
+    const fill = async (name, text) => {
+      await d.reach(`#accountForm input[name="${name}"]`);
+      await d.key('OK', { gap: 900 }); // opens the TV keyboard
+      expect(await d.eval(`document.activeElement?.name === ${JSON.stringify(name)} && !document.activeElement.readOnly`), `OK did not open typing in the ${name} box`);
+      await d.type(text);
+      await d.key('BACK', { gap: 700 }); // closes the keyboard
+    };
+    await fill('name', 'Test IPTV');
+    await fill('server', FIX);
+    await fill('username', 'tvtest');
+    await fill('password', 'tvtest');
+    await shot('09-playlist-form');
+    await pressOn('#accountForm button[type="submit"]');
+    await d.waitFor("document.querySelectorAll('#accountList > *').length > 0 || document.getElementById('app').dataset.screen === 'iptv'", { timeout: 20000, what: 'the new playlist' });
+    await shot('10-playlist-added');
+  }, { needs: ['continue-without-account'] });
+
+  await scenario('iptv-browse', async () => {
+    if ((await screen()) !== 'iptv') { await home(); await pressOn('.card[data-pick="iptv"]'); await waitScreen('iptv'); }
+    await d.waitFor("document.querySelectorAll('#tvBody .channel-card, #tvBody .poster-card').length > 0", { timeout: 25000, what: 'channels and films from the test playlist' });
+    await wait(1500);
+    await shot('11-iptv-home');
+    await reachAll('the IPTV home');
+  }, { needs: ['iptv-add-xtream'] });
+
+  let liveFrom = null;
+  await scenario('live-tv-hls', async () => {
+    await pressOn('#tvTabs [data-tab="live"]');
+    await d.waitFor("document.querySelectorAll('#tvBody .channel-card').length > 1", { timeout: 20000, what: 'live channels' });
+    await wait(800);
+    await shot('12-live-tv');
+    await d.reach('#tvBody .channel-card[title="Sahra Test HLS"]', { max: 30 });
+    liveFrom = await focus();
+    await d.key('OK', { gap: 1500 });
+    await waitScreen('player');
+    const v = await waitPlaying(40000);
+    note(`live HLS playing: ${JSON.stringify(v)}`);
+    expect(await d.eval("!!document.querySelector('.vp.is-live')"), 'The live channel is not marked live in the player');
+    expect(await d.eval("!document.querySelector('.vp.is-live .vp-bar') || !document.querySelector('.vp.is-live .vp-bar').checkVisibility()"), 'Live TV shows a seek bar');
+    // Left/right do not skip on live TV.
+    const t1 = (await videoTime()).t;
+    await d.key('LEFT'); await d.key('LEFT');
+    const t2 = (await videoTime()).t;
+    expect(t2 >= t1 - 1, `Left skipped back on live TV (${t1.toFixed(1)} -> ${t2.toFixed(1)})`);
+    await d.key('UP', { gap: 700 });
+    expect(await d.focusIs('.vp-bottom .vp-btn'), 'Up did not bring the controls with focus on them');
+    await shot('13-live-player-controls');
+    await d.key('BACK', { gap: 700 });
+    expect(await d.eval("document.querySelector('.player').classList.contains('idle')"), 'Back did not hide the controls first');
+    await shot('14-live-player');
+    await d.key('BACK', { gap: 1200 });
+    await waitScreen('iptv');
+    await wait(600);
+    const back = await focus();
+    note('focus after leaving the channel: ' + JSON.stringify(back));
+    expect(back && liveFrom && back.text === liveFrom.text, `Focus did not come back to the channel (${back?.text} instead of ${liveFrom?.text})`);
+  }, { needs: ['iptv-browse'] });
+
+  let movieFrom = null;
+  await scenario('movie-details-and-player', async () => {
+    await d.reach('#tvTabs [data-tab="movies"]', { max: 30 });
+    await d.key('OK', { gap: 1500 });
+    await d.waitFor("document.querySelectorAll('#tvBody .poster-card').length > 1", { timeout: 20000, what: 'films' });
+    await shot('15-movies');
+    await d.reach('#tvBody .poster-card[title="The Test Film (MP4)"]', { max: 30 });
+    movieFrom = await focus();
+    await d.key('OK', { gap: 1500 });
+    await d.waitFor("!document.getElementById('detail').classList.contains('hidden') && !!document.querySelector('#detail .detail-actions .btn')", { what: 'the film\'s details' });
+    await wait(800);
+    const f = await focus();
+    note('focus on details: ' + JSON.stringify(f));
+    expect(f && (await d.eval("document.getElementById('detail').contains(document.activeElement)")), 'Focus is not inside the details page');
+    await shot('16-movie-details');
+    await pressOn('#detail .detail-actions .btn-white');
+    await waitScreen('player');
+    await waitPlaying(30000);
+    await shot('17-movie-playing');
+    // OK pauses, OK plays.
+    await d.key('OK', { gap: 800 });
+    expect((await videoTime()).paused, 'OK did not pause');
+    await d.key('OK', { gap: 800 });
+    expect(!(await videoTime()).paused, 'OK did not play again');
+    // Right skips forward 10 s, left back.
+    let a = (await videoTime()).t; await d.key('RIGHT', { gap: 900 }); let b = (await videoTime()).t;
+    expect(b - a > 7, `Right did not skip forward (${a.toFixed(1)} -> ${b.toFixed(1)})`);
+    a = b; await d.key('LEFT', { gap: 900 }); b = (await videoTime()).t;
+    expect(a - b > 7, `Left did not skip back (${a.toFixed(1)} -> ${b.toFixed(1)})`);
+    // Media keys, with focus nowhere in particular.
+    await d.key('PAUSE', { gap: 700 }); expect((await videoTime()).paused, 'The Pause key did not pause');
+    await d.key('PLAY', { gap: 700 }); expect(!(await videoTime()).paused, 'The Play key did not play');
+    await d.key('PLAY_PAUSE', { gap: 700 }); expect((await videoTime()).paused, 'Play/Pause did not pause');
+    await d.key('PLAY_PAUSE', { gap: 700 });
+    a = (await videoTime()).t; await d.key('FF', { gap: 900 }); b = (await videoTime()).t;
+    expect(b - a > 20, `Fast forward did not skip ahead (${a.toFixed(1)} -> ${b.toFixed(1)})`);
+    a = b; await d.key('RW', { gap: 900 }); b = (await videoTime()).t;
+    expect(a - b > 20, `Rewind did not skip back (${a.toFixed(1)} -> ${b.toFixed(1)})`);
+    // Controls: Up shows them; walk to Settings (gear), open its menu, Back closes it with focus back on the gear.
+    await d.key('UP', { gap: 700 });
+    await d.reach('.vp-row .vp-btn[aria-label]:nth-last-child(3)', { max: 12 }).catch(() => d.reach('.vp-row .vp-btn:nth-last-of-type(3)', { max: 12 }));
+    const gear = await focus();
+    await d.key('OK', { gap: 800 });
+    expect(await d.eval("!!document.querySelector('.vp-menu:not(.hidden)') && document.querySelector('.vp-menu').contains(document.activeElement)"), 'The player menu did not open with focus inside it');
+    await shot('18-player-menu');
+    await d.key('DOWN'); await d.key('UP');
+    await d.key('BACK', { gap: 700 });
+    expect(await d.eval("!document.querySelector('.vp-menu:not(.hidden)')"), 'Back did not close the player menu');
+    expect(JSON.stringify(await focus()) === JSON.stringify(gear), 'Focus did not return to the button that opened the menu');
+    expect((await screen()) === 'player', 'Back with the menu open left the player');
+    // The seek bar: with focus on it, left/right move it.
+    await d.reach('.vp-bar', { max: 6 });
+    a = (await videoTime()).t; await d.key('RIGHT', { gap: 800 }); b = (await videoTime()).t;
+    expect(b > a + 3, 'Right on the seek bar did not move it');
+    await shot('19-player-seekbar');
+    await d.key('BACK', { gap: 700 }); // hide controls
+    await d.key('BACK', { gap: 1200 }); // leave
+    await d.waitFor("document.getElementById('app').dataset.screen === 'iptv'", { what: 'back on IPTV' });
+    await wait(700);
+    expect(await d.eval("!document.getElementById('detail').classList.contains('hidden')"), 'Leaving the film did not return to its details');
+    await d.key('BACK', { gap: 900 });
+    await wait(500);
+    const back = await focus();
+    expect(back && movieFrom && back.text === movieFrom.text, `Focus did not return to the film's poster (${back?.text})`);
+  }, { needs: ['iptv-browse'] });
+
+  await scenario('hls-audio-and-subtitles', async () => {
+    await d.reach('#tvBody .poster-card[title="Two Languages (HLS)"]', { max: 30 });
+    await d.key('OK', { gap: 1500 });
+    await d.waitFor("!!document.querySelector('#detail .detail-actions .btn-white')", { what: 'details' });
+    await pressOn('#detail .detail-actions .btn-white');
+    await waitScreen('player');
+    await waitPlaying(30000);
+    const tracks = await d.eval("(() => { const c = Player.adapter?.controls; return c ? { subs: c.subTracks().map((t) => t.label), audio: c.audioTracks().map((t) => t.label) } : null; })()");
+    note('tracks: ' + JSON.stringify(tracks));
+    expect(tracks && tracks.audio.length >= 2, 'The film\'s two audio languages are not offered');
+    expect(tracks.subs.length >= 1, 'The film\'s subtitles are not offered');
+    // Subtitles menu by remote: Up, walk to CC, OK, pick English.
+    await d.key('UP', { gap: 700 });
+    await d.reach('.vp-row .vp-btn:nth-last-of-type(4)', { max: 12 });
+    await d.key('OK', { gap: 800 });
+    await d.reach('.vp-menu .vp-item:not(.on)', { max: 6 });
+    await d.key('OK', { gap: 900 });
+    const on = await d.eval('Player.adapter.controls.subTracks().some((t) => t.on)');
+    expect(on, 'Choosing subtitles with the remote did not turn them on');
+    await shot('20-subtitles-on');
+    await d.key('BACK', { gap: 600 }); await d.key('BACK', { gap: 600 }); await d.key('BACK', { gap: 1200 });
+    await d.key('BACK', { gap: 900 });
+  }, { needs: ['iptv-browse'] });
+
+  await scenario('series-episodes', async () => {
+    await d.reach('#tvTabs [data-tab="series"]', { max: 30 });
+    await d.key('OK', { gap: 1500 });
+    await d.waitFor("document.querySelectorAll('#tvBody .poster-card').length > 0", { timeout: 20000, what: 'series' });
+    await d.reach('#tvBody .poster-card', { max: 20 });
+    await d.key('OK', { gap: 1500 });
+    await d.waitFor("!!document.querySelector('#detail .episodes button, #detail .episodes [tabindex]')", { timeout: 20000, what: 'the episode list' });
+    await shot('21-series-details');
+    await d.reach('#detail .episodes > *:nth-child(2) button, #detail .episodes > button:nth-child(2), #detail .episodes > *:nth-child(2)', { max: 20 });
+    await d.key('OK', { gap: 1500 });
+    await waitScreen('player');
+    await waitPlaying(30000);
+    await shot('22-episode-playing');
+    await d.key('BACK', { gap: 1200 });
+    await d.waitFor("document.getElementById('app').dataset.screen === 'iptv'", { what: 'back on IPTV' });
+    await d.key('BACK', { gap: 900 });
+  }, { needs: ['iptv-browse'] });
+
+  await scenario('mpegts-m3u', async () => {
+    await home();
+    await pressOn('#profileBtn', { max: 30 });
+    await waitScreen('settings');
+    await pressOn('[data-go="playlists"]', { max: 40 });
+    await waitScreen('playlists');
+    await pressOn('#s-playlists .seg [data-tab="m3u"]');
+    const fill = async (name, text) => { await d.reach(`#accountForm input[name="${name}"]`); await d.key('OK', { gap: 900 }); await d.type(text); await d.key('BACK', { gap: 700 }); };
+    await fill('name', 'Test M3U');
+    await fill('m3u', `${FIX}/playlist.m3u`);
+    await pressOn('#accountForm button[type="submit"]');
+    await wait(3000);
+    await home();
+    await pressOn('.card[data-pick="iptv"]');
+    await waitScreen('iptv');
+    // Pick the M3U playlist in the playlist picker, then its MPEG-TS channel.
+    await d.eval("(() => { const s = document.getElementById('accountSelect'); return s && [...s.options].map((o) => o.textContent).join('|'); })()").then((o) => note('playlists: ' + o));
+    await d.reach('#accountSelect', { max: 30 });
+    await d.key('OK', { gap: 1200 });
+    await shot('23-playlist-picker');
+    // Android's own list: Down to the second playlist and OK.
+    await d.key('DOWN', { gap: 500 }); await d.key('OK', { gap: 2000 });
+    await pressOn('#tvTabs [data-tab="live"]', { max: 30 });
+    await d.waitFor("!!document.querySelector('#tvBody .channel-card[title=\"Sahra Test MPEG-TS\"]')", { timeout: 20000, what: 'the MPEG-TS channel' });
+    await d.reach('#tvBody .channel-card[title="Sahra Test MPEG-TS"]', { max: 30 });
+    await d.key('OK', { gap: 1500 });
+    await waitScreen('player');
+    await waitPlaying(40000);
+    await shot('24-mpegts-playing');
+    await d.key('BACK', { gap: 1200 });
+  }, { needs: ['iptv-browse'] });
+
+  await scenario('watch-together', async () => {
+    await home();
+    // The room server for this test runs on the computer: point the app to it (Settings > Advanced).
+    await d.eval(`(() => { const s = JSON.parse(localStorage.getItem('sahra.settings') || '{}'); s.server = ${JSON.stringify(ROOM_WS)}; localStorage.setItem('sahra.settings', JSON.stringify(s)); return true; })()`);
+    await d.launch();
+    await waitScreen('menu', 30000);
+    await dismissOverlays();
+    // "Watch together" switch, by remote.
+    await pressOn('label.tick:has(#togetherToggle)', { max: 30 });
+    await wait(800);
+    expect(await d.eval("document.getElementById('togetherToggle').checked"), 'OK did not turn on Watch together');
+    await shot('25-watch-together-on');
+    // Play the test film: the room is created first.
+    await pressOn('.card[data-pick="iptv"]');
+    await d.waitFor('Room.inRoom', { timeout: 20000, what: 'a room' });
+    const code = await d.eval('Room.code');
+    note('room code: ' + code);
+    const bot = new GuestBot(ROOM_LOCAL);
+    await bot.join(code, 'Test guest');
+    await d.waitFor("Room.members.length >= 2", { timeout: 15000, what: 'the guest in the room' }).catch((e) => note('member list: ' + e.message));
+    await waitScreen('iptv');
+    await d.reach('#tvTabs [data-tab="movies"]', { max: 30 }); await d.key('OK', { gap: 1500 });
+    await d.reach('#tvBody .poster-card[title="The Test Film (MP4)"]', { max: 30 }); await d.key('OK', { gap: 1500 });
+    await pressOn('#detail .detail-actions .btn-white');
+    await waitScreen('player');
+    await waitPlaying(30000);
+    const src = await bot.next('source', 10000);
+    expect(src && src.source, 'The guest was not told what plays');
+    note('guest got source: ' + JSON.stringify(src.source).slice(0, 160));
+    // The host pauses with the remote: the guest is told.
+    await d.key('OK', { gap: 900 });
+    const s1 = await bot.next('sync', 8000, (m) => m.paused === true);
+    expect(s1, 'Pausing on the TV did not reach the guest');
+    // Chat from the guest shows in the room panel.
+    bot.send({ type: 'chat', text: 'Hello from the test guest' });
+    await d.key('OK', { gap: 900 });
+    await wait(1500);
+    // Open the room panel with the remote (controls' room button), check the chat and members.
+    await d.key('UP', { gap: 700 });
+    await d.reach('#playerRoomBtn', { max: 15 }).catch(() => null);
+    await d.key('OK', { gap: 1200 });
+    const drawer = await d.eval("!document.getElementById('roomDrawer').classList.contains('hidden')");
+    expect(drawer, 'The room panel did not open from the player');
+    expect(await d.eval("document.getElementById('roomDrawer').textContent.includes('Hello from the test guest')"), 'The guest\'s chat message is not in the room panel');
+    expect(await d.eval("document.getElementById('roomDrawer').contains(document.activeElement)"), 'Focus is not inside the room panel');
+    await shot('26-room-panel');
+    await d.key('BACK', { gap: 900 });
+    expect(await d.eval("document.getElementById('roomDrawer').classList.contains('hidden')"), 'Back did not close the room panel');
+    bot.close();
+  }, { needs: ['iptv-browse'] });
+
+  await scenario('music', async () => {
+    await home();
+    await pressOn('.card[data-pick="music"]');
+    await waitScreen('music');
+    await wait(4000);
+    await shot('27-music');
+    const f = await focus();
+    expect(f, 'Nothing focused in Music');
+    // Search by remote, then the first song.
+    const search = await d.eval("!!document.querySelector('#s-music input[type=search], #s-music .tv-search input')");
+    if (search) {
+      await d.reach('#s-music input[type=search], #s-music .tv-search input', { max: 20 });
+      await d.key('OK', { gap: 900 }); await d.type('Fairuz'); await d.key('ENTER', { gap: 4000 });
+      await shot('28-music-search');
+      await d.key('BACK', { gap: 600 });
+      await d.key('DOWN', { gap: 500 });
+      const songs = await d.eval("document.querySelectorAll('#s-music .song-row, #s-music .ms-card, #s-music .music-card').length");
+      note('music results: ' + songs);
+      if (songs) {
+        await d.reach('#s-music .song-row, #s-music .music-card, #s-music .ms-card', { max: 20 });
+        await d.key('OK', { gap: 6000 });
+        const playing = await d.eval("Player.kind === 'music'");
+        note('music playing: ' + playing);
+        await shot('29-now-playing');
+        if (playing) { await d.key('PLAY_PAUSE', { gap: 900 }); note('paused with Play/Pause: ' + (await d.eval('Player.adapter?.last?.paused'))); }
+      }
+    }
+  }, { needs: ['continue-without-account'] });
+
+  await scenario('youtube', async () => {
+    await home();
+    await pressOn('.card[data-pick="youtube"]');
+    await waitScreen('youtube');
+    await wait(5000);
+    await shot('30-youtube');
+    expect(await focus(), 'Nothing focused in YouTube');
+    await reachAll('YouTube', { limit: 20 });
+  }, { needs: ['continue-without-account'] });
+
+  await scenario('streaming-platforms', async () => {
+    await home();
+    await pressOn('.card[data-pick="streaming"]');
+    await waitScreen('streaming');
+    await wait(1500);
+    await shot('31-streaming');
+    const tiles = await d.eval("[...document.querySelectorAll('#s-streaming .stream-tile, #s-streaming [data-platform]')].map((n) => n.dataset.platform || n.textContent.trim()).slice(0, 12)");
+    note('platform tiles: ' + JSON.stringify(tiles));
+    expect(tiles.length >= 4, 'The streaming platforms are not listed');
+    // Open the first platform: its page opens in the TV app's web view; Back returns.
+    await d.reach('#s-streaming .stream-tile, #s-streaming [data-platform]', { max: 10 });
+    await d.key('OK', { gap: 8000 });
+    await shot('32-platform-page');
+    note('screen after opening a platform: ' + (await screen()));
+    await d.key('BACK', { gap: 1500 });
+    for (let i = 0; i < 4 && (await screen()) === 'player'; i++) await d.key('BACK', { gap: 1500 });
+    expect((await screen()) === 'streaming', 'Back did not return to the platforms');
+  }, { needs: ['continue-without-account'] });
+
+  await scenario('any-link-and-files', async () => {
+    await home();
+    await pressOn('.card[data-pick="link"]');
+    await waitScreen('link');
+    await wait(1500);
+    await shot('33-any-link');
+    expect(await focus(), 'Nothing focused on Any link');
+    await home();
+    await pressOn('.card[data-pick="file"]');
+    await waitScreen('file');
+    await wait(800);
+    await shot('34-video-file');
+    expect(await focus(), 'Nothing focused on Video file (the drop zone must take focus)');
+  }, { needs: ['continue-without-account'] });
+
+  await scenario('arabic-rtl', async () => {
+    await home();
+    await d.eval("(() => { const s = JSON.parse(localStorage.getItem('sahra.settings') || '{}'); s.lang = 'ar'; localStorage.setItem('sahra.settings', JSON.stringify(s)); return true; })()");
+    await d.launch();
+    await waitScreen('menu', 30000);
+    await dismissOverlays();
+    await wait(1200);
+    const st = await d.state();
+    expect(st.dir === 'rtl', 'Arabic did not switch the page to right-to-left');
+    await d.reach('.card[data-pick="iptv"]');
+    const a = (await focus()).rect;
+    await d.key('LEFT');
+    const b = (await focus()).rect;
+    expect(b[0] < a[0], 'In Arabic, Left did not move focus to the card on the left');
+    await shot('35-home-arabic');
+    await pressOn('#profileBtn', { max: 30 });
+    await waitScreen('settings');
+    await shot('36-settings-arabic');
+    // Back to English for the rest.
+    await d.eval("(() => { const s = JSON.parse(localStorage.getItem('sahra.settings') || '{}'); s.lang = 'en'; localStorage.setItem('sahra.settings', JSON.stringify(s)); return true; })()");
+  }, { needs: ['continue-without-account'] });
+
+  await scenario('lifecycle', async () => {
+    await d.launch();
+    await waitScreen('menu', 30000);
+    await dismissOverlays();
+    await d.key('HOME', { gap: 2500 });
+    await d.resume();
+    await wait(1500);
+    expect(!d.crashed(), 'The app crashed after Home and back');
+    expect(await focus(), 'No focus after coming back from the TV home screen');
+    // Back on the start screen leaves the app (to the TV home screen) without a loop.
+    await d.key('BACK', { gap: 2000 });
+    const top = d.sh('dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"');
+    note('after Back on the start screen: ' + top.trim());
+    expect(!top.includes(PKG), 'Back on the start screen did not leave the app');
+    await d.resume();
+  }, { needs: ['launch'] });
+
+  // ---------- Report ----------
+  const pass = results.filter((r) => r.status === 'pass').length;
+  const fail = results.filter((r) => r.status === 'fail').length;
+  const skip = results.filter((r) => r.status === 'skip').length;
+  const report = { label: LABEL, when: new Date().toISOString(), device: env, pkg: PKG, total: results.length, pass, fail, skip, results };
+  fs.writeFileSync(path.join(OUT, `report-${LABEL}.json`), JSON.stringify(report, null, 2));
+  const md = [`# Sahra TV remote tests (${LABEL})`, '', `Device: ${env.model}, Android ${env.android} (API ${env.sdk}), ${env.size}, ${env.density}, WebView ${env.webview}, app ${env.app}`, '',
+    `**${results.length} scenarios: ${pass} passed, ${fail} failed, ${skip} skipped.**`, '', '| Scenario | Result | Time | Keys | Notes |', '|---|---|---|---|---|',
+    ...results.map((r) => `| ${r.name} | ${r.status.toUpperCase()}${r.error ? ': ' + r.error.replace(/\|/g, '/').slice(0, 300) : ''} | ${(r.ms / 1000).toFixed(1)} s | ${r.keys.length} | ${r.notes.join('; ').replace(/\|/g, '/').slice(0, 400)} |`)].join('\n');
+  fs.writeFileSync(path.join(OUT, `report-${LABEL}.md`), md + '\n');
+  console.log('\n' + md);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });

@@ -19,8 +19,15 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
 
-    /** True on Android TV / Google TV (and TV boxes that declare leanback). */
+    /** True in Sahra TV, the separate Android TV app (app.sahra.watchtogether.tv, and .tv.test for testing). */
+    static boolean isTvApp(Context c) {
+        String p = c.getPackageName();
+        return p.endsWith(".tv") || p.contains(".tv.");
+    }
+
+    /** True on Android TV / Google TV (and TV boxes that declare leanback), and always in Sahra TV. */
     static boolean isTv(Context c) {
+        if (isTvApp(c)) return true;
         UiModeManager ui = (UiModeManager) c.getSystemService(Context.UI_MODE_SERVICE);
         if (ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION) return true;
         PackageManager pm = c.getPackageManager();
@@ -41,7 +48,15 @@ public class MainActivity extends BridgeActivity {
         WebView wv = getBridge().getWebView();
         WebSettings s = wv.getSettings();
         // The page reads this before anything else loads, to pick the TV or touch layout.
-        s.setUserAgentString(s.getUserAgentString() + (isTv(this) ? " SahraAndroid SahraTV" : " SahraAndroid"));
+        s.setUserAgentString(s.getUserAgentString() + (isTv(this) ? " SahraAndroid SahraTV" : " SahraAndroid") + (isTvApp(this) ? " SahraTVApp" : ""));
+        if (isTvApp(this)) {
+            // Sahra TV lays its screens out on a 1280x720 canvas (tv/tv.js sets the page's width) and the web
+            // view scales that canvas to the real screen, whatever its resolution and density.
+            s.setUseWideViewPort(true);
+            s.setLoadWithOverviewMode(true);
+            s.setSupportZoom(false);
+            s.setBuiltInZoomControls(false);
+        }
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setTextZoom(100); // Sahra scales its own text; the system font size would break the layout
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);

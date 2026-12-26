@@ -1,0 +1,93 @@
+/* Sahra TV: the screens of the separate Android TV app, seen from the sofa.
+ * Loaded after styles.css and android.css, only in the TV app (html.tvapp, see mobile/tv/tv.js).
+ * The page is laid out on a 1280x720 canvas that the web view scales to the screen (no CSS zoom), with a
+ * safe margin for TVs that cut the picture's edges (overscan), and an unmistakable gold focus. */
+
+html.android.tv.tvapp { zoom: 1; } /* android.css shrinks the old TV mode with zoom: Sahra TV scales the canvas instead */
+html.tvapp {
+  --tv-safe-x: 48px;   /* 3.75% of 1280: inside the overscan margin of TVs */
+  --tv-safe-y: 27px;   /* 3.75% of 720 */
+  --tv-ring: 0 0 0 3px var(--gold), 0 0 0 7px rgba(232, 185, 49, .22), 0 18px 40px -12px rgba(0, 0, 0, .9);
+  font-size: 16px;
+  overflow: hidden;
+}
+html.tvapp body { cursor: none; user-select: none; -webkit-user-select: none; }
+html.tvapp * { scrollbar-width: none; }
+html.tvapp ::-webkit-scrollbar { display: none; }
+
+/* ---------- Focus: always obvious, never cut off, never moving the layout ---------- */
+html.tvapp :focus { outline: none; }
+html.tvapp :focus-visible { outline: none !important; }
+html.tvapp :is(button, a[href], [tabindex], summary, select, label.tick, label.switch):focus {
+  box-shadow: var(--tv-ring) !important;
+  border-radius: 14px;
+  transition: box-shadow 120ms var(--ease), transform 160ms var(--ease);
+}
+/* Scrolling keeps the focused thing away from the edges. */
+html.tvapp :is(button, a[href], [tabindex], summary, input, select, textarea, label) { scroll-margin: 96px 72px; }
+/* Text boxes: a gold frame while passing over them, a brighter one while typing. */
+html.tvapp :is(input, textarea, select):focus { box-shadow: 0 0 0 3px var(--gold) !important; background: rgb(var(--fg-rgb) / .09) !important; }
+html.tvapp :is(input, textarea):not([readonly]):focus { box-shadow: 0 0 0 3px var(--gold), 0 0 0 8px rgba(232, 185, 49, .3) !important; }
+html.tvapp .tv-search:focus-within { box-shadow: 0 0 0 3px var(--gold); }
+/* Cards and posters grow a little and lift when chosen (transform: no layout jump). */
+html.tvapp :is(.card, .cw-card, .channel-card, .poster, .stream-tile, .tile, .yt-card, .music-card, .sd-card, .poster-card):focus {
+  transform: scale(1.06);
+  box-shadow: none !important;
+  z-index: 4;
+}
+html.tvapp :is(.cw-card, .channel-card, .poster, .yt-card, .music-card, .sd-card, .poster-card):focus :is(.cw-img, .channel-img, .poster-img, img:first-of-type, .thumb, .yt-thumb, .sd-img) {
+  box-shadow: var(--tv-ring);
+}
+html.tvapp :is(.card, .stream-tile, .tile):focus { box-shadow: var(--tv-ring) !important; }
+/* Rows that scroll sideways need room above and below for the grown card and its ring. */
+html.tvapp :is(.strip, .cw-row, .rail, .row-scroll, .channel-row) { padding-block: 14px 22px; scroll-padding-inline: 96px; }
+/* Things that only showed on mouse-over show when the card around them has focus. */
+html.tvapp :is(.cw-card, .song-row, .yt-res, .sl-item, .rl-item):focus-within :is(.cw-remove, .song-more, .yt-res-more, .rl-remove, .sl-more) { opacity: 1 !important; visibility: visible !important; }
+
+/* ---------- Overscan: everything inside the safe margin ---------- */
+html.tvapp .screen:not(#s-player) { padding-inline: var(--tv-safe-x); }
+html.tvapp .screen:not(#s-player) .strip { margin-inline: calc(-1 * var(--tv-safe-x)); padding-inline: var(--tv-safe-x); }
+html.tvapp .head { height: 84px; padding: var(--tv-safe-y) var(--tv-safe-x) 0; }
+html.tvapp .corner { top: var(--tv-safe-y); inset-inline-end: var(--tv-safe-x); }
+html.tvapp .page { padding-top: 96px; }
+html.tvapp .toast { bottom: calc(var(--tv-safe-y) + 12px); }
+
+/* ---------- Bigger words for a screen three metres away ---------- */
+html.tvapp :is(p, li, label, .muted, small) { font-size: max(1em, 14px); }
+html.tvapp :is(button, .btn) { min-height: 40px; }
+
+/* ---------- Start screen: big cards in one row, the rows below as rails ---------- */
+html.tvapp #s-menu .start { padding-top: 20px; }
+html.tvapp #s-menu .cards { flex-wrap: nowrap; gap: 16px; }
+html.tvapp #s-menu .card { flex: 1 1 0; height: 150px; }
+html.tvapp #s-menu .card[data-pick="screen"] { display: none; } /* a TV has no screen of its own to share */
+
+/* ---------- The video player: the whole screen, controls sized for the remote ---------- */
+html.tvapp #s-player .vp-bottom { padding: 72px calc(var(--tv-safe-x) + 8px) calc(var(--tv-safe-y) + 14px); }
+html.tvapp #s-player .player-top { padding: calc(var(--tv-safe-y) + 4px) calc(var(--tv-safe-x) + 8px); }
+html.tvapp .vp-btn { width: 52px; height: 52px; border-radius: 14px; }
+html.tvapp .vp-btn .ic { width: 26px; height: 26px; }
+html.tvapp .vp-btn:focus { background: rgba(255, 255, 255, .16); }
+html.tvapp .vp-time { font-size: 17px; }
+html.tvapp .vp-bar { height: 28px; }
+html.tvapp .vp-bar:focus { box-shadow: none !important; }
+html.tvapp .vp-bar:focus .vp-track { box-shadow: 0 0 0 3px var(--gold); border-radius: 4px; }
+html.tvapp .vp-bar:focus .vp-knob { transform: translate(-50%, -50%) scale(1.5) !important; background: var(--gold); opacity: 1 !important; }
+html.tvapp .vp-pip { display: none !important; } /* picture-in-picture is a phone and computer feature */
+html.tvapp .vp-menu { min-width: 320px; font-size: 17px; }
+html.tvapp .vp-item { min-height: 48px; }
+/* Live TV: no seek bar and no skipping, only Live. */
+html.tvapp .vp.is-live .vp-bar,
+html.tvapp .vp.is-live .vp-row > .vp-btn:nth-child(2),
+html.tvapp .vp.is-live .vp-row > .vp-btn:nth-child(3) { display: none !important; }
+/* The cursor-only big play button: the remote's OK does that. */
+html.tvapp .vp-bigplay { pointer-events: none; }
+
+/* ---------- Phone-only things a TV has no use for ---------- */
+html.tvapp #authGoogle, html.tvapp #accQrBtn, html.tvapp #copyCode, html.tvapp #copyLink { display: none !important; }
+/* The mini players sit inside the safe margin. */
+html.tvapp :is(.mini-player, #ytMiniBar) { inset-inline: var(--tv-safe-x) !important; bottom: var(--tv-safe-y) !important; }
+html.tvapp #voiceDock { bottom: var(--tv-safe-y); }
+
+/* The room panel: wider and inside the safe margin. */
+html.tvapp #roomDrawer { top: var(--tv-safe-y); bottom: var(--tv-safe-y); inset-inline-end: var(--tv-safe-x); width: 400px; }

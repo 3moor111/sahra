@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sahra TV only (the tvDebug and tvRelease builds). Added on top of src/main/AndroidManifest.xml:
+     the TV app needs Android TV, and leaves out what only phones use. The phone app is not changed by this file. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- A TV app: listed in Google Play for TVs, with no touchscreen needed. -->
+    <uses-feature android:name="android.software.leanback" android:required="true" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- Phone-only: scanning another TV's QR code with the camera, and opening from Android Auto. -->
+    <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove" />
+
+    <application tools:node="merge">
+        <!-- Always landscape. Its links (rooms, sign-in) stay as in the phone app. -->
+        <activity android:name=".MainActivity" android:screenOrientation="landscape" tools:node="merge" />
+
+        <!-- Home screen widgets and Android Auto are phone features. -->
+        <receiver android:name=".ContinueWidget" tools:node="remove" />
+        <receiver android:name=".MusicWidget" tools:node="remove" />
+        <service android:name=".SahraCarService" tools:node="remove" />
+        <meta-data android:name="com.google.android.gms.car.application" tools:node="remove" />
+    </application>
+</manifest>

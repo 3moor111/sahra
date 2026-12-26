@@ -1,0 +1,143 @@
+# Sahra TV: builds the separate Android TV app and tests it on a real Android TV emulator with remote keys.
+# Runs for the feature/sahra-tv branch (and by hand: Actions > Sahra TV > Run workflow). Nothing is published:
+# no GitHub release, no update for anyone. The APKs are only downloads on the run (Artifacts).
+#
+#   build:  the Node tests, the phone app's own builds (to show they still build exactly as before), and
+#           Sahra TV (tvDebug "Sahra TV test" app.sahra.watchtogether.tv.test, tvRelease unsigned check).
+#   tv-emulator: an Android TV system image (not a phone), 1080p and 720p, with the remote tests of tests/tv.
+name: Sahra TV
+
+on:
+  push:
+    branches: ['feature/sahra-tv']
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Run only these test scenarios (comma separated, empty = all)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sahra-tv-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - name: Node tests (the whole app)
+        run: node --test test/*.test.js
+      - name: Google sign-in config
+        run: printf '%s\n' "$SAHRA_OAUTH_JS" > renderer/oauth.js
+        env:
+          SAHRA_OAUTH_JS: ${{ secrets.SAHRA_OAUTH_JS }}
+      - name: Prepare the screens
+        run: |
+          SAHRA_VERSION="$(node -p "require('./package.json').version")-tv-test.${{ github.run_number }}" node mobile/build-web.js
+          npx cap sync android
+          node mobile/tv/build-tv.js
+      - name: Build the phone test app and Sahra TV
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          # assembleDebug and assembleRelease are the phone app's own builds (test build and release), unchanged.
+          ./gradlew assembleDebug assembleRelease assembleTvDebug assembleTvRelease --no-daemon
+      - name: Check the two apps are separate
+        run: |
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          tv=android/app/build/outputs/apk/tvDebug/app-tvDebug.apk
+          phone=android/app/build/outputs/apk/debug/app-debug.apk
+          rel=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          for a in "$tv" "$phone" "$rel"; do echo "== $a"; "$bt/aapt2" dump badging "$a" | grep -E "^package:|application-label:|leanback|LEANBACK|uses-feature" | head -12; done
+          "$bt/aapt2" dump badging "$tv" | grep -q "package: name='app.sahra.watchtogether.tv.test'" || { echo "::error::Sahra TV does not have its own app id"; exit 1; }
+          "$bt/aapt2" dump badging "$tv" | grep -q "application-label:'Sahra TV'" || { echo "::error::Sahra TV is not named Sahra TV"; exit 1; }
+          "$bt/aapt2" dump badging "$phone" | grep -q "package: name='app.sahra.watchtogether.test'" || { echo "::error::The phone test app's id changed"; exit 1; }
+          "$bt/aapt2" dump badging "$rel" | grep -q "package: name='app.sahra.watchtogether'" || { echo "::error::The phone release app's id changed"; exit 1; }
+          unzip -l "$tv" | grep -q "assets/public/tv/tv.js" || { echo "::error::Sahra TV has no TV screens (assets/public/tv)"; exit 1; }
+          if unzip -l "$phone" | grep -q "assets/public/tv/"; then echo "::error::The phone app carries the TV screens"; exit 1; fi
+          mkdir -p out
+          cp "$tv" "out/Sahra-TV-test-${{ github.run_number }}.apk"
+          cp "$phone" out/phone-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sahra-TV-test
+          path: out/Sahra-TV-test-*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-test-for-tv-checks
+          path: out/phone-test.apk
+          retention-days: 3
+
+  tv-emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: tv1080
+            profile: tv_1080p
+          - label: tv720
+            profile: tv_720p
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sahra-TV-test
+          path: apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: phone-test-for-tv-checks
+          path: apk
+      - name: Tools (KVM for the emulator, ffmpeg for the test videos)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          bash tests/tv/fixtures/make-media.sh "$RUNNER_TEMP/tvmedia" | tail -3
+      - name: Android TV emulator and the remote tests
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          TV_MEDIA: ${{ runner.temp }}/tvmedia
+          TV_ONLY: ${{ github.event.inputs.only }}
+        with:
+          api-level: 34
+          target: android-tv
+          arch: x86
+          profile: ${{ matrix.profile }}
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash tests/tv/ci.sh "$(ls apk/Sahra-TV-test-*.apk)" apk/phone-test.apk ${{ matrix.label }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tv-test-results-${{ matrix.label }}
+          path: |
+            tests/tv/out/report-*.json
+            tests/tv/out/report-*.md
+            tests/tv/out/shots/*.jpg
+            tests/tv/out/crash-*.txt
+          retention-days: 14

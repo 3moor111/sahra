@@ -8,6 +8,7 @@
     "start": "electron .",
     "server": "node server/server.js",
     "test": "node --test test/",
+    "test:tv": "node tests/tv/run.js",
     "dist:win": "electron-builder --win",
     "dist:mac": "electron-builder --mac",
     "release:win": "electron-builder --win --publish always",

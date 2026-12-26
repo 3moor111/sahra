@@ -45,6 +45,28 @@ android {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+        // Sahra TV: a separate Android TV app (its own id, name, banner and TV screens) built from the same
+        // code. The phone app's own builds above (assembleDebug, assembleRelease) are not changed by these.
+        //   ./gradlew assembleTvDebug    -> "Sahra TV test" (app.sahra.watchtogether.tv.test), for testing
+        //   ./gradlew assembleTvRelease  -> "Sahra TV" (app.sahra.watchtogether.tv), signed with the release key
+        // Run `node mobile/tv/build-tv.js` first: it puts the TV screens' files into src/tv/assets.
+        tvDebug {
+            initWith debug
+            applicationIdSuffix '.tv.test'
+            versionNameSuffix '-tv-test'
+            matchingFallbacks = ['debug']
+        }
+        tvRelease {
+            initWith release
+            applicationIdSuffix '.tv'
+            versionNameSuffix '-tv'
+            matchingFallbacks = ['release']
+        }
+    }
+    // Both TV builds take their extra manifest, pictures, words and screens from src/tv.
+    sourceSets {
+        tvDebug.setRoot('src/tv')
+        tvRelease.setRoot('src/tv')
     }
 }
 

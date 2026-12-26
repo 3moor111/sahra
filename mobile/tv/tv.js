@@ -1,0 +1,506 @@
+/* Sahra TV: the remote-control layer of the separate Android TV app (app.sahra.watchtogether.tv).
+ *
+ * Only the TV app carries this file (android/app/src/tv/assets/public/tv, copied there by mobile/tv/build-tv.js),
+ * and mobile/android.js loads it only when the user agent says SahraTVApp, so the phone app never runs it.
+ *
+ * What it does (docs/tv/REMOTE_NAVIGATION.md explains the rules):
+ *   - lays the screens out on a 1280x720 canvas that the web view scales to the real screen;
+ *   - moves focus with the D-pad inside one "layer" at a time (a menu, a dialog, the room panel, the screen),
+ *     row by row, remembering the last item of every row and every screen;
+ *   - gives focus back to what had it when a menu or dialog closes, and never leaves focus nowhere;
+ *   - Back closes the top thing first (keyboard, menu, dialog, player controls), then leaves the screen;
+ *   - the video player follows the remote: OK plays/pauses, left/right skip, up/down bring the controls,
+ *     media keys work whatever has focus, live TV has no skipping.
+ */
+(() => {
+  if (!/SahraTVApp/.test(navigator.userAgent)) return;
+  const root = document.documentElement;
+  root.classList.add('tvapp');
+
+  // ---------- The 1280x720 canvas ----------
+  // The web view scales the page to the screen (MainActivity: wide viewport + overview mode), so every TV,
+  // 720p, 1080p or 4K at any density, shows the same layout. Not a fixed zoom: the width follows the screen's
+  // shape, so a 16:10 or 4:3 screen gets a taller canvas instead of empty bars.
+  const CANVAS_W = 1280;
+  function setCanvas() {
+    let m = document.querySelector('meta[name="viewport"]');
+    if (!m) { m = document.createElement('meta'); m.name = 'viewport'; document.head.prepend(m); }
+    const want = `width=${CANVAS_W}, user-scalable=no`;
+    if (m.content !== want) m.content = want;
+  }
+  setCanvas();
+
+  // The TV player always fills the screen (a TV has no page around the video to keep).
+  try { const p = JSON.parse(localStorage.getItem('sahra.vp') || '{}'); if (!p.full) localStorage.setItem('sahra.vp', JSON.stringify({ ...p, full: true })); } catch {}
+
+  // eslint-disable-next-line no-undef
+  const app = () => (typeof App !== 'undefined' ? App : null);
+  // eslint-disable-next-line no-undef
+  const player = () => (typeof Player !== 'undefined' ? Player : null);
+  const screenName = () => document.getElementById('app')?.dataset.screen || '';
+  const controls = () => player()?.adapter?.controls || null;
+
+  // ---------- What can take focus ----------
+  const FOCUSABLE = 'button, a[href], input:not([type=hidden]), select, textarea, summary, [tabindex], label.tick, label.switch';
+  // Things the app draws as plain boxes but people press: made focusable so the remote reaches them.
+  const MAKE_FOCUSABLE = '[role=button], [role=option], [role=tab], [role=menuitem], [role=menuitemradio], [role=switch], [role=checkbox], .ms-opt, .city-opt, .sd-sug, label#dropZone, label.drop, .yt-res, .np-cover';
+  function markFocusable(scope) {
+    for (const n of (scope || document).querySelectorAll(MAKE_FOCUSABLE)) {
+      if (!n.hasAttribute('tabindex') && !n.matches('button, a[href], input, select, textarea')) n.tabIndex = 0;
+    }
+    for (const l of (scope || document).querySelectorAll('label.tick:not([tabindex]), label.switch:not([tabindex])')) l.tabIndex = 0;
+  }
+
+  const isText = (n) => !!n && (n.tagName === 'TEXTAREA' || (n.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|reset|file|color)$/i.test(n.type)));
+  function visible(n) {
+    if (!n || !n.isConnected) return false;
+    const r = n.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return false;
+    if (n.checkVisibility && !n.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
+    if (n.closest('[inert], [aria-hidden="true"], .hidden, [hidden]')) return false;
+    return true;
+  }
+  function usable(n) {
+    if (!n.matches(FOCUSABLE)) return false;
+    if (n.disabled || n.getAttribute('aria-disabled') === 'true') return false;
+    if (n.getAttribute('tabindex') === '-1' && !n.dataset.tvKeep) return false;
+    if (n.matches('input[type=checkbox], input[type=radio]') && n.closest('label')) return false; // the label stands for it
+    if (n.matches('input[type=file]')) return false;
+    return visible(n);
+  }
+
+  // ---------- Layers: only the top one takes the remote ----------
+  // Small menus first, then dialogs over the page, the room panel, a film's details, then the screen itself.
+  const POPUPS = '.vp-menu:not(.hidden), .sl-menu, .found-menu, .ytw-menu, .song-menu, [role="menu"]:not(.hidden):not(.vp-menu), [role="listbox"]:not(.hidden)';
+  const NOT_LAYERS = new Set(['app', 'intro', 'toast', 'inviteToast', 'updateCard', 'voiceAudio', 'fileInput']);
+  const hasFocusable = (n) => [...n.querySelectorAll(FOCUSABLE)].some(usable) || (n.matches(FOCUSABLE) && usable(n));
+  function topLayer() {
+    const pops = [...document.querySelectorAll(POPUPS)].filter((n) => visible(n) && hasFocusable(n));
+    if (pops.length) return pops[pops.length - 1];
+    const kids = [...document.body.children].reverse();
+    for (const n of kids) {
+      if (NOT_LAYERS.has(n.id) || /^(SCRIPT|STYLE|LINK|svg|SVG|TEMPLATE)$/.test(n.tagName)) continue;
+      const r = n.getBoundingClientRect();
+      if (r.width * r.height < innerWidth * innerHeight * 0.06 && !n.matches('[role=dialog], .yt-modal')) continue;
+      if (visible(n) && hasFocusable(n)) return n;
+    }
+    const dlg = [...document.querySelectorAll('#app [role="dialog"], #app [aria-modal="true"], #app dialog[open]')].filter((n) => visible(n) && hasFocusable(n));
+    if (dlg.length) return dlg[dlg.length - 1];
+    const drawer = document.getElementById('roomDrawer');
+    if (drawer && !drawer.classList.contains('hidden') && visible(drawer)) return drawer;
+    const detail = document.getElementById('detail');
+    if (detail && !detail.classList.contains('hidden') && visible(detail) && screenName() === 'iptv') return detail;
+    return document.getElementById('app') || document.body;
+  }
+  // The screen layer also reaches the notices that sit outside the app box (an invite, a toast's Undo).
+  function candidates(layer) {
+    const scopes = [layer];
+    if (layer.id === 'app') for (const id of ['inviteToast', 'toast', 'updateCard']) { const n = document.getElementById(id); if (n) scopes.push(n); }
+    const out = [];
+    for (const s of scopes) {
+      markFocusable(s);
+      if (s.matches(FOCUSABLE) && usable(s)) out.push(s);
+      for (const n of s.querySelectorAll(FOCUSABLE)) if (usable(n)) out.push(n);
+    }
+    // Inside the app box: the room panel is a layer of its own, and the player's hidden controls are not there.
+    return out.filter((n) => {
+      if (layer.id === 'app' && n.closest('#roomDrawer')) return false;
+      if (n.closest('.player.idle .vp-bottom')) return false;
+      return true;
+    });
+  }
+
+  // ---------- Remembering ----------
+  const railMemory = new WeakMap(); // row -> its last focused item
+  const screenMemory = new Map(); // screen name -> last focused item
+  const layerStack = []; // [{ layer, focus }] under the current top layer
+  let lastLayer = null;
+  let lastFocus = null;
+
+  // A row that scrolls sideways (posters, channels, songs): left/right stay in it.
+  function hRow(n) {
+    for (let p = n.parentElement; p && p !== document.body; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (/(auto|scroll)/.test(cs.overflowX) && p.scrollWidth > p.clientWidth + 4) return p;
+      if (p.matches('.strip, .rail, .row-scroll, .cw-row, .channel-row, .shelf-row, .ms-row, [data-tv-row]')) return p;
+    }
+    return null;
+  }
+  function vScroller(n) {
+    for (let p = n.parentElement; p && p !== document.body; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (/(auto|scroll)/.test(cs.overflowY) && p.scrollHeight > p.clientHeight + 4) return p;
+    }
+    return document.scrollingElement;
+  }
+
+  // ---------- Focus ----------
+  let smooth = true;
+  function focusEl(n, { scroll = true } = {}) {
+    if (!n) return false;
+    // A text box is only highlighted while passing over it (read-only, so the TV keyboard stays closed and the
+    // arrows keep moving); OK opens the keyboard.
+    if (isText(n) && !n.readOnly) { n.readOnly = true; n.dataset.tvLocked = '1'; }
+    n.focus({ preventScroll: true });
+    if (scroll) {
+      const row = hRow(n);
+      n.scrollIntoView({ block: 'nearest', inline: row ? 'center' : 'nearest', behavior: smooth ? 'smooth' : 'auto' });
+    }
+    note(n);
+    return document.activeElement === n;
+  }
+  function note(n) {
+    lastFocus = n;
+    const row = hRow(n);
+    if (row) railMemory.set(row, n);
+    const s = n.closest('.screen.active');
+    if (s) screenMemory.set(screenName(), n);
+  }
+  addEventListener('focusin', (e) => { if (e.target instanceof Element && e.target.matches(FOCUSABLE)) note(e.target); }, true);
+  addEventListener('focusout', (e) => { const n = e.target; if (isText(n) && n.dataset.tvLocked) { n.readOnly = false; delete n.dataset.tvLocked; } }, true);
+
+  const PREFERRED = '.card, .hero button, .poster, .cw-card, .channel-card, .tile, .stream-tile, .yt-card, .music-card, .sd-card, .song-row, .btn-primary';
+  // Reading order: top to bottom, then from the start of the line (right in Arabic).
+  function readingOrder(list) {
+    const rtl = getComputedStyle(document.body).direction === 'rtl';
+    return list.map((n) => ({ n, r: n.getBoundingClientRect() })).sort((a, b) => (Math.abs(a.r.top - b.r.top) > 12 ? a.r.top - b.r.top : rtl ? b.r.right - a.r.right : a.r.left - b.r.left)).map((x) => x.n);
+  }
+  function firstIn(layer) {
+    const list = candidates(layer);
+    if (!list.length) return null;
+    if (layer.id === 'app') {
+      const inScreen = list.filter((n) => n.closest('.screen.active'));
+      const onScreen = inScreen.filter((n) => { const r = n.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
+      const pool = onScreen.length ? onScreen : inScreen.length ? inScreen : list;
+      return readingOrder(pool.filter((n) => n.matches(PREFERRED)))[0] || readingOrder(pool)[0];
+    }
+    // A menu or dialog: what is chosen now, the main button, else the first thing.
+    return list.find((n) => n.matches('[autofocus], .on, [aria-checked="true"], [aria-selected="true"]'))
+      || list.find((n) => n.matches('.btn-primary, button[type=submit]')) || readingOrder(list)[0];
+  }
+
+  // Keeps focus somewhere sensible: on the top layer, never on nothing. Runs on every key and a few times a second.
+  function settle() {
+    const layer = topLayer();
+    if (layer !== lastLayer) {
+      const below = layerStack.findIndex((x) => x.layer === layer);
+      if (below >= 0) {
+        // A menu or dialog closed: back to what had focus under it.
+        const back = layerStack[below].focus;
+        layerStack.length = below;
+        lastLayer = layer;
+        if (back && back.isConnected && usable(back) && layer.contains(back)) { focusEl(back, { scroll: false }); return layer; }
+      } else if (lastLayer && lastLayer.isConnected && !layer.contains(lastLayer)) {
+        layerStack.push({ layer: lastLayer, focus: lastFocus });
+        lastLayer = layer;
+        const f = firstIn(layer);
+        if (f) focusEl(f);
+        return layer;
+      }
+      lastLayer = layer;
+    }
+    if (!document.hasFocus()) return layer; // a website's own view (native) has the remote
+    if (videoMode()) return layer; // the video's controls are hidden: keys go to the player
+    const ae = document.activeElement;
+    const ok = ae && ae !== document.body && layer.contains(ae) && usable(ae) || (ae && layer.id === 'app' && ae.closest('#inviteToast, #toast, #updateCard') && usable(ae));
+    if (!ok) {
+      const remembered = layer.id === 'app' ? screenMemory.get(screenName()) : null;
+      const f = remembered && remembered.isConnected && usable(remembered) && layer.contains(remembered) ? remembered : firstIn(layer);
+      if (f) focusEl(f, { scroll: !remembered });
+    }
+    return layer;
+  }
+  setInterval(settle, 300);
+
+  // ---------- Moving ----------
+  function move(dir) {
+    const layer = settle();
+    const cur = document.activeElement;
+    const list = candidates(layer);
+    if (!cur || cur === document.body || !list.includes(cur)) { const f = firstIn(layer); if (f) focusEl(f); return !!f; }
+    const a = cur.getBoundingClientRect();
+    const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+    const horiz = dir === 'left' || dir === 'right';
+    const others = list.filter((n) => n !== cur && !cur.contains(n) && !n.contains(cur));
+    const rects = new Map(others.map((n) => [n, n.getBoundingClientRect()]));
+    const row = hRow(cur);
+    let best = null;
+    if (horiz) {
+      const ahead = (b) => (dir === 'right' ? b.left + b.width / 2 > ax + 2 && b.right > a.right - 1 : b.left + b.width / 2 < ax - 2 && b.left < a.left + 1);
+      const gap = (b) => (dir === 'right' ? Math.max(0, b.left - a.right) : Math.max(0, a.left - b.right));
+      const overlap = (b) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      // 1. The same row: things beside it that share its height.
+      let pool = others.filter((n) => { const b = rects.get(n); return ahead(b) && overlap(b) > Math.min(a.height, b.height) * 0.3; });
+      // In a sideways row, stay in it: the end of the row is the end.
+      if (row) {
+        const inRow = pool.filter((n) => row.contains(n));
+        if (inRow.length) pool = inRow;
+        else if (pool.length && pool.every((n) => !row.contains(n))) {
+          // Only leave the row for something right next to it (a "more" arrow, the row's own button).
+          pool = pool.filter((n) => gap(rects.get(n)) < 80);
+        }
+      }
+      // 2. Nothing level with it: something a little higher or lower, but close (a button beside a tall card).
+      if (!pool.length && !row) pool = others.filter((n) => { const b = rects.get(n); return ahead(b) && b.top < a.bottom + a.height && b.bottom > a.top - a.height; });
+      best = pool.map((n) => { const b = rects.get(n); return { n, s: gap(b) + Math.abs(b.top + b.height / 2 - ay) * 1.5 }; }).sort((x, y) => x.s - y.s)[0]?.n;
+    } else {
+      const ahead = (b) => (dir === 'down' ? b.top >= a.bottom - Math.min(8, a.height * 0.25) && b.top + b.height / 2 > ay + 4 : b.bottom <= a.top + Math.min(8, a.height * 0.25) && b.top + b.height / 2 < ay - 4);
+      const gap = (b) => (dir === 'down' ? Math.max(0, b.top - a.bottom) : Math.max(0, a.top - b.bottom));
+      const pool = others.filter((n) => ahead(rects.get(n)));
+      if (pool.length) {
+        // The next row: the nearest things that way, then the one most in line with where focus is.
+        const g0 = Math.min(...pool.map((n) => gap(rects.get(n))));
+        const near = pool.filter((n) => gap(rects.get(n)) <= g0 + 24);
+        const rowOf = near.map((n) => hRow(n)).find(Boolean);
+        const remembered = rowOf && railMemory.get(rowOf);
+        if (remembered && near.includes(remembered) && remembered !== cur) best = remembered;
+        else {
+          const xOverlap = (b) => Math.min(a.right, b.right) - Math.max(a.left, b.left);
+          best = near.map((n) => { const b = rects.get(n); const ov = xOverlap(b); return { n, s: (ov > 0 ? -ov : Math.abs(b.left + b.width / 2 - ax)) + gap(b) * 0.5 }; }).sort((x, y) => x.s - y.s)[0]?.n;
+        }
+      }
+    }
+    if (best) return focusEl(best);
+    // Nothing more that way: scroll the page or list so more comes into view (text, lists still loading).
+    if (!horiz) {
+      const sc = vScroller(cur);
+      if (sc) sc.scrollBy({ top: (dir === 'down' ? 1 : -1) * Math.round((sc.clientHeight || innerHeight) * 0.45), behavior: smooth ? 'smooth' : 'auto' });
+    } else if (row) {
+      row.scrollBy({ left: (dir === 'right' ? 1 : -1) * 240, behavior: 'smooth' });
+    }
+    return false;
+  }
+
+  // ---------- The video player ----------
+  const isPlayerScreen = () => screenName() === 'player';
+  const videoEl = () => document.querySelector('#s-player .player');
+  // The controls are hidden and focus is not in them: the arrows and OK go to the video itself.
+  function videoMode() {
+    const c = controls(), p = videoEl();
+    if (!isPlayerScreen() || !c || !p || !c.ui?.isConnected) return false;
+    if (document.querySelector('.vp-menu:not(.hidden)')) return false;
+    const ae = document.activeElement;
+    return p.classList.contains('idle') || !ae || ae === document.body || !ae.closest('.vp-bottom, .player-top, .vp-menu, #roomDrawer');
+  }
+  const wake = () => videoEl()?.dispatchEvent(new Event('mousemove'));
+  function hideControls() {
+    const p = videoEl();
+    if (!p) return false;
+    document.activeElement?.blur?.();
+    p.classList.add('idle');
+    return true;
+  }
+  let seekRun = { dir: 0, n: 0, t: 0 };
+  // Holding left or right skips further the longer it is held: 10 s, then 20, 30, up to 60 s a press.
+  function seekStep(dir, repeat) {
+    const now = Date.now();
+    if (!repeat || seekRun.dir !== dir || now - seekRun.t > 700) seekRun = { dir, n: 0, t: now };
+    seekRun.n++; seekRun.t = now;
+    return dir * Math.min(60, 10 * (1 + Math.floor((seekRun.n - 1) / 4)));
+  }
+  function canSeek(c) { return c && c.canSeek !== false && !c.isLive; }
+  function videoKey(e, k) {
+    const c = controls();
+    if (k === 'Enter' || k === ' ') { if (!e.repeat) { c.toggle?.(true); } wake(); return true; }
+    if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      wake();
+      if (!canSeek(c)) return true; // live TV: nothing to skip; the controls show "Live"
+      const rtl = getComputedStyle(c.ui).direction === 'rtl';
+      const fwd = (k === 'ArrowRight') !== rtl;
+      c.skip?.(seekStep(fwd ? 1 : -1, e.repeat));
+      return true;
+    }
+    if (k === 'ArrowUp' || k === 'ArrowDown') {
+      wake();
+      const p = videoEl();
+      setTimeout(() => { const b = p?.querySelector('.vp-bottom .vp-btn'); if (b) focusEl(b, { scroll: false }); }, 0);
+      return true;
+    }
+    return false;
+  }
+
+  // ---------- Media keys: work whatever has focus ----------
+  // eslint-disable-next-line no-undef
+  const musicAdapter = () => { const P = player(); return P && typeof MusicAdapter !== 'undefined' && P.adapter instanceof MusicAdapter ? P.adapter : null; };
+  const MEDIA = { MediaPlayPause: 'toggle', MediaPlay: 'play', MediaPause: 'pause', MediaFastForward: 'ff', MediaRewind: 'rw', MediaTrackNext: 'next', MediaTrackPrevious: 'prev', MediaStop: 'stop' };
+  const MEDIA_CODES = { 85: 'toggle', 126: 'play', 127: 'pause', 90: 'ff', 89: 'rw', 87: 'next', 88: 'prev', 86: 'stop', 179: 'toggle', 228: 'ff', 227: 'rw', 176: 'next', 177: 'prev', 178: 'stop' };
+  function mediaKey(action) {
+    const m = musicAdapter();
+    if (m) {
+      const t0 = m.last?.time || 0;
+      // eslint-disable-next-line no-undef
+      const Mu = typeof Music !== 'undefined' ? Music : null;
+      if (action === 'toggle') m.toggle();
+      else if (action === 'play') { if (m.last?.paused) m.toggle(); }
+      else if (action === 'pause') { if (!m.last?.paused) m.toggle(); }
+      else if (action === 'ff') m.seekTo(t0 + 10);
+      else if (action === 'rw') m.seekTo(Math.max(0, t0 - 10));
+      else if (action === 'next') Mu?.next();
+      else if (action === 'prev') Mu?.prev();
+      else if (action === 'stop') app()?.stop?.();
+      return true;
+    }
+    const c = controls();
+    if (!c) return false;
+    if (action === 'toggle') c.toggle?.(true);
+    else if (action === 'play') c.v?.play?.();
+    else if (action === 'pause') c.v?.pause?.();
+    else if (action === 'ff' || action === 'rw') { if (canSeek(c)) c.skip?.(action === 'ff' ? 30 : -30); }
+    else if (action === 'stop') app()?.stop?.();
+    else return false;
+    if (isPlayerScreen()) wake();
+    return true;
+  }
+
+  // ---------- Back ----------
+  // Called by mobile/android.js for the remote's Back before its usual steps. True = handled here.
+  function back() {
+    const ae = document.activeElement;
+    // 1. Typing: Android already closed the keyboard; leave the box (the next Back leaves the screen).
+    if (isText(ae) && !ae.readOnly) { ae.blur(); focusEl(ae, { scroll: false }); return true; }
+    // 2. The player's own menu (subtitles, quality, speed).
+    const vpMenu = document.querySelector('.vp-menu:not(.hidden)');
+    if (vpMenu) {
+      vpMenu.classList.add('hidden');
+      const c = controls();
+      const opener = c && (vpMenu.dataset.kind === 'cc' ? c.ccBtn : c.gearBtn);
+      if (opener && usable(opener)) focusEl(opener, { scroll: false });
+      return true;
+    }
+    // 3. Any other menu or dialog: it closes on Escape (each has its own handler); sent to what has focus.
+    const layer = topLayer();
+    if (layer.id !== 'app' && layer.id !== 'roomDrawer' && layer.id !== 'detail') {
+      const esc = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
+      esc.sahraBack = true;
+      (layer.contains(ae) ? ae : layer).dispatchEvent(esc);
+      if (topLayer() === layer && layer.isConnected) {
+        // Still open: its own close button.
+        const x = layer.querySelector('[data-close], .close, .x-btn, .modal-close, button[aria-label="Close"], button[aria-label="إغلاق"], .btn-ghost');
+        if (x && usable(x)) x.click();
+        else if (layer.matches(POPUPS)) layer.remove();
+      }
+      settle();
+      return true;
+    }
+    // 4. The video player: Back first hides the controls, the next Back leaves (no half-size step on a TV).
+    if (isPlayerScreen() && controls()) {
+      const p = videoEl();
+      if (p && !p.classList.contains('idle') && ae && ae.closest('.vp-bottom, .player-top')) return hideControls();
+      const A = app();
+      if (A && !document.querySelector('.yt-modal') && document.getElementById('roomDrawer')?.classList.contains('hidden')) { A.back(); return true; }
+    }
+    return false; // mobile/android.js goes on: room panel, the screen's own Back, leaving from the start screen
+  }
+
+  // ---------- Keys ----------
+  const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+  // Elements that use the arrows themselves.
+  const KEEP_ARROWS = 'input[type=range], [role=slider], .wrap-ov *';
+  let lastMove = 0;
+  addEventListener('keydown', (e) => {
+    if (e.defaultPrevented) return;
+    const k = e.key;
+    // The yearly recap turns its own pages with the remote.
+    if (document.querySelector('.wrap-ov') && !MEDIA[k]) return;
+    const media = MEDIA[k] || MEDIA_CODES[e.keyCode];
+    if (media) { if (mediaKey(media)) { e.preventDefault(); e.stopImmediatePropagation(); } return; }
+    if (k === 'ChannelUp' || k === 'ChannelDown' || k === 'PageUp' || k === 'PageDown') {
+      // Live TV: the next or previous channel of the list it was opened from (when the app offers it).
+      const A = app();
+      if (isPlayerScreen() && A?.zap) { e.preventDefault(); e.stopImmediatePropagation(); A.zap(k === 'ChannelUp' || k === 'PageUp' ? -1 : 1); return; }
+    }
+    const ae = document.activeElement;
+    const typing = isText(ae) && !ae.readOnly;
+    if (isPlayerScreen()) wake(); // any key brings the controls back
+    if (videoMode() && (k in DIRS || k === 'Enter' || k === ' ')) {
+      if (videoKey(e, k)) { e.preventDefault(); e.stopImmediatePropagation(); }
+      return;
+    }
+    const dir = DIRS[k];
+    if (dir) {
+      if (typing && (dir === 'left' || dir === 'right')) return; // moving the cursor in the text
+      if (ae && ae.matches && ae.matches(KEEP_ARROWS) && (dir === 'left' || dir === 'right')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      // Held down: one step every 90 ms, so the focus can be followed.
+      const now = Date.now();
+      if (e.repeat && now - lastMove < 90) return;
+      lastMove = now;
+      smooth = !e.repeat;
+      move(dir);
+      return;
+    }
+    if (k === 'Enter') {
+      if (e.repeat) { e.preventDefault(); return; } // a long press must not press again and again
+      if (!ae || ae === document.body) return;
+      if (ae.dataset.tvLocked) { // open the keyboard
+        e.preventDefault();
+        ae.readOnly = false; delete ae.dataset.tvLocked;
+        ae.blur(); ae.focus(); ae.click();
+        return;
+      }
+      if (typing) return; // the box's own Enter (search, send)
+      if (ae.tagName === 'SELECT') { // a list to pick from (a season): Android's own picker
+        e.preventDefault();
+        try { ae.showPicker(); } catch { ae.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); ae.click(); }
+        return;
+      }
+      if (ae.matches('label.tick, label.switch, summary, [tabindex]:not(button):not(a):not(input):not(select):not(textarea)')) {
+        e.preventDefault();
+        // Some suggestion lists act on mousedown, not click.
+        ae.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        ae.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+        ae.click();
+      }
+    }
+  }, true);
+
+  // ---------- A new screen ----------
+  addEventListener('DOMContentLoaded', () => {
+    setCanvas();
+    markFocusable(document);
+    const appEl = document.getElementById('app');
+    if (!appEl) return;
+    let prev = appEl.dataset.screen;
+    new MutationObserver(() => {
+      const now = appEl.dataset.screen;
+      if (now === prev) return;
+      prev = now;
+      // Back on a screen seen before: the item that had focus; a new screen: its first card or button.
+      setTimeout(() => {
+        if (now === 'player') return;
+        const ae = document.activeElement;
+        if (ae && ae !== document.body && ae.closest('.screen.active') && usable(ae)) return;
+        const remembered = screenMemory.get(now);
+        if (remembered && remembered.isConnected && usable(remembered)) focusEl(remembered);
+        else { const f = firstIn(topLayer()); if (f) focusEl(f); }
+      }, 380);
+    }).observe(appEl, { attributes: true, attributeFilter: ['data-screen'] });
+    new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) markFocusable(n.parentElement || n); }).observe(document.body, { childList: true, subtree: true });
+  });
+
+  // ---------- For the tests (tests/tv) and diagnostics ----------
+  const describe = (n) => {
+    if (!n || n === document.body) return null;
+    const r = n.getBoundingClientRect();
+    return {
+      tag: n.tagName.toLowerCase(), id: n.id || null, tvId: n.dataset?.tvId || null,
+      cls: (n.className && n.className.baseVal === undefined ? String(n.className) : '').split(/\s+/).filter(Boolean).slice(0, 4).join('.'),
+      text: (n.getAttribute('aria-label') || n.textContent || n.value || '').trim().replace(/\s+/g, ' ').slice(0, 60),
+      rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
+    };
+  };
+  window.SahraTV = {
+    back, move, settle,
+    state() {
+      const layer = topLayer();
+      return {
+        screen: screenName(), layer: layer.id || layer.className || layer.tagName, focus: describe(document.activeElement),
+        videoMode: videoMode(), canvas: [innerWidth, innerHeight], scale: window.visualViewport?.scale || 1,
+        candidates: candidates(layer).length, lang: document.documentElement.lang, dir: getComputedStyle(document.body).direction,
+      };
+    },
+    // Every focusable thing on the top layer with where it is, to check that nothing is out of reach.
+    map() { return candidates(topLayer()).map(describe); },
+  };
+})();
