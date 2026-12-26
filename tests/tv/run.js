@@ -31,12 +31,16 @@ const screen = async () => (await d.state())?.screen;
 const focus = async () => (await d.state())?.focus;
 const videoTime = () => d.eval("(() => { const v = document.querySelector('#s-player video'); return v ? { t: v.currentTime, paused: v.paused, d: v.duration, w: v.videoWidth, ready: v.readyState } : null; })()");
 async function waitScreen(name, timeout = 15000) { return d.waitFor(`document.getElementById('app')?.dataset.screen === ${JSON.stringify(name)}`, { timeout, what: `the ${name} screen` }); }
+// Video errors seen by the page (a media element's error event), recorded so a passing step still shows them.
+const WATCH_ERRORS = "(() => { if (!window.__tvVErr) { window.__tvVErr = []; document.addEventListener('error', (e) => { const v = e.target; if (v && v.tagName === 'VIDEO') window.__tvVErr.push({ code: v.error && v.error.code, msg: v.error && v.error.message, src: String(v.currentSrc || v.src || '').slice(-60), at: +v.currentTime.toFixed(1) }); }, true); } return true; })()";
+async function videoErrors() { await d.eval(WATCH_ERRORS); return d.eval('(() => { const a = window.__tvVErr.splice(0); return a; })()'); }
 async function waitPlaying(timeout = 30000) {
+  await d.eval(WATCH_ERRORS).catch(() => {});
   const end = Date.now() + timeout;
   let first = null;
   while (Date.now() < end) {
     const v = await videoTime();
-    if (v && !v.paused && v.ready >= 2) { if (!first) first = v.t; else if (v.t > first + 0.8) return v; }
+    if (v && !v.paused && v.ready >= 2) { if (!first) first = v.t; else if (v.t > first + 0.8) { await wait(1500); const errs = await videoErrors().catch(() => []); if (errs.length) note('video error events while starting: ' + JSON.stringify(errs)); return v; } }
     await wait(500);
   }
   throw new Error('The video did not play (its time did not move): ' + JSON.stringify(await videoTime()));

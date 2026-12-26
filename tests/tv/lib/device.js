@@ -69,16 +69,25 @@ class Device {
   }
   /** Types text into the box that has the keyboard (Android's input, as the TV keyboard would). */
   async type(text, { slow = false } = {}) {
-    if (slow) { // one character at a time, like a person on the TV keyboard (boxes that reformat as you type)
-      for (const ch of String(text)) { this.sh(`input text ${/[A-Za-z0-9]/.test(ch) ? ch : '\\' + ch}`); await wait(250); }
-      this.keyLog.push(`type(${text.length} chars, slowly)`);
-      await wait(400);
-      return;
+    // On the Android TV 14 emulator image, `adb shell input text` silently drops the letters u, y and z (seen in
+    // CI runs: "playlist" arrived as "plalist"). Those letters are committed as keyboard text through the web
+    // view's debugging socket instead (Input.insertText, what an on-screen keyboard does); the rest goes through
+    // Android's input like the TV keyboard.
+    const DROPPED = /[uyzUYZ]/;
+    const runs = String(text).match(/[uyzUYZ]+|[^uyzUYZ]+/g) || [];
+    let viaSocket = 0;
+    for (const run of runs) {
+      if (DROPPED.test(run)) { for (const ch of run) { await this.send('Input.insertText', { text: ch }); viaSocket++; await wait(slow ? 250 : 60); } continue; }
+      if (slow) { // one character at a time, like a person on the TV keyboard (boxes that reformat as you type)
+        for (const ch of run) { this.sh(`input text ${/[A-Za-z0-9]/.test(ch) ? ch : '\\' + ch}`); await wait(250); }
+      } else {
+        const esc = run.replace(/([\\'"`$&|;<>()*?!#~ ])/g, (m) => (m === ' ' ? '%s' : '\\' + m));
+        this.sh(`input text ${esc}`);
+        await wait(300);
+      }
     }
-    const esc = String(text).replace(/([\\'"`$&|;<>()*?!#~ ])/g, (m) => (m === ' ' ? '%s' : '\\' + m));
-    this.sh(`input text ${esc}`);
-    this.keyLog.push(`type(${text.length} chars)`);
-    await wait(500);
+    this.keyLog.push(`type(${text.length} chars${slow ? ', slowly' : ''}${viaSocket ? `, ${viaSocket} of them u/y/z as keyboard text` : ''})`);
+    await wait(400);
   }
 
   /** True while Android's on-screen keyboard is showing. */
