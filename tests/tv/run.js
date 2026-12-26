@@ -357,8 +357,11 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     await d.waitFor("!!document.activeElement && document.activeElement.matches('.vp-bottom .vp-btn')", { timeout: 6000, what: 'focus on the player controls after Up' });
     await shot('13-live-player-controls');
     await d.key('BACK', { gap: 500 });
-    await d.waitFor("document.querySelector('#s-player .player')?.classList.contains('idle')", { timeout: 6000, what: 'Back hiding the controls again' });
-    await d.key('BACK', { gap: 1200 });
+    // On a slow emulator the page can get the key seconds late, after the controls already hid themselves
+    // (3 s without a key): then this Back rightly leaves the player at once.
+    await d.waitFor("document.querySelector('#s-player .player')?.classList.contains('idle') || document.getElementById('app').dataset.screen !== 'player'", { timeout: 6000, what: 'Back hiding the controls again' });
+    if ((await screen()) === 'player') await d.key('BACK', { gap: 1200 });
+    else note('the controls had hidden by themselves before Back reached the page (slow emulator), so that Back left the player');
     await waitScreen('iptv');
     await wait(600);
     const back = await focus();
