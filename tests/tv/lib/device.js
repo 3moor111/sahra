@@ -77,6 +77,9 @@ class Device {
     text = String(text);
     if (/[uyzUYZ]/.test(text)) {
       await wait(600); // the box takes a moment to accept typing after OK (its first letter was lost otherwise)
+      // With the on-screen keyboard open, its half-typed word swallows text put in this way: close it first
+      // (Back closes only the keyboard; the box keeps focus).
+      if (this.imeShown()) { await this.key('BACK', { gap: 700 }); this.keyLog.push('(keyboard closed before keyboard text)'); }
       for (const ch of text) { await this.send('Input.insertText', { text: ch }); await wait(slow ? 250 : 40); }
       this.keyLog.push(`type(${text.length} chars as keyboard text${slow ? ', slowly' : ''})`);
       await wait(400);
