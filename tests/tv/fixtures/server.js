@@ -82,10 +82,19 @@ function sendFile(req, res, file, { throttle = 0 } = {}) {
   res.writeHead(range ? 206 : 200, { 'content-type': type, 'content-length': end - start + 1, 'accept-ranges': 'bytes', 'access-control-allow-origin': '*', ...(range ? { 'content-range': `bytes ${start}-${end}/${size}` } : {}) });
   const stream = fs.createReadStream(file, { start, end });
   if (!throttle) return stream.pipe(res);
-  // A live MPEG-TS channel arrives as it is "broadcast", not all at once.
-  stream.on('data', (chunk) => { if (!res.write(chunk)) stream.pause(); stream.pause(); setTimeout(() => stream.resume(), throttle); });
-  res.on('drain', () => stream.resume());
+  // A live MPEG-TS channel arrives as it is "broadcast" (at the speed it plays, a little ahead), not all at
+  // once: a live player keeps close to the newest data, so a whole file sent at once would jump to its end.
+  const bytesPerMs = (size / (throttle * 1000)) * 1.15; // `throttle` = the file's length in seconds
+  const t0 = Date.now();
+  let sent = 0;
+  stream.on('data', (chunk) => {
+    sent += chunk.length;
+    res.write(chunk);
+    const ahead = sent / bytesPerMs - (Date.now() - t0) - 4000; // keep ~4 s ahead of real time
+    if (ahead > 0) { stream.pause(); setTimeout(() => stream.resume(), ahead); }
+  });
   stream.on('end', () => res.end());
+  req.on('close', () => stream.destroy());
 }
 
 function svg(name, w, h) {
@@ -108,7 +117,7 @@ const server = http.createServer((req, res) => {
   if (m) {
     const ch = LIVE.find((c) => String(c.stream_id) === m[1]) || LIVE[0];
     if (m[2] === 'm3u8' && ch.fmt !== 'ts') { res.writeHead(200, { 'content-type': TYPES['.m3u8'], 'cache-control': 'no-cache', 'access-control-allow-origin': '*' }); return res.end(livePlaylist()); }
-    return sendFile(req, res, path.join(MEDIA, 'channel.ts'), { throttle: 40 });
+    return sendFile(req, res, path.join(MEDIA, 'channel.ts'), { throttle: 300 });
   }
   m = p.match(/^\/(movie|series)\/[^/]+\/[^/]+\/(\d+)\.(\w+)$/);
   if (m) {
