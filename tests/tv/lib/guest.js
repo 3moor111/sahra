@@ -17,6 +17,23 @@ class GuestBot {
     this.joined = r;
     return r;
   }
+  /** Makes a room as its host instead (the TV then joins it as a guest). Returns the room code. */
+  async create(name = 'Test host') {
+    this.ws = new WebSocket(this.url);
+    this.ws.on('message', (m) => { try { this.q.push(JSON.parse(m)); } catch {} });
+    this.ws.on('error', () => {});
+    await new Promise((resolve, reject) => { this.ws.once('open', resolve); this.ws.once('error', reject); });
+    const h = await this.next('hello', 5000);
+    if (!h) throw new Error('The room server did not greet the test host');
+    this.clock = h.now - Date.now();
+    this.send({ type: 'create', name });
+    const j = await this.next('joined', 8000);
+    if (!j) throw new Error('The room server did not make a room');
+    this.joined = j;
+    return j.code;
+  }
+  /** Play / pause / seek as the room's host would ("at" on the server's clock). */
+  sync(action, time, paused) { this.send({ type: 'sync', action, time, paused, rate: 1, at: Date.now() + (this.clock || 0) }); }
   send(o) { this.ws.send(JSON.stringify(o)); }
   /** The next message of this type (and matching `pred`), waiting up to `ms`. */
   async next(type, ms = 3000, pred = () => true) {

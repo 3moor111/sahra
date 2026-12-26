@@ -70,6 +70,15 @@ async function reachAll(label, { limit = 30 } = {}) {
   expect(!failed.length, `Not reachable with the remote on ${label}: ${failed.join('; ')}`);
 }
 
+/** Points the app at the room server running on the computer (a test setting, like Settings > Advanced > Room server). */
+async function useLocalRoomServer() {
+  const cur = await d.eval("JSON.parse(localStorage.getItem('sahra.settings') || '{}').server || ''");
+  if (cur === ROOM_WS) return;
+  await d.eval(`(() => { const s = JSON.parse(localStorage.getItem('sahra.settings') || '{}'); s.server = ${JSON.stringify(ROOM_WS)}; localStorage.setItem('sahra.settings', JSON.stringify(s)); return true; })()`);
+  await d.reload();
+  await d.waitFor("document.getElementById('app')?.dataset.screen === 'menu'", { timeout: 30000, what: 'the start screen' });
+}
+
 async function scenario(name, fn, { needs = [] } = {}) {
   if (ONLY.length && !ONLY.includes(name)) return;
   const missing = needs.filter((n) => !results.find((r) => r.name === n && r.status === 'pass'));
@@ -204,7 +213,9 @@ async function scenario(name, fn, { needs = [] } = {}) {
       await d.type(text);
       const got = await d.eval(`document.querySelector('#accountForm input[name="${name}"]').value`);
       expect(got === text, `The ${name} box holds "${got}" instead of "${text}"`);
-      if (!(await d.closeKeyboard())) await d.key('BACK', { gap: 700 }); // Back leaves the box (and closes the keyboard first when one shows)
+      // Back closes the TV keyboard (when one shows), the next Back leaves the box.
+      if (await d.closeKeyboard()) expect(await d.eval(`document.activeElement?.name === ${JSON.stringify(name)}`), `Closing the keyboard moved focus away from the ${name} box`);
+      await d.key('BACK', { gap: 700 });
       expect(await d.eval('!document.activeElement || document.activeElement.readOnly || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)'), `Back did not leave the ${name} box`);
     };
     await fill('name', 'Test IPTV');
@@ -375,7 +386,7 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await pressOn('[data-go="playlists"]', { max: 40 });
     await waitScreen('playlists');
     await pressOn('#s-playlists .seg [data-tab="m3u"]');
-    const fill = async (name, text) => { await d.reach(`#accountForm input[name="${name}"]`); await d.key('OK', { gap: 900 }); await d.type(text); if (!(await d.closeKeyboard())) await d.key('BACK', { gap: 700 }); };
+    const fill = async (name, text) => { await d.reach(`#accountForm input[name="${name}"]`); await d.key('OK', { gap: 900 }); await d.type(text); await d.closeKeyboard(); await d.key('BACK', { gap: 700 }); };
     await fill('name', 'Test M3U');
     await fill('m3u', `${FIX}/playlist.m3u`);
     await pressOn('#accountForm button[type="submit"]');
@@ -403,9 +414,7 @@ async function scenario(name, fn, { needs = [] } = {}) {
   await scenario('watch-together', async () => {
     await home();
     // The room server for this test runs on the computer: point the app to it (Settings > Advanced).
-    await d.eval(`(() => { const s = JSON.parse(localStorage.getItem('sahra.settings') || '{}'); s.server = ${JSON.stringify(ROOM_WS)}; localStorage.setItem('sahra.settings', JSON.stringify(s)); return true; })()`);
-    await d.reload();
-    await waitScreen('menu', 30000);
+    await useLocalRoomServer();
     await dismissOverlays();
     // "Watch together" switch, by remote.
     await pressOn('label.tick:has(#togetherToggle)', { max: 30 });
@@ -451,12 +460,46 @@ async function scenario(name, fn, { needs = [] } = {}) {
     bot.close();
   }, { needs: ['iptv-browse'] });
 
+  await scenario('watch-together-guest', async () => {
+    // Someone else hosts; the TV joins with the room code typed with the remote and follows what they play.
+    const host = new GuestBot(ROOM_LOCAL);
+    const code = await host.create('Test host');
+    note('host room code: ' + code);
+    await home();
+    await useLocalRoomServer();
+    await dismissOverlays();
+    if (await d.eval('Room.inRoom')) { await pressOn('label.tick:has(#togetherToggle)', { max: 30 }); await wait(1200); } // leave the earlier room
+    if (!(await d.eval("document.getElementById('togetherToggle').checked"))) { await pressOn('label.tick:has(#togetherToggle)', { max: 30 }); await wait(800); }
+    await d.reach('#quickJoinCode', { max: 20 });
+    await d.key('OK', { gap: 900 });
+    await d.type(code);
+    await d.closeKeyboard();
+    await d.reach('#quickJoin button[type="submit"]', { max: 10 });
+    await d.key('OK', { gap: 1500 });
+    await d.waitFor(`Room.code === ${JSON.stringify(code)}`, { timeout: 15000, what: 'the TV in the host\'s room' });
+    expect(await host.next('members', 8000), 'The host was not told the TV joined');
+    // The host plays a film: the TV opens it and follows.
+    host.send({ type: 'source', source: { kind: 'media', url: `${FIX}/movie/tvtest/tvtest/101.mp4`, title: 'Film from the host' } });
+    host.sync('play', 5, false);
+    await waitScreen('player', 20000);
+    await waitPlaying(30000);
+    await shot('25b-tv-as-guest');
+    host.sync('pause', 20, true);
+    await d.waitFor("(() => { const v = document.querySelector('#s-player video'); return v && v.paused && Math.abs(v.currentTime - 20) < 2.5; })()", { timeout: 8000, what: 'the TV pausing at 0:20 with the host' });
+    host.sync('play', 30, false);
+    await d.waitFor("(() => { const v = document.querySelector('#s-player video'); return v && !v.paused && v.currentTime >= 29 && v.currentTime < 40; })()", { timeout: 8000, what: 'the TV playing from 0:30 with the host' });
+    note('the TV followed the host: play, pause at 0:20, play from 0:30');
+    host.close();
+    await d.key('BACK', { gap: 1200 });
+  }, { needs: ['continue-without-account'] });
+
   await scenario('music', async () => {
     await home();
     await pressOn('.card[data-pick="music"]');
     await waitScreen('music');
     await wait(4000);
     await shot('27-music');
+    note('covers: ' + JSON.stringify(await d.eval("(() => { const a = document.querySelector('#s-music .music-card .music-art'); if (!a) return null; const cs = getComputedStyle(a), r = a.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), bg: cs.backgroundImage.slice(0, 60), ar: cs.aspectRatio, card: Math.round(a.parentElement.getBoundingClientRect().height) }; })()")));
     const f = await focus();
     expect(f, 'Nothing focused in Music');
     // Search by remote, then the first song.
@@ -470,8 +513,11 @@ async function scenario(name, fn, { needs = [] } = {}) {
       const songs = await d.eval("document.querySelectorAll('#s-music .song-row, #s-music .ms-card, #s-music .music-card').length");
       note('music results: ' + songs);
       if (songs) {
+        await d.key('DOWN', { gap: 600 });
+        note('Down from the search box went to: ' + JSON.stringify(await focus()));
         await d.reach('#s-music .song-row, #s-music .music-card, #s-music .ms-card', { max: 20 });
         await d.key('OK', { gap: 6000 });
+        note('after OK on the first result, focus: ' + JSON.stringify(await focus()));
         const playing = await d.eval("Player.kind === 'music'");
         note('music playing: ' + playing);
         await shot('29-now-playing');
@@ -529,6 +575,8 @@ async function scenario(name, fn, { needs = [] } = {}) {
     // Settings > Look & language > Language: Android's list picker, then Save, all by remote.
     await pressOn('#profileBtn', { max: 30 });
     await waitScreen('settings');
+    await pressOn('#setNav [data-sect="look"]', { max: 20 });
+    await wait(600);
     await d.reach('#setLang', { max: 40 });
     await d.key('OK', { gap: 1200 });
     await shot('35a-language-picker');
