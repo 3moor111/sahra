@@ -579,7 +579,7 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     await pressOn('[data-go="playlists"]', { max: 40 });
     await waitScreen('playlists');
     await pressOn('#s-playlists .seg [data-tab="m3u"]');
-    const fill = async (name, text) => { await d.reach(`#accountForm input[name="${name}"]`); await d.key('OK', { gap: 900 }); await d.type(text); await d.closeKeyboard(); await d.key('BACK', { gap: 700 }); };
+    const fill = async (name, text) => { const sel = `#accountForm input[name="${name}"]`; await d.reach(sel); await d.key('OK', { gap: 900 }); await typeChecked(sel, text); await d.closeKeyboard(); await d.key('BACK', { gap: 700 }); };
     await fill('name', 'Test M3U');
     await fill('m3u', `${FIX}/playlist.m3u`);
     note('form before adding: ' + JSON.stringify(await d.eval("(() => { const f = document.getElementById('accountForm'); return { name: f.name.value, m3u: f.m3u.value, m3uShown: !f.querySelector('.m3u-only').classList.contains('hidden') }; })()")));

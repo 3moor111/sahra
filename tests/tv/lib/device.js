@@ -76,6 +76,7 @@ class Device {
     // TV keyboard.
     text = String(text);
     if (/[uyzUYZ]/.test(text)) {
+      await wait(600); // the box takes a moment to accept typing after OK (its first letter was lost otherwise)
       for (const ch of text) { await this.send('Input.insertText', { text: ch }); await wait(slow ? 250 : 40); }
       this.keyLog.push(`type(${text.length} chars as keyboard text${slow ? ', slowly' : ''})`);
       await wait(400);
