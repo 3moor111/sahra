@@ -68,6 +68,15 @@ async function toIptv() {
   if ((await screen()) !== 'iptv') { await home(); await pressOn('.card[data-pick="iptv"]'); await waitScreen('iptv'); await wait(1000); }
   if (await d.eval("!document.getElementById('detail').classList.contains('hidden')")) { await d.key('BACK', { gap: 900 }); }
 }
+/** Closes a menu, dialog or room panel left open by the last scenario (Back, as a person would). */
+async function closeLayers() {
+  for (let i = 0; i < 3; i++) {
+    const st = await d.state().catch(() => null);
+    if (!st || st.layer === 'app') return;
+    note(`"${st.layer}" was still open: closed it with Back`);
+    await d.key('BACK', { gap: 800 });
+  }
+}
 /** Sahra TV in front (a failed step may have left the TV's home screen showing). */
 async function foreground() {
   const top = d.sh('dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"');
@@ -106,12 +115,16 @@ async function scenario(name, fn, { needs = [] } = {}) {
   const t0 = Date.now();
   const k0 = d.keyLog.length;
   try {
-    if (name !== 'launch') await foreground();
+    if (name !== 'launch') { await foreground(); await closeLayers(); }
     await fn();
   } catch (e) {
     current.status = 'fail';
     current.error = String(e && e.message || e);
-    try { const st = await d.state(); current.notes.push('at failure: screen ' + st.screen + ', layer ' + st.layer + ', focus ' + JSON.stringify(st.focus) + ', trace: ' + st.trace.join(' / ')); } catch {}
+    try {
+      const st = await d.state();
+      current.notes.unshift('at failure: screen ' + st.screen + ', layer ' + st.layer + ', focus ' + JSON.stringify(st.focus));
+      console.log(`  trace of ${name}:\n    ` + st.trace.join('\n    '));
+    } catch {}
     try { await shot(`${name}-FAILED`); } catch {}
     const crash = d.crashed();
     if (crash) { current.error += ' | app crash: ' + crash.slice(-600); }
@@ -278,12 +291,15 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await d.key('LEFT'); await d.key('LEFT');
     const t2 = (await videoTime()).t;
     expect(t2 >= t1 - 1, `Left skipped back on live TV (${t1.toFixed(1)} -> ${t2.toFixed(1)})`);
-    await d.key('UP', { gap: 500 });
+    await d.key('UP', { gap: 400 });
     await d.waitFor("!!document.activeElement && document.activeElement.matches('.vp-bottom .vp-btn')", { timeout: 2500, what: 'focus on the player controls after Up' });
-    await shot('13-live-player-controls');
-    await d.key('BACK', { gap: 700 });
-    await d.waitFor("document.querySelector('#s-player .player')?.classList.contains('idle')", { timeout: 2500, what: 'Back hiding the controls first' });
+    // Back right away (the controls also hide by themselves after 3 s without a key).
+    await d.key('BACK', { gap: 500 });
+    await d.waitFor("document.getElementById('app').dataset.screen === 'player' && document.querySelector('#s-player .player')?.classList.contains('idle')", { timeout: 2500, what: 'Back hiding the controls first (still in the player)' });
     await shot('14-live-player');
+    await d.key('UP', { gap: 600 });
+    await shot('13-live-player-controls');
+    await d.key('BACK', { gap: 500 });
     await d.key('BACK', { gap: 1200 });
     await waitScreen('iptv');
     await wait(600);
@@ -476,7 +492,7 @@ async function scenario(name, fn, { needs = [] } = {}) {
     await wait(1500);
     // Open the room panel with the remote (controls' room button), check the chat and members.
     await d.key('UP', { gap: 700 });
-    await d.reach('#playerRoomBtn', { max: 15 }).catch(() => null);
+    await d.reach('#playerRoomBtn, #fsPartyBtn', { max: 15 }).catch(async (e) => { note('room button: ' + e.message + ' | on screen: ' + JSON.stringify((await d.eval('SahraTV.map()')).map((n) => n.id || n.cls).slice(0, 20))); });
     await d.key('OK', { gap: 1200 });
     const drawer = await d.eval("!document.getElementById('roomDrawer').classList.contains('hidden')");
     expect(drawer, 'The room panel did not open from the player');

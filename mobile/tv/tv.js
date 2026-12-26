@@ -119,6 +119,17 @@
   // ---------- Remembering ----------
   const railMemory = new WeakMap(); // row -> its last focused item
   const screenMemory = new Map(); // screen name -> last focused item
+  // Lists are often drawn again (a new page of the same channels): remember what the item was, too, so focus
+  // can return to the same channel or poster even when it is a new element.
+  const keyOf = (n) => `${n.tagName}|${String(n.className).split(' ')[0]}|${(n.getAttribute('title') || n.getAttribute('aria-label') || n.textContent || '').trim().slice(0, 50)}`;
+  const screenKeys = new Map(); // screen name -> keyOf(last focused item)
+  function recall(name, scope) {
+    const n = screenMemory.get(name);
+    if (n && n.isConnected && usable(n) && scope.contains(n)) return n;
+    const k = screenKeys.get(name);
+    if (!k) return null;
+    return candidates(scope).find((c) => c.closest('.screen.active') && keyOf(c) === k) || null;
+  }
   const openers = new WeakMap(); // a menu or dialog -> what had focus when it opened
   const lastIn = new WeakMap(); // a menu or dialog -> its last focused item (it may come back, e.g. after the player)
   let lastLayer = null;
@@ -162,7 +173,7 @@
     const row = hRow(n);
     if (row) railMemory.set(row, n);
     const s = n.closest('.screen.active');
-    if (s) screenMemory.set(screenName(), n);
+    if (s) { screenMemory.set(screenName(), n); screenKeys.set(screenName(), keyOf(n)); }
   }
   addEventListener('focusin', (e) => { if (e.target instanceof Element && e.target.matches(FOCUSABLE)) note(e.target); }, true);
   addEventListener('focusout', (e) => { const n = e.target; if (isText(n) && n.dataset.tvLocked) { n.readOnly = false; delete n.dataset.tvLocked; } }, true);
@@ -189,6 +200,9 @@
     // A menu or dialog: what is chosen now, the main button, else the first thing.
     const content = list.filter((n) => !n.matches('.back, .back-glass, [aria-label="Back"], [aria-label="Close"]'));
     const pool = content.length ? content : list;
+    // A film's page: Play. The room panel: from the top. A menu: what is chosen. A dialog: its main button.
+    if (layer.id === 'detail') return pool.find((n) => n.matches('.detail-actions .btn')) || readingOrder(pool)[0];
+    if (layer.id === 'roomDrawer') return readingOrder(pool)[0];
     return pool.find((n) => n.matches('[autofocus], .on, [aria-checked="true"], [aria-selected="true"]'))
       || pool.find((n) => n.matches('.btn-primary, .btn-white, button[type=submit]')) || readingOrder(pool)[0];
   }
@@ -235,9 +249,9 @@
     const ae = document.activeElement;
     const ok = ae && ae !== document.body && layer.contains(ae) && usable(ae) || (ae && layer.id === 'app' && ae.closest('#inviteToast, #toast, #updateCard') && usable(ae));
     if (!ok) {
-      const remembered = layer.id === 'app' ? screenMemory.get(screenName()) : null;
-      const f = remembered && remembered.isConnected && usable(remembered) && layer.contains(remembered) ? remembered : firstIn(layer);
-      if (f) focusEl(f, { scroll: !remembered });
+      const remembered = layer.id === 'app' ? recall(screenName(), layer) : null;
+      const f = remembered || firstIn(layer);
+      if (f) focusEl(f, { scroll: true });
     }
     return layer;
   }
@@ -415,7 +429,13 @@
       settle();
       return true;
     }
-    // 4. The video player: Back first hides the controls, the next Back leaves (no half-size step on a TV).
+    // 4. A website (a platform, Any link, the YouTube page): its own pages went back natively while it could
+    //    (SahraWeb); a Back that reaches here leaves the site, so a site that redirects cannot trap Back.
+    if (isPlayerScreen() && player()?.kind === 'web' && !document.querySelector('.yt-modal') && document.getElementById('roomDrawer')?.classList.contains('hidden')) {
+      const A = app();
+      if (A) { log('back: leave the website'); A.back(); return true; }
+    }
+    // 5. The video player: Back first hides the controls, the next Back leaves (no half-size step on a TV).
     if (isPlayerScreen() && controls()) {
       const p = videoEl();
       if (p && !p.classList.contains('idle') && ae && ae.closest('.vp-bottom, .player-top')) { log('back: hide the controls'); return hideControls(); }
@@ -505,15 +525,17 @@
     new MutationObserver(() => {
       const now = appEl.dataset.screen;
       if (now === prev) return;
+      log(`screen ${prev} -> ${now}`);
       prev = now;
       // Back on a screen seen before: the item that had focus; a new screen: its first card or button.
       setTimeout(() => {
         if (now === 'player') return;
         const ae = document.activeElement;
         if (ae && ae !== document.body && ae.closest('.screen.active') && usable(ae)) return;
-        const remembered = screenMemory.get(now);
-        if (remembered && remembered.isConnected && usable(remembered)) focusEl(remembered);
-        else { const f = firstIn(topLayer()); if (f) focusEl(f); }
+        const layer = topLayer();
+        const remembered = layer.id === 'app' ? recall(now, layer) : null;
+        if (remembered) focusEl(remembered);
+        else { const f = firstIn(layer); if (f) focusEl(f); }
       }, 380);
     }).observe(appEl, { attributes: true, attributeFilter: ['data-screen'] });
     new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) markFocusable(n.parentElement || n); }).observe(document.body, { childList: true, subtree: true });

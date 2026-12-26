@@ -197,9 +197,22 @@ public class SahraWeb extends Plugin {
         final Set<String> mediaHosts = ConcurrentHashMap.newKeySet(), found = ConcurrentHashMap.newKeySet();
         Site(Context c, String id) { super(c); this.id = id; }
 
+        // Sahra TV only: the page a Back left, and when. A site that sends you straight back where you were
+        // (a sign-in page that redirects) would otherwise keep every Back inside it.
+        String backFrom = "";
+        long backAt = 0;
+
         @Override
         public boolean dispatchKeyEvent(KeyEvent ev) {
             if (ev.getKeyCode() == KeyEvent.KEYCODE_BACK && canGoBack()) {
+                if (MainActivity.isTvApp(getContext())) {
+                    String now = getUrl() == null ? "" : getUrl();
+                    // Back again within a few seconds on the same page it just left: the site bounced it, so this
+                    // Back goes to Sahra (it leaves the site) instead of looping inside the site.
+                    if (now.equals(backFrom) && android.os.SystemClock.uptimeMillis() - backAt < 6000) return super.dispatchKeyEvent(ev);
+                    if (ev.getAction() == KeyEvent.ACTION_UP) { backFrom = now; backAt = android.os.SystemClock.uptimeMillis(); goBack(); }
+                    return true;
+                }
                 if (ev.getAction() == KeyEvent.ACTION_UP) goBack();
                 return true;
             }
