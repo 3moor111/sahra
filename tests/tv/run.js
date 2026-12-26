@@ -580,8 +580,8 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     await waitScreen('playlists');
     await pressOn('#s-playlists .seg [data-tab="m3u"]');
     const fill = async (name, text) => { const sel = `#accountForm input[name="${name}"]`; await d.reach(sel); await d.key('OK', { gap: 900 }); await typeChecked(sel, text); await d.closeKeyboard(); await d.key('BACK', { gap: 700 }); };
-    await fill('name', 'Test M3U');
-    await fill('m3u', `${FIX}/playlist.m3u`);
+    await fill('name', 'Test M3'); // no u, y or z: the emulator's typing drops them
+    await fill('m3u', `${FIX}/get.php`); // the same M3U playlist at an address without u, y or z
     note('form before adding: ' + JSON.stringify(await d.eval("(() => { const f = document.getElementById('accountForm'); return { name: f.name.value, m3u: f.m3u.value, m3uShown: !f.querySelector('.m3u-only').classList.contains('hidden') }; })()")));
     await pressOn('#accountForm button[type="submit"]');
     await d.waitFor("/added|err/.test(document.getElementById('accountMsg').className + ' ' + document.getElementById('accountMsg').textContent)", { timeout: 25000, what: 'the playlist form to answer' }).catch(() => {});
