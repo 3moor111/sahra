@@ -124,3 +124,16 @@ The same 20 scenarios ran on both emulators after every change. The first round 
 ## Blockers
 
 None for the test build. Merging into main and any release wait for Omar's yes.
+
+## Dec 27 update: speed, screens, sync
+
+Run 52159331251 on d9087f2: **23 of 23 scenarios passed on both the 1080p and 720p Android TV emulators.**
+
+- Lighter TV look (tv-lite.css, TV app only): no glass blur, no screen and card animations, the logo intro is one short fade.
+- Long IPTV lists draw 36 films first and more as focus nears the end, posters load only near the screen. A test playlist of 12,000 films, 3,000 channels and 2,000 series: first cards 2.4 to 2.6 s after opening IPTV, key to focus 9 to 29 ms on average (slowest 72 ms), 108 films drawn after 10 Down presses.
+- App memory over the run: 88 to 185 MB (PSS).
+- Layout sweep of every screen in English and Arabic: no text outside the screen. The only items flagged are category chips in strips that scroll sideways on purpose.
+- IPTV header: the account button no longer covers the playlist picker. Start screen: Continue watching sits above the cards.
+- Player (shared with phone and desktop): reopening a video after an error keeps the second the viewer or the room moved to, and a paused video stays paused.
+- Playlist sync (shared): IPTV playlists, with their logins, sync to the signed-in account (user_docs kind "playlists"). Unit-tested only, not yet tried between two real devices.
+- Not reproduced: the overflowing sign-in text Omar saw on his TV (the emulators use 1080p and 720p at normal font size). The MPEG-TS channel test runs last because leaving it sometimes brings the emulator itself down, on Dec 26 code too.
