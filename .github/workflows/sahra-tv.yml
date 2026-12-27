@@ -16,6 +16,10 @@ on:
         description: 'Run only these test scenarios (comma separated, empty = all)'
         required: false
         default: ''
+      off:
+        description: 'Comparison runs: Sahra TV parts to turn off (mm,lite,mo,near,scope,header,cw)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -95,11 +99,11 @@ jobs:
           - label: tv1080
             profile: tv_1080p
             light: 'on'
-            fix: 'off'
+            fix: 'on'
             only: ''
           - label: tv720
             profile: tv_720p
-            light: 'off'
+            light: 'on'
             fix: 'on'
             only: ''
     steps:
@@ -130,6 +134,7 @@ jobs:
           TV_ONLY: ${{ matrix.only || github.event.inputs.only }}
           TV_LIGHT: ${{ matrix.light }}
           TV_FIX: ${{ matrix.fix }}
+          TV_OFF: ${{ github.event.inputs.off }}
         with:
           api-level: 34
           target: android-tv

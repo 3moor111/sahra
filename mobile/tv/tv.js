@@ -35,15 +35,17 @@
   // cross-fade between screens, a short opening, no logo glide): the TV app always takes it. tv.css turns off
   // the rest (entrance animations, background blur).
   // (The tests can turn this off with localStorage sahra.tvLight = off, to compare.)
-  let light = true;
-  try { light = localStorage.getItem('sahra.tvLight') !== 'off'; } catch {}
+  let light = true, off = new Set();
+  try { light = localStorage.getItem('sahra.tvLight') !== 'off'; off = new Set((localStorage.getItem('sahra.tvOff') || '').split(',').filter(Boolean)); } catch {}
+  const on = (f) => light && !off.has(f);
   if (!light) root.classList.add('tvlight-off');
+  for (const f of off) root.classList.add('tvoff-' + f);
   try { if (localStorage.getItem('sahra.tvFix') === 'off') root.classList.add('tvfix-off'); } catch {}
-  if (light && window.matchMedia) {
+  if (on('mm') && window.matchMedia) {
     const nativeMatch = window.matchMedia.bind(window);
     window.matchMedia = (q) => nativeMatch(/prefers-reduced-motion:\s*reduce/.test(String(q)) ? '(min-width: 0px)' : q);
   }
-  if (light && document.readyState === 'loading') document.write('<link rel="stylesheet" href="tv/tv-lite.css" />');
+  if (on('lite') && document.readyState === 'loading') document.write('<link rel="stylesheet" href="tv/tv-lite.css" />');
 
   // The TV player always fills the screen (a TV has no page around the video to keep).
   try { const p = JSON.parse(localStorage.getItem('sahra.vp') || '{}'); if (!p.full) localStorage.setItem('sahra.vp', JSON.stringify({ ...p, full: true })); } catch {}
@@ -114,7 +116,7 @@
   // all of them on every press is what makes a weak TV box lag). move() falls back to everything when needed.
   function candidates(layer, near) {
     // The app box keeps every screen in the page: look only at the one showing, plus what sits around it.
-    const scopes = layer.id === 'app' && light
+    const scopes = layer.id === 'app' && on('scope')
       ? [...layer.children].filter((c) => !(c.classList.contains('screen') && !c.classList.contains('active')) && c.id !== 'roomDrawer')
       : [layer];
     if (layer.id === 'app') for (const id of ['inviteToast', 'toast', 'updateCard']) { const n = document.getElementById(id); if (n && !layer.contains(n)) scopes.push(n); }
@@ -282,10 +284,10 @@
   // Checked often right after a key or a change on the page, rarely when nothing happens (each check measures
   // the page, which costs a weak TV box).
   let lastChange = Date.now(), ticks = 0;
-  if (light) new MutationObserver(() => { lastChange = Date.now(); }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+  if (on('mo')) new MutationObserver(() => { lastChange = Date.now(); }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
   setInterval(() => {
     ticks++;
-    const busy = !light || Date.now() - Math.max(lastChange, lastKeyAt) < 3000;
+    const busy = !on('mo') || Date.now() - Math.max(lastChange, lastKeyAt) < 3000;
     if (busy || ticks % 5 === 0) settle();
   }, 300);
 
@@ -293,7 +295,7 @@
   function move(dir) {
     const layer = settle();
     const cur = document.activeElement;
-    let list = candidates(layer, light);
+    let list = candidates(layer, on('near'));
     if (!cur || cur === document.body || !list.includes(cur)) list = candidates(layer);
     if (!cur || cur === document.body || !list.includes(cur)) { const f = firstIn(layer); if (f) focusEl(f); return !!f; }
     let best = pick(dir, cur, list);

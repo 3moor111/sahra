@@ -259,12 +259,12 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     expect(leanback.includes(PKG), 'Sahra TV is not listed in the TV launcher (LEANBACK_LAUNCHER)');
     d.adb(['logcat', '-c']);
     await d.launch({ clear: true });
-    if (process.env.TV_LIGHT === 'off' || process.env.TV_FIX === 'off') {
+    if (process.env.TV_LIGHT === 'off' || process.env.TV_FIX === 'off' || process.env.TV_OFF) {
       // For comparison runs: Sahra TV without its light-graphics mode.
       await d.waitFor('!!document.body', { timeout: 20000, what: 'the page' }).catch(() => {});
-      await d.eval(`(() => { ${process.env.TV_LIGHT === 'off' ? "localStorage.setItem('sahra.tvLight', 'off');" : ''} ${process.env.TV_FIX === 'off' ? "localStorage.setItem('sahra.tvFix', 'off');" : ''} return true; })()`);
+      await d.eval(`(() => { ${process.env.TV_LIGHT === 'off' ? "localStorage.setItem('sahra.tvLight', 'off');" : ''} ${process.env.TV_FIX === 'off' ? "localStorage.setItem('sahra.tvFix', 'off');" : ''} ${process.env.TV_OFF ? `localStorage.setItem('sahra.tvOff', ${JSON.stringify(process.env.TV_OFF)});` : ''} return true; })()`);
       await d.launch({ clear: false });
-      note(`comparison run: light mode ${process.env.TV_LIGHT || 'on'}, new screen fixes ${process.env.TV_FIX || 'on'}`);
+      note(`comparison run: light mode ${process.env.TV_LIGHT || 'on'}, new screen fixes ${process.env.TV_FIX || 'on'}, parts off: ${process.env.TV_OFF || 'none'}`);
     }
     await d.waitFor("['auth','menu'].includes(document.getElementById('app')?.dataset.screen) && !document.querySelector('#intro:not(.gone)')", { timeout: 30000, what: 'the first screen' }).catch(() => {});
     note('first screen ready (opening over) ' + Math.round(await d.eval('performance.now()')) + ' ms after the page started loading');
