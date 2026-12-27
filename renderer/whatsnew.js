@@ -10,6 +10,11 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.4.2': {
+      items: [
+        { a: 'music', s: 'importfull', ar: ['قايمة أنغامي بتتنقل كاملة', 'استيراد قايمة من أنغامي بقى يقرا كل أغانيها، بدل ما يقف عند أول 30. لو عندك قايمة اتنقلت ناقصة، استوردها تاني.'], en: ['Anghami playlists import whole', 'Importing an Anghami playlist now reads all its songs instead of stopping at the first 30. If one came through short, import it again.'] },
+      ],
+    },
     '1.4.1': {
       items: [
         { a: 'tiles', s: 'removed', ar: ['قسم Streaming اتشال', 'شيلنا قسم الأفلام والمسلسلات بالإضافات. مربع المنصات رجع اسمه Streaming زي الأول، وباقي سهرة زي ما هي.'], en: ['The Streaming section is gone', 'The films and series section with addons has been removed. The platforms tile is called Streaming again, and the rest of Sahra is unchanged.'] },

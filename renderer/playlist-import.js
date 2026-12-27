@@ -397,7 +397,8 @@ const PlaylistImport = {
     if (link.service === 'anghami') {
       const page = await this.readPage(job, 'anghami', link.url, { onCount: count });
       if (!page) throw new Error('anghami');
-      return { title: C.anghamiTitle(page.title, page.docTitle), tracks: C.rowsToTracks(page.rows) };
+      const tracks = C.rowsToTracks(page.rows);
+      return { title: C.anghamiTitle(page.title, page.docTitle), tracks, partial: tracks.length < page.total };
     }
     throw new Error('unsupported');
   },
@@ -442,7 +443,8 @@ const PlaylistImport = {
         if (best.total && n >= best.total) break;
         same = n === lastN ? same + 1 : 0;
         lastN = n;
-        if (n && same >= (pressed ? 4 : 6)) break;
+        // Short of the page's own count, the rest is still on its way (a slow connection): wait much longer.
+        if (n && same >= (best.total && n < best.total ? 20 : pressed ? 4 : 6)) break;
         if (!n && Date.now() - t0 > 45000) break;
       }
     } finally {

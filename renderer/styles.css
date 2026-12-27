@@ -1935,13 +1935,13 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 @keyframes ws-car3 { 0%, 55% { opacity: .55; } 70%, 100% { opacity: 1; } }
 @keyframes ws-cartap { 0%, 20% { opacity: 0; transform: scale(1.6); } 30% { opacity: 1; transform: none; } 45%, 100% { opacity: 0; } }
 /* The car shows the whole playlist */
-.ws-carfull .ws-lt { top: 5px; }
-.ws-carfull .ws-view { top: 17px; bottom: 4px; inset-inline: 10px; overflow: hidden; }
-.ws-carfull .ws-roll { top: 0; inset-inline: 0; height: 96px; animation: ws-roll 4.4s ease-in-out infinite; }
-.ws-scene.ws-carfull .ws-row { position: relative; height: 14px; margin-bottom: 2px; border-radius: 4px; background: rgb(var(--fg-rgb) / .08); }
-.ws-carfull .ws-sart { top: 3px; inset-inline-start: 6px; width: 8px; height: 8px; border-radius: 2px; background: linear-gradient(160deg, #8a5cf0, #35206b); }
-.ws-carfull .ws-stx { top: 3px; inset-inline-start: 20px; white-space: nowrap; }
-.ws-carfull .ws-chip { bottom: 6px; inset-inline-end: 16px; padding: 2px 7px; border-radius: 8px; background: #e8b931; color: #1a1400; font-weight: 700; white-space: nowrap; animation: ws-late 4.4s var(--ease) infinite; }
+:is(.ws-carfull, .ws-importfull) .ws-lt { top: 5px; }
+:is(.ws-carfull, .ws-importfull) .ws-view { top: 17px; bottom: 4px; inset-inline: 10px; overflow: hidden; }
+:is(.ws-carfull, .ws-importfull) .ws-roll { top: 0; inset-inline: 0; height: 96px; animation: ws-roll 4.4s ease-in-out infinite; }
+.ws-scene:is(.ws-carfull, .ws-importfull) .ws-row { position: relative; height: 14px; margin-bottom: 2px; border-radius: 4px; background: rgb(var(--fg-rgb) / .08); }
+:is(.ws-carfull, .ws-importfull) .ws-sart { top: 3px; inset-inline-start: 6px; width: 8px; height: 8px; border-radius: 2px; background: linear-gradient(160deg, #8a5cf0, #35206b); }
+:is(.ws-carfull, .ws-importfull) .ws-stx { top: 3px; inset-inline-start: 20px; white-space: nowrap; }
+:is(.ws-carfull, .ws-importfull) .ws-chip { bottom: 6px; inset-inline-end: 16px; padding: 2px 7px; border-radius: 8px; background: #e8b931; color: #1a1400; font-weight: 700; white-space: nowrap; animation: ws-late 4.4s var(--ease) infinite; }
 @keyframes ws-roll { 0%, 20% { transform: none; } 70%, 100% { transform: translateY(-48px); } }
 /* Continue watching: songs sit under the Music chip */
 .ws-musicchip .ws-tab { top: 8px; padding: 3px 10px; border-radius: 9px; background: rgb(var(--fg-rgb) / .12); white-space: nowrap; }

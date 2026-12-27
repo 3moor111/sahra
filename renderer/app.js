@@ -236,6 +236,12 @@ const App = {
         s('ws-view', s('ws-roll', ...[149, 150, 151, 152, 153, 154].map((n) => s('ws-row', s('ws-sart'), s('ws-stx', (ar ? 'أغنية ' : 'Song ') + n))))),
         s('ws-chip ws-ok', '✓ ' + T('كل الأغاني', 'All songs')),
       ],
+      // Playlist import: the list keeps loading past the first 30 songs.
+      importfull: () => [
+        s('ws-lt', T('استيراد من أنغامي', 'Import from Anghami')),
+        s('ws-view', s('ws-roll', ...[29, 30, 31, 32, 33, 34].map((n) => s('ws-row', s('ws-sart'), s('ws-stx', (ar ? 'أغنية ' : 'Song ') + n))))),
+        s('ws-chip ws-ok', '✓ ' + T('كل الأغاني', 'All songs')),
+      ],
       // Continue watching: "All" keeps films and series, the songs sit under the Music chip.
       musicchip: () => [
         s('ws-tab ws-all', T('الكل', 'All')),
