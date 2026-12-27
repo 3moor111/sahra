@@ -4,6 +4,7 @@
  *   music_searches  recent music searches (12)
  *   mylist          IPTV "My list", for each IPTV provider (the same provider and user on any device)
  *   dismissed       banners closed with their X (the yearly recap banner)
+ *   playlists       the IPTV playlists, logins included (App.applyPlaylists)
  * Each is kept on this device too, so it works signed out, offline, or before the table exists.
  * Ready sites' "My list" (ReadySite, ready-site.js) register their own kind, rs_<site>, with register().
  * Pure parts (createList, providerKey) run in node tests with a fake storage. */
@@ -102,6 +103,18 @@ const UserDocs = (() => {
       clean: (x) => (x && x.p && x.kind && x.id != null && x.id !== ''
         ? { p: str(x.p, 40), kind: str(x.kind, 20), id: str(String(x.id), 120), name: str(x.name), logo: str(x.logo, 600), ext: str(x.ext, 10), ...(x.m3uItem ? { m3uItem: true } : {}), raw: { rating: str(String(x.raw?.rating ?? ''), 10) } }
         : null),
+    },
+    // The IPTV playlists themselves, logins included, so a device newly signed in to the account has them
+    // ready (Omar chose this on Dec 27, 2026; before it each device kept its playlists to itself). One entry
+    // per provider (providerKey). App.applyPlaylists turns the list into the device's own playlists.
+    playlists: {
+      kind: 'playlists', key: 'sahra.playlists.v1', max: 50, id: (x) => x.k,
+      clean: (x) => {
+        if (!x || (x.type !== 'xtream' && x.type !== 'm3u')) return null;
+        const o = { type: x.type, name: str(x.name, 120) || 'IPTV', server: str(x.server, 400), username: str(x.username, 200), password: str(x.password, 200), m3u: str(x.m3u, 2000) };
+        if (o.type === 'xtream' ? !(o.server && o.username) : !o.m3u) return null;
+        return { k: providerKey(o), ...o };
+      },
     },
     // Things the person closed for good (an X on a home banner), the same on every device.
     dismissed: {

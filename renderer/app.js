@@ -396,6 +396,7 @@ const App = {
     Account.onSignedOut = (id) => { this._savedPulled = null; this.savedSync().signedOut(id); this.renderSavedLinks(); };
     MusicUI.bindAccount();
     UserDocs.start();
+    this.startPlaylistSync();
     UserDocs.on('music_history', () => { if (typeof CarLib !== 'undefined') CarLib.schedule(); });
     SyncCore.every('history', () => Account.refreshHistory());
     SyncCore.every('savedLinks', () => { if (Account.user?.id) this.savedSync().poll().then((changed) => { if (changed) this.renderSavedLinks(); }); });
@@ -2967,6 +2968,63 @@ const App = {
     }, 1000);
   },
 
+  // ---------- Playlists on every device of the account (user-docs.js, kind "playlists") ----------
+  // The device keeps its own playlists (window.sahra.saveAccounts); this list on the account is the shared copy.
+  // An account marked synced came from (or went to) the account: if the shared list no longer has it, it was
+  // removed on another device. One not marked yet was added here while signed out: it is sent up, not removed.
+  startPlaylistSync() {
+    const doc = UserDocs.list('playlists');
+    const key = (a) => UserDocs.providerKey(a);
+    this.pushPlaylists = () => {
+      if (!Account.user?.id) return;
+      const now = Date.now();
+      this.accounts.forEach((a, i) => { a.synced = true; a.at = Number(a.at) || now - i; });
+      doc.save({ items: this.accounts });
+      window.sahra.saveAccounts(this.accounts).catch?.(() => {});
+    };
+    this.applyPlaylists = async () => {
+      if (!Account.user?.id) return;
+      const items = doc.items();
+      const byKey = new Map(this.accounts.map((a) => [key(a), a]));
+      const shared = new Set(items.map((x) => x.k));
+      const next = items.map((x) => {
+        const a = byKey.get(x.k);
+        const o = { type: x.type, name: x.name, server: x.server, username: x.username, password: x.password, m3u: x.m3u, at: x.at, synced: true };
+        return a ? { ...a, ...o } : { id: crypto.randomUUID(), ...o };
+      });
+      const localOnly = this.accounts.filter((a) => !a.synced && !shared.has(key(a)));
+      next.push(...localOnly);
+      const sig = (l) => JSON.stringify(l.map((a) => [a.id, a.type, a.name, a.server, a.username, a.password, a.m3u]));
+      const changed = sig(next) !== sig(this.accounts);
+      this.accounts = next;
+      if (changed) {
+        await window.sahra.saveAccounts(this.accounts);
+        const active = localStorage.getItem('sahra.active');
+        if (!this.iptv || !this.accounts.some((a) => a.id === this.iptv.acc.id)) await this.activate(this.accounts.some((a) => a.id === active) ? active : this.accounts[0]?.id);
+        else this.activate(this.iptv.acc.id); // the picker lists the playlists again
+        this.renderAccounts();
+      }
+      if (localOnly.length) this.pushPlaylists();
+    };
+    UserDocs.on('playlists', () => this.applyPlaylists());
+    let who = Account.user?.id || null;
+    Account.on(() => {
+      const id = Account.user?.id || null;
+      if (id === who) return;
+      who = id;
+      // Signed out: the playlists stay on this device, as its own again (the next account signed in gets them).
+      if (!id) { for (const a of this.accounts) delete a.synced; window.sahra.saveAccounts(this.accounts); return; }
+      // Signed in: once the account's list has come down, this device's own playlists join it.
+      setTimeout(() => { if (Account.user?.id === id) this.applyPlaylists(); }, 5000);
+    });
+    // This device's playlists join the shared list (the first time, or after a sign-out), and what the
+    // account already has comes down once the first pull answers.
+    if (Account.user?.id) {
+      if (this.accounts.some((a) => !a.synced)) this.applyPlaylists();
+      else if (doc.items().length) this.applyPlaylists();
+    }
+  },
+
   // ---------- Playlists ----------
   bindPlaylists() {
     let type = 'xtream';
@@ -2990,6 +3048,7 @@ const App = {
       try { await new IPTV(acc).login(); } catch (err) { msg.className = 'form-msg err'; msg.textContent = err.message; return; }
       this.accounts.push(acc);
       await window.sahra.saveAccounts(this.accounts);
+      this.pushPlaylists?.();
       e.target.reset();
       msg.textContent = 'Playlist added.';
       await this.activate(acc.id);
@@ -3012,6 +3071,7 @@ const App = {
           if (!confirm(t('pl.removeQ', { n: a.name }))) return;
           this.accounts = this.accounts.filter((x) => x !== a);
           await window.sahra.saveAccounts(this.accounts);
+          this.pushPlaylists?.();
           await this.activate(localStorage.getItem('sahra.active'));
           this.renderAccounts();
         } }, icon('i-x'))));
