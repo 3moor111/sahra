@@ -32,11 +32,15 @@ sleep 2
 adb logcat -c
 adb logcat -v time > "$TV_OUT/logcat-$TV_LABEL.txt" 2>&1 &
 trap 'kill $(jobs -p) 2>/dev/null' EXIT
+# Every 10 s: what the TV is busy with and the computer's free memory (shows what led up to a hang).
+( while sleep 10; do echo "== $(date +%T)"; free -m | sed -n 2p; timeout 8 adb shell top -b -n 1 -m 6 -o PID,RES,%CPU,ARGS 2>&1 | tail -7; done ) > "$TV_OUT/monitor-$TV_LABEL.txt" 2>&1 &
 timeout 45m node tests/tv/run.js; code=$?
 timeout 30 adb logcat -d -b crash > "$TV_OUT/crash-$TV_LABEL.txt" 2>&1
 echo "--- pretend IPTV provider: last requests ---"; tail -40 "$TV_OUT/fixtures.log"
 echo "--- app console messages (errors) ---"; grep -E "chromium.*(Uncaught|Error|error)" "$TV_OUT/logcat-$TV_LABEL.txt" | tail -30
 echo "--- crashes ---"; cat "$TV_OUT/crash-$TV_LABEL.txt" | tail -40
+echo "--- device log, last lines ---"; tail -60 "$TV_OUT/logcat-$TV_LABEL.txt" | cut -c1-220
+echo "--- TV and computer load, last samples ---"; tail -45 "$TV_OUT/monitor-$TV_LABEL.txt" | cut -c1-200
 # Screenshots into the log.
 for f in "$TV_OUT"/shots/*.png; do
   [ -f "$f" ] || continue

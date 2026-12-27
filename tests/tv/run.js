@@ -206,6 +206,7 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
   if (missing.length) { current.status = 'skip'; current.error = `Skipped: needs ${missing.join(', ')}`; console.log(`- SKIP ${name} (${current.error})`); return; }
   const t0 = Date.now();
   const k0 = d.keyLog.length;
+  try { const m = d.sh(`dumpsys meminfo ${PKG} | grep -m1 -E "TOTAL PSS|TOTAL:"`, { timeout: 15000 }).trim().replace(/\s+/g, ' '); console.log(`  [${name}] app memory: ${m || '?'}`); } catch {}
   try {
     // No scenario may hang the run: three minutes each at most.
     let timer;
