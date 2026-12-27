@@ -94,10 +94,12 @@ jobs:
         include:
           - label: tv1080
             profile: tv_1080p
-            light: 'off'
+            light: 'on'
+            only: 'launch,continue-without-account,iptv-add-xtream,iptv-browse,mpegts-m3u,music,youtube'
           - label: tv720
             profile: tv_720p
-            light: 'on'
+            light: 'off'
+            only: ''
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -123,7 +125,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           TV_MEDIA: ${{ runner.temp }}/tvmedia
-          TV_ONLY: ${{ github.event.inputs.only }}
+          TV_ONLY: ${{ matrix.only || github.event.inputs.only }}
           TV_LIGHT: ${{ matrix.light }}
         with:
           api-level: 34

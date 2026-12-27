@@ -281,10 +281,10 @@
   // Checked often right after a key or a change on the page, rarely when nothing happens (each check measures
   // the page, which costs a weak TV box).
   let lastChange = Date.now(), ticks = 0;
-  new MutationObserver(() => { lastChange = Date.now(); }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+  if (light) new MutationObserver(() => { lastChange = Date.now(); }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
   setInterval(() => {
     ticks++;
-    const busy = Date.now() - Math.max(lastChange, lastKeyAt) < 3000;
+    const busy = !light || Date.now() - Math.max(lastChange, lastKeyAt) < 3000;
     if (busy || ticks % 5 === 0) settle();
   }, 300);
 
@@ -292,7 +292,7 @@
   function move(dir) {
     const layer = settle();
     const cur = document.activeElement;
-    let list = candidates(layer, true);
+    let list = candidates(layer, light);
     if (!cur || cur === document.body || !list.includes(cur)) list = candidates(layer);
     if (!cur || cur === document.body || !list.includes(cur)) { const f = firstIn(layer); if (f) focusEl(f); return !!f; }
     let best = pick(dir, cur, list);
