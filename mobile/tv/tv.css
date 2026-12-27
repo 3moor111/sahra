@@ -7,7 +7,7 @@ html.android.tv.tvapp { zoom: 1; } /* android.css shrinks the old TV mode with z
 html.tvapp {
   --tv-safe-x: 48px;   /* 3.75% of 1280: inside the overscan margin of TVs */
   --tv-safe-y: 27px;   /* 3.75% of 720 */
-  --tv-ring: 0 0 0 3px var(--gold), 0 0 0 7px rgba(232, 185, 49, .22), 0 18px 40px -12px rgba(0, 0, 0, .9);
+  --tv-ring: 0 0 0 3px var(--gold), 0 0 0 7px rgba(232, 185, 49, .22);
   font-size: 16px;
   overflow: hidden;
 }
@@ -21,7 +21,7 @@ html.tvapp :focus-visible { outline: none !important; }
 html.tvapp :is(button, a[href], [tabindex], summary, select, label.tick, label.switch):focus {
   box-shadow: var(--tv-ring) !important;
   border-radius: 14px;
-  transition: box-shadow 120ms var(--ease), transform 160ms var(--ease);
+  transition: transform 140ms var(--ease);
 }
 /* Scrolling keeps the focused thing away from the edges. */
 html.tvapp :is(button, a[href], [tabindex], summary, input, select, textarea, label) { scroll-margin: 96px 72px; }
