@@ -16,10 +16,6 @@ on:
         description: 'Run only these test scenarios (comma separated, empty = all)'
         required: false
         default: ''
-      off:
-        description: 'Comparison runs: Sahra TV parts to turn off (mm,lite,mo,near,scope,header,cw)'
-        required: false
-        default: ''
 
 permissions:
   contents: read
@@ -98,14 +94,8 @@ jobs:
         include:
           - label: tv1080
             profile: tv_1080p
-            light: 'on'
-            fix: 'on'
-            only: ''
           - label: tv720
             profile: tv_720p
-            light: 'on'
-            fix: 'on'
-            only: ''
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -131,10 +121,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           TV_MEDIA: ${{ runner.temp }}/tvmedia
-          TV_ONLY: ${{ matrix.only || github.event.inputs.only }}
-          TV_LIGHT: ${{ matrix.light }}
-          TV_FIX: ${{ matrix.fix }}
-          TV_OFF: ${{ github.event.inputs.off }}
+          TV_ONLY: ${{ github.event.inputs.only }}
         with:
           api-level: 34
           target: android-tv

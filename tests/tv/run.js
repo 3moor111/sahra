@@ -632,45 +632,6 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     await d.key('BACK', { gap: 1200 });
   }, { needs: ['continue-without-account'], after: async () => { try { hostBot?.close(); } catch {} await leaveRoom(); } });
 
-  await scenario('mpegts-m3u', async () => {
-    await home();
-    await pressOn('#profileBtn', { max: 30 });
-    await waitScreen('settings');
-    await pressOn('#setNav [data-sect="play"]', { max: 20 });
-    await wait(600);
-    await pressOn('[data-go="playlists"]', { max: 40 });
-    await waitScreen('playlists');
-    await pressOn('#s-playlists .seg [data-tab="m3u"]');
-    const fill = async (name, text) => { const sel = `#accountForm input[name="${name}"]`; await d.reach(sel); await d.key('OK', { gap: 900 }); await typeChecked(sel, text); await d.closeKeyboard(); await d.key('BACK', { gap: 700 }); };
-    await fill('name', 'Test M3'); // no u, y or z: the emulator's typing drops them
-    await fill('m3u', `${FIX}/get.php`); // the same M3U playlist at an address without u, y or z
-    note('form before adding: ' + JSON.stringify(await d.eval("(() => { const f = document.getElementById('accountForm'); return { name: f.name.value, m3u: f.m3u.value, m3uShown: !f.querySelector('.m3u-only').classList.contains('hidden') }; })()")));
-    await pressOn('#accountForm button[type="submit"]');
-    await d.waitFor("/added|err/.test(document.getElementById('accountMsg').className + ' ' + document.getElementById('accountMsg').textContent)", { timeout: 25000, what: 'the playlist form to answer' }).catch(() => {});
-    const msg = await d.eval("document.getElementById('accountMsg').textContent");
-    note('playlist form says: ' + msg);
-    await shot('23a-m3u-added');
-    expect(/added/i.test(msg), 'The M3U playlist was not added: ' + msg);
-    await home();
-    await pressOn('.card[data-pick="iptv"]');
-    await waitScreen('iptv');
-    // Pick the M3U playlist in the playlist picker, then its MPEG-TS channel.
-    await d.eval("(() => { const s = document.getElementById('accountSelect'); return s && [...s.options].map((o) => o.textContent).join('|'); })()").then((o) => note('playlists: ' + o));
-    await d.reach('#accountSelect', { max: 30 });
-    await d.key('OK', { gap: 1200 });
-    await shot('23-playlist-picker');
-    // Android's own list: Down to the second playlist and OK.
-    await d.key('DOWN', { gap: 500 }); await d.key('OK', { gap: 2000 });
-    await pressOn('#tvTabs [data-tab="live"]', { max: 30 });
-    await d.waitFor("!!document.querySelector('#tvBody .channel-card[title=\"Sahra Test MPEG-TS\"]')", { timeout: 20000, what: 'the MPEG-TS channel' });
-    await d.reach('#tvBody .channel-card[title="Sahra Test MPEG-TS"]', { max: 30 });
-    await d.key('OK', { gap: 1500 });
-    await waitScreen('player');
-    await waitPlaying(40000);
-    await shot('24-mpegts-playing');
-    await d.key('BACK', { gap: 1200 });
-  }, { needs: ['iptv-browse'] });
-
   await scenario('iptv-big-playlist', async () => {
     // A playlist the size of a real provider's (3,000 channels, 12,000 films): the IPTV screens must stay quick.
     await home();
@@ -872,6 +833,47 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     expect(!top.includes(PKG), 'Back on the start screen did not leave the app');
     await d.resume();
   }, { needs: ['launch'] });
+
+  // Last: on the Android TV emulator, leaving the MPEG-TS channel sometimes brings the whole emulator down (its
+  // video decoder; the same steps pass on other runs), so nothing else waits behind it.
+  await scenario('mpegts-m3u', async () => {
+    await home();
+    await pressOn('#profileBtn', { max: 30 });
+    await waitScreen('settings');
+    await pressOn('#setNav [data-sect="play"]', { max: 20 });
+    await wait(600);
+    await pressOn('[data-go="playlists"]', { max: 40 });
+    await waitScreen('playlists');
+    await pressOn('#s-playlists .seg [data-tab="m3u"]');
+    const fill = async (name, text) => { const sel = `#accountForm input[name="${name}"]`; await d.reach(sel); await d.key('OK', { gap: 900 }); await typeChecked(sel, text); await d.closeKeyboard(); await d.key('BACK', { gap: 700 }); };
+    await fill('name', 'Test M3'); // no u, y or z: the emulator's typing drops them
+    await fill('m3u', `${FIX}/get.php`); // the same M3U playlist at an address without u, y or z
+    note('form before adding: ' + JSON.stringify(await d.eval("(() => { const f = document.getElementById('accountForm'); return { name: f.name.value, m3u: f.m3u.value, m3uShown: !f.querySelector('.m3u-only').classList.contains('hidden') }; })()")));
+    await pressOn('#accountForm button[type="submit"]');
+    await d.waitFor("/added|err/.test(document.getElementById('accountMsg').className + ' ' + document.getElementById('accountMsg').textContent)", { timeout: 25000, what: 'the playlist form to answer' }).catch(() => {});
+    const msg = await d.eval("document.getElementById('accountMsg').textContent");
+    note('playlist form says: ' + msg);
+    await shot('23a-m3u-added');
+    expect(/added/i.test(msg), 'The M3U playlist was not added: ' + msg);
+    await home();
+    await pressOn('.card[data-pick="iptv"]');
+    await waitScreen('iptv');
+    // Pick the M3U playlist in the playlist picker, then its MPEG-TS channel.
+    await d.eval("(() => { const s = document.getElementById('accountSelect'); return s && [...s.options].map((o) => o.textContent).join('|'); })()").then((o) => note('playlists: ' + o));
+    await d.reach('#accountSelect', { max: 30 });
+    await d.key('OK', { gap: 1200 });
+    await shot('23-playlist-picker');
+    // Android's own list: Down to the second playlist and OK.
+    await d.key('DOWN', { gap: 500 }); await d.key('OK', { gap: 2000 });
+    await pressOn('#tvTabs [data-tab="live"]', { max: 30 });
+    await d.waitFor("!!document.querySelector('#tvBody .channel-card[title=\"Sahra Test MPEG-TS\"]')", { timeout: 20000, what: 'the MPEG-TS channel' });
+    await d.reach('#tvBody .channel-card[title="Sahra Test MPEG-TS"]', { max: 30 });
+    await d.key('OK', { gap: 1500 });
+    await waitScreen('player');
+    await waitPlaying(40000);
+    await shot('24-mpegts-playing');
+    await d.key('BACK', { gap: 1200 });
+  }, { needs: ['iptv-browse'] });
 
   writeReport(env);
   process.exit(results.some((r) => r.status === 'fail') ? 1 : 0);
