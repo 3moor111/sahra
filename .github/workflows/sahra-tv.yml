@@ -94,8 +94,10 @@ jobs:
         include:
           - label: tv1080
             profile: tv_1080p
+            light: 'off'
           - label: tv720
             profile: tv_720p
+            light: 'on'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -122,6 +124,7 @@ jobs:
         env:
           TV_MEDIA: ${{ runner.temp }}/tvmedia
           TV_ONLY: ${{ github.event.inputs.only }}
+          TV_LIGHT: ${{ matrix.light }}
         with:
           api-level: 34
           target: android-tv

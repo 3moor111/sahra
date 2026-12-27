@@ -259,6 +259,13 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     expect(leanback.includes(PKG), 'Sahra TV is not listed in the TV launcher (LEANBACK_LAUNCHER)');
     d.adb(['logcat', '-c']);
     await d.launch({ clear: true });
+    if (process.env.TV_LIGHT === 'off') {
+      // For comparison runs: Sahra TV without its light-graphics mode.
+      await d.waitFor('!!document.body', { timeout: 20000, what: 'the page' }).catch(() => {});
+      await d.eval("(() => { localStorage.setItem('sahra.tvLight', 'off'); return true; })()");
+      await d.launch({ clear: false });
+      note('light-graphics mode turned off for this run');
+    }
     await d.waitFor("['auth','menu'].includes(document.getElementById('app')?.dataset.screen) && !document.querySelector('#intro:not(.gone)')", { timeout: 30000, what: 'the first screen' }).catch(() => {});
     note('first screen ready (opening over) ' + Math.round(await d.eval('performance.now()')) + ' ms after the page started loading');
     await wait(2500);

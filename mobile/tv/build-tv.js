@@ -7,5 +7,5 @@ const path = require('path');
 const out = path.join(__dirname, '..', '..', 'android', 'app', 'src', 'tv', 'assets', 'public', 'tv');
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
-for (const f of ['tv.js', 'tv.css']) fs.copyFileSync(path.join(__dirname, f), path.join(out, f));
+for (const f of ['tv.js', 'tv.css', 'tv-lite.css']) fs.copyFileSync(path.join(__dirname, f), path.join(out, f));
 console.log('Sahra TV screens ready in android/app/src/tv/assets/public/tv');

@@ -5,7 +5,7 @@ const GRID_MAX = 300;
 // Sahra TV (the separate Android TV app: mobile/tv/tv.js marks the page before this file runs). A TV box has
 // little memory and weak graphics, so there posters load only as they come near the screen, and a long list
 // is drawn a few rows at a time as focus moves down it. The phone and desktop apps keep drawing as before.
-const TV_LIGHT = typeof document !== 'undefined' && document.documentElement.classList.contains('tvapp');
+const TV_LIGHT = typeof document !== 'undefined' && document.documentElement.classList.contains('tvapp') && !document.documentElement.classList.contains('tvlight-off');
 const GRID_CHUNK = TV_LIGHT ? 36 : GRID_MAX;
 const LazyArt = (() => {
   let io = null;

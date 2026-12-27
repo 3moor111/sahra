@@ -34,10 +34,15 @@
   // TV boxes have weak graphics. The app already has a calmer path for people who ask for less motion (no
   // cross-fade between screens, a short opening, no logo glide): the TV app always takes it. tv.css turns off
   // the rest (entrance animations, background blur).
-  if (window.matchMedia) {
+  // (The tests can turn this off with localStorage sahra.tvLight = off, to compare.)
+  let light = true;
+  try { light = localStorage.getItem('sahra.tvLight') !== 'off'; } catch {}
+  if (!light) root.classList.add('tvlight-off');
+  if (light && window.matchMedia) {
     const nativeMatch = window.matchMedia.bind(window);
     window.matchMedia = (q) => nativeMatch(/prefers-reduced-motion:\s*reduce/.test(String(q)) ? '(min-width: 0px)' : q);
   }
+  if (light && document.readyState === 'loading') document.write('<link rel="stylesheet" href="tv/tv-lite.css" />');
 
   // The TV player always fills the screen (a TV has no page around the video to keep).
   try { const p = JSON.parse(localStorage.getItem('sahra.vp') || '{}'); if (!p.full) localStorage.setItem('sahra.vp', JSON.stringify({ ...p, full: true })); } catch {}

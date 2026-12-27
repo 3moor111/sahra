@@ -1,0 +1,17 @@
+/* ---------- Light on a TV box's graphics ----------
+ * TV boxes have far weaker graphics than phones. tv.js makes the app take its calmer "less motion" path
+ * (no cross-fade between screens, a short opening). Here: no background blur behind panels, and the
+ * entrance animations (cards rising, screens zooming, the drifting cover behind Now playing) become
+ * nothing. The same animation names are declared again, empty: the last declaration wins and the page
+ * keeps working as before, only without the motion. Spinners and the small live indicators keep moving. */
+html.tvapp *, html.tvapp *::before, html.tvapp *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+@keyframes screen-in {} @keyframes card-in {} @keyframes item-in {} @keyframes hero-zoom {} @keyframes logo-in {}
+@keyframes set-in {} @keyframes tab-in {} @keyframes cw-switch-in {} @keyframes party-in {} @keyframes chat-toast-in {}
+@keyframes np-drift {} @keyframes np-bg-in {} @keyframes np-cover-open {} @keyframes np-rise {} @keyframes np-panel-in {}
+@keyframes wnRise {} @keyframes wnSlideNext {} @keyframes wnSlidePrev {} @keyframes appReveal {}
+@keyframes vt-in {} @keyframes vt-out {} @keyframes detail-out { to { opacity: 0; } }
+/* The opening: the mark and the name simply appear, a moment, then the app (any key skips it). */
+html.tvapp .intro .intro-logo, html.tvapp .intro .i-teeth, html.tvapp .intro .i-star, html.tvapp .intro .intro-glow { animation: none; }
+html.tvapp .intro .intro-word { animation: tvIntroWord .25s .15s forwards; }
+@keyframes tvIntroWord { from { opacity: 0; } to { opacity: 1; } }
+html.tvapp .intro.out .intro-logo, html.tvapp .intro.out .intro-word { transition: none; }
