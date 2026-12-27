@@ -38,6 +38,7 @@
   let light = true;
   try { light = localStorage.getItem('sahra.tvLight') !== 'off'; } catch {}
   if (!light) root.classList.add('tvlight-off');
+  try { if (localStorage.getItem('sahra.tvFix') === 'off') root.classList.add('tvfix-off'); } catch {}
   if (light && window.matchMedia) {
     const nativeMatch = window.matchMedia.bind(window);
     window.matchMedia = (q) => nativeMatch(/prefers-reduced-motion:\s*reduce/.test(String(q)) ? '(min-width: 0px)' : q);
@@ -113,7 +114,7 @@
   // all of them on every press is what makes a weak TV box lag). move() falls back to everything when needed.
   function candidates(layer, near) {
     // The app box keeps every screen in the page: look only at the one showing, plus what sits around it.
-    const scopes = layer.id === 'app'
+    const scopes = layer.id === 'app' && light
       ? [...layer.children].filter((c) => !(c.classList.contains('screen') && !c.classList.contains('active')) && c.id !== 'roomDrawer')
       : [layer];
     if (layer.id === 'app') for (const id of ['inviteToast', 'toast', 'updateCard']) { const n = document.getElementById(id); if (n && !layer.contains(n)) scopes.push(n); }

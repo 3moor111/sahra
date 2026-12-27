@@ -54,11 +54,11 @@ html.tvapp .head { height: 84px; padding: var(--tv-safe-y) var(--tv-safe-x) 0; }
 html.tvapp .corner { top: var(--tv-safe-y); inset-inline-end: var(--tv-safe-x); }
 /* Headers that span the screen (IPTV, Music...) keep clear of the overscan edge and of the profile button in the
  * corner, which sits inside the safe margin: without the extra room the playlist picker ran under it. */
-html.tvapp .tv-nav { padding-inline: var(--tv-safe-x) calc(var(--corner-w, 60px) + var(--tv-safe-x) + 20px); }
-html.tvapp .tv-nav #accountSelect { flex: 0 1 220px; min-width: 0; max-width: 220px; margin-inline-end: 0; }
-html.tvapp .tv-nav .tv-search { width: auto; flex: 0 1 240px; min-width: 150px; }
-html.tvapp .tv-nav .tv-tabs { flex: 0 1 auto; min-width: 0; }
-html.tvapp .home-top { padding-inline-end: calc(var(--corner-w, 60px) + var(--tv-safe-x) + 20px); }
+html.tvapp:not(.tvfix-off) .tv-nav { padding-inline: var(--tv-safe-x) calc(var(--corner-w, 60px) + var(--tv-safe-x) + 20px); }
+html.tvapp:not(.tvfix-off) .tv-nav #accountSelect { flex: 0 1 220px; min-width: 0; max-width: 220px; margin-inline-end: 0; }
+html.tvapp:not(.tvfix-off) .tv-nav .tv-search { width: auto; flex: 0 1 240px; min-width: 150px; }
+html.tvapp:not(.tvfix-off) .tv-nav .tv-tabs { flex: 0 1 auto; min-width: 0; }
+html.tvapp:not(.tvfix-off) .home-top { padding-inline-end: calc(var(--corner-w, 60px) + var(--tv-safe-x) + 20px); }
 html.tvapp .page { padding-top: 96px; }
 html.tvapp .toast { bottom: calc(var(--tv-safe-y) + 12px); }
 
@@ -112,10 +112,10 @@ html.tvapp #roomDrawer { top: var(--tv-safe-y); bottom: var(--tv-safe-y); inset-
 /* ---------- Start screen: Continue watching straight under the film at the top ----------
  * On a TV the start screen shows only its top at first. Continue watching (what you watched on any of your
  * devices) comes before the six cards, the way streaming apps put it, so it is in view without scrolling. */
-html.tvapp #s-menu .start > .home-top { order: 0; }
-html.tvapp #s-menu .start > .home-hero { order: 1; }
-html.tvapp #s-menu .start > .wrap-banner { order: 2; }
-html.tvapp #s-menu .start > #sideRecent { order: 3; margin-bottom: 18px; }
-html.tvapp #s-menu .start > .cards { order: 4; }
-html.tvapp #s-menu .start > .home-suggest { order: 5; }
-html.tvapp #s-menu .start > .start-foot { order: 6; }
+html.tvapp:not(.tvfix-off) #s-menu .start > .home-top { order: 0; }
+html.tvapp:not(.tvfix-off) #s-menu .start > .home-hero { order: 1; }
+html.tvapp:not(.tvfix-off) #s-menu .start > .wrap-banner { order: 2; }
+html.tvapp:not(.tvfix-off) #s-menu .start > #sideRecent { order: 3; margin-bottom: 18px; }
+html.tvapp:not(.tvfix-off) #s-menu .start > .cards { order: 4; }
+html.tvapp:not(.tvfix-off) #s-menu .start > .home-suggest { order: 5; }
+html.tvapp:not(.tvfix-off) #s-menu .start > .start-foot { order: 6; }

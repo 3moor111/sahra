@@ -95,10 +95,12 @@ jobs:
           - label: tv1080
             profile: tv_1080p
             light: 'on'
-            only: 'launch,continue-without-account,iptv-add-xtream,iptv-browse,mpegts-m3u,music,youtube'
+            fix: 'off'
+            only: ''
           - label: tv720
             profile: tv_720p
             light: 'off'
+            fix: 'on'
             only: ''
     steps:
       - uses: actions/checkout@v4
@@ -127,6 +129,7 @@ jobs:
           TV_MEDIA: ${{ runner.temp }}/tvmedia
           TV_ONLY: ${{ matrix.only || github.event.inputs.only }}
           TV_LIGHT: ${{ matrix.light }}
+          TV_FIX: ${{ matrix.fix }}
         with:
           api-level: 34
           target: android-tv
