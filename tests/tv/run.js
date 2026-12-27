@@ -211,6 +211,7 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     d.adb(['logcat', '-c']);
     await d.launch({ clear: true });
     await d.waitFor("['auth','menu'].includes(document.getElementById('app')?.dataset.screen) && !document.querySelector('#intro:not(.gone)')", { timeout: 30000, what: 'the first screen' }).catch(() => {});
+    note('first screen ready (opening over) ' + Math.round(await d.eval('performance.now()')) + ' ms after the page started loading');
     await wait(2500);
     const st = await d.state();
     note('state: ' + JSON.stringify(st));
