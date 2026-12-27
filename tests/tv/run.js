@@ -661,8 +661,13 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     let t = Date.now();
     await pressOn('.card[data-pick="iptv"]');
     await waitScreen('iptv');
+    // IPTV opens on the tab it was left on (here Movies from the earlier tests): time to the first cards of any kind.
+    await d.waitFor("document.querySelectorAll('#tvBody .poster-card, #tvBody .channel-card').length > 0", { timeout: 60000, what: 'the first cards of the big playlist' });
+    note(`IPTV of the big playlist showed its first cards ${Date.now() - t} ms after OK (tab ${await d.eval("document.querySelector('#tvTabs .active, #tvTabs [aria-selected=\"true\"]')?.dataset.tab || '?'")})`);
+    await pressOn('#tvTabs [data-tab="home"]', { max: 30 });
+    t = Date.now();
     await d.waitFor("document.querySelectorAll('#tvBody .row .poster-card, #tvBody .row .channel-card').length > 0", { timeout: 60000, what: 'the IPTV home rows of the big playlist' });
-    note(`IPTV home of the big playlist showed rows ${Date.now() - t} ms after OK`);
+    note(`IPTV home of the big playlist showed rows ${Date.now() - t} ms after its tab was pressed`);
     await pressOn('#tvTabs [data-tab="movies"]', { max: 30 });
     await d.waitFor("!!document.querySelector('#tvBody .cat-chips .chip[data-id=\"2000\"]')", { timeout: 60000, what: 'the film categories of the big playlist' });
     // A category of 300 films (the list may open on Continue watching first).

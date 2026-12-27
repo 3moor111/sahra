@@ -88,6 +88,7 @@ class MediaAdapter {
       v.src = url;
     }
     this.url = url;
+    v.addEventListener('pause', () => { this.pausedAt = Date.now(); });
     v.addEventListener('error', () => {
       // An error event with no media error behind it (seen on Android TV as a video starts) is not a failure:
       // the picture plays on, so no "could not be played" note.
@@ -156,7 +157,11 @@ class MediaAdapter {
     const v = this.video;
     if (this.tries >= 4 || !this.url) return false;
     this.tries++;
-    const at = Math.max(0, (this.lastGood || v.currentTime || 0) - 2);
+    // Back to the last second that played, unless the viewer (or the room) had just moved elsewhere: then
+    // there. And a paused video stays paused (the room may have paused it as the error came).
+    const now = v.currentTime || 0, good = this.lastGood || now;
+    const at = Math.max(0, Math.abs(now - good) > 3 ? now : good - 2);
+    const resume = !v.paused || v.seeking || Date.now() - (this.pausedAt || 0) < 1000; // a pause just now came with the error
     this.reloadAt = at;
     this.reloading = true;
     clearTimeout(this.stallWatch);
@@ -165,11 +170,11 @@ class MediaAdapter {
       this.hls.stopLoad();
       this.hls.startLoad(at);
       v.currentTime = at;
-      v.play().catch(() => {});
+      if (resume) v.play().catch(() => {});
     } else {
       v.src = this.url;
       v.load();
-      v.addEventListener('loadedmetadata', () => { v.currentTime = at; v.play().catch(() => {}); }, { once: true });
+      v.addEventListener('loadedmetadata', () => { v.currentTime = at; if (resume) v.play().catch(() => {}); }, { once: true });
     }
     setTimeout(() => { this.reloading = false; }, 15000);
     return true;
