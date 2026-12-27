@@ -2,6 +2,23 @@
  * a streaming-app style IPTV screen (hero, rows, detail pages), and the other option screens. */
 const MEDIA_EXT = /\.(mp4|m4v|webm|mkv|mov|m3u8|ts|mp3|aac)(\?|$)/i;
 const GRID_MAX = 300;
+// Sahra TV (the separate Android TV app: mobile/tv/tv.js marks the page before this file runs). A TV box has
+// little memory and weak graphics, so there posters load only as they come near the screen, and a long list
+// is drawn a few rows at a time as focus moves down it. The phone and desktop apps keep drawing as before.
+const TV_LIGHT = typeof document !== 'undefined' && document.documentElement.classList.contains('tvapp');
+const GRID_CHUNK = TV_LIGHT ? 36 : GRID_MAX;
+const LazyArt = (() => {
+  let io = null;
+  const show = (n) => { if (n.dataset.bg) { n.style.backgroundImage = `url("${n.dataset.bg}")`; delete n.dataset.bg; } };
+  return {
+    /** A poster whose picture is in data-bg: shown once it is within a screen of being seen. */
+    watch(n) {
+      if (typeof IntersectionObserver === 'undefined') return show(n);
+      io ||= new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); show(e.target); } }, { rootMargin: '720px 1280px' });
+      io.observe(n);
+    },
+  };
+})();
 /** Streaming platforms: each opens in the in-app web view with the viewer's own account.
  *  `ar` marks platforms with a mainly Arabic catalogue; b1/b2 tint the tile, the mark is the site's own icon. */
 const PLATFORMS = [
@@ -1820,12 +1837,28 @@ const App = {
         ...(rating ? {} : { style: 'display:none' }),
       }, rating ? rating.toFixed(1) : '')
       : null;
+    const art = el('div', { class: 'poster-img', style: img && !TV_LIGHT ? `background-image:url("${img}")` : '' },
+      img ? null : item.name,
+      badge,
+      el('span', { class: 'poster-play' }, el('span', {}, icon('i-play'))));
+    if (img && TV_LIGHT) { art.dataset.bg = img; LazyArt.watch(art); }
     return el('button', { class: 'poster-card', type: 'button', title: item.name, style: `--i:${i}`, onclick: () => (item.trending ? this.openTrending(item) : this.openDetail(item)) },
-      el('div', { class: 'poster-img', style: img ? `background-image:url("${img}")` : '' },
-        img ? null : item.name,
-        badge,
-        el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
+      art,
       el('span', { class: 'poster-name' }, item.name));
+  },
+
+  /** Sahra TV: the rest of a long list, a few rows at a time, as its last poster comes near the screen. */
+  growGrid(grid, items, scope) {
+    if (typeof IntersectionObserver === 'undefined') { grid.append(...items.slice(grid.children.length).map((it, i) => this.tile(it, grid.children.length + i))); return; }
+    const io = new IntersectionObserver((es) => {
+      if (!es.some((e) => e.isIntersecting) || !grid.isConnected) { if (!grid.isConnected) io.disconnect(); return; }
+      io.disconnect();
+      const from = grid.children.length;
+      grid.append(...items.slice(from, from + GRID_CHUNK).map((it, i) => this.tile(it, from + i)));
+      Ratings.scan(scope);
+      if (grid.children.length < items.length) io.observe(grid.lastElementChild);
+    }, { rootMargin: '720px 0px' });
+    io.observe(grid.lastElementChild);
   },
 
   async renderBrowse(kind, catId) {
@@ -1864,9 +1897,10 @@ const App = {
       }
       const items = await this.iptv.items(kind, id).catch(() => []);
       count.textContent = t(kind === 'live' ? 'browse.channels' : 'browse.titles', { n: items.length }) + (items.length > GRID_MAX ? ' · ' + t('browse.showing', { n: GRID_MAX }) : '');
-      const g = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') }, items.slice(0, GRID_MAX).map((it, i) => this.tile(it, i)));
+      const g = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') }, items.slice(0, GRID_CHUNK).map((it, i) => this.tile(it, i)));
       body.querySelector('.skel-row')?.replaceWith(g);
       Ratings.scan(body);
+      if (items.length > GRID_CHUNK) this.growGrid(g, items.slice(0, GRID_MAX), body);
     };
     if (kind === 'movies' || kind === 'series') {
       chips.append(

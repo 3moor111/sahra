@@ -52,6 +52,13 @@ html.tvapp :is(.cw-card, .song-row, .yt-res, .sl-item, .rl-item):focus-within :i
 html.tvapp .screen:not(#s-player) { padding-inline: var(--tv-safe-x); }
 html.tvapp .head { height: 84px; padding: var(--tv-safe-y) var(--tv-safe-x) 0; }
 html.tvapp .corner { top: var(--tv-safe-y); inset-inline-end: var(--tv-safe-x); }
+/* Headers that span the screen (IPTV, Music...) keep clear of the overscan edge and of the profile button in the
+ * corner, which sits inside the safe margin: without the extra room the playlist picker ran under it. */
+html.tvapp .tv-nav { padding-inline: var(--tv-safe-x) calc(var(--corner-w, 60px) + var(--tv-safe-x) + 20px); }
+html.tvapp .tv-nav #accountSelect { flex: 0 1 220px; min-width: 0; max-width: 220px; margin-inline-end: 0; }
+html.tvapp .tv-nav .tv-search { width: auto; flex: 0 1 240px; min-width: 150px; }
+html.tvapp .tv-nav .tv-tabs { flex: 0 1 auto; min-width: 0; }
+html.tvapp .home-top { padding-inline-end: calc(var(--corner-w, 60px) + var(--tv-safe-x) + 20px); }
 html.tvapp .page { padding-top: 96px; }
 html.tvapp .toast { bottom: calc(var(--tv-safe-y) + 12px); }
 

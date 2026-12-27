@@ -104,14 +104,23 @@
     return document.getElementById('app') || document.body;
   }
   // The screen layer also reaches the notices that sit outside the app box (an invite, a toast's Undo).
-  function candidates(layer) {
-    const scopes = [layer];
-    if (layer.id === 'app') for (const id of ['inviteToast', 'toast', 'updateCard']) { const n = document.getElementById(id); if (n) scopes.push(n); }
+  // near: only what is on screen or about a screen away (an IPTV list can hold hundreds of posters, and measuring
+  // all of them on every press is what makes a weak TV box lag). move() falls back to everything when needed.
+  function candidates(layer, near) {
+    // The app box keeps every screen in the page: look only at the one showing, plus what sits around it.
+    const scopes = layer.id === 'app'
+      ? [...layer.children].filter((c) => !(c.classList.contains('screen') && !c.classList.contains('active')) && c.id !== 'roomDrawer')
+      : [layer];
+    if (layer.id === 'app') for (const id of ['inviteToast', 'toast', 'updateCard']) { const n = document.getElementById(id); if (n && !layer.contains(n)) scopes.push(n); }
+    const W = innerWidth, H = innerHeight;
     const out = [];
     for (const s of scopes) {
       markFocusable(s);
       if (s.matches(FOCUSABLE) && usable(s)) out.push(s);
-      for (const n of s.querySelectorAll(FOCUSABLE)) if (usable(n)) out.push(n);
+      for (const n of s.querySelectorAll(FOCUSABLE)) {
+        if (near) { const r = n.getBoundingClientRect(); if (r.bottom < -H || r.top > 2 * H || r.right < -W || r.left > 2 * W) continue; }
+        if (usable(n)) out.push(n);
+      }
     }
     // Inside the app box: the room panel is a layer of its own, and the player's hidden controls are not there.
     return out.filter((n) => {
@@ -278,8 +287,25 @@
   function move(dir) {
     const layer = settle();
     const cur = document.activeElement;
-    const list = candidates(layer);
+    let list = candidates(layer, true);
+    if (!cur || cur === document.body || !list.includes(cur)) list = candidates(layer);
     if (!cur || cur === document.body || !list.includes(cur)) { const f = firstIn(layer); if (f) focusEl(f); return !!f; }
+    let best = pick(dir, cur, list);
+    if (!best && list.length) best = pick(dir, cur, candidates(layer)); // nothing near: look further
+    if (best) return focusEl(best);
+    const horiz = dir === 'left' || dir === 'right';
+    const row = hRow(cur);
+    // Nothing more that way: scroll the page or list so more comes into view (text, lists still loading).
+    if (!horiz) {
+      const sc = vScroller(cur);
+      if (sc) sc.scrollBy({ top: (dir === 'down' ? 1 : -1) * Math.round((sc.clientHeight || innerHeight) * 0.45), behavior: smooth ? 'smooth' : 'auto' });
+    } else if (row) {
+      row.scrollBy({ left: (dir === 'right' ? 1 : -1) * 240, behavior: 'smooth' });
+    }
+    return false;
+  }
+  // The best thing to move to from cur in that direction, among list.
+  function pick(dir, cur, list) {
     const a = cur.getBoundingClientRect();
     const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
     const horiz = dir === 'left' || dir === 'right';
@@ -322,15 +348,7 @@
         }
       }
     }
-    if (best) return focusEl(best);
-    // Nothing more that way: scroll the page or list so more comes into view (text, lists still loading).
-    if (!horiz) {
-      const sc = vScroller(cur);
-      if (sc) sc.scrollBy({ top: (dir === 'down' ? 1 : -1) * Math.round((sc.clientHeight || innerHeight) * 0.45), behavior: smooth ? 'smooth' : 'auto' });
-    } else if (row) {
-      row.scrollBy({ left: (dir === 'right' ? 1 : -1) * 240, behavior: 'smooth' });
-    }
-    return false;
+    return best;
   }
 
   // ---------- The video player ----------
