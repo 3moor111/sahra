@@ -108,3 +108,14 @@ html.tvapp #voiceDock { bottom: var(--tv-safe-y); }
 html.tvapp #roomDrawer { top: var(--tv-safe-y); bottom: var(--tv-safe-y); inset-inline-end: var(--tv-safe-x); width: 400px; }
 
 /* The light-graphics rules are in tv-lite.css (tv.js loads it). */
+
+/* ---------- Start screen: Continue watching straight under the film at the top ----------
+ * On a TV the start screen shows only its top at first. Continue watching (what you watched on any of your
+ * devices) comes before the six cards, the way streaming apps put it, so it is in view without scrolling. */
+html.tvapp #s-menu .start > .home-top { order: 0; }
+html.tvapp #s-menu .start > .home-hero { order: 1; }
+html.tvapp #s-menu .start > .wrap-banner { order: 2; }
+html.tvapp #s-menu .start > #sideRecent { order: 3; margin-bottom: 18px; }
+html.tvapp #s-menu .start > .cards { order: 4; }
+html.tvapp #s-menu .start > .home-suggest { order: 5; }
+html.tvapp #s-menu .start > .start-foot { order: 6; }
