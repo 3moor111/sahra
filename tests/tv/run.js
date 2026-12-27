@@ -16,6 +16,8 @@ const PKG = process.env.SAHRA_TV_PKG || 'app.sahra.watchtogether.tv.test';
 const FIX = process.env.TV_FIXTURE_URL || 'http://10.0.2.2:8099'; // as the emulator sees the computer
 const ROOM_WS = process.env.TV_ROOM_WS || 'ws://10.0.2.2:8787';
 const ROOM_LOCAL = process.env.TV_ROOM_LOCAL || 'ws://127.0.0.1:8787';
+// A manual run can carry "|off=parts" after the scenario list (comparison runs that turn Sahra TV parts off).
+if ((process.env.TV_ONLY || '').includes('|off=')) { const [o, off] = process.env.TV_ONLY.split('|off='); process.env.TV_ONLY = o; process.env.TV_OFF = off; }
 const ONLY = (process.env.TV_ONLY || '').split(',').filter(Boolean);
 const LABEL = process.env.TV_LABEL || 'tv1080';
 
