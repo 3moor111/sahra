@@ -142,6 +142,12 @@ async function layoutSweep(lang) {
     const probs = await d.eval(LAYOUT_PROBLEMS).catch(() => []);
     if (probs.length) found[name] = probs;
     if (name.startsWith('auth') || probs.length) await shot(`layout-${lang}-${name}`);
+    if (name === 'menu') {
+      // Continue watching on the start screen: where it sits, and a look at it.
+      const cw = await d.eval("(() => { const b = document.getElementById('sideRecent'); if (!b) return null; const r = b.getBoundingClientRect(); return { cards: b.querySelectorAll('.cw-card').length, top: Math.round(r.top), height: Math.round(r.height), screenH: innerHeight }; })()").catch(() => null);
+      note(`start screen Continue watching (${lang}): ${JSON.stringify(cw)}`);
+      if (cw && cw.cards) { await d.eval("(() => { document.getElementById('sideRecent').scrollIntoView({ block: 'center' }); return true; })()"); await wait(800); await shot(`layout-${lang}-menu-continue`); await d.eval("(() => { document.querySelector('#s-menu').scrollTop = 0; return true; })()"); }
+    }
   }
   await d.eval("(() => { App.showAuthQr && App.showAuthQr(false); App.go('menu', { replace: true }); return true; })()").catch(() => {});
   await wait(800);
