@@ -28,7 +28,33 @@ const MOVIES = [
 const SERIES_CATS = [{ category_id: '21', category_name: 'Series' }];
 const SERIES = [1, 2, 3, 4, 5, 6].map((n) => ({ series_id: 200 + n, name: `Test Series ${n}`, cover: art(`Series ${n}`), category_id: '21', rating: '7.5', plot: 'A series made for testing the TV app.' }));
 
+// A big provider, like a real one (user "big", password "big"): 3,000 channels, 12,000 films, 2,000 series in
+// dozens of categories. Used to check that Sahra TV stays quick with a playlist that size.
+const BIG = (() => {
+  const liveCats = Array.from({ length: 60 }, (_, i) => ({ category_id: String(1000 + i), category_name: `Channels ${i + 1}` }));
+  const vodCats = Array.from({ length: 40 }, (_, i) => ({ category_id: String(2000 + i), category_name: `Films ${2027 - (i % 8)} ${i + 1}` }));
+  const serCats = Array.from({ length: 20 }, (_, i) => ({ category_id: String(3000 + i), category_name: `Series ${i + 1}` }));
+  const live = liveCats.flatMap((c, ci) => Array.from({ length: 50 }, (_, i) => ({ num: ci * 50 + i + 1, stream_id: 10000 + ci * 50 + i, name: `${c.category_name} · ${i + 1}`, stream_type: 'live', stream_icon: art(`C${ci}-${i}`, 320, 180), category_id: c.category_id, fmt: 'hls', added: '1700000000' })));
+  const movies = vodCats.flatMap((c, ci) => Array.from({ length: 300 }, (_, i) => ({ stream_id: 100000 + ci * 300 + i, name: `Big Film ${ci + 1}-${i + 1}`, container_extension: 'mp4', category_id: c.category_id, rating: (5 + (i % 5)).toFixed(1), stream_type: 'movie', stream_icon: art(`F${ci}-${i}`), added: '1700000000' })));
+  const series = serCats.flatMap((c, ci) => Array.from({ length: 100 }, (_, i) => ({ series_id: 500000 + ci * 100 + i, name: `Big Series ${ci + 1}-${i + 1}`, cover: art(`S${ci}-${i}`), category_id: c.category_id, rating: '7.0', plot: 'A series in a big test playlist.' })));
+  return { liveCats, vodCats, serCats, live, movies, series };
+})();
+function bigApi(q) {
+  const f = (list) => list.filter((c) => !q.category_id || c.category_id === q.category_id);
+  switch (q.action || '') {
+    case '': return { user_info: { auth: 1, status: 'Active', username: 'big', exp_date: null, max_connections: '1', active_cons: '0' }, server_info: { url: HOST, port: String(PORT), server_protocol: 'http', timezone: 'UTC' } };
+    case 'get_live_categories': return BIG.liveCats;
+    case 'get_vod_categories': return BIG.vodCats;
+    case 'get_series_categories': return BIG.serCats;
+    case 'get_live_streams': return f(BIG.live);
+    case 'get_vod_streams': return f(BIG.movies);
+    case 'get_series': return f(BIG.series);
+    default: return api({ ...q, username: USER, password: PASS });
+  }
+}
+
 function api(q) {
+  if (q.username === 'big' && q.password === 'big') return bigApi(q);
   if (q.username !== USER || q.password !== PASS) return { user_info: { auth: 0 } };
   switch (q.action || '') {
     case '': return { user_info: { auth: 1, status: 'Active', username: USER, exp_date: null, max_connections: '1', active_cons: '0' }, server_info: { url: HOST, port: String(PORT), server_protocol: 'http', timezone: 'UTC' } };

@@ -655,6 +655,66 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     await d.key('BACK', { gap: 1200 });
   }, { needs: ['iptv-browse'] });
 
+  await scenario('iptv-big-playlist', async () => {
+    // A playlist the size of a real provider's (3,000 channels, 12,000 films): the IPTV screens must stay quick.
+    await home();
+    await pressOn('#profileBtn', { max: 30 });
+    await waitScreen('settings');
+    await pressOn('#setNav [data-sect="play"]', { max: 20 });
+    await wait(600);
+    await pressOn('[data-go="playlists"]', { max: 40 });
+    await waitScreen('playlists');
+    await pressOn('#s-playlists .seg [data-tab="xtream"]');
+    const fill = async (name, text) => { const sel = `#accountForm input[name="${name}"]`; await d.reach(sel); await d.key('OK', { gap: 900 }); await typeChecked(sel, text); await d.closeKeyboard(); await d.key('BACK', { gap: 700 }); };
+    await fill('name', 'Big');
+    await fill('server', FIX);
+    await fill('username', 'big');
+    await fill('password', 'big');
+    await pressOn('#accountForm button[type="submit"]');
+    await d.waitFor("/added|err/.test(document.getElementById('accountMsg').className + ' ' + document.getElementById('accountMsg').textContent)", { timeout: 30000, what: 'the playlist form to answer' }).catch(() => {});
+    const msg = await d.eval("document.getElementById('accountMsg').textContent");
+    expect(/added/i.test(msg), 'The big playlist was not added: ' + msg);
+    // Key timing: from each key reaching the page to focus landing on something new, and long blocked moments.
+    await d.eval(`(() => { const w = window; w.__tvLat = []; w.__tvLong = 0; let t0 = 0;
+      addEventListener('keydown', () => { t0 = performance.now(); }, true);
+      addEventListener('focusin', () => { if (t0) { w.__tvLat.push(Math.round(performance.now() - t0)); t0 = 0; } }, true);
+      try { new PerformanceObserver((l) => { for (const e of l.getEntries()) w.__tvLong += e.duration; }).observe({ entryTypes: ['longtask'] }); } catch {}
+      return true; })()`);
+    await home();
+    let t = Date.now();
+    await pressOn('.card[data-pick="iptv"]');
+    await waitScreen('iptv');
+    await d.waitFor("document.querySelectorAll('#tvBody .row .poster-card, #tvBody .row .channel-card').length > 0", { timeout: 60000, what: 'the IPTV home rows of the big playlist' });
+    note(`IPTV home of the big playlist showed rows ${Date.now() - t} ms after OK`);
+    await pressOn('#tvTabs [data-tab="movies"]', { max: 30 });
+    await d.waitFor("!!document.querySelector('#tvBody .cat-chips .chip[data-id=\"2000\"]')", { timeout: 60000, what: 'the film categories of the big playlist' });
+    // A category of 300 films (the list may open on Continue watching first).
+    await pressOn('#tvBody .cat-chips .chip[data-id="2000"]', { max: 30 });
+    t = Date.now();
+    await d.waitFor("document.querySelectorAll('#tvBody .grid .poster-card').length > 5", { timeout: 60000, what: 'the films of the big playlist' });
+    note(`Films list showed ${Date.now() - t} ms after the tab was pressed`);
+    await wait(1500);
+    const first = await d.eval("document.querySelectorAll('#tvBody .grid .poster-card').length");
+    const withArt = await d.eval("[...document.querySelectorAll('#tvBody .grid .poster-img')].filter((n) => n.style.backgroundImage).length");
+    note(`films drawn at first: ${first}, with their poster loaded: ${withArt}`);
+    await shot('23b-big-playlist-films');
+    // Down the list and across: focus moves, and more of the list is drawn as focus nears its end.
+    await d.reach('#tvBody .grid .poster-card', { max: 20 });
+    await d.eval('(() => { window.__tvLat = []; window.__tvLong = 0; return true; })()');
+    for (let i = 0; i < 10; i++) await d.key('DOWN', { gap: 450 });
+    for (let i = 0; i < 4; i++) await d.key('RIGHT', { gap: 450 });
+    await wait(800);
+    const after = await d.eval("document.querySelectorAll('#tvBody .grid .poster-card').length");
+    const lat = await d.eval('window.__tvLat');
+    const long = Math.round(await d.eval('window.__tvLong'));
+    const mem = await d.eval('performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null');
+    const avg = lat.length ? Math.round(lat.reduce((a, b) => a + b, 0) / lat.length) : null;
+    note(`after 10 Down and 4 Right: films drawn ${after}; key to focus: average ${avg} ms, slowest ${lat.length ? Math.max(...lat) : '-'} ms over ${lat.length} moves; page blocked ${long} ms in total; script memory ${mem} MB`);
+    await shot('23c-big-playlist-down');
+    expect(lat.length >= 10, `Focus moved only ${lat.length} times for 14 presses in the big films list`);
+    expect(after > first, 'Going down the big films list did not draw more of it');
+  }, { needs: ['iptv-browse'] });
+
   await scenario('music', async () => {
     await home();
     await pressOn('.card[data-pick="music"]');
