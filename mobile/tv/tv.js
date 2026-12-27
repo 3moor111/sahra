@@ -607,6 +607,7 @@
     };
   };
   window.SahraTV = {
+    lastKeyAt: () => lastKeyAt, // for the tests' key-to-focus timing (arrow keys stop at this script)
     back, move, settle,
     state() {
       const layer = topLayer();

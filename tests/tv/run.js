@@ -653,8 +653,7 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     expect(/added/i.test(msg), 'The big playlist was not added: ' + msg);
     // Key timing: from each key reaching the page to focus landing on something new, and long blocked moments.
     await d.eval(`(() => { const w = window; w.__tvLat = []; w.__tvLong = 0; let t0 = 0;
-      addEventListener('keydown', () => { t0 = performance.now(); }, true);
-      addEventListener('focusin', () => { if (t0) { w.__tvLat.push(Math.round(performance.now() - t0)); t0 = 0; } }, true);
+      addEventListener('focusin', () => { const k = w.SahraTV?.lastKeyAt?.() || 0; if (k && k !== t0) { w.__tvLat.push(Date.now() - k); t0 = k; } }, true);
       try { new PerformanceObserver((l) => { for (const e of l.getEntries()) w.__tvLong += e.duration; }).observe({ entryTypes: ['longtask'] }); } catch {}
       return true; })()`);
     await home();
