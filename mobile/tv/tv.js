@@ -30,6 +30,15 @@
   }
   setCanvas();
 
+  // ---------- Light on the TV's hardware ----------
+  // TV boxes have weak graphics. The app already has a calmer path for people who ask for less motion (no
+  // cross-fade between screens, a short opening, no logo glide): the TV app always takes it. tv.css turns off
+  // the rest (entrance animations, background blur).
+  if (window.matchMedia) {
+    const nativeMatch = window.matchMedia.bind(window);
+    window.matchMedia = (q) => nativeMatch(/prefers-reduced-motion:\s*reduce/.test(String(q)) ? '(min-width: 0px)' : q);
+  }
+
   // The TV player always fills the screen (a TV has no page around the video to keep).
   try { const p = JSON.parse(localStorage.getItem('sahra.vp') || '{}'); if (!p.full) localStorage.setItem('sahra.vp', JSON.stringify({ ...p, full: true })); } catch {}
 
@@ -255,7 +264,15 @@
     }
     return layer;
   }
-  setInterval(settle, 300);
+  // Checked often right after a key or a change on the page, rarely when nothing happens (each check measures
+  // the page, which costs a weak TV box).
+  let lastChange = Date.now(), ticks = 0;
+  new MutationObserver(() => { lastChange = Date.now(); }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+  setInterval(() => {
+    ticks++;
+    const busy = Date.now() - Math.max(lastChange, lastKeyAt) < 3000;
+    if (busy || ticks % 5 === 0) settle();
+  }, 300);
 
   // ---------- Moving ----------
   function move(dir) {

@@ -9,9 +9,10 @@ const { JSDOM, ResourceLoader } = require('jsdom');
 const TV_JS = fs.readFileSync(path.join(__dirname, '..', 'mobile', 'tv', 'tv.js'), 'utf8');
 const ANDROID_JS = fs.readFileSync(path.join(__dirname, '..', 'mobile', 'android.js'), 'utf8');
 
-function page(ua) {
+function page(ua, before) {
   const dom = new JSDOM('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="app" data-screen="menu"><main id="screens"><section class="screen active" id="s-menu"><button class="card">IPTV</button></section></main></div></body></html>',
     { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true, resources: new ResourceLoader({ userAgent: ua }) });
+  if (before) before(dom.window);
   dom.window.eval(TV_JS);
   return dom;
 }
@@ -61,4 +62,16 @@ test('the phone app never takes a Sahra TV APK as its update, and Sahra TV never
   assert.equal(pick(false, ['Sahra-1.5.0-tv.apk', 'Sahra-1.5.0-android.apk']), 'Sahra-1.5.0-android.apk');
   assert.equal(pick(true, assets), 'Sahra-1.5.0-tv.apk');
   assert.equal(pick(true, ['Sahra-1.5.0-android.apk']), null);
+});
+
+test('Sahra TV takes the app\'s calmer "less motion" path; the phone app does not', () => {
+  // A stand-in for the browser's matchMedia that knows only two queries.
+  const fake = (w) => { w.matchMedia = (q) => ({ media: q, matches: q === '(min-width: 0px)' }); };
+  const tv = page('Mozilla/5.0 (Linux; Android 14; wv) Chrome/113 SahraAndroid SahraTV SahraTVApp', fake);
+  const phone = page('Mozilla/5.0 (Linux; Android 14; wv) Chrome/140 Mobile SahraAndroid', fake);
+  try {
+    assert.equal(tv.window.matchMedia('(prefers-reduced-motion: reduce)').matches, true);
+    assert.equal(tv.window.matchMedia('(max-width: 640px)').matches, false); // other questions are left alone
+    assert.equal(phone.window.matchMedia('(prefers-reduced-motion: reduce)').matches, false);
+  } finally { tv.window.close(); phone.window.close(); }
 });

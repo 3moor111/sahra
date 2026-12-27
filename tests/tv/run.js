@@ -106,6 +106,48 @@ async function typeChecked(sel, text, { upper = false } = {}) {
   }
   return val();
 }
+
+// Text that leaves the screen or is cut inside its box, on the screen showing now (a layout check, not a key
+// test: the screens are opened directly). Returns up to 12 findings: tag.class, text, rect, what is wrong.
+const LAYOUT_PROBLEMS = `(() => {
+  const W = innerWidth, H = innerHeight, out = [];
+  const shown = (n) => { const r = n.getBoundingClientRect(); if (!r.width || !r.height) return null; const cs = getComputedStyle(n); if (cs.visibility === 'hidden' || +cs.opacity === 0) return null; return r; };
+  const scope = document.querySelector('.screen.active') || document.body;
+  for (const n of scope.querySelectorAll('*')) {
+    if (out.length >= 12) break;
+    const own = [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
+    if (!own) continue;
+    const r = shown(n); if (!r) continue;
+    if (n.closest('.strip, .cw-row, .row, [class*="scroller"], .tv-tabs, .chips')) continue; // rows that scroll sideways
+    const cs = getComputedStyle(n);
+    const text = n.textContent.trim().slice(0, 40);
+    if (r.left < -2 || r.right > W + 2) out.push({ el: n.tagName.toLowerCase() + '.' + String(n.className).split(' ')[0], text, rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width)], why: 'outside the screen sideways' });
+    else if (n.scrollWidth > n.clientWidth + 2 && cs.overflowX !== 'visible' && cs.textOverflow !== 'ellipsis' && cs.whiteSpace !== 'normal') out.push({ el: n.tagName.toLowerCase() + '.' + String(n.className).split(' ')[0], text, rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width)], why: 'cut off inside its box' });
+    else if (n.scrollWidth > n.clientWidth + 2 && cs.overflowX === 'visible' && n.clientWidth > 0 && !/inline/.test(cs.display)) out.push({ el: n.tagName.toLowerCase() + '.' + String(n.className).split(' ')[0], text, rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width)], why: 'spills out of its box' });
+  }
+  return out;
+})()`;
+async function layoutSweep(lang) {
+  const screens = [['auth-qr', "(() => { App.go('auth', { replace: true }); App.showAuthQr && App.showAuthQr(true); return true; })()"],
+    ['auth-username', "(() => { App.showAuthQr && App.showAuthQr(false); return true; })()"],
+    ['menu', "(() => { App.go('menu', { replace: true }); return true; })()"],
+    ['iptv', "(() => { App.go('iptv'); return true; })()"], ['playlists', "(() => { App.go('playlists'); return true; })()"],
+    ['settings', "(() => { App.go('settings'); return true; })()"], ['music', "(() => { App.go('music'); return true; })()"],
+    ['youtube', "(() => { App.go('youtube'); return true; })()"], ['streaming', "(() => { App.go('streaming'); return true; })()"],
+    ['link', "(() => { App.go('link'); return true; })()"], ['file', "(() => { App.go('file'); return true; })()"]];
+  const found = {};
+  for (const [name, open] of screens) {
+    try { await d.eval(open); } catch (e) { note(`${name}: could not open (${e.message})`); continue; }
+    await wait(name === 'auth-qr' ? 2500 : 1500);
+    const probs = await d.eval(LAYOUT_PROBLEMS).catch(() => []);
+    if (probs.length) found[name] = probs;
+    if (name.startsWith('auth') || probs.length) await shot(`layout-${lang}-${name}`);
+  }
+  await d.eval("(() => { App.showAuthQr && App.showAuthQr(false); App.go('menu', { replace: true }); return true; })()").catch(() => {});
+  await wait(800);
+  note(`layout problems (${lang}): ` + (Object.keys(found).length ? JSON.stringify(found) : 'none'));
+  return found;
+}
 /** Sahra TV in front (a failed step may have left the TV's home screen showing). */
 async function foreground() {
   const top = d.sh('dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"');
@@ -211,6 +253,7 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     d.adb(['logcat', '-c']);
     await d.launch({ clear: true });
     await d.waitFor("['auth','menu'].includes(document.getElementById('app')?.dataset.screen) && !document.querySelector('#intro:not(.gone)')", { timeout: 30000, what: 'the first screen' }).catch(() => {});
+    note('first screen ready (opening over) ' + Math.round(await d.eval('performance.now()')) + ' ms after the page started loading');
     await wait(2500);
     const st = await d.state();
     note('state: ' + JSON.stringify(st));
@@ -689,6 +732,11 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     expect(await focus(), 'Nothing focused on Video file (the drop zone must take focus)');
   }, { needs: ['continue-without-account'] });
 
+  await scenario('layout-english', async () => {
+    const found = await layoutSweep('en');
+    expect(!found['auth-qr'] && !found['auth-username'], 'Text leaves its place on the sign-in screens: ' + JSON.stringify({ qr: found['auth-qr'], user: found['auth-username'] }));
+  }, { needs: ['continue-without-account'] });
+
   await scenario('arabic-rtl', async () => {
     await home();
     // Settings > Look & language > Language: Android's list picker, then Save, all by remote.
@@ -726,6 +774,11 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     await shot('36-settings-arabic');
 
   }, { needs: ['continue-without-account'] });
+
+  await scenario('layout-arabic', async () => {
+    const found = await layoutSweep('ar');
+    expect(!found['auth-qr'] && !found['auth-username'], 'Text leaves its place on the Arabic sign-in screens: ' + JSON.stringify({ qr: found['auth-qr'], user: found['auth-username'] }));
+  }, { needs: ['arabic-rtl'] });
 
   await scenario('lifecycle', async () => {
     await d.launch();

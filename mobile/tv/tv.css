@@ -7,7 +7,7 @@ html.android.tv.tvapp { zoom: 1; } /* android.css shrinks the old TV mode with z
 html.tvapp {
   --tv-safe-x: 48px;   /* 3.75% of 1280: inside the overscan margin of TVs */
   --tv-safe-y: 27px;   /* 3.75% of 720 */
-  --tv-ring: 0 0 0 3px var(--gold), 0 0 0 7px rgba(232, 185, 49, .22), 0 18px 40px -12px rgba(0, 0, 0, .9);
+  --tv-ring: 0 0 0 3px var(--gold), 0 0 0 7px rgba(232, 185, 49, .22); /* no soft shadow: blurring it on every move is slow on TV boxes */
   font-size: 16px;
   overflow: hidden;
 }
@@ -21,7 +21,7 @@ html.tvapp :focus-visible { outline: none !important; }
 html.tvapp :is(button, a[href], [tabindex], summary, select, label.tick, label.switch):focus {
   box-shadow: var(--tv-ring) !important;
   border-radius: 14px;
-  transition: box-shadow 120ms var(--ease), transform 160ms var(--ease);
+  transition: transform 140ms var(--ease);
 }
 /* Scrolling keeps the focused thing away from the edges. */
 html.tvapp :is(button, a[href], [tabindex], summary, input, select, textarea, label) { scroll-margin: 96px 72px; }
@@ -99,3 +99,22 @@ html.tvapp #voiceDock { bottom: var(--tv-safe-y); }
 
 /* The room panel: wider and inside the safe margin. */
 html.tvapp #roomDrawer { top: var(--tv-safe-y); bottom: var(--tv-safe-y); inset-inline-end: var(--tv-safe-x); width: 400px; }
+
+
+/* ---------- Light on a TV box's graphics ----------
+ * TV boxes have far weaker graphics than phones. tv.js makes the app take its calmer "less motion" path
+ * (no cross-fade between screens, a short opening). Here: no background blur behind panels, and the
+ * entrance animations (cards rising, screens zooming, the drifting cover behind Now playing) become
+ * nothing. The same animation names are declared again, empty: the last declaration wins and the page
+ * keeps working as before, only without the motion. Spinners and the small live indicators keep moving. */
+html.tvapp *, html.tvapp *::before, html.tvapp *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+@keyframes screen-in {} @keyframes card-in {} @keyframes item-in {} @keyframes hero-zoom {} @keyframes logo-in {}
+@keyframes set-in {} @keyframes tab-in {} @keyframes cw-switch-in {} @keyframes party-in {} @keyframes chat-toast-in {}
+@keyframes np-drift {} @keyframes np-bg-in {} @keyframes np-cover-open {} @keyframes np-rise {} @keyframes np-panel-in {}
+@keyframes wnRise {} @keyframes wnSlideNext {} @keyframes wnSlidePrev {} @keyframes appReveal {}
+@keyframes vt-in {} @keyframes vt-out {} @keyframes detail-out { to { opacity: 0; } }
+/* The opening: the mark and the name simply appear, a moment, then the app (any key skips it). */
+html.tvapp .intro .intro-logo, html.tvapp .intro .i-teeth, html.tvapp .intro .i-star, html.tvapp .intro .intro-glow { animation: none; }
+html.tvapp .intro .intro-word { animation: tvIntroWord .25s .15s forwards; }
+@keyframes tvIntroWord { from { opacity: 0; } to { opacity: 1; } }
+html.tvapp .intro.out .intro-logo, html.tvapp .intro.out .intro-word { transition: none; }
