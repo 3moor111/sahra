@@ -314,6 +314,21 @@ add('first-start', async (p) => {
   assert.match(bg, /^rgb\(/, 'the window is solid: ' + bg);
 });
 
+// A website's video in full screen and back: the focus is on the button it was opened with, not on Back.
+add('site-full-and-back', async (p) => {
+  await settled(p);
+  await p.eval(`(() => { App.show?.('player'); document.getElementById('app').dataset.screen = 'player'; const s = document.getElementById('s-player'); document.querySelectorAll('.screen').forEach((x) => x.classList.toggle('active', x === s)); s.classList.add('web-mode', 'yt-watch');
+    const b = Object.assign(document.createElement('button'), { className: 'ytw-chip tv-full', textContent: 'Full screen' }); b.style.cssText = 'position:absolute;left:140px;top:520px;z-index:50;width:120px;height:40px'; b.id = 'full'; s.append(b);
+    const st = document.createElement('style'); st.textContent = '#s-player.site-full #full { display: none; }'; document.head.append(st); return true; })()`);
+  await wait(400); await p.eval("(document.getElementById('full').focus(), true)"); await wait(200);
+  await p.key('RIGHT'); await p.eval("(document.getElementById('full').focus(), true)"); await wait(200);
+  await p.eval("(document.getElementById('s-player').classList.add('site-full'), true)"); await wait(1500);
+  assert.notEqual((await p.focus())?.id, 'playerBack', 'the focus stays off Back while the video fills the screen');
+  // As Android 14 does: the page gets the keys again, on its first button.
+  await p.eval("(document.getElementById('s-player').classList.remove('site-full'), setTimeout(() => document.getElementById('playerBack').focus(), 150), true)"); await wait(1500);
+  assert.equal((await p.focus())?.id, 'full');
+});
+
 // Updates: Sahra TV takes the newest of its own releases, never the phone's app.
 add('tv-update', async (p) => {
   await settled(p);

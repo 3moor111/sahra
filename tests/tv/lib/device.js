@@ -202,6 +202,20 @@ class Device {
     if (d.result?.exceptionDetails) throw new Error('In page: ' + (d.result.exceptionDetails.exception?.description || d.result.exceptionDetails.text));
     return d.result?.result?.value;
   }
+  /** Evaluates in a website's own view (its address matches `match`), or null when there is none. */
+  async site(match, expr) {
+    const p = (await httpJson(`http://127.0.0.1:${this.port}/json`)).find((x) => match.test(x.url));
+    if (!p) return null;
+    const ws = new WebSocket(p.webSocketDebuggerUrl, { perMessageDeflate: false });
+    await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
+    try {
+      return await new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error('The website\'s view did not answer')), 10000);
+        ws.on('message', (m) => { const d = JSON.parse(m); if (d.id !== 1) return; clearTimeout(t); if (d.result?.exceptionDetails) reject(new Error('In the website: ' + d.result.exceptionDetails.exception?.description)); else resolve(d.result?.result?.value); });
+        ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true } }));
+      });
+    } finally { ws.close(); }
+  }
   state() { return this.eval('window.SahraTV ? SahraTV.state() : null'); }
   async waitFor(expr, { timeout = 15000, every = 300, what = expr } = {}) {
     const end = Date.now() + timeout;

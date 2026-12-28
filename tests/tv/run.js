@@ -879,12 +879,29 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
     await settledOn('.tv-full', 'the focus on Full screen');
     await d.key('RIGHT', { gap: 500 }); expect(await at('.ytw-speed'), 'Right did not go to the next button of the video');
     await d.key('LEFT', { gap: 500 });
-    await d.waitFor("!document.querySelector('#s-player .yt-load')", { timeout: 25000 }).then(async () => {
-      expect(await at('.tv-full'), 'The video took the remote when it came: ' + JSON.stringify(await focus()));
-      await d.key('OK', { gap: 3500 }); await shot('30b-youtube-full');
-      const full = await d.eval("document.getElementById('s-player').classList.contains('site-full')"); note('full screen: ' + full);
-      if (full) { await d.key('OK', { gap: 1200 }); expect(await d.eval("document.getElementById('s-player').classList.contains('site-full')"), 'OK in full screen left it'); await d.key('BACK', { gap: 2500 }); expect((await screen()) === 'player', 'Back from full screen left the video'); await settledOn('.yt-watch', 'the focus back on the video\'s page'); }
-    }, () => note('the video itself did not load from here'));
+    await d.waitFor("!document.querySelector('#s-player .yt-load')", { timeout: 25000 }).catch(() => note('YouTube\'s page was slow to come'));
+    expect(await at('.tv-full'), 'The video took the remote when it came: ' + JSON.stringify(await focus()));
+    // YouTube asks test computers to sign in ("not a bot"), so its video never plays here. A moving picture of our own takes
+    // its place in the same view: what is tried is Sahra's part, full screen, OK and Back.
+    const put = await d.site(/youtube|chrome-error/, `(() => { const E = (t, o, ...k) => { const n = Object.assign(document.createElement(t), o); n.append(...k); return n; };
+      const v = E('video', { muted: true, playsInline: true }), b = E('button', { className: 'ytp-fullscreen-button', textContent: 'F' }); v.style.cssText = 'width:100%;height:100%'; b.style.cssText = 'position:absolute;right:0;bottom:0';
+      const p = E('div', { id: 'movie_player', tabIndex: -1 }, v, b); p.style.cssText = 'position:fixed;inset:0;background:#000;z-index:2147483647'; document.getElementById('movie_player')?.removeAttribute('id'); document.querySelectorAll('video, .ytp-fullscreen-button').forEach((n) => n.remove()); document.body.append(p);
+      const c = E('canvas', { width: 640, height: 360 }), x = c.getContext('2d'); let n = 0; setInterval(() => { n++; x.fillStyle = 'hsl(' + (n * 4 % 360) + ',80%,45%)'; x.fillRect(0, 0, 640, 360); x.fillStyle = '#fff'; x.font = '90px sans-serif'; x.fillText('PLAY ' + n, 90, 210); }, 60);
+      v.srcObject = c.captureStream(15); v.play(); b.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : p.requestFullscreen()); return location.protocol; })()`).catch((e) => { note('no stand-in picture: ' + e.message.slice(0, 160)); return null; });
+    if (put) {
+      const look = async () => JSON.parse(await d.site(/youtube|chrome-error/, "JSON.stringify((() => { const v = document.querySelector('video'); return { paused: v.paused, t: v.currentTime, full: !!document.fullscreenElement }; })())"));
+      await wait(1500);
+      await d.key('OK', { gap: 3500 });
+      const a = await look(); await shot('30b-youtube-full');
+      expect(a.full && !a.paused, 'Full screen did not open with the picture playing: ' + JSON.stringify(a));
+      await d.key('OK', { gap: 1500 }); const b = await look(); expect(b.full && b.paused, 'OK in full screen did not pause: ' + JSON.stringify(b));
+      await d.key('OK', { gap: 1500 }); const c = await look(); expect(c.full && !c.paused, 'OK again did not play: ' + JSON.stringify(c));
+      await d.key('BACK', { gap: 2500 });
+      expect((await screen()) === 'player', 'Back from full screen left the video');
+      expect(await at('.tv-full'), 'After full screen the focus is not on its button: ' + JSON.stringify(await focus()));
+      await d.key('PLAY_PAUSE', { gap: 1500 }); expect((await look()).paused, 'The Play/Pause key did not pause the video beside its page');
+      note('full screen, OK, Back and Play/Pause tried with a picture of our own');
+    }
     for (let i = 0; i < 4 && (await screen()) === 'player'; i++) await d.key('BACK', { gap: 1800 });
     expect((await screen()) === 'youtube', 'Back did not return to YouTube');
     await wait(1200);

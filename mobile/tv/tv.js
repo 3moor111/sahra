@@ -223,6 +223,27 @@
   // can return to the same channel or poster even when it is a new element.
   const keyOf = (n) => n.id ? `#${n.id}` : `${n.tagName}|${String(n.className).split(' ')[0]}|${(n.getAttribute('title') || n.getAttribute('aria-label') || n.textContent || '').trim().slice(0, 50)}`;
   const screenKeys = new Map(); // screen name -> keyOf(last focused item)
+  // A website's video that filled the screen is small again: the remote goes back to the button that made it full.
+  // Android 14 puts it on the title bar's Back button as the page gets the keys again.
+  function watchFull() {
+    const s = document.getElementById('s-player');
+    if (!s) return;
+    let was = false, from = null;
+    new MutationObserver(() => {
+      const full = s.classList.contains('site-full');
+      if (full === was) return;
+      was = full;
+      if (full) { const ae = document.activeElement; from = ae && ae !== document.body && s.contains(ae) ? ae : last && last.n && s.contains(last.n) ? last.n : null; return; }
+      const left = Date.now();
+      for (const ms of [60, 250, 600, 1100]) setTimeout(() => {
+        const ae = document.activeElement;
+        if (s.classList.contains('site-full') || lastKeyAt > left || !from || !from.isConnected || ae === from || !usable(from)) return;
+        if (!ae || ae === document.body || ae.closest('.player-top, .corner')) focusEl(from);
+      }, ms);
+    }).observe(s, { attributes: true, attributeFilter: ['class'] });
+  }
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', watchFull); else watchFull();
+
   function recall(name, scope) {
     if (name === 'player') return null; // another song or film: from its Play button, not where the last one was left
     const n = screenMemory.get(name);
@@ -460,6 +481,8 @@
       }
     }
     if (!document.hasFocus()) return layer; // a website's own view (native) has the remote
+    // Its video fills the screen: Sahra's buttons are hidden behind it. Moved now, the focus was on Back afterwards.
+    if (isPlayerScreen() && document.getElementById('s-player')?.classList.contains('site-full')) return layer;
     // While the film was loading only the Back button could take the focus. The film is here now: the keys are its own.
     if (settled && settled.n === document.activeElement && isPlayerScreen() && controls()?.ui?.isConnected && settled.n.closest('.player-top') && lastKeyAt < settled.at) { settled.n.blur(); settled = null; return layer; }
     if (videoMode()) return layer; // the video's controls are hidden: keys go to the player
