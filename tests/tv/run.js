@@ -200,7 +200,13 @@ async function useLocalRoomServer() {
   await home();
 }
 
-async function scenario(name, fn, { needs = [], after = null } = {}) {
+class Skip extends Error {}
+/** Times Android said the app stopped answering (ANR), since the log was last cleared. */
+const anrs = () => (d.adb(['logcat', '-d', '-b', 'events'], { timeout: 20000 }).match(new RegExp(`am_anr.*${PKG.replace(/\./g, '\\.')}\\b.*`, 'g')) || []);
+let anrSeen = 0;
+
+// `restarts`: the scenario stops and starts the app itself; otherwise its process must be the same one at the end.
+async function scenario(name, fn, { needs = [], after = null, restarts = false, minutes = 3 } = {}) {
   if (ONLY.length && !ONLY.includes(name)) return;
   const missing = needs.filter((n) => !results.find((r) => r.name === n && r.status === 'pass'));
   current = { name, status: 'pass', error: null, shots: [], notes: [], ms: 0, keys: [] };
@@ -208,15 +214,22 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
   if (missing.length) { current.status = 'skip'; current.error = `Skipped: needs ${missing.join(', ')}`; console.log(`- SKIP ${name} (${current.error})`); return; }
   const t0 = Date.now();
   const k0 = d.keyLog.length;
+  const pid0 = d.pid();
   try { const m = d.sh(`dumpsys meminfo ${PKG} | grep -m1 -E "TOTAL PSS|TOTAL:"`, { timeout: 15000 }).trim().replace(/\s+/g, ' '); console.log(`  [${name}] app memory: ${m || '?'}`); } catch {}
   try {
-    // No scenario may hang the run: three minutes each at most.
+    // No scenario may hang the run: three minutes each at most (unless it says otherwise).
     let timer;
     await Promise.race([
       (async () => { if (name !== 'launch') { await foreground(); await closeLayers(); } await fn(); })(),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('The scenario took more than 3 minutes (stopped)')), 180000); }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`The scenario took more than ${minutes} minutes (stopped)`)), minutes * 60000); }),
     ]).finally(() => clearTimeout(timer));
+    // The app must not have closed (and been opened again) or stopped answering while the scenario passed.
+    const pid1 = d.pid();
+    if (!restarts && pid0 && pid1 !== pid0) throw new Error(`The app closed by itself during this scenario (process ${pid0}, now ${pid1 || 'none'})`);
+    const a = anrs();
+    if (a.length > anrSeen) { const fresh = a.slice(anrSeen); anrSeen = a.length; throw new Error('Android reported that the app stopped answering: ' + fresh.join(' / ').slice(0, 400)); }
   } catch (e) {
+    if (e instanceof Skip) { current.status = 'skip'; current.error = e.message; } else {
     current.status = 'fail';
     current.error = String(e && e.message || e);
     try {
@@ -228,6 +241,7 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     let crash = '';
     try { crash = d.crashed(); } catch (err) { crash = 'could not read (adb: ' + err.code + ')'; }
     if (crash) { current.error += ' | app crash: ' + crash.slice(-600); }
+    }
   }
   if (after) {
     // Clean-up runs even when the scenario failed, so one failure does not spill into the next screens.
@@ -252,6 +266,26 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     app: (d.sh(`dumpsys package ${PKG}`).match(/versionName=(\S+)/) || [])[1] || 'not installed',
   };
   console.log('Device:', JSON.stringify(env));
+
+  // A TV whose web view is older than Sahra's screens can run on: it must say so, not show an empty screen.
+  if (parseInt(env.webview.split(', ')[1], 10) < 88) {
+    await scenario('old-web-view', async () => {
+      d.sh(`am force-stop ${PKG}`);
+      d.sh(`am start -W -n ${PKG}/app.sahra.watchtogether.MainActivity`);
+      await wait(8000);
+      expect(!d.crashed(), 'The app crashed on an old web view');
+      expect(d.inFront(), 'The app closed on an old web view');
+      const xml = d.sh('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml');
+      await shot('01-old-web-view');
+      expect(/needs a newer Android System WebView/.test(xml), 'The app did not say that the web view is too old: ' + xml.slice(0, 300));
+      expect(/focused="true"[^>]*/.test(xml) && /class="android.widget.Button"[^>]*focused="true"/.test(xml), 'The update button does not have the focus');
+      await d.key('OK', { gap: 3000 });
+      expect(!d.crashed(), 'The app crashed when the update button was pressed');
+      await shot('02-old-web-view-update');
+    }, { restarts: true });
+    writeReport(env);
+    process.exit(results.some((r) => r.status === 'fail') ? 1 : 0);
+  }
 
   await scenario('launch', async () => {
     expect(env.leanback.includes('true'), 'This device is not an Android TV (no leanback feature): refusing to test on it');
@@ -278,7 +312,7 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     expect(await d.eval("document.documentElement.classList.contains('tvapp') && document.documentElement.classList.contains('tv')"), 'The TV layout is not on');
     expect(!d.crashed(), 'The app crashed while starting');
     await shot('01-start');
-  });
+  }, { restarts: true });
 
   await scenario('qr-sign-in', async () => {
     await dismissOverlays();
@@ -836,7 +870,115 @@ async function scenario(name, fn, { needs = [], after = null } = {}) {
     note('after Back on the start screen: ' + top.trim());
     expect(!top.includes(PKG), 'Back on the start screen did not leave the app');
     await d.resume();
-  }, { needs: ['launch'] });
+  }, { needs: ['launch'], restarts: true });
+
+  await scenario('start-times', async () => {
+    const ms = (out) => Number((out.match(/TotalTime: (\d+)/) || [])[1] || 0);
+    const cold = [], ready = [];
+    for (let i = 0; i < 3; i++) {
+      d.closeCdp();
+      d.sh(`am force-stop ${PKG}`); await wait(1500);
+      const t = Date.now();
+      cold.push(ms(d.sh(`am start -W -n ${PKG}/app.sahra.watchtogether.MainActivity`)));
+      await d.connect();
+      await d.waitFor("document.getElementById('app')?.dataset.screen === 'menu' && !document.querySelector('#intro:not(.gone)') && !!SahraTV.state().focus", { timeout: 40000, every: 100, what: 'a start screen that answers the remote' });
+      ready.push(Date.now() - t);
+    }
+    await dismissOverlays();
+    await d.key('HOME', { gap: 2000 });
+    const warm = ms(d.sh(`am start -W -n ${PKG}/app.sahra.watchtogether.MainActivity`));
+    note(`cold start, first picture: ${cold.join(', ')} ms; cold start until the remote works (opening included): ${ready.join(', ')} ms; warm start: ${warm} ms`);
+    await d.resume();
+  }, { needs: ['launch'], restarts: true });
+
+  await scenario('page-process-killed', async () => {
+    // Android closes the process that draws web pages when a TV runs out of memory. The app must come back by itself.
+    await home();
+    await pressOn('#profileBtn', { max: 30 });
+    await waitScreen('settings');
+    const pid = d.pid();
+    d.send('Page.crash').catch(() => {});
+    await wait(3000);
+    d.closeCdp();
+    await wait(5000);
+    expect(d.pid() === pid, `The app closed when its page's process ended (process ${pid}, now ${d.pid() || 'none'})`);
+    expect(d.inFront(), 'The app is not in front after its page came back');
+    await d.connect();
+    await waitScreen('menu', 30000);
+    await d.waitFor('!!SahraTV.state().focus', { timeout: 20000, what: 'something to have the focus' });
+    await shot('37-after-page-killed');
+    await dismissOverlays();
+    const a = JSON.stringify(await focus());
+    await d.key('RIGHT'); await d.key('RIGHT');
+    expect(JSON.stringify(await focus()) !== a, 'The remote does nothing after the page came back');
+  }, { needs: ['continue-without-account'] });
+
+  await scenario('sleep-and-wake', async () => {
+    await home();
+    for (let i = 0; i < 3; i++) {
+      await d.key('KEYCODE_SLEEP', { gap: 3000 });
+      await d.key('KEYCODE_WAKEUP', { gap: 2500 });
+      if (!d.inFront()) { note('the TV woke on its own home screen'); await d.resume(); }
+    }
+    const a = JSON.stringify(await focus());
+    expect(a !== 'null', 'Nothing has focus after the TV slept');
+    await d.key('RIGHT', { gap: 600 });
+    const b = JSON.stringify(await focus());
+    await d.key('LEFT', { gap: 600 });
+    expect(b !== a || JSON.stringify(await focus()) !== a, 'The first presses after the TV slept did nothing');
+  }, { needs: ['continue-without-account'] });
+
+  await scenario('no-network', async () => {
+    const reachable = () => /1 (packets )?received/.test(d.sh('ping -c 1 -W 2 10.0.2.2'));
+    const net = (on) => { d.sh(`cmd connectivity airplane-mode ${on ? 'disable' : 'enable'}; svc wifi ${on ? 'enable' : 'disable'}; svc data ${on ? 'enable' : 'disable'}; ip link set eth0 ${on ? 'up' : 'down'}`); };
+    await home();
+    await d.eval('(App.iptv && App.iptv.cache.clear(), App.goodCats = {}, App.tvRendered = false, true)');
+    net(false);
+    try {
+      await wait(4000);
+      if (reachable()) throw new Skip('This emulator\'s network could not be switched off: not tested here');
+      await pressOn('.card[data-pick="iptv"]');
+      await waitScreen('iptv');
+      await d.waitFor("!!document.querySelector('.tv-failed button')", { timeout: 60000, what: 'the message that the playlist did not answer' });
+      await shot('38-no-network');
+      expect(await d.focusIs('.tv-failed button'), 'Try again does not have the focus: ' + JSON.stringify(await focus()));
+    } finally { net(true); }
+    for (let i = 0; i < 20 && !reachable(); i++) await wait(1500);
+    expect(reachable(), 'The emulator\'s network did not come back');
+    await d.key('OK', { gap: 1000 });
+    await d.waitFor("document.querySelectorAll('#tvBody .poster-card, #tvBody .channel-card').length > 0", { timeout: 40000, what: 'the playlist after Try again' });
+  }, { needs: ['iptv-browse'] });
+
+  await scenario('long-walk', async () => {
+    // Hundreds of presses all over the app: no crash, no ANR, focus never lost, memory does not keep growing.
+    const pss = () => Number((d.sh(`dumpsys meminfo ${PKG}`, { timeout: 20000 }).match(/TOTAL(?: PSS)?:?\s+(\d+)/) || [])[1] || 0) / 1024;
+    let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    const keys = ['UP', 'DOWN', 'DOWN', 'LEFT', 'RIGHT', 'RIGHT', 'OK', 'BACK'].map((k) => ({ UP: 19, DOWN: 20, LEFT: 21, RIGHT: 22, OK: 23, BACK: 4 }[k]));
+    const screens = ['iptv', 'settings', 'music', 'streaming', 'youtube', 'link', 'playlists', 'together'];
+    await home();
+    d.sh(`dumpsys gfxinfo ${PKG} reset`);
+    const m0 = pss(), end = Date.now() + Number(process.env.TV_LONG || 150) * 1000;
+    let n = 0, round = 0; const mem = [];
+    while (Date.now() < end) {
+      if (!d.inFront()) { await d.resume(); await wait(800); } // Back on the start screen leaves the app, as it should
+      await d.eval(`(App.go('${screens[round % screens.length]}'), true)`);
+      await wait(900);
+      // Several keys in one command: as quick as a person holding the remote impatiently.
+      const some = Array.from({ length: 14 }, () => keys[Math.floor(rnd() * keys.length)]);
+      d.sh(`input keyevent ${some.join(' ')}`); n += some.length;
+      await wait(1900);
+      if (d.inFront()) {
+        const s = await d.state();
+        expect(s.focus || s.videoMode || !s.candidates, `Focus was lost on ${s.screen} (${s.layer}) after keys ${some.join(' ')}`);
+      }
+      if (++round % screens.length === 0) mem.push(Math.round(pss()));
+    }
+    const gfx = d.sh(`dumpsys gfxinfo ${PKG}`);
+    const frames = (gfx.match(/Total frames rendered: (\d+)/) || [])[1], janky = (gfx.match(/Janky frames: ([^\n]+)/) || [])[1];
+    note(`${n} presses; app memory ${Math.round(m0)} MB before, then after each round ${mem.join(', ')} MB; frames ${frames}, janky ${janky}`);
+    expect(!d.crashed(), 'The app crashed');
+    await home();
+  }, { needs: ['continue-without-account'], minutes: 6 });
 
   // Last: on the Android TV emulator, leaving the MPEG-TS channel sometimes brings the whole emulator down (its
   // video decoder; the same steps pass on other runs), so nothing else waits behind it.

@@ -85,6 +85,33 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # The TV screens in a browser on the TV's canvas with a remote: slow and silent providers, one press one action,
+  # layout in both languages at four sizes, a big playlist's speed. Quick, so faults show before the emulators finish.
+  tv-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Test videos and the TV's page
+        run: |
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          bash tests/tv/fixtures/make-media.sh "$RUNNER_TEMP/tvmedia" | tail -1
+          [ -f renderer/oauth.js ] || printf 'window.SAHRA_OAUTH = {};\n' > renderer/oauth.js
+      - run: node tests/tv/page-tests.js --jobs 2
+        env:
+          TV_MEDIA: ${{ runner.temp }}/tvmedia
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tv-page-results
+          path: tests/tv/out/page
+          retention-days: 14
+
   tv-emulator:
     needs: build
     runs-on: ubuntu-latest
