@@ -771,10 +771,12 @@
         if (!n || n === document.body || !(settled && settled.n === n && settled.same)) return;
       }
       // The Back button got focus only because the screen is still loading: an impatient second OK does not leave it.
-      if (waiting && waiting.at === n && Date.now() - waiting.since < HOLD_MS + 1200) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      // (Try again is never pressed by mistake: it counts at once.)
+      const sure = !!n.closest('.tv-failed');
+      if (!sure && waiting && waiting.at === n && Date.now() - waiting.since < HOLD_MS + 1200) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       // Focus went to this by itself a moment ago (the screen's content has just arrived): this press was meant for
       // the screen that was loading, not for a film nobody chose. Only an impatient second OK, never a first one.
-      if (settled && settled.n === n && !settled.same && Date.now() - settled.at < 450 && settled.at - okBefore < 4000) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (!sure && settled && settled.n === n && !settled.same && Date.now() - settled.at < 450 && settled.at - okBefore < 4000) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       if (n.dataset.tvLocked) { // open the keyboard
         e.preventDefault(); e.stopImmediatePropagation();
         n.readOnly = false; delete n.dataset.tvLocked;

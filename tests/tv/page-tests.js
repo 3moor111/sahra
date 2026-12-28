@@ -73,10 +73,8 @@ add('iptv-no-answer-then-retry', async (p) => {
   await p.eval("(window.__offline = true, App.iptv.cache.clear(), App.goodCats = {}, true)");
   await p.press('.card[data-pick="iptv"]');
   await p.waitFor("document.querySelector('.tv-failed button')", { timeout: 15000, what: 'the message with Try again' });
-  await wait(500);
-  assert.match((await p.focus()).cls, /btn-primary/, 'focus is on Try again');
-  await p.shot('iptv-no-answer');
-  await p.eval("(window.__offline = false, true)");
+  await p.waitFor("document.activeElement.matches('.tv-failed button')", { timeout: 3000, every: 30, what: 'the focus on Try again' });
+  await p.eval("(window.__offline = false, true)"); // and OK at once: the press counts
   await p.key('OK', { gap: 300 });
   await p.waitFor("document.querySelector('#s-iptv .poster-card')", { timeout: 15000, what: 'the films after Try again' });
   await wait(700);
