@@ -23,6 +23,7 @@ echo "TV device: leanback=$(adb shell pm has-feature android.software.leanback) 
 if [ -n "$PHONE_APK" ]; then adb install -r -g "$PHONE_APK" && echo "Phone test app installed next to Sahra TV"; fi
 adb install -r -g "$TV_APK" || { echo "::error::Sahra TV did not install"; exit 1; }
 adb shell pm list packages | grep -i sahra
+adb shell dumpsys webviewupdate 2>/dev/null | grep -i "current webview" || adb shell dumpsys package com.google.android.webview com.android.webview | grep -m2 versionName
 # The pretend IPTV provider and the room server, on this computer (the emulator reaches it as 10.0.2.2).
 MEDIA="${TV_MEDIA:-$RUNNER_TEMP/tvmedia}"
 [ -f "$MEDIA/movie.mp4" ] || bash tests/tv/fixtures/make-media.sh "$MEDIA" > /dev/null

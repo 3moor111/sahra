@@ -9,7 +9,7 @@ name: Sahra TV
 
 on:
   push:
-    branches: ['feature/sahra-tv']
+    branches: ['feature/sahra-tv', 'feature/sahra-tv-audit']
   workflow_dispatch:
     inputs:
       only:
@@ -72,17 +72,18 @@ jobs:
           mkdir -p out
           cp "$tv" "out/Sahra-TV-test-${{ github.run_number }}.apk"
           cp "$phone" out/phone-test.apk
+      # The emulator jobs get the apps through the run's cache (which nobody can download from the run's page).
+      - uses: actions/cache/save@v4
+        with:
+          path: out
+          key: sahra-tv-apks-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/feature/sahra-tv'
         with:
           name: Sahra-TV-test
           path: out/Sahra-TV-test-*.apk
           if-no-files-found: error
           retention-days: 14
-      - uses: actions/upload-artifact@v4
-        with:
-          name: phone-test-for-tv-checks
-          path: out/phone-test.apk
-          retention-days: 3
 
   tv-emulator:
     needs: build
@@ -91,11 +92,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Android TV 14 at three sizes, and the older Android TV versions that many TVs and boxes still run
+        # (their web view is older too, which is where most differences from a computer come from).
         include:
-          - label: tv1080
-            profile: tv_1080p
-          - label: tv720
-            profile: tv_720p
+          - { label: tv1080, profile: tv_1080p, api: 34 }
+          - { label: tv720, profile: tv_720p, api: 34 }
+          - { label: tv4k, profile: tv_4k, api: 34 }
+          - { label: android12, profile: tv_1080p, api: 31 }
+          - { label: android11, profile: tv_1080p, api: 30 }
+          - { label: android9, profile: tv_720p, api: 28 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -103,14 +108,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
-      - uses: actions/download-artifact@v4
+      - uses: actions/cache/restore@v4
         with:
-          name: Sahra-TV-test
-          path: apk
-      - uses: actions/download-artifact@v4
-        with:
-          name: phone-test-for-tv-checks
-          path: apk
+          path: out
+          key: sahra-tv-apks-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
       - name: Tools (KVM for the emulator, ffmpeg for the test videos)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -123,14 +125,14 @@ jobs:
           TV_MEDIA: ${{ runner.temp }}/tvmedia
           TV_ONLY: ${{ github.event.inputs.only }}
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: android-tv
           arch: x86
           profile: ${{ matrix.profile }}
           force-avd-creation: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: bash tests/tv/ci.sh "$(ls apk/Sahra-TV-test-*.apk)" apk/phone-test.apk ${{ matrix.label }}
+          script: bash tests/tv/ci.sh "$(ls out/Sahra-TV-test-*.apk)" out/phone-test.apk ${{ matrix.label }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -140,4 +142,6 @@ jobs:
             tests/tv/out/report-*.md
             tests/tv/out/shots/*.jpg
             tests/tv/out/crash-*.txt
+            tests/tv/out/logcat-*.txt
+            tests/tv/out/monitor-*.txt
           retention-days: 14

@@ -218,7 +218,7 @@ class Device {
     let stuck = 0, last = '';
     for (let i = 0; i <= max; i++) {
       const s = await this.eval(`(() => {
-        const t = [...document.querySelectorAll(${JSON.stringify(sel)})].find((n) => n.getClientRects().length && n.checkVisibility());
+        const t = [...document.querySelectorAll(${JSON.stringify(sel)})].find((n) => n.getClientRects().length && (n.checkVisibility ? n.checkVisibility() : getComputedStyle(n).visibility !== 'hidden'));
         const f = document.activeElement;
         if (!t) return { missing: true };
         if (f === t || (f && t.contains(f) && f.matches('label *'))) return { done: true };
