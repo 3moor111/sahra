@@ -75,3 +75,22 @@ test('Sahra TV takes the app\'s calmer "less motion" path; the phone app does no
     assert.equal(phone.window.matchMedia('(prefers-reduced-motion: reduce)').matches, false);
   } finally { tv.window.close(); phone.window.close(); }
 });
+
+test('the Android code uses no Java call that older Android lacks (it closed the app at launch on Android 12 and older)', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const dir = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'java', 'app', 'sahra', 'watchtogether');
+  // Not in Android 7 (the oldest Sahra installs on), and the build does not say so.
+  const NEWER = /\.(readAllBytes|readNBytes|transferTo|isBlank|strip|repeat|lines)\(|\b(List|Map|Set)\.of\(|\bString\.join\(|\bjava\.(time|nio\.file)\.|\bjava\.util\.Base64\b/;
+  const bad = [];
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.java'))) {
+    fs.readFileSync(path.join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).split('\n').forEach((l, i) => { if (NEWER.test(l.replace(/\/\/.*$/, ''))) bad.push(`${f}:${i + 1} ${l.trim()}`); });
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('sizes old web views do not know are rewritten for them', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'mobile', 'tv', 'tv.js'), 'utf8');
+  const line = src.match(/window\.SahraOldStyles = (.*);\n/)[1];
+  const f = new Function(`return ${line}`)();
+  assert.equal(f('a{height:calc(100dvh - 48px);width:75cqw;inset:-18cqw 2.5cqh}'), 'a{height:calc(100vh - 48px);width:calc(75 * var(--cqw, 1px));inset:calc(-18 * var(--cqw, 1px)) calc(2.5 * var(--cqh, 1px))}');
+});

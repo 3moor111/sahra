@@ -257,9 +257,12 @@ add('old-web-view', async (p) => {
   // Its style sheets are rewritten without the sizes it does not know, and the screens still lie as they should.
   const css = await p.eval("[...document.querySelectorAll('style')].map((n) => n.textContent).join(' ')");
   assert.ok(css.length > 200000, 'the style sheet was put in place again');
+  // Its icons are real shapes, in the button's colour.
+  const icons = await p.eval("[...document.querySelectorAll('svg.ic')].filter((n) => n.checkVisibility()).map((n) => { const s = n.querySelector('.tv-icon'), b = s && s.getBoundingClientRect(); return !!s && getComputedStyle(s).color === getComputedStyle(n).color && b.width + b.height > 0 || n.outerHTML.slice(0, 160); })");
+  assert.ok(icons.length > 5 && icons.every((x) => x === true), 'icons: ' + JSON.stringify(icons));
   assert.doesNotMatch(css, /\ddvh|\dcq[wh]\b/);
   assert.deepEqual(await p.layout(), []);
-}, { open: { extra: "{ const s = CSS.supports.bind(CSS); CSS.supports = (...a) => !/dvh|cqw/.test(a.join(' ')) && s(...a); } for (const T of [Element, Document, DocumentFragment]) delete T.prototype.replaceChildren; delete Element.prototype.checkVisibility; delete Crypto.prototype.randomUUID;" } });
+}, { open: { extra: "{ const s = CSS.supports.bind(CSS); CSS.supports = (...a) => !/dvh|cqw|:has/.test(a.join(' ')) && s(...a); } for (const T of [Element, Document, DocumentFragment]) delete T.prototype.replaceChildren; delete Element.prototype.checkVisibility; delete Crypto.prototype.randomUUID;" } });
 
 // The yearly recap has its own keys: one press one page, OK pauses, its last page's buttons work, Back closes it.
 add('yearly-recap', async (p) => {
@@ -282,6 +285,15 @@ add('yearly-recap', async (p) => {
   await p.key('BACK', { gap: 400 });
   assert.equal(await p.eval("!!document.querySelector('.wrap-ov')"), false);
   assert.match((await p.focus()).cls, /set-tab/);
+});
+
+// The words for a TV, not a computer, also after the language is applied again.
+add('tv-words', async (p) => {
+  await settled(p);
+  const words = () => p.eval("['card.file', 'file.drop', 'file.or'].map((k) => document.querySelector(`[data-i18n=\"${k}\"]`).textContent).join(' | ')");
+  assert.match(await words(), /From this device \| Choose a video \| Press OK/);
+  await p.eval('(applyI18n(), true)');
+  assert.match(await words(), /From this device \| Choose a video \| Press OK/);
 });
 
 // ---------- Every screen: layout, reach, no errors ----------
@@ -346,7 +358,7 @@ add('random-walk', async (p) => {
     if (await p.eval("!Account.user && document.getElementById('app').dataset.screen === 'auth'")) await p.eval("(document.getElementById('authOffline').click(), true)");
   }
   const h1 = await heap();
-  p.note = `${n} presses, screens: ${[...seen].join(', ')}; page memory ${h0.toFixed(0)} to ${h1.toFixed(0)} MB`;
+  p.note = `${n} presses, screens: ${[...seen].join(', ')}; page memory ${h0.toFixed(0)} to ${h1.toFixed(0)} MB; questions answered No: ${(p.dialogs || []).length}`;
   assert.equal(lost, 0);
   assert.ok(h1 < h0 + 60, 'memory does not keep growing: ' + p.note);
 }, { long: true });

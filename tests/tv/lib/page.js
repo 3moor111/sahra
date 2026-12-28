@@ -94,6 +94,8 @@ class Page {
     p.ws.on('message', (m) => {
       const d = JSON.parse(m);
       if (d.id && p.pending.has(d.id)) { p.pending.get(d.id)(d); p.pending.delete(d.id); }
+      // "Remove this playlist?": the browser's own box stops the page until it is answered. No, and it is written down.
+      if (d.method === 'Page.javascriptDialogOpening') { (p.dialogs ||= []).push(d.params.message); p.send('Page.handleJavaScriptDialog', { accept: false }).catch(() => {}); }
       if (d.method === 'Runtime.exceptionThrown') { const x = d.params.exceptionDetails; p.exceptions.push((x.exception?.description || x.text).split('\n').slice(0, 3).join(' | ')); }
     });
     await new Promise((r, j) => { p.ws.once('open', r); p.ws.once('error', j); });

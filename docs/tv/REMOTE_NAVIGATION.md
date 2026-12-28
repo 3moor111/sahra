@@ -13,6 +13,7 @@ Everything in Sahra TV works with a basic TV remote: the D-pad (up, down, left, 
 | Play/Pause, Play, Pause | Video or music: play or pause, whatever has focus | same | same |
 | Fast forward / Rewind | Video: ±30 s (not on live). Music: ±10 s | same | same |
 | Next / Previous | Music: next / previous song | | |
+| Channel up / down | Live TV: next / previous channel of the same category | same | same |
 | Home | Android's TV home screen (the app keeps its place) | | |
 | Volume | The TV's own volume | | |
 
@@ -37,7 +38,7 @@ When a layer opens, focus goes to what is chosen in it, else its main button, el
 - **Scrolling follows focus.** The focused item stays at least 96 px from the top and bottom and 72 px from the sides. In sideways rows the focused item is centred.
 - **Nothing further** that way: the list scrolls by about half a screen, so text and items still loading come into view.
 - **Hidden, disabled and covered things never take focus.** Items behind an open layer are skipped. Player controls hidden by the idle timer are skipped.
-- **Focus is never lost.** Three times a second, if the focused thing has gone (removed, hidden, a new screen), focus moves to the remembered item of that screen or the first card or button on it. While a website's own view (Netflix, Shahid, Any link) has the remote, Sahra leaves focus alone.
+- **Focus is never lost.** When the page changes and the focused thing has gone (removed, hidden, a new screen), focus moves at once to the same item drawn again, else the remembered item of that screen, else its first card or button. While a list is loading it waits up to 1.5 s for the content. An impatient second OK does not press content that has just taken the focus. While a website's own view (Netflix, Shahid, Any link) has the remote, Sahra leaves focus alone.
 - **Every new screen** starts on its remembered item, or its first card or main button.
 
 Some app elements are plain boxes that people press (suggestion rows, prayer cities, the video file drop zone). `tv.js` makes them focusable, and OK sends them a press, including the mousedown some of them wait for.

@@ -749,7 +749,14 @@
       'iptv.emptyS': 'عنوان السيرفر واسم المستخدم وكلمة المرور، أو رابط M3U. يبقى على هذا الجهاز.',
       'file.drop': 'اختر فيديو', 'file.or': 'اضغط لاختيار فيديو من هذا الجهاز. يعمل MP4 و WebM ومعظم ملفات MKV.',
     };
+    if (TVAPP) { // a remote has no tap
+      en['file.or'] = 'Press OK to pick one from this device. MP4, WebM and most MKV files work.';
+      ar['file.or'] = 'اضغط OK لاختيار فيديو من هذا الجهاز. يعمل MP4 و WebM ومعظم ملفات MKV.';
+    }
     Object.assign(dict.en || (dict.en = {}), en);
+    // The page may have noted its computer words already (applyI18n): they came back at the next language change.
+    // eslint-disable-next-line no-undef
+    if (typeof EN_FROM_HTML !== 'undefined') Object.assign(EN_FROM_HTML, en);
     Object.assign(dict.ar || (dict.ar = {}), ar);
     const keys = Object.keys(en).map((k) => `[data-i18n="${k}"]`).join(', ');
     for (const n of document.querySelectorAll(keys)) {

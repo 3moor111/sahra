@@ -192,9 +192,11 @@ html.tvapp .wrap-ov:focus { outline: none; box-shadow: none; } /* the whole reca
 /* The QR sign-in card needs its width without :has(), which web views older than 105 do not know (tv.js puts the class):
    the code and the steps ran out of the card on both sides. */
 html.tvapp .auth.with-qr { max-width: 860px; }
-/* Icons are drawn from shared symbols. Older web views reused another icon's colour (a black Play sign on the black
-   button): asking for the colour by name makes them look it up each time. */
-html.tvapp use, html.tvapp symbol, html.tvapp symbol * { color: inherit; vector-effect: inherit; }
 /* A long list of artists ran over the next album's name on the TV's web view. */
 html.tvapp .music-card { overflow: hidden; min-width: 0; }
 html.tvapp .music-card > * { max-width: 100%; min-width: 0; }
+/* The player has its own room button: the corner's room pill lay over it on websites, in Now playing, and (without
+   :has()) on films. Only the voice bar stays there during a call. */
+html.tvapp .app[data-screen="player"] .corner { display: none !important; }
+html.tvapp .app.in-voice[data-screen="player"] .corner { display: flex !important; }
+html.tvapp .app.in-voice[data-screen="player"] .corner > :not(#voiceDock) { display: none !important; }

@@ -55,6 +55,29 @@
     });
   }
 
+  // Icons are <use> of shared symbols. Web views before 105 paint them in the page's own text colour, not the button's:
+  // a black Play sign on the black button, black icons on the player's bar. There the symbol's shapes are put in place.
+  if (window.CSS && !CSS.supports('selector(:has(a))')) {
+    const place = (use) => {
+      const svg = use.parentNode, id = (use.getAttribute('href') || '').slice(1), sym = id && document.getElementById(id);
+      if (!svg || !sym || sym.tagName !== 'symbol' || svg.tagName !== 'svg' || use.hasAttribute('width') || use.hasAttribute('x')) return;
+      const box = svg.getAttribute('viewBox');
+      if (box && svg.dataset.tvIcon === undefined) return; // it has its own drawing size
+      svg.dataset.tvIcon = id;
+      if (sym.getAttribute('viewBox')) svg.setAttribute('viewBox', sym.getAttribute('viewBox'));
+      let g = use.nextElementSibling;
+      if (!g || !g.classList.contains('tv-icon')) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'tv-icon'); use.after(g); }
+      g.replaceChildren(...[...sym.childNodes].map((n) => n.cloneNode(true)));
+      use.style.display = 'none';
+    };
+    const all = (n) => { if (n.nodeType !== 1) return; if (n.tagName === 'use') place(n); else for (const u of n.querySelectorAll('use')) place(u); };
+    addEventListener('DOMContentLoaded', () => {
+      all(document.body);
+      new MutationObserver((list) => { for (const m of list) if (m.type === 'attributes') { if (m.target.tagName === 'use') place(m.target); } else m.addedNodes.forEach(all); })
+        .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+    });
+  }
+
   // ---------- The 1280x720 canvas ----------
   // The web view scales the page to the screen (MainActivity: wide viewport + overview mode), so every TV,
   // 720p, 1080p or 4K at any density, shows the same layout. Not a fixed zoom: the width follows the screen's

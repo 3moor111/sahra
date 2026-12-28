@@ -975,6 +975,7 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
       if (d.inFront()) {
         let s = await d.state();
         if (!s.focus && !s.videoMode) { await wait(2500); s = await d.state(); } // its content may still be loading
+        if (!(await d.eval('document.hasFocus()'))) continue; // a website (Netflix) has the remote, not Sahra's page
         expect(s.focus || s.videoMode || !s.candidates, `Focus was lost on ${s.screen} (${s.layer}) after keys ${some.join(' ')}`);
       }
       if (++round % screens.length === 0) mem.push(Math.round(pss()));

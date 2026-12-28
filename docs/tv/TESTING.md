@@ -8,10 +8,11 @@ Sahra TV is tested on a real Android TV system image (not a phone emulator) by p
 |---|---|---|
 | Any computer with Node | The app's Node tests (352) | `node --test test/*.test.js` |
 | GitHub Actions, `build` job | Node tests, the phone app's own builds (`assembleDebug`, `assembleRelease`), Sahra TV (`assembleTvDebug`, `assembleTvRelease`), checks that the two apps have separate ids and that the phone APK has no TV layer | `.github/workflows/sahra-tv.yml` |
-| GitHub Actions, `tv-emulator` job | The remote tests on two Android TV emulators: 1080p (`tv_1080p`) and 720p (`tv_720p`), Android TV 14 (API 34) x86 system image, KVM | same workflow |
+| GitHub Actions, `tv-emulator` job | The remote tests on six Android TV emulators: Android 14 at 1080p, 720p and 4K, and Android 12, 11 and 9, KVM | same workflow |
+| Any computer with Chrome or Edge | The TV screens in a browser on the TV's canvas: slow and silent providers, one press one action, layout, speed | `npm run test:tv-pages` (`--jobs 3`, or names of checks) |
 | A computer with an Android TV emulator | The remote tests | `npm run test:tv` |
 
-The workflow runs on every push to `feature/sahra-tv` and by hand (Actions > Sahra TV > Run workflow, with an optional list of scenarios). It never publishes anything. The Sahra TV test APK, the reports and the screenshots are downloads on the run (Artifacts). The screenshots are also printed into the job log between `=== SHOT name ===` and `=== END SHOT ===` lines, as small base64 JPEGs.
+The workflow runs on every push to `feature/sahra-tv` and `feature/sahra-tv-audit` (the second gives no APK to download) and by hand (Actions > Sahra TV > Run workflow, with an optional list of scenarios). It never publishes anything. The Sahra TV test APK, the reports and the screenshots are downloads on the run (Artifacts). The screenshots are also printed into the job log between `=== SHOT name ===` and `=== END SHOT ===` lines, as small base64 JPEGs.
 
 If no Android TV emulator can start (no KVM), the emulator job fails. It never falls back to a phone emulator. `tests/tv/run.js` refuses to run on a device without the `android.software.leanback` feature.
 
@@ -69,6 +70,12 @@ Test videos are made locally by `tests/tv/fixtures/make-media.sh` (needs ffmpeg)
 | streaming-platforms | Streaming, the first platform | Tiles listed, the platform's page opens, Back returns |
 | any-link-and-files | Any link, Video file | Focus on both screens |
 | arabic-rtl | Arabic in settings, the start screen | Page is right-to-left, Left moves to the card on the left |
+| start-times | Opens the app three times cold, once warm | Times noted |
+| page-process-killed | The page's process is ended, as Android does when memory is short | The app stays open and answers the remote |
+| sleep-and-wake | Three times | Focus kept, first press works |
+| no-network | IPTV without a network, then Try again | A message, then the list (skipped where the emulator's network cannot be cut) |
+| long-walk | 150 s of quick presses all over the app | No crash, no ANR, focus never lost, memory noted |
+| old-web-view | Android 9 with web view 66 | The app says what to update |
 | lifecycle | Home, back to the app, Back on the start screen | No crash, focus kept, Back leaves the app |
 
 ## What the tests cannot prove
