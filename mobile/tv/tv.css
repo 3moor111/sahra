@@ -35,10 +35,12 @@ html.tvapp :is(.card, .cw-card, .channel-card, .poster, .stream-tile, .tile, .yt
   box-shadow: none !important;
   z-index: 4;
 }
-html.tvapp :is(.cw-card, .channel-card, .poster, .yt-card, .music-card, .sd-card, .poster-card):focus :is(.cw-img, .channel-img, .poster-img, img:first-of-type, .thumb, .yt-thumb, .sd-img) {
-  box-shadow: var(--tv-ring);
+/* One ring only, round the picture (the general rule above weighs more than one class, so say it with two). */
+html.tvapp :is(.cw-card, .channel-card, .poster, .poster-card, .sg-card):is(button, a, [tabindex]):focus { box-shadow: none !important; outline: none !important; }
+html.tvapp :is(.cw-card, .channel-card, .poster, .poster-card, .sg-card):focus > :is(.cw-img, .channel-img, .poster-img, .sg-img) {
+  box-shadow: var(--tv-ring) !important; outline: none !important; transform: none !important;
 }
-html.tvapp :is(.card, .stream-tile, .tile):focus { box-shadow: var(--tv-ring) !important; }
+html.tvapp :is(.card, .tile, .yt-card, .music-card, .sd-card):is(button, a, [tabindex]):focus { box-shadow: var(--tv-ring) !important; outline: none !important; }
 /* Rows that scroll sideways need room above and below for the grown card and its ring. */
 html.tvapp :is(.strip, .cw-row, .rail, .row-scroll, .channel-row) { padding-block: 14px 22px; scroll-padding-inline: 96px; }
 /* Older TV web views (Chrome 113, the one on Android TV 14) do not stretch a box that keeps its shape with
@@ -50,7 +52,12 @@ html.tvapp :is(.cw-card, .song-row, .yt-res, .sl-item, .rl-item):focus-within :i
 
 /* ---------- Overscan: everything inside the safe margin ---------- */
 html.tvapp .screen:not(#s-player) { padding-inline: var(--tv-safe-x); }
-html.tvapp .head { height: 84px; padding: var(--tv-safe-y) var(--tv-safe-x) 0; }
+/* One line for every screen's top: the Back button, the title and the profile button share a middle at 47px, inside
+   the safe margin. (They sat at three different heights, and the header's own top was in the cut-off zone.) */
+html.tvapp .head { height: 84px; padding: 10px var(--tv-safe-x) 0; }
+html.tvapp .tv-nav { height: 80px; padding-block: 14px 0; }
+html.tvapp .tv-nav.solid { background: rgb(var(--bg-rgb)); } /* no blur on a TV: what scrolls under it showed through the words */
+html.tvapp .corner .avatar-sm { width: 40px; height: 40px; font-size: 14px; }
 html.tvapp .corner { top: var(--tv-safe-y); inset-inline-end: var(--tv-safe-x); }
 /* Headers that span the screen (IPTV, Music...) keep clear of the overscan edge and of the profile button in the
  * corner, which sits inside the safe margin: without the extra room the playlist picker ran under it. */
@@ -58,7 +65,7 @@ html.tvapp:not(.tvfix-off):not(.tvoff-header) .tv-nav { padding-inline: var(--tv
 html.tvapp:not(.tvfix-off):not(.tvoff-header) .tv-nav #accountSelect { flex: 0 1 220px; min-width: 0; max-width: 220px; margin-inline-end: 0; }
 html.tvapp:not(.tvfix-off):not(.tvoff-header) .tv-nav .tv-search { width: auto; flex: 0 1 240px; min-width: 150px; }
 html.tvapp:not(.tvfix-off):not(.tvoff-header) .tv-nav .tv-tabs { flex: 0 1 auto; min-width: 0; }
-html.tvapp:not(.tvfix-off):not(.tvoff-header) .home-top { padding-inline-end: calc(var(--corner-w, 60px) + var(--tv-safe-x) + 20px); }
+html.tvapp:not(.tvfix-off):not(.tvoff-header) .home-top { height: 84px; padding-top: 10px; padding-inline-end: calc(var(--corner-w, 40px) + 16px); }
 html.tvapp .page { padding-top: 96px; }
 html.tvapp .toast { bottom: calc(var(--tv-safe-y) + 12px); }
 
@@ -72,7 +79,7 @@ html.tvapp #s-auth .auth-logo { width: 56px; height: 56px; }
 html.tvapp #s-auth .auth > .muted { display: none; }
 
 /* ---------- Start screen: big cards in one row, the rows below as rails ---------- */
-html.tvapp #s-menu .start { padding-top: 20px; }
+html.tvapp #s-menu .start { padding: 0 0 28px; max-width: none; }
 html.tvapp #s-menu .cards { flex-wrap: nowrap; gap: 16px; }
 html.tvapp #s-menu .card { flex: 1 1 0; height: 150px; }
 html.tvapp #s-menu .card[data-pick="screen"] { display: none; } /* a TV has no screen of its own to share */
@@ -119,3 +126,60 @@ html.tvapp:not(.tvfix-off):not(.tvoff-cw) #s-menu .start > #sideRecent { order: 
 html.tvapp:not(.tvfix-off):not(.tvoff-cw) #s-menu .start > .cards { order: 4; }
 html.tvapp:not(.tvfix-off):not(.tvoff-cw) #s-menu .start > .home-suggest { order: 5; }
 html.tvapp:not(.tvfix-off):not(.tvoff-cw) #s-menu .start > .start-foot { order: 6; }
+
+/* ---------- Start screen: the greeting and Watch together start where the cards start ----------
+ * (The greeting's box is narrower than the screen and centred its words, so on a TV they floated somewhere
+ * between the left edge and the middle, in line with nothing.) */
+html.tvapp #s-menu .home-hero, html.tvapp #s-menu .home-hero.empty { align-items: flex-start; text-align: start; }
+html.tvapp #s-menu .home-hero.empty .tagline { text-align: start; }
+html.tvapp #s-menu .card[data-pick] { flex: 1 1 0; min-width: 0; padding: 16px; }
+html.tvapp #s-menu .card small { font-size: 13px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; height: 2.7em; }
+html.tvapp .new-pill { font-size: 13px; height: 24px; }
+
+/* ---------- Platform tiles: one ring, round the picture; the words under it stay inside the tile ---------- */
+html.tvapp .stream-tile:is(button, a, [tabindex]):focus { box-shadow: none !important; transform: none; }
+html.tvapp .stream-tile:focus .st-art { transform: none; outline: none; box-shadow: var(--tv-ring); }
+html.tvapp .stream-tile:focus .st-mark { transform: none; }
+html.tvapp .st-open { opacity: 0 !important; } /* OK opens the tile: the pill was drawn over the platform's mark */
+/* The Ready sites tile is small: its label sits above the mark, not over it. */
+html.tvapp .ready-tile .st-mark { width: 60px; height: 60px; border-radius: 16px; margin-top: 26px; }
+html.tvapp .ready-tile .st-badge { top: 8px; inset-inline-start: 8px; }
+
+/* ---------- Rows of tabs: room for the focus ring, which the row's edge cut off ---------- */
+html.tvapp :is(.yt-tabs, .yt-chips, .yt-filters, .music-tabs, .music-chips, .tabs, .chips, .browse-cats) { padding-top: 8px; padding-bottom: 12px; scroll-padding-inline: 96px; }
+
+/* ---------- Words in another script: an English title on the Arabic screen keeps to the screen's side ---------- */
+html.tvapp[dir="rtl"] :is(.hero-title, .hero-plot, .detail-title, .detail-plot, .home-title) { text-align: right; }
+html.tvapp[dir="ltr"] :is(.hero-title, .hero-plot, .detail-title, .detail-plot, .home-title) { text-align: left; }
+
+/* ---------- The player on a TV ----------
+ * No picture-in-picture (Android's web view has none) and no fullscreen button (the picture always fills the TV;
+ * the button could only make it smaller). */
+html.tvapp #s-player :is(.vp-btn[data-icon="pip"], .vp-btn[data-icon="full"], .vp-btn[data-icon="exitFull"]) { display: none !important; }
+
+/* The playlist did not answer: words and one button in the middle, the way out always in reach. */
+html.tvapp .tv-failed { min-height: 320px; align-content: center; justify-items: center; }
+/* The link box and its buttons share one height. */
+html.tvapp #s-link .link-form { align-items: stretch; }
+html.tvapp #s-link .link-form > * { height: 56px; }
+html.tvapp .swatches button { width: 40px; height: 40px; min-height: 0; border-radius: 50%; }
+html.tvapp .swatches button:focus { border-radius: 50%; }
+html.tvapp .chip { display: inline-flex; align-items: center; justify-content: center; }
+/* A film's page covers the screen: its Back button on the same line as everywhere else, and no profile button on
+   top, which the remote could not reach there. */
+html.tvapp #detail { z-index: 40; }
+html.tvapp #detail > .back { top: var(--tv-safe-y); inset-inline-start: var(--tv-safe-x); }
+/* Stardima's nine tabs: one line, scrolling sideways, instead of words broken in two. */
+html.tvapp #s-stardima .tv-tabs, html.tvapp #s-mycima .tv-tabs { flex: 1 1 auto; min-width: 0; overflow-x: auto; padding: 8px 6px; }
+html.tvapp #s-stardima .tv-tabs button, html.tvapp #s-mycima .tv-tabs button { flex: none; white-space: nowrap; }
+
+/* ---------- An address to open on a phone (a TV has no browser): tv.js showLink ---------- */
+html.tvapp .tv-link { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(0, 0, 0, .78); }
+html.tvapp .tv-link-card { width: 460px; padding: 28px; border-radius: 24px; background: var(--bg-2); border: 1px solid var(--line-2); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+html.tvapp .tv-link-card svg { width: 220px; height: 220px; padding: 12px; border-radius: 16px; background: #fff; }
+html.tvapp .tv-link-card h3 { margin: 0; font-size: 22px; }
+html.tvapp .tv-link-card p { margin: 0; max-width: 100%; overflow-wrap: anywhere; color: var(--muted); direction: ltr; }
+/* The big film's picture was a little larger than its box; bringing Play into view scrolled the box itself, and a
+   strip of the picture showed under the shade. */
+html.tvapp .hero-bg:not(.blurred) { transform: none; }
+html.tvapp .hero { overflow: clip; }

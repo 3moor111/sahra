@@ -3250,3 +3250,7 @@ html:not(.touch) #s-mycima .row-arrow.on:hover { opacity: 1; }
 .ws-removed .ws-t1 { inset-inline-start: 7%; background: #c9547a; }
 .ws-removed .ws-t2 { inset-inline-end: 7%; background: #6c6cff; animation: ws-gone 4.4s var(--ease) infinite; }
 @keyframes ws-gone { 0%, 30% { opacity: 1; transform: none; } 60%, 100% { opacity: 0; transform: scale(.6); } }
+
+/* IPTV: the playlist did not answer (app.js tvFailed) */
+.tv-failed { display: grid; justify-items: center; gap: 16px; padding: 48px 24px; text-align: center; }
+.tv-failed .err { margin: 0; max-width: 60ch; }

@@ -347,14 +347,14 @@ Object.assign(I18N.en, {
 
 // Trending tab and "where to watch" search
 Object.assign(I18N.ar, {
-  'tv.trending': 'الترند', 'trending.none': 'لا يوجد ترند الآن. حاول لاحقاً.', 'trending.off': 'الترند غير متاح الآن.',
+  'tv.trending': 'الترند', 'iptv.liveNow': 'مباشر الآن', 'iptv.moreMovies': 'أفلام أخرى', 'iptv.episodes': 'الحلقات', 'iptv.moreInfo': 'معلومات أكثر', 'iptv.kindSeries': 'مسلسل', 'iptv.kindFilm': 'فيلم', 'iptv.fillAll': 'أدخل الخادم واسم المستخدم وكلمة المرور.', 'iptv.pasteM3u': 'الصق رابط M3U.', 'iptv.checking': 'جارٍ التحقق من بيانات الدخول…', 'iptv.added': 'أُضيفت قائمة التشغيل.', 'iptv.genres': 'النوع', 'iptv.cast': 'الممثلون', 'iptv.director': 'المخرج', 'iptv.sideNote': 'يعمل من قائمة IPTV لديك. في الغرفة، من ليست لديه القائمة يصله البث من جهازك.', 'iptv.nothing': 'لا يوجد ما يُعرض في هذه القائمة.', 'iptv.noAnswer': 'قائمة التشغيل لا ترد. تحقّق من الاتصال وحاول مجدداً.', 'iptv.again': 'حاول مجدداً', 'trending.none': 'لا يوجد ترند الآن. حاول لاحقاً.', 'trending.off': 'الترند غير متاح الآن.',
   'search.noPlaylist': 'لا يوجد "{q}" في قائمتك.',
   'where.title': 'أين تشاهده', 'where.movie': 'فيلم', 'where.series': 'مسلسل', 'where.checking': 'جارٍ البحث…',
   'where.iptv': 'في قائمتك', 'where.nowhere': 'غير متوفر في قائمتك ولا في منصات سهرة', 'where.openOn': 'افتح {p}',
   'where.searchThere': 'ابحث عن {t} داخل {p}', 'where.credit': 'بيانات المنصات من TMDB وJustWatch، وقد تختلف حسب بلدك.',
 });
 Object.assign(I18N.en, {
-  'tv.trending': 'Trending', 'trending.none': 'Nothing trending right now. Try again later.', 'trending.off': "Trending isn't available right now.",
+  'tv.trending': 'Trending', 'iptv.liveNow': 'Live now', 'iptv.moreMovies': 'More movies', 'iptv.episodes': 'Episodes', 'iptv.moreInfo': 'More info', 'iptv.kindSeries': 'Series', 'iptv.kindFilm': 'Film', 'iptv.fillAll': 'Fill in the server, username and password.', 'iptv.pasteM3u': 'Paste the M3U link.', 'iptv.checking': 'Checking the login…', 'iptv.added': 'Playlist added.', 'iptv.genres': 'Genres', 'iptv.cast': 'Cast', 'iptv.director': 'Director', 'iptv.sideNote': 'Plays from your IPTV playlist. In a room, family without the playlist get your picture streamed to them.', 'iptv.nothing': 'There is nothing to show in this playlist.', 'iptv.noAnswer': 'Your playlist did not answer. Check the connection and try again.', 'iptv.again': 'Try again', 'trending.none': 'Nothing trending right now. Try again later.', 'trending.off': "Trending isn't available right now.",
   'search.noPlaylist': 'No "{q}" in your playlist.',
   'where.title': 'Where to watch', 'where.movie': 'Film', 'where.series': 'Series', 'where.checking': 'Checking…',
   'where.iptv': 'On your playlist', 'where.nowhere': "Not on your playlist or Sahra's platforms", 'where.openOn': 'Open {p}',

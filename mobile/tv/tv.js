@@ -17,6 +17,25 @@
   const root = document.documentElement;
   root.classList.add('tvapp');
 
+  // ---------- Older web views ----------
+  // A TV keeps the web view it was sold with when nobody updates it: Android 11 and 12 TVs start with Chrome 90
+  // and 91. These few things the app uses came later. (Older than 88: MainActivity says to update it.)
+  if (!Element.prototype.replaceChildren) {
+    const replaceChildren = function (...nodes) { while (this.lastChild) this.removeChild(this.lastChild); this.append(...nodes); };
+    for (const T of [Element, Document, DocumentFragment]) T.prototype.replaceChildren = replaceChildren;
+  }
+  if (window.crypto && !crypto.randomUUID) {
+    crypto.randomUUID = () => '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
+  }
+  if (!Element.prototype.checkVisibility) {
+    Element.prototype.checkVisibility = function (o = {}) {
+      if (!this.isConnected || !this.getClientRects().length) return false;
+      if ((o.checkVisibilityCSS || o.visibilityProperty) && getComputedStyle(this).visibility !== 'visible') return false;
+      if (o.checkOpacity || o.opacityProperty) for (let p = this; p; p = p.parentElement) if (getComputedStyle(p).opacity === '0') return false;
+      return true;
+    };
+  }
+
   // ---------- The 1280x720 canvas ----------
   // The web view scales the page to the screen (MainActivity: wide viewport + overview mode), so every TV,
   // 720p, 1080p or 4K at any density, shows the same layout. Not a fixed zoom: the width follows the screen's
@@ -60,22 +79,23 @@
   // ---------- What can take focus ----------
   const FOCUSABLE = 'button, a[href], input:not([type=hidden]), select, textarea, summary, [tabindex], label.tick, label.switch';
   // Things the app draws as plain boxes but people press: made focusable so the remote reaches them.
-  const MAKE_FOCUSABLE = '[role=button], [role=option], [role=tab], [role=menuitem], [role=menuitemradio], [role=switch], [role=checkbox], .ms-opt, .city-opt, .sd-sug, label#dropZone, label.drop, .yt-res, .np-cover';
+  // (.vp-empty: a player menu with nothing to choose still has to hold the remote until it is closed.)
+  const MAKE_FOCUSABLE = '[role=button], [role=option], [role=tab], [role=menuitem], [role=menuitemradio], [role=switch], [role=checkbox], .ms-opt, .city-opt, .sd-sug, label#dropZone, label.drop, .yt-res, .np-cover, .vp-empty, label.tick, label.switch';
+  function markOne(n) {
+    if (!n.hasAttribute('tabindex') && !n.matches('button, a[href], input, select, textarea')) n.tabIndex = 0;
+  }
   function markFocusable(scope) {
-    for (const n of (scope || document).querySelectorAll(MAKE_FOCUSABLE)) {
-      if (!n.hasAttribute('tabindex') && !n.matches('button, a[href], input, select, textarea')) n.tabIndex = 0;
-    }
-    for (const l of (scope || document).querySelectorAll('label.tick:not([tabindex]), label.switch:not([tabindex])')) l.tabIndex = 0;
+    if (scope.nodeType === 1 && scope.matches(MAKE_FOCUSABLE)) markOne(scope);
+    for (const n of scope.querySelectorAll(MAKE_FOCUSABLE)) markOne(n);
   }
 
   const isText = (n) => !!n && (n.tagName === 'TEXTAREA' || (n.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|reset|file|color)$/i.test(n.type)));
+  const shows = (n) => n.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   function visible(n) {
     if (!n || !n.isConnected) return false;
-    const r = n.getBoundingClientRect();
-    if (r.width < 2 || r.height < 2) return false;
-    if (n.checkVisibility && !n.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
     if (n.closest('[inert], [aria-hidden="true"], .hidden, [hidden]')) return false;
-    return true;
+    const r = n.getBoundingClientRect();
+    return r.width >= 2 && r.height >= 2 && shows(n);
   }
   function usable(n) {
     if (!n.matches(FOCUSABLE)) return false;
@@ -111,43 +131,47 @@
     if (detail && !detail.classList.contains('hidden') && visible(detail) && screenName() === 'iptv') return detail;
     return document.getElementById('app') || document.body;
   }
-  // The screen layer also reaches the notices that sit outside the app box (an invite, a toast's Undo).
-  // near: only what is on screen or about a screen away (an IPTV list can hold hundreds of posters, and measuring
-  // all of them on every press is what makes a weak TV box lag). move() falls back to everything when needed.
-  function candidates(layer, near) {
+  // The parts of the page a layer covers. The screen layer also reaches the notices that sit outside the app box
+  // (an invite, a toast's Undo).
+  function scopesOf(layer) {
     // The app box keeps every screen in the page: look only at the one showing, plus what sits around it.
     const scopes = layer.id === 'app' && on('scope')
       ? [...layer.children].filter((c) => !(c.classList.contains('screen') && !c.classList.contains('active')) && c.id !== 'roomDrawer')
       : [layer];
     if (layer.id === 'app') for (const id of ['inviteToast', 'toast', 'updateCard']) { const n = document.getElementById(id); if (n && !layer.contains(n)) scopes.push(n); }
-    const W = innerWidth, H = innerHeight;
-    const out = [];
-    for (const s of scopes) {
-      markFocusable(s);
-      if (s.matches(FOCUSABLE) && usable(s)) out.push(s);
-      for (const n of s.querySelectorAll(FOCUSABLE)) {
-        if (near) { const r = n.getBoundingClientRect(); if (r.bottom < -H || r.top > 2 * H || r.right < -W || r.left > 2 * W) continue; }
-        if (usable(n)) out.push(n);
-      }
-    }
-    // Inside the app box: the room panel is a layer of its own, and the player's hidden controls are not there.
-    return out.filter((n) => {
-      if (layer.id === 'app' && n.closest('#roomDrawer')) return false;
-      if (n.closest('.player.idle .vp-bottom')) return false;
-      return true;
-    });
+    return scopes;
   }
+  // Inside the app box: the room panel is a layer of its own, and the player's hidden controls are not there.
+  const belongs = (n, layer) => !(layer.id === 'app' && n.closest('#roomDrawer')) && !n.closest('.player.idle .vp-bottom');
+  // Everything on the layer that could take focus, with its place. Cheap: one measure of each, nothing else. Whether
+  // it can really be used (usable: the costly question) is asked only about the few that matter for a press.
+  // On an IPTV list with hundreds of posters, asking it of all of them on every press is what made a TV box lag.
+  function scan(layer) {
+    const out = [];
+    const add = (n) => { if (n.disabled) return; const r = n.getBoundingClientRect(); if (r.width >= 2 && r.height >= 2) out.push({ n, r }); };
+    for (const s of scopesOf(layer)) {
+      if (s.matches(FOCUSABLE)) add(s);
+      for (const n of s.querySelectorAll(FOCUSABLE)) add(n);
+    }
+    return out;
+  }
+  const good = (n, layer) => belongs(n, layer) && usable(n);
+  const candidates = (layer) => scan(layer).filter((x) => good(x.n, layer)).map((x) => x.n);
 
   // A short record of what the remote did (for the tests and for diagnosing a report from a TV).
   const trace = [];
   const log = (m) => { trace.push(`${(performance.now() / 1000).toFixed(1)} ${m}`); if (trace.length > 60) trace.shift(); };
+
+  // A screen's own frame (its Back button, tabs, search box, the profile button): never where a new screen starts.
+  const CHROME = '.tv-nav, .head, .corner, .home-top, .back, [data-home], .row-nav, .seg, .tabs, [role="tablist"], #homeNav, .home-slides';
+  const LOADING = '.skel, .skel-row, .loading-block, .spinner, .hero.waiting';
 
   // ---------- Remembering ----------
   const railMemory = new WeakMap(); // row -> its last focused item
   const screenMemory = new Map(); // screen name -> last focused item
   // Lists are often drawn again (a new page of the same channels): remember what the item was, too, so focus
   // can return to the same channel or poster even when it is a new element.
-  const keyOf = (n) => `${n.tagName}|${String(n.className).split(' ')[0]}|${(n.getAttribute('title') || n.getAttribute('aria-label') || n.textContent || '').trim().slice(0, 50)}`;
+  const keyOf = (n) => n.id ? `#${n.id}` : `${n.tagName}|${String(n.className).split(' ')[0]}|${(n.getAttribute('title') || n.getAttribute('aria-label') || n.textContent || '').trim().slice(0, 50)}`;
   const screenKeys = new Map(); // screen name -> keyOf(last focused item)
   function recall(name, scope) {
     const n = screenMemory.get(name);
@@ -160,6 +184,13 @@
   const lastIn = new WeakMap(); // a menu or dialog -> its last focused item (it may come back, e.g. after the player)
   let lastLayer = null;
   let lastFocus = null;
+  // The last focused thing as it was: what it was, where it was, on which layer and screen. When the page draws a
+  // list again and takes that element away, this finds the same item, or the nearest one to where it was.
+  let last = null;
+  // Focus is waiting for the screen's content: { screen, since, want, at }. While a screen loads there is only its Back
+  // button and its tabs; putting focus there made the next OK leave the screen that was being opened.
+  let waiting = null;
+  const HOLD_MS = 1500; // how long to keep focus nowhere, before the Back button gets it for good
 
   // A row that scrolls sideways (posters, channels, songs): left/right stay in it.
   function hRow(n) {
@@ -179,7 +210,8 @@
   }
 
   // ---------- Focus ----------
-  let smooth = true;
+  // A TV box draws a smooth scroll at a few frames a second, and the ring trails behind the presses: jump instead.
+  let smooth = !light;
   function focusEl(n, { scroll = true } = {}) {
     if (!n) return false;
     // A text box is only highlighted while passing over it (read-only, so the TV keyboard stays closed and the
@@ -195,22 +227,32 @@
   }
   function note(n) {
     lastFocus = n;
+    const r = n.getBoundingClientRect();
+    last = { n, key: keyOf(n), x: r.left + r.width / 2, y: r.top + r.height / 2, screen: screenName(), layer: lastLayer, content: !n.closest(CHROME) };
     if (lastLayer && lastLayer.id !== 'app' && lastLayer.contains(n)) lastIn.set(lastLayer, n);
     const row = hRow(n);
     if (row) railMemory.set(row, n);
     const s = n.closest('.screen.active');
     if (s) { screenMemory.set(screenName(), n); screenKeys.set(screenName(), keyOf(n)); }
   }
-  addEventListener('focusin', (e) => { if (e.target instanceof Element && e.target.matches(FOCUSABLE)) note(e.target); }, true);
+  addEventListener('focusin', (e) => {
+    const n = e.target;
+    if (!(n instanceof Element) || !n.matches(FOCUSABLE)) return;
+    // The app put the cursor in a text box by itself (a screen that starts with its search box): on a TV that would
+    // open the keyboard over the screen and keep left and right inside the box. Only highlight it. A box that has
+    // just appeared because of a press (New folder: its name) is the exception: the person wants to type.
+    if (isText(n) && !n.readOnly && !typingBox(n)) { n.readOnly = true; n.dataset.tvLocked = '1'; }
+    note(n);
+  }, true);
   addEventListener('focusout', (e) => { const n = e.target; if (isText(n) && n.dataset.tvLocked) { n.readOnly = false; delete n.dataset.tvLocked; } }, true);
 
-  const CHROME = '.tv-nav, .head, .corner, .home-top, .back, [data-home], .row-nav, .seg, .tabs, [role="tablist"]';
-  const PREFERRED = '.card, .hero button, .poster, .cw-card, .channel-card, .tile, .stream-tile, .yt-card, .music-card, .sd-card, .song-row, .btn-primary';
+  const PREFERRED = '.card, .hero button, .poster, .poster-card, .cw-card, .channel-card, .tile, .stream-tile, .yt-card, .music-card, .sd-card, .song-row, .btn-primary';
   // Reading order: top to bottom, then from the start of the line (right in Arabic).
   function readingOrder(list) {
     const rtl = getComputedStyle(document.body).direction === 'rtl';
     return list.map((n) => ({ n, r: n.getBoundingClientRect() })).sort((a, b) => (Math.abs(a.r.top - b.r.top) > 12 ? a.r.top - b.r.top : rtl ? b.r.right - a.r.right : a.r.left - b.r.left)).map((x) => x.n);
   }
+  const isContent = (n) => !!n.closest('.screen.active') && !n.closest(CHROME);
   function firstIn(layer) {
     const list = candidates(layer);
     if (!list.length) return null;
@@ -219,18 +261,75 @@
       const onScreen = inScreen.filter((n) => { const r = n.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
       let pool = onScreen.length ? onScreen : inScreen.length ? inScreen : list;
       // Start on the content, not on the screen's Back button, tabs or search box.
-      const content = pool.filter((n) => !n.closest(CHROME));
+      const content = pool.filter(isContent);
       if (content.length) pool = content;
-      return readingOrder(pool.filter((n) => n.matches(PREFERRED)))[0] || readingOrder(pool)[0];
+      // Settings: its list of sections, not the Sign out button above it.
+      const section = pool.find((n) => n.matches('#setNav .set-tab.on'));
+      if (section) return section;
+      const calm = pool.filter((n) => !n.matches('.btn-danger, #btnSignOut, .cw-remove, .cw-clear'));
+      if (calm.length) pool = calm;
+      // Nothing but the frame (an empty tab): the tab that is open, never Back, so OK does not leave the screen.
+      if (!content.length) { const tab = pool.find((n) => n.matches('.on, .active, [aria-selected="true"]')); if (tab) return tab; }
+      const best = readingOrder(pool.filter((n) => n.matches(PREFERRED)))[0] || readingOrder(pool)[0];
+      // A form: its first empty box, not its button, which does nothing until the box is filled.
+      const form = best && best.matches('.btn-primary, [type=submit]') && best.closest('form');
+      return (form && readingOrder(pool.filter((n) => form.contains(n) && isText(n) && !n.value))[0]) || best;
     }
     // A menu or dialog: what is chosen now, the main button, else the first thing.
-    const content = list.filter((n) => !n.matches('.back, .back-glass, [aria-label="Back"], [aria-label="Close"]'));
+    const content = list.filter((n) => !n.matches('.back, .back-glass, [aria-label="Back"], [aria-label="Close"], .vp-backbtn'));
     const pool = content.length ? content : list;
     // A film's page: Play. The room panel: from the top. A menu: what is chosen. A dialog: its main button.
     if (layer.id === 'detail') return pool.find((n) => n.matches('.detail-actions .btn')) || readingOrder(pool)[0];
     if (layer.id === 'roomDrawer') return readingOrder(pool)[0];
     return pool.find((n) => n.matches('[autofocus], .on, [aria-checked="true"], [aria-selected="true"]'))
       || pool.find((n) => n.matches('.btn-primary, .btn-white, button[type=submit]')) || readingOrder(pool)[0];
+  }
+  // The big film at the top of IPTV comes after the first row: wait for it, or focus on the row pushes it off the top.
+  const heroComing = (layer) => layer.id === 'app' && !!document.querySelector('.screen.active .hero.waiting');
+  const loading = (layer) => scopesOf(layer).some((s) => [...s.querySelectorAll(LOADING)].some(visible));
+  /** The thing that had focus, drawn again: the same item (the nearest, if there are several). Null when it is gone. */
+  function sameAgain(l, list) {
+    let best = null, bd = Infinity;
+    for (const x of list) {
+      if (keyOf(x.n) !== l.key) continue;
+      const d = Math.hypot(x.r.left + x.r.width / 2 - l.x, x.r.top + x.r.height / 2 - l.y);
+      if (d < bd && usable(x.n)) { best = x.n; bd = d; }
+    }
+    return best;
+  }
+  function nearestTo(l, list, layer) {
+    return list.filter((x) => layer.id !== 'app' || !l.content || isContent(x.n))
+      .map((x) => ({ n: x.n, d: Math.hypot(x.r.left + x.r.width / 2 - l.x, x.r.top + x.r.height / 2 - l.y) }))
+      .sort((a, b) => a.d - b.d).find((x) => good(x.n, layer));
+  }
+  /**
+   * Nothing has focus: where it should go. { n, same } (same: it is the very item that had focus), or null to
+   * keep waiting for the screen's content.
+   */
+  function recover(layer) {
+    const list = scan(layer), name = screenName();
+    const l = last && last.screen === name && (last.layer === layer || !last.layer) ? last : null;
+    if (l) {
+      const again = sameAgain(l, list.filter((x) => belongs(x.n, layer)));
+      if (again) { waiting = null; return { n: again, same: true }; }
+    }
+    if (layer.id !== 'app') {
+      const near = l && nearestTo(l, list, layer);
+      const n = near ? near.n : firstIn(layer);
+      return n && { n };
+    }
+    const w = waiting && waiting.screen === name ? waiting : (waiting = { screen: name, since: Date.now(), at: null });
+    const busy = loading(layer);
+    const back = recall(name, layer);
+    if (back && isContent(back)) { waiting = null; return { n: back }; }
+    // The item is gone (removed from the list, or another list took its place): the nearest one to where it was.
+    if (l && l.content && !busy) { const near = nearestTo(l, list, layer); if (near) { waiting = null; return { n: near.n }; } }
+    const first = firstIn(layer);
+    if (first && isContent(first) && (!busy || (first.matches(PREFERRED) && !heroComing(layer)))) { waiting = null; return { n: first }; }
+    if (Date.now() - w.since < HOLD_MS) return null;
+    const n = back || first;
+    if (n) w.at = n; // for now: the content takes focus when it comes, unless the person has moved
+    return n && { n };
   }
 
   // A menu or dialog that is gone (removed, hidden, closing), not just covered by another screen.
@@ -246,6 +345,7 @@
 
   // Keeps focus somewhere sensible: on the top layer, never on nothing. Runs on every key and a few times a second.
   function settle() {
+    if (!document.body || !document.getElementById('app')) return null;
     hideIdleSuggestions();
     const layer = topLayer();
     if (layer !== lastLayer) {
@@ -266,6 +366,8 @@
           const back = lastIn.get(layer);
           const f = back && back.isConnected && usable(back) && layer.contains(back) ? back : firstIn(layer);
           if (f) focusEl(f);
+          // Nothing in it yet (it is loading): let go of what is behind it, so OK does not press that again.
+          else if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
         }
         return layer;
       }
@@ -273,33 +375,46 @@
     if (!document.hasFocus()) return layer; // a website's own view (native) has the remote
     if (videoMode()) return layer; // the video's controls are hidden: keys go to the player
     const ae = document.activeElement;
+    // Focus stood on the Back button because the screen had nothing else yet: the content is here now.
+    if (waiting && waiting.at && waiting.at === ae && layer.id === 'app' && waiting.screen === screenName() && lastKeyAt < waiting.since) {
+      const f = firstIn(layer);
+      if (f && isContent(f) && ((f.matches(PREFERRED) && !heroComing(layer)) || !loading(layer))) { waiting = null; focusEl(f); }
+      return layer;
+    }
     const ok = ae && ae !== document.body && layer.contains(ae) && usable(ae) || (ae && layer.id === 'app' && ae.closest('#inviteToast, #toast, #updateCard') && usable(ae));
     if (!ok) {
-      const remembered = layer.id === 'app' ? recall(screenName(), layer) : null;
-      const f = remembered || firstIn(layer);
-      if (f) focusEl(f, { scroll: true });
-    }
+      const f = recover(layer);
+      settled = f ? { n: f.n, same: !!f.same, at: Date.now() } : null;
+      if (f) focusEl(f.n);
+    } else if (layer.id === 'app' && ae !== (waiting && waiting.at)) waiting = null;
     return layer;
   }
-  // Checked often right after a key or a change on the page, rarely when nothing happens (each check measures
-  // the page, which costs a weak TV box).
-  let lastChange = Date.now(), ticks = 0;
-  if (on('mo')) new MutationObserver(() => { lastChange = Date.now(); }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
-  setInterval(() => {
-    ticks++;
-    const busy = !on('mo') || Date.now() - Math.max(lastChange, lastKeyAt) < 3000;
-    if (busy || ticks % 5 === 0) settle();
-  }, 300);
+  let settled = null; // the last time focus was put back by itself: { n, same, at }
+  // The page changed: look again soon (a few times a second at most: each look measures the page, which costs a weak
+  // TV box). When nothing changes, only a slow check is left, for what no change on the page announces.
+  let settleT = 0, lastSettle = 0;
+  function settleSoon(ms = 120) {
+    if (settleT) return;
+    settleT = setTimeout(() => { settleT = 0; lastSettle = Date.now(); settle(); }, Math.max(0, Math.min(ms, 120)));
+  }
+  if (on('mo')) {
+    new MutationObserver(() => {
+      // The focused item was just taken out of the page: put focus back before the next press can come.
+      const ae = document.activeElement;
+      settleSoon(!ae || ae === document.body ? 0 : 120);
+    }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+  }
+  setInterval(() => { if (!on('mo') || waiting || Date.now() - lastSettle > 1400) { lastSettle = Date.now(); settle(); } }, 300);
 
   // ---------- Moving ----------
   function move(dir) {
     const layer = settle();
-    const cur = document.activeElement;
-    let list = candidates(layer, on('near'));
-    if (!cur || cur === document.body || !list.includes(cur)) list = candidates(layer);
-    if (!cur || cur === document.body || !list.includes(cur)) { const f = firstIn(layer); if (f) focusEl(f); return !!f; }
-    let best = pick(dir, cur, list);
-    if (!best && list.length) best = pick(dir, cur, candidates(layer)); // nothing near: look further
+    let cur = document.activeElement;
+    // Focus was nowhere and is only now somewhere new: that was this press's work, unless it is where it stood before.
+    if (!cur || cur === document.body) { const f = firstIn(layer); if (f) focusEl(f); return !!f; }
+    if (settled && settled.n === cur && !settled.same && Date.now() - settled.at < 60) return true;
+    if (!layer.contains(cur) && !cur.closest('#inviteToast, #toast, #updateCard')) { const f = firstIn(layer); if (f) focusEl(f); return !!f; }
+    const best = pick(dir, cur, scan(layer), layer);
     if (best) return focusEl(best);
     const horiz = dir === 'left' || dir === 'right';
     const row = hRow(cur);
@@ -308,55 +423,51 @@
       const sc = vScroller(cur);
       if (sc) sc.scrollBy({ top: (dir === 'down' ? 1 : -1) * Math.round((sc.clientHeight || innerHeight) * 0.45), behavior: smooth ? 'smooth' : 'auto' });
     } else if (row) {
-      row.scrollBy({ left: (dir === 'right' ? 1 : -1) * 240, behavior: 'smooth' });
+      row.scrollBy({ left: (dir === 'right' ? 1 : -1) * 240, behavior: smooth ? 'smooth' : 'auto' });
     }
     return false;
   }
-  // The best thing to move to from cur in that direction, among list.
-  function pick(dir, cur, list) {
+  // The best thing to move to from cur in that direction. all: scan()'s list; what is hidden or switched off is found
+  // out only for the nearest ones, one by one, until one is good.
+  function pick(dir, cur, all, layer) {
     const a = cur.getBoundingClientRect();
     const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
     const horiz = dir === 'left' || dir === 'right';
-    const others = list.filter((n) => n !== cur && !cur.contains(n) && !n.contains(cur));
-    const rects = new Map(others.map((n) => [n, n.getBoundingClientRect()]));
+    const others = all.filter((x) => x.n !== cur && !cur.contains(x.n) && !x.n.contains(cur));
+    const known = new Map();
+    const ok = (x) => { let v = known.get(x.n); if (v === undefined) known.set(x.n, v = good(x.n, layer)); return v; };
+    const first = (list, score) => { const s = list.map((x) => ({ x, s: score(x) })).sort((p, q) => p.s - q.s); const hit = s.find((y) => ok(y.x)); return hit ? hit.x : null; };
     const row = hRow(cur);
-    let best = null;
     if (horiz) {
       const ahead = (b) => (dir === 'right' ? b.left + b.width / 2 > ax + 2 && b.right > a.right - 1 : b.left + b.width / 2 < ax - 2 && b.left < a.left + 1);
       const gap = (b) => (dir === 'right' ? Math.max(0, b.left - a.right) : Math.max(0, a.left - b.right));
       const overlap = (b) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      const score = ({ r }) => gap(r) + Math.abs(r.top + r.height / 2 - ay) * 1.5;
       // 1. The same row: things beside it that share its height.
-      let pool = others.filter((n) => { const b = rects.get(n); return ahead(b) && overlap(b) > Math.min(a.height, b.height) * 0.3; });
-      // In a sideways row, stay in it: the end of the row is the end.
+      const level = others.filter(({ r }) => ahead(r) && overlap(r) > Math.min(a.height, r.height) * 0.3);
       if (row) {
-        const inRow = pool.filter((n) => row.contains(n));
-        if (inRow.length) pool = inRow;
-        else if (pool.length && pool.every((n) => !row.contains(n))) {
-          // Only leave the row for something right next to it (a "more" arrow, the row's own button).
-          pool = pool.filter((n) => gap(rects.get(n)) < 80);
-        }
+        // In a sideways row, stay in it: the end of the row is the end. Only leave the row for something right
+        // next to it (a "more" arrow, the row's own button).
+        const hit = first(level.filter((x) => row.contains(x.n)), score) || first(level.filter((x) => !row.contains(x.n) && gap(x.r) < 80), score);
+        return hit && hit.n;
       }
       // 2. Nothing level with it: something a little higher or lower, but close (a button beside a tall card).
-      if (!pool.length && !row) pool = others.filter((n) => { const b = rects.get(n); return ahead(b) && b.top < a.bottom + a.height && b.bottom > a.top - a.height; });
-      best = pool.map((n) => { const b = rects.get(n); return { n, s: gap(b) + Math.abs(b.top + b.height / 2 - ay) * 1.5 }; }).sort((x, y) => x.s - y.s)[0]?.n;
-    } else {
-      const ahead = (b) => (dir === 'down' ? b.top >= a.bottom - Math.min(8, a.height * 0.25) && b.top + b.height / 2 > ay + 4 : b.bottom <= a.top + Math.min(8, a.height * 0.25) && b.top + b.height / 2 < ay - 4);
-      const gap = (b) => (dir === 'down' ? Math.max(0, b.top - a.bottom) : Math.max(0, a.top - b.bottom));
-      const pool = others.filter((n) => ahead(rects.get(n)));
-      if (pool.length) {
-        // The next row: the nearest things that way, then the one most in line with where focus is.
-        const g0 = Math.min(...pool.map((n) => gap(rects.get(n))));
-        const near = pool.filter((n) => gap(rects.get(n)) <= g0 + 24);
-        const rowOf = near.map((n) => hRow(n)).find(Boolean);
-        const remembered = rowOf && railMemory.get(rowOf);
-        if (remembered && near.includes(remembered) && remembered !== cur) best = remembered;
-        else {
-          const xOverlap = (b) => Math.min(a.right, b.right) - Math.max(a.left, b.left);
-          best = near.map((n) => { const b = rects.get(n); const ov = xOverlap(b); return { n, s: (ov > 0 ? -ov : Math.abs(b.left + b.width / 2 - ax)) + gap(b) * 0.5 }; }).sort((x, y) => x.s - y.s)[0]?.n;
-        }
-      }
+      const hit = first(level, score) || first(others.filter(({ r }) => ahead(r) && r.top < a.bottom + a.height && r.bottom > a.top - a.height), score);
+      return hit && hit.n;
     }
-    return best;
+    const ahead = (b) => (dir === 'down' ? b.top >= a.bottom - Math.min(8, a.height * 0.25) && b.top + b.height / 2 > ay + 4 : b.bottom <= a.top + Math.min(8, a.height * 0.25) && b.top + b.height / 2 < ay - 4);
+    const gap = (b) => (dir === 'down' ? Math.max(0, b.top - a.bottom) : Math.max(0, a.top - b.bottom));
+    // The next row: the nearest things that way, then the one most in line with where focus is.
+    const pool = others.filter((x) => ahead(x.r)).sort((x, y) => gap(x.r) - gap(y.r));
+    const head = pool.find(ok);
+    if (!head) return null;
+    const near = pool.filter((x) => gap(x.r) <= gap(head.r) + 24);
+    const rowOf = hRow(head.n);
+    const remembered = rowOf && railMemory.get(rowOf);
+    if (remembered && remembered !== cur) { const x = near.find((y) => y.n === remembered); if (x && ok(x)) return remembered; }
+    const inLine = ({ r }) => { const ov = Math.min(a.right, r.right) - Math.max(a.left, r.left); return (ov > 0 ? -ov : Math.abs(r.left + r.width / 2 - ax)) + gap(r) * 0.5; };
+    const hit = first(near, inLine);
+    return hit && hit.n;
   }
 
   // ---------- The video player ----------
@@ -415,6 +526,27 @@
       return true;
     }
     return false;
+  }
+
+  // ---------- Channel up and down: the next channel of the same category ----------
+  let zapping = false;
+  async function zap(dir) {
+    const A = app(), src = player()?.source;
+    if (!A?.iptv || !src || zapping) return;
+    zapping = true;
+    try {
+      const all = await A.iptv.items('live', 'all');
+      const at = all.find((c) => c.id === String(src.streamId));
+      const cat = at?.raw?.category_id;
+      const list = cat === undefined ? all : all.filter((c) => c.raw?.category_id === cat);
+      const i = list.findIndex((c) => c.id === String(src.streamId));
+      // Another channel was opened while the list was read, or the player was left: do nothing.
+      if (i < 0 || list.length < 2 || player()?.source !== src || !isPlayerScreen()) return;
+      const next = list[(i + dir + list.length) % list.length];
+      log(`channel ${dir > 0 ? 'up' : 'down'}: ${next.name}`);
+      A.playIptv(next);
+      wake();
+    } catch (e) { log('channel list: ' + (e && e.message)); } finally { zapping = false; }
   }
 
   // ---------- Media keys: work whatever has focus ----------
@@ -503,7 +635,35 @@
   const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
   // Elements that use the arrows themselves.
   const KEEP_ARROWS = 'input[type=range], [role=slider], .wrap-ov *';
-  let lastMove = 0;
+  let lastMove = 0, lastOkAt = 0;
+  // Text boxes opened for typing: the one OK was pressed on, or one that appeared because of a press.
+  let opened = null, pressAt = 0, pressScreen = '', boxesBefore = new Set();
+  function typingBox(n) {
+    if (n === opened) return true;
+    return performance.now() > 0 && Date.now() - pressAt < 900 && pressScreen === screenName() && !boxesBefore.has(n);
+  }
+  /** OK on something: one click, whatever kind of thing it is, and nothing else hears the key (so nothing acts twice). */
+  function press(n) {
+    opened = null; pressAt = Date.now(); pressScreen = screenName();
+    boxesBefore = new Set([...document.querySelectorAll('input, textarea')].filter((x) => isText(x) && visible(x)));
+    if (n.tagName === 'SELECT') { // a list to pick from (a season): Android's own picker
+      try { n.showPicker(); } catch { n.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); n.click(); }
+      return;
+    }
+    if (n.matches('.vp-empty')) { back(); return; } // a menu with nothing to choose: OK closes it
+    if (n.matches('.vp-bar')) { controls()?.toggle?.(true); return; } // the seek bar: OK plays or pauses
+    // Voice notes play and pause with the key itself (a click would jump to where the pointer is).
+    if (n.matches('[role=slider]')) { n.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: false, cancelable: true })); return; }
+    // Some suggestion lists act on mousedown, not click.
+    if (!n.matches('button, a, input')) {
+      n.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      n.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+    }
+    n.click();
+    // A switch's click moves the focus into its hidden box: keep it on the switch, or the next OK is spent on that.
+    const ae = document.activeElement;
+    if (ae !== n && n.contains(ae) && usable(n)) focusEl(n, { scroll: false });
+  }
   addEventListener('keydown', (e) => {
     if (e.defaultPrevented) return;
     const k = e.key;
@@ -511,12 +671,14 @@
     lastKeyAt = Date.now();
     // The yearly recap turns its own pages with the remote.
     if (document.querySelector('.wrap-ov') && !MEDIA[k]) return;
+    // The opening: any key skips it (app.js), and does nothing else to the screen coming up behind it.
+    const intro = document.getElementById('intro');
+    if (intro && !intro.classList.contains('out') && !intro.classList.contains('gone')) { e.preventDefault(); return; }
     const media = MEDIA[k] || MEDIA_CODES[e.keyCode];
     if (media) { if (mediaKey(media)) { e.preventDefault(); e.stopImmediatePropagation(); } return; }
     if (k === 'ChannelUp' || k === 'ChannelDown' || k === 'PageUp' || k === 'PageDown') {
-      // Live TV: the next or previous channel of the list it was opened from (when the app offers it).
-      const A = app();
-      if (isPlayerScreen() && A?.zap) { e.preventDefault(); e.stopImmediatePropagation(); A.zap(k === 'ChannelUp' || k === 'PageUp' ? -1 : 1); return; }
+      // Live TV: the next or previous channel of the same category.
+      if (isPlayerScreen() && player()?.source?.streamType === 'live') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) zap(k === 'ChannelUp' || k === 'PageUp' ? 1 : -1); return; }
     }
     const ae = document.activeElement;
     const typing = isText(ae) && !ae.readOnly;
@@ -534,38 +696,45 @@
       // Held down: one step every 90 ms, so the focus can be followed.
       const now = Date.now();
       if (e.repeat && now - lastMove < 90) return;
-      lastMove = now;
-      smooth = !e.repeat;
+      // The page fell behind and repeats piled up: drop the old ones, so focus stops when the button is let go.
+      if (e.repeat && e.timeStamp > 0 && performance.now() - e.timeStamp > 250) return;
       move(dir);
+      lastMove = Date.now();
       return;
     }
     if (k === 'Enter') {
-      if (e.repeat) { e.preventDefault(); return; } // a long press must not press again and again
-      if (!ae || ae === document.body) return;
-      if (ae.dataset.tvLocked) { // open the keyboard
-        e.preventDefault();
-        ae.readOnly = false; delete ae.dataset.tvLocked;
-        ae.blur(); ae.focus(); ae.click();
+      if (e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; } // a long press must not press again and again
+      const okBefore = lastOkAt; lastOkAt = Date.now();
+      let n = ae;
+      if (!n || n === document.body || !usable(n)) {
+        // What had focus was drawn again a moment ago: this press is for the same item. For anything else, focus is
+        // shown first, so OK never presses something the person has not seen chosen.
+        settle();
+        n = document.activeElement;
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (!n || n === document.body || !(settled && settled.n === n && settled.same)) return;
+      }
+      // The Back button got focus only because the screen is still loading: an impatient second OK does not leave it.
+      if (waiting && waiting.at === n && Date.now() - waiting.since < HOLD_MS + 1200) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      // Focus went to this by itself a moment ago (the screen's content has just arrived): this press was meant for
+      // the screen that was loading, not for a film nobody chose. Only an impatient second OK, never a first one.
+      if (settled && settled.n === n && !settled.same && Date.now() - settled.at < 450 && settled.at - okBefore < 4000) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (n.dataset.tvLocked) { // open the keyboard
+        e.preventDefault(); e.stopImmediatePropagation();
+        n.readOnly = false; delete n.dataset.tvLocked;
+        opened = n;
+        n.blur(); n.focus(); n.click();
         return;
       }
       if (typing) {
         // The box's own Enter (search, send). After a search, the keyboard closes and the box goes back to
         // being highlighted, so Down goes straight to the results.
-        if (isSearch(ae)) setTimeout(() => { if (document.activeElement === ae && !ae.readOnly) { ae.blur(); focusEl(ae, { scroll: false }); setTimeout(hideIdleSuggestions, 250); } }, 120);
+        if (isSearch(n)) setTimeout(() => { if (document.activeElement === n && !n.readOnly) { n.blur(); focusEl(n, { scroll: false }); setTimeout(hideIdleSuggestions, 250); } }, 120);
         return;
       }
-      if (ae.tagName === 'SELECT') { // a list to pick from (a season): Android's own picker
-        e.preventDefault();
-        try { ae.showPicker(); } catch { ae.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); ae.click(); }
-        return;
-      }
-      if (ae.matches('label.tick, label.switch, summary, [tabindex]:not(button):not(a):not(input):not(select):not(textarea)')) {
-        e.preventDefault();
-        // Some suggestion lists act on mousedown, not click.
-        ae.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-        ae.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
-        ae.click();
-      }
+      if (n.matches('input[type=range]')) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      press(n);
     }
   }, true);
 
@@ -582,18 +751,31 @@
       log(`screen ${prev} -> ${now}`);
       prev = now;
       // Back on a screen seen before: the item that had focus; a new screen: its first card or button.
-      setTimeout(() => {
-        if (now === 'player') return;
-        const ae = document.activeElement;
-        if (ae && ae !== document.body && ae.closest('.screen.active') && usable(ae)) return;
-        const layer = topLayer();
-        const remembered = layer.id === 'app' ? recall(now, layer) : null;
-        if (remembered) focusEl(remembered);
-        else { const f = firstIn(layer); if (f) focusEl(f); }
-      }, 380);
+      // The old screen's button may still have focus while it slides away: let go of it, so that OK pressed again
+      // does not press it again, and settle() finds the new screen's place as soon as it is there.
+      waiting = now === 'player' ? null : { screen: now, since: Date.now(), at: null };
+      const ae = document.activeElement;
+      if (ae && ae !== document.body && !ae.closest('.screen.active, #roomDrawer') && ae.closest('.screen, .corner')) ae.blur();
+      settleSoon(60);
     }).observe(appEl, { attributes: true, attributeFilter: ['data-screen'] });
-    new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) markFocusable(n.parentElement || n); }).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1 && n.isConnected) markFocusable(n); }).observe(document.body, { childList: true, subtree: true });
   });
+
+  // ---------- An address to open elsewhere ----------
+  /** Android TV has no web browser: the address is shown as a QR code to open on a phone. */
+  async function showLink(url) {
+    if (!/^https?:\/\//i.test(String(url))) return;
+    document.querySelector('.tv-link')?.remove();
+    const ar = document.documentElement.lang === 'ar';
+    const box = document.createElement('div');
+    box.className = 'tv-link';
+    box.setAttribute('role', 'dialog');
+    box.innerHTML = `<div class="tv-link-card"><h3>${ar ? 'افتحه على هاتفك' : 'Open it on your phone'}</h3><div class="tv-link-qr"></div><p></p><button class="btn btn-primary" type="button" data-close>${ar ? 'إغلاق' : 'Close'}</button></div>`;
+    try { const q = window.qrcode(0, 'M'); q.addData(String(url)); q.make(); box.querySelector('.tv-link-qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch { /* the address alone */ }
+    box.querySelector('p').textContent = String(url).replace(/^https?:\/\/(www\.)?/i, '').slice(0, 90);
+    box.querySelector('button').addEventListener('click', () => box.remove());
+    document.body.append(box);
+  }
 
   // ---------- For the tests (tests/tv) and diagnostics ----------
   const describe = (n) => {
@@ -608,7 +790,7 @@
   };
   window.SahraTV = {
     lastKeyAt: () => lastKeyAt, // for the tests' key-to-focus timing (arrow keys stop at this script)
-    back, move, settle,
+    back, move, settle, showLink,
     state() {
       const layer = topLayer();
       return {
@@ -619,5 +801,6 @@
     },
     // Every focusable thing on the top layer with where it is, to check that nothing is out of reach.
     map() { return candidates(topLayer()).map(describe); },
+    _candidates: () => candidates(topLayer()), _layer: topLayer,
   };
 })();

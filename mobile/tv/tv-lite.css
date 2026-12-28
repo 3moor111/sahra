@@ -15,3 +15,6 @@ html.tvapp .intro .intro-logo, html.tvapp .intro .i-teeth, html.tvapp .intro .i-
 html.tvapp .intro .intro-word { animation: tvIntroWord .25s .15s forwards; }
 @keyframes tvIntroWord { from { opacity: 0; } to { opacity: 1; } }
 html.tvapp .intro.out .intro-logo, html.tvapp .intro.out .intro-word { transition: none; }
+/* Moving the highlight: its shadow, border and colours change at once. Faded, each press made the TV's processor draw
+ * the old and the new card again for every frame of a quarter of a second (measured with tests/tv/page-tests.js). */
+html.tvapp :is(button, a, label, input, select, [tabindex]), html.tvapp :is(.poster-img, .channel-img, .cw-img, .sg-img, .poster-play, .poster-play span) { transition-property: transform, opacity !important; }
