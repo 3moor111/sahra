@@ -1307,9 +1307,9 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .yt-count { display: inline-flex; align-items: center; gap: 5px; }
 .yt-count .ic { width: 14px; height: 14px; }
 .yt-thumb .badge-live { position: absolute; bottom: 8px; inset-inline-end: 8px; z-index: 1; }
-.yt-title { font-size: 14.5px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; unicode-bidi: plaintext; }
+.yt-title { font-size: 15px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; unicode-bidi: plaintext; }
 .yt-meta { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
-.yt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 22px 16px; padding: 0 48px 48px; }
+.yt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 28px 18px; padding: 0 48px 48px; }
 .yt-grid .yt-card { width: auto; }
 #s-youtube .browse-head { flex-direction: row; align-items: center; gap: 12px; }
 
@@ -1330,7 +1330,6 @@ body.revealing .app { animation: appReveal .55s ease both; }
   .yt-card { width: 240px; }
   .yt-grid { grid-template-columns: 1fr; padding: 0 16px 32px; }
   #s-youtube .tv-body { padding-top: 76px; }
-  #ytWebsite { display: none; }
   /* Small screens: signed in, the picture alone; signed out, "Sign in" stays (it used to vanish, leaving an empty button). */
   .yt-account .yt-avatar + span { display: none; }
 }
@@ -2472,8 +2471,27 @@ html.touch .home-slide-arrow { display: none; }
 .ytw-cm-more:hover { color: var(--text); }
 .ytw-pin { font-size: 11.5px; }
 .ytw-cm-top b.creator { background: rgb(var(--fg-rgb) / .12); padding: 1px 8px; border-radius: 10px; }
-.ytw-side-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 0 6px; }
-.ytw-side-h h3 { font-size: 17px; font-weight: 700; }
+.ytw-tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--bg-2); }
+.ytw-tabs button { flex: 1; height: 38px; border-radius: 10px; text-align: center; font-weight: 600; font-size: 14px; color: var(--muted); }
+.ytw-tabs button:hover { color: var(--text); }
+.ytw-tabs button[aria-selected="true"] { background: var(--bg-4); color: var(--text); }
+.ytw-next, .ytw-room { display: none; flex-direction: column; gap: 8px; }
+.ytw-side[data-tab="next"] .ytw-next, .ytw-side[data-tab="room"] .ytw-room { display: flex; }
+.ytw-room { gap: 16px; padding: 12px 6px; align-items: flex-start; line-height: 1.6; }
+.ytw-members { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ytw-members li { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.ytw-chapters { flex: none; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.ytw-chapters button { flex: none; max-width: 220px; display: grid; gap: 2px; padding: 9px 13px; border-radius: 12px; background: rgb(var(--fg-rgb) / .06); text-align: start; font-size: 13px; }
+.ytw-chapters button:hover { background: rgb(var(--fg-rgb) / .12); }
+.ytw-chapters .num { color: var(--muted); font-size: 12px; }
+.ytw-chapters b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ytw-chapters [aria-current] { background: rgb(var(--fg-rgb) / .16); }
+.ytw-chapters [aria-current] .num { color: var(--gold); }
+.ytw-act.ytw-act-room { background: var(--red, #d42d25); color: #fff; }
+/* Beside the video the comments have their tab: the card under the description is for narrow windows and theater. */
+@media (min-width: 1001px) { #s-player.yt-watch:not(.yt-theater):not(.ytw-narrow) .ytw-c-card { display: none; } #s-player.yt-watch:not(.yt-theater):not(.ytw-narrow) .ytw-drawer.side .ytw-dr-x:not(.ytw-dr-back) { display: none; } }
+.ytw-side-h { display: flex; align-items: center; justify-content: flex-start; padding: 6px 4px; }
+.ytw-main, .ytw-side, .ytw-dr-scroll { scrollbar-color: rgb(var(--fg-rgb) / .22) transparent; }
 .ytw-auto { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .ytw-list { display: flex; flex-direction: column; gap: 8px; }
 .ytw-rel { display: flex; gap: 10px; text-align: start; padding: 4px; border-radius: 12px; min-height: 94px; }
@@ -2493,11 +2511,6 @@ html.touch .home-slide-arrow { display: none; }
 /* =====================================================================
    YouTube screens (yt-screens.js): tabs, chips, search rows, channels, playlists, Shorts
    ===================================================================== */
-.yt-tabs { display: flex; gap: 6px; padding: 0 48px 12px; overflow-x: auto; scrollbar-width: none; }
-.yt-tab { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 12px; font-weight: 600; font-size: 14.5px; color: var(--muted); white-space: nowrap; }
-.yt-tab .ic { width: 18px; height: 18px; }
-.yt-tab:hover { background: rgb(var(--fg-rgb) / .07); color: var(--text); }
-.yt-tab.on { background: rgb(var(--fg-rgb) / .12); color: var(--text); }
 .yt-chips, .yt-filters { display: flex; gap: 8px; padding: 0 48px 16px; overflow-x: auto; scrollbar-width: none; position: relative; }
 .yt-filters { flex-wrap: wrap; overflow: visible; }
 .yt-filters-sep { width: 1px; background: var(--line); margin: 4px 4px; }
@@ -2509,14 +2522,19 @@ html.touch .home-slide-arrow { display: none; }
 .yt-card-hit:focus-visible { outline: none; }
 .yt-card-hit:focus-visible .yt-thumb { outline: 3px solid var(--gold); outline-offset: 3px; }
 .yt-card:hover .yt-card-hit .yt-thumb { transform: scale(1.03); }
-.yt-card-meta { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.yt-card-meta { display: flex; align-items: flex-start; gap: 11px; min-width: 0; padding-top: 5px; }
 .yt-meta-link { text-align: start; min-width: 0; }
 .yt-meta-lines { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
 .yt-meta-lines .yt-meta { display: block; }
+[dir="rtl"] :is(.yt-meta-lines, .yt-htxt, .yt-q, .yt-hero, .ytw-rel-txt) :is(.yt-title, .yt-meta, .ytw-rel-t, small) { text-align: right; } /* English words stay beside the picture they belong to */
+[dir="ltr"] :is(.yt-meta-lines, .yt-htxt, .yt-q, .yt-hero, .ytw-rel-txt) :is(.yt-title, .yt-meta, .ytw-rel-t, small) { text-align: left; }
 .yt-stats:empty { display: none; }
 .yt-meta-link:hover { color: var(--text); }
 .yt-progress { position: absolute; inset-inline: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.3); z-index: 1; }
 .yt-progress i { display: block; height: 100%; background: #ff0033; }
+.ytw-rel-th .yt-progress { height: 3px; border-radius: 0 0 10px 10px; overflow: hidden; }
+.yt-shorts-row + .yt-grid { margin-top: 30px; }
+.yt-day { margin: 18px 0 2px; font-size: 16px; font-weight: 600; color: var(--muted); }
 .yt-note { display: flex; align-items: center; gap: 12px; margin: 0 48px; padding: 12px 16px; border-radius: 16px; flex-wrap: wrap; }
 .yt-note .ic { width: 26px; height: 26px; }
 .yt-note span { flex: 1; min-width: 200px; font-size: 14px; }
@@ -2552,7 +2570,7 @@ html.touch .home-slide-arrow { display: none; }
 .yt-res-about { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .yt-res-channel { align-items: center; }
 .yt-res-more { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); opacity: 0; }
-.yt-res:hover .yt-res-more, .yt-res-more:focus-visible { opacity: 1; }
+.yt-res:hover .yt-res-more, .yt-res-more:focus-visible, .yt-res-more[aria-expanded="true"] { opacity: 1; }
 .yt-res-more:hover { background: rgb(var(--fg-rgb) / .1); color: var(--text); }
 .yt-res .ytw-menu { top: 40px; inset-inline-start: auto; inset-inline-end: 0; }
 
@@ -2577,15 +2595,6 @@ html.touch .home-slide-arrow { display: none; }
 .yt-pl-txt h1 { font-size: clamp(22px, 3vw, 34px); font-weight: 700; unicode-bidi: plaintext; }
 .yt-pl-btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
 
-/* Subscriptions: your channels in a row */
-.yt-subs-strip { display: flex; gap: 18px; overflow-x: auto; padding: 4px 48px 12px; scrollbar-width: none; }
-.yt-sub { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 104px; flex: none; }
-.yt-sub-ch { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
-.yt-sub-ch img, .yt-sub-ch .yt-initial { width: 76px; height: 76px; border-radius: 50%; object-fit: cover; font-size: 26px; }
-.yt-sub-ch span { font-size: 13px; text-align: center; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
-.yt-sub-ch:hover img { outline: 2px solid var(--gold); outline-offset: 2px; }
-.yt-unsub { font-size: 12px; color: var(--muted); padding: 3px 8px; border-radius: 8px; }
-.yt-unsub:hover { background: rgb(var(--fg-rgb) / .1); color: var(--text); }
 
 /* Shorts: tall cards in rows, and one at a time */
 .yt-short-card { width: 200px; display: flex; flex-direction: column; gap: 6px; text-align: start; animation: item-in 480ms var(--ease) backwards; animation-delay: calc(var(--i, 0) * 30ms); }
@@ -2617,7 +2626,7 @@ html.touch .home-slide-arrow { display: none; }
 .yt-short-comments { position: absolute; inset-inline-end: 24px; top: 0; bottom: 10px; width: min(380px, 40vw); border-radius: 18px; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow); z-index: 3; }
 
 @media (max-width: 600px) {
-  .yt-tabs, .yt-chips, .yt-filters { padding-inline: 16px; }
+  .yt-chips, .yt-filters { padding-inline: 16px; }
   .yt-results, .yt-pl-list { padding: 0 12px 32px; }
   .yt-results > .row, .yt-pl-list > .row { margin-inline: -12px; }
   .yt-res { gap: 10px; }
@@ -2625,7 +2634,7 @@ html.touch .home-slide-arrow { display: none; }
   .yt-res-t { font-size: 14.5px; }
   .yt-res-more { opacity: 1; }
   .yt-res-th.round { width: 80px; margin-inline: 8px; }
-  .yt-ch-head, .yt-ch-tabs, .yt-pl-head, .yt-ch-about, .yt-subs-strip { padding-inline: 16px; }
+  .yt-ch-head, .yt-ch-tabs, .yt-pl-head, .yt-ch-about { padding-inline: 16px; }
   .yt-note { margin: 0 16px; }
   .yt-pl-head { flex-direction: column; align-items: flex-start; }
   .yt-pl-art { width: 100%; }
@@ -2638,6 +2647,123 @@ html.touch .home-slide-arrow { display: none; }
   .yt-short-btn.up .ic { transform: rotate(180deg); }
   .yt-short-comments { inset: auto 0 0 0; width: auto; top: 30%; border-radius: 18px 18px 0 0; }
   .yt-suggest { inset-inline: -10px; min-width: 0; width: calc(100vw - 32px); }
+}
+
+/* ============ The YouTube screens' frame: places down the side, search in the middle of the bar ============ */
+#s-youtube { --yt-rail: 96px; }
+html:not(.touch) #s-youtube .tv-nav { gap: 12px; }
+html:not(.touch) #s-youtube .tv-search { display: flex; flex: 0 1 560px; min-width: 0; width: auto; height: 46px; margin-inline: auto; border-radius: 14px; }
+#s-youtube .yt-suggest { inset-inline: 0; min-width: 0; }
+#s-youtube #ytBody { padding-inline-start: calc(var(--yt-rail) - 24px); }
+.yt-rail { position: absolute; z-index: 14; top: 80px; inset-inline-start: 0; width: var(--yt-rail); padding: 0 10px; display: grid; gap: 4px; }
+.yt-rail button { display: grid; justify-items: center; gap: 5px; padding: 12px 4px; border-radius: 14px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.yt-rail button:hover { background: var(--bg-2); color: var(--text); }
+.yt-rail button[aria-current] { background: var(--bg-3); color: var(--text); font-weight: 600; }
+.yt-rail button:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
+
+/* Cards: the channel's picture, the words, the menu */
+.yt-face { width: 36px; height: 36px; flex: none; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: var(--bg-3); font-size: 14px; font-weight: 700; }
+.yt-face-btn { flex: none; }
+.yt-meta-lines { flex: 1; }
+.yt-meta-lines .yt-title, .yt-htxt .yt-title { text-align: start; }
+.yt-more { flex: none; width: 34px; height: 34px; margin-top: -4px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
+.yt-more:hover, .yt-more[aria-expanded="true"] { background: rgb(var(--fg-rgb) / .1); color: var(--text); }
+.yt-more .ic { width: 20px; height: 20px; }
+.ytw-menu.yt-pop { position: fixed; top: 0; left: 0; inset-inline: auto; width: 270px; max-height: min(60vh, 460px); z-index: 60; }
+.ytw-menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
+.yt-menu-wait { display: grid; place-items: center; padding: 10px; }
+
+/* What you stopped in the middle of: one big, three beside it */
+.yt-resume { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; padding: 0 48px; margin-bottom: 26px; }
+.yt-resume.alone { grid-template-columns: minmax(0, 1fr); }
+.yt-hero { position: relative; display: flex; align-items: flex-end; min-height: clamp(300px, 42vh, 460px); border-radius: 28px; overflow: hidden; background: var(--bg-2); color: #f4eee4; }
+.yt-hero-art { position: absolute; inset: 0; background: center / cover no-repeat; }
+.yt-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgb(11 11 14 / .95) 6%, rgb(11 11 14 / .7) 46%, transparent 88%); }
+.yt-hero-in { position: relative; z-index: 1; width: 100%; padding: 26px 28px; display: grid; gap: 14px; }
+.yt-hero .yt-title { font-size: clamp(21px, 2.1vw, 32px); font-weight: 700; line-height: 1.35; max-width: 30ch; text-align: start; text-wrap: balance; }
+.yt-hero-track { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+.yt-hero-track .line { flex: 1; height: 5px; border-radius: 5px; background: rgb(255 255 255 / .24); overflow: hidden; }
+.yt-hero-track i { display: block; height: 100%; background: #ff0033; }
+.yt-hero-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+:root #s-youtube .yt-hero .btn-white { background: #fff; color: #0b0b0e; }
+.yt-hero .btn-glass { color: #fff; background: rgb(255 255 255 / .14); }
+.yt-queue { display: grid; align-content: space-between; gap: 12px; }
+.yt-q { display: grid; grid-template-columns: minmax(130px, 38%) minmax(0, 1fr); gap: 14px; align-items: center; text-align: start; border-radius: 14px; }
+.yt-q .yt-meta { display: block; margin-top: 4px; font-size: 13px; }
+.yt-q:hover .yt-title, .yt-queue-all:hover { color: var(--gold); }
+.yt-q:focus-visible, .yt-queue-all:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.yt-queue-all { justify-self: start; font-weight: 600; font-size: 14px; color: var(--muted); padding: 4px 0; }
+
+/* History */
+.yt-head { padding: 0 48px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 8px; max-width: 1080px; }
+.yt-head h1 { font-size: 30px; font-weight: 700; }
+.yt-head .yt-chips { padding: 0; }
+.yt-hlist { padding: 0 48px 48px; }
+.yt-hlist > .row { margin-inline: -48px; margin-bottom: 20px; }
+.yt-hlist .yt-day { color: var(--text); font-size: 17px; margin: 22px 0 8px; }
+.yt-hrow { display: grid; grid-template-columns: 212px minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 9px 0; max-width: 984px; }
+.yt-htxt { display: grid; justify-items: start; gap: 4px; min-width: 0; }
+.yt-htxt .yt-title { font-size: 16px; }
+.yt-htxt .yt-meta { max-width: 100%; font-size: 13.5px; }
+.yt-ch-name:empty { display: none; }
+.yt-src { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); }
+.yt-src::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }
+.yt-src.yt::before { background: #ff0033; }
+.yt-hrow .yt-more { margin: 0; }
+
+/* Subscriptions: a ring on the channels with something new */
+.yt-people { display: flex; gap: 20px; overflow-x: auto; padding: 8px 52px 10px; scrollbar-width: none; }
+.yt-people button { position: relative; flex: none; width: 80px; display: grid; justify-items: center; gap: 9px; font-size: 12.5px; }
+.yt-people .yt-face { width: 64px; height: 64px; font-size: 22px; }
+.yt-people .fresh .yt-face { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--gold); }
+.yt-people button > span:not(.yt-face):not(.sr-only) { width: 100%; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; color: var(--muted); }
+.yt-people .fresh > span:not(.yt-face), .yt-people button:hover > span { color: var(--text) !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.row-head:has(+ .yt-grid) { margin-bottom: 14px; }
+.yt-shorts-row + .row-head { margin-top: 30px; }
+#s-youtube .row-head h3 + .btn { margin-inline: 8px auto; }
+
+/* Account: what is joined and what is not */
+.yt-connect { max-width: 720px; margin: 4vh auto 0; padding: 0 48px 48px; }
+.yt-connect h1 { font-size: 32px; font-weight: 700; line-height: 1.3; text-wrap: balance; }
+.yt-who { display: flex; align-items: center; gap: 16px; }
+.yt-who .yt-face { width: 60px; height: 60px; font-size: 24px; }
+.yt-connect > p { margin: 14px 0 26px; font-size: 16px; line-height: 1.6; color: var(--muted); max-width: 56ch; }
+.yt-perm { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 18px 0; border-top: 1px solid var(--line); }
+.yt-perm b { font-weight: 600; }
+.yt-perm small { display: block; margin-top: 3px; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.yt-perm .state { font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.yt-perm .state.ok { color: #3ccf7a; }
+.yt-connect .yt-hero-btns { margin-top: 22px; }
+
+@media (max-width: 1000px) { .yt-resume { grid-template-columns: minmax(0, 1fr); } }
+@media (max-height: 500px) { .yt-rail { top: 64px; } .yt-rail button { padding: 8px 4px; } .yt-rail button span { display: none; } }
+@media (max-width: 760px) {
+  #s-youtube #ytBody { padding-inline-start: 0; padding-bottom: calc(env(safe-area-inset-bottom) + 84px); }
+  .yt-rail { top: auto; bottom: 0; inset-inline: 0; width: auto; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 4px 8px calc(env(safe-area-inset-bottom) + 4px); background: var(--bg-2); border-top: 1px solid var(--line); }
+  .yt-rail button { padding: 8px 2px; font-size: 11.5px; }
+  .yt-rail button[aria-current] { background: none; }
+  .app[data-screen="youtube"] .mini-player { bottom: calc(env(safe-area-inset-bottom) + 72px); }
+  #app.yt-mini[data-screen="youtube"] #s-player { bottom: calc(env(safe-area-inset-bottom) + 76px); }
+  .yt-resume { padding: 0 16px; gap: 16px; margin-bottom: 18px; }
+  .yt-hero { min-height: 270px; border-radius: 22px; }
+  .yt-hero::after { background: linear-gradient(to top, rgb(11 11 14 / .97) 30%, rgb(11 11 14 / .82) 58%, transparent 96%); }
+  .yt-hero-in { padding: 18px; gap: 12px; }
+  .yt-hero .yt-hero-btns { flex-wrap: nowrap; gap: 8px; }
+  .yt-hero .btn { flex: 1 1 auto; min-width: 0; padding-inline: 12px; font-size: 14px; white-space: nowrap; justify-content: center; }
+  .yt-q { grid-template-columns: 132px minmax(0, 1fr); }
+  .yt-head, .yt-hlist { padding-inline: 16px; }
+  .yt-head h1 { font-size: 24px; }
+  .yt-hlist > .row { margin-inline: -16px; }
+  .yt-hrow { grid-template-columns: 132px minmax(0, 1fr) auto; gap: 12px; }
+  .yt-htxt .yt-title { font-size: 14px; }
+  .yt-people { padding-inline: 20px; gap: 16px; }
+  .yt-connect { padding: 0 20px 32px; margin-top: 12px; }
+  .yt-connect h1 { font-size: 26px; }
+  .yt-perm { grid-template-columns: 24px minmax(0, 1fr); }
+  .yt-perm .state { grid-column: 2; }
+  .ytw-menu.yt-pop { top: auto !important; left: 8px !important; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 8px); width: auto; max-height: 70vh; }
+  .ytw-menu.yt-pop .vp-item { min-height: 46px; }
 }
 
 /* ============ "سهرتك": the yearly recap (wrapped.js) ============ */

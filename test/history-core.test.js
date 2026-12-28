@@ -137,3 +137,24 @@ test('episodeMarks: each episode its own place, old one-per-episode rows count, 
   assert.equal(m.get('2').watched, true);
   assert.deepEqual([...H.episodeMarks([], null, order)], []);
 });
+
+test('dedupe follows sameTitle exactly, and stays quick on a long history', () => {
+  const H = require('../renderer/history-core.js');
+  const rows = [];
+  for (let i = 0; i < 400; i++) {
+    const n = i % 23, host = `h${i % 3}`;
+    rows.push([
+      { key: `a${i}`, kind: 'iptv', title: `Show ${n} S01E0${i % 9}`, source: { kind: 'iptv', streamType: 'episode', host } },
+      { key: `b${i}`, kind: 'iptv', title: `x${i}`, source: { kind: 'iptv', streamType: 'episode', host, seriesId: n, seriesName: `Show ${n}` } },
+      { key: `c${n}`, kind: 'music', title: `Song ${n}`, source: { kind: 'music' } },
+      { key: `d${i}`, kind: 'media', title: `Show ${n} S01E01`, source: { kind: 'media' } },
+    ][i % 4]);
+  }
+  const slow = [];
+  for (const r of rows) if (!slow.some((o) => H.sameTitle(o, r))) slow.push(r);
+  assert.deepEqual(H.dedupe(rows).map((r) => r.key), slow.map((r) => r.key));
+  const many = Array.from({ length: 20000 }, (_, i) => ({ key: `m${i}`, title: `M${i}`, source: { kind: 'media' } }));
+  const t0 = Date.now();
+  assert.equal(H.dedupe(many).length, 20000);
+  assert.ok(Date.now() - t0 < 1000);
+});

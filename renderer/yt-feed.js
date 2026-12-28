@@ -43,7 +43,26 @@ const YTFeed = (() => {
     }
     return pager;
   }
-  return { merger };
+  /** The same kind of pager over one list that comes in order already. first: its first part, read before.
+   *  fetchPage(token) → { items, more }. */
+  function paged(first, fetchPage) {
+    const seen = new Set(), got = [];
+    let part = first, chain = Promise.resolve();
+    async function take(n) {
+      const out = [];
+      while (out.length < n && part) {
+        for (const v of part.items) if (!seen.has(v.videoId)) { seen.add(v.videoId); out.push(v); }
+        const token = part.more;
+        if (!token) { part = null; break; }
+        if (out.length >= n) { part = { items: [], more: token }; break; }
+        part = await fetchPage(token).catch(() => null);
+      }
+      got.push(...out);
+      return out;
+    }
+    return { got, get done() { return !part; }, next(n = 15) { const p = chain.then(() => take(n)); chain = p.catch(() => null); return p; } };
+  }
+  return { merger, paged };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = YTFeed;

@@ -89,9 +89,18 @@ const YouTube = {
     });
   },
   /** After a subscribe or unsubscribe: every subscriptions list is read again. */
-  dropFeeds() { for (const k of ['pager:all', 'pager:videos', 'pager:shorts', 'uploads', 'subsList']) this.cache.delete(k); },
+  dropFeeds() { for (const k of ['pager:own', 'pager:all', 'pager:videos', 'pager:shorts', 'uploads', 'subsList']) this.cache.delete(k); },
   /** The merged list for one kind; it keeps what it has read, so coming back shows the same videos. */
-  feedPager(kind = 'all') {
+  async feedPager(kind = 'all') {
+    // YouTube's own Subscriptions page: one ask, where reading every channel takes about a hundred (and uses up
+    // the day's Data API quota). It has only a few Shorts, so the Shorts list still reads the channels.
+    const own = kind === 'shorts' ? null : await this.cached('pager:own', 20 * 60000, async () => {
+      const j = await this.web('browse', { browseId: 'FEsubscriptions' }).catch(() => null);
+      const page = j?.sahraTv ? YTParse.subscriptions(j) : null;
+      if (!page?.items.length) return null;
+      return Object.assign(YTFeed.paged(page, async (tok) => YTParse.subscriptions(await this.web('browse', { continuation: tok }, { tv: true }))), { ready: true, shorts: page.shorts, channels: page.channels });
+    });
+    if (own) return own;
     return this.cached('pager:' + kind, 20 * 60000, async () => {
       const uploads = (await this.uploadLists()).map((pl) => (kind === 'all' || !/^UU/.test(pl) ? pl : (kind === 'shorts' ? 'UUSH' : 'UULF') + pl.slice(2)));
       return YTFeed.merger(uploads, async (pl, token) => {
@@ -101,20 +110,21 @@ const YouTube = {
     });
   },
   /** What a page of the feed shows: durations for videos, the Short look for Shorts, original titles. */
-  async feedLook(kind, list) {
+  async feedLook(kind, list, p) {
+    if (p.ready) return list;
     if (kind === 'shorts') return list.map((v) => ({ ...v, kind: 'short' }));
     return this.withDurations(list);
   },
   /** The first part of the feed (everything read so far, when it was read before). */
   async feed(kind = 'all') {
     const p = await this.feedPager(kind);
-    if (!p.got.length) await p.next(40);
-    return this.feedLook(kind, p.got.slice());
+    if (!p.got.length) await p.next(p.ready ? 15 : 40);
+    return this.feedLook(kind, p.got.slice(), p);
   },
   /** The next part as you scroll; an empty list at the end. */
   async feedMore(kind = 'all', n = 30) {
     const p = await this.feedPager(kind);
-    return this.feedLook(kind, await p.next(n));
+    return this.feedLook(kind, await p.next(p.ready ? 15 : n), p);
   },
   async feedDone(kind = 'all') { return (await this.feedPager(kind)).done; },
   liked() {
@@ -278,6 +288,7 @@ const YouTube = {
     if (this.accountSig === undefined) this.accountSig = JSON.stringify([!!this.status.signedIn, this.status.profile?.name || '', this.status.profile?.avatar || '']);
     this.renderAccount();
     if (this.canEdit && typeof MusicUI !== 'undefined') MusicUI.ytSync(); // likes and playlists kept on the account
+    this.fillLengths();
     // Android: Sahra was closed while the person was entering the code in the browser; show it again and keep waiting.
     if (!this.status.signedIn && this.ready && (await window.sahra.youtube?.pending?.().catch(() => false))) this.signIn();
     return this.status;
@@ -303,8 +314,10 @@ const YouTube = {
     // Only a real change of account draws the screens again (the same account found again changes nothing).
     const sig = JSON.stringify([!!this.status.signedIn, this.status.profile?.name || '', this.status.profile?.avatar || '']);
     if (sig === this.accountSig) return this.renderAccount();
+    if (this.accountSig) YtSync.reset();
     this.accountSig = sig;
     this.renderAccount();
+    if (this.status.signedIn) YtSync.refresh({ force: true }).then((ok) => { if (ok && App.screen === 'youtube' && this.page && /^(home|library|history|account)$/.test(this.page.view)) this.redraw?.(); });
     if (typeof CarLib !== 'undefined') CarLib.loadAccount(true); // the car's Liked and Playlists follow the account
     this.redraw?.();
     if (typeof Music !== 'undefined') { Music.rendered = false; if (App.screen === 'music') Music.renderView('home'); }
@@ -348,6 +361,7 @@ const YouTube = {
     await this.signIn();
   },
   accountClick(screen = 'youtube') {
+    if (screen === 'youtube') return this.page?.view === 'account' ? this.back() : this.show({ view: 'account' });
     if (!this.status.signedIn) return screen === 'music' ? Music.signIn() : this.signIn();
     const pop = $('#ytAccountMenu');
     if (pop) return pop.remove();
@@ -400,13 +414,43 @@ const YouTube = {
 
   // The screens (home, search, channels, playlists, subscriptions, library, Shorts) are in yt-screens.js.
 
+  /** Where the person left a video: Sahra's row, else what YouTube says of it (yt-sync.js), else undefined.
+   *  The list is read again only when the history changed. */
+  place(id) {
+    if (this._placesOf !== Account.history) { this._placesOf = Account.history; this._places = HistoryCore.ytPlaces(Account.history); }
+    const row = this._places.get(id), there = !row && YtSync.seen.get(id);
+    return there ? { source: { kind: 'web', yt: id }, ...there } : row;
+  },
+  /** The line over a card's picture: how much of the video was watched. v: the video as YouTube listed it. */
+  progressBar(id, v) {
+    if (v) YtSync.note([v]);
+    const p = HistoryCore.progress(this.place(id));
+    return p ? el('span', { class: 'yt-progress' }, el('i', { style: `width:${Math.max(2, Math.round(p * 100))}%` })) : null;
+  },
+  /** Videos saved by earlier versions have no length, so no progress shows and finished ones never leave
+   *  Continue watching: ask YouTube for it (1 quota unit for 50 videos, each asked once). */
+  async fillLengths() {
+    if (!this.status.signedIn || this._filling) return;
+    this._asked = this._asked || new Set();
+    const need = [...HistoryCore.ytPlaces((Account.history || []).filter((h) => !(h.duration > 0) && !this._asked.has(h.source?.yt))).keys()];
+    if (!need.length) return;
+    this._filling = true;
+    try {
+      need.forEach((id) => this._asked.add(id));
+      const got = await this.withDurations(need.map((videoId) => ({ videoId })));
+      await Account.setYtDurations(new Map(got.map((v) => [v.videoId, toSeconds(v.duration)])));
+    } catch (e) { console.warn('YouTube lengths unavailable', e); } finally { this._filling = false; }
+  },
+
   /** Play in YouTube's own embedded player, with the video's page around it (yt-watch.js); the room plays
-   *  the same video in sync. at: start there (Continue watching). queue: a playlist playing in order. */
+   *  the same video in sync. at: start there; not given: where the person left this video, as on YouTube.
+   *  queue: a playlist playing in order. */
   play(v, { at, queue } = {}) {
     if (!App.canStart()) return;
+    at ??= v.live ? 0 : HistoryCore.resumeAt(this.place(v.videoId));
     const start = at > 5 ? `&start=${Math.floor(at)}` : '';
     const url = `https://www.youtube.com/embed/${encodeURIComponent(v.videoId)}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1${start}&origin=${encodeURIComponent(EMBED_REFERRER.replace(/\/$/, ''))}`;
     if (typeof YTWatch !== 'undefined') YTWatch.queue = queue && queue.items.some((x) => x.videoId === v.videoId) ? queue : (YTWatch.queue?.items.some((x) => x.videoId === v.videoId) ? YTWatch.queue : null);
-    App.startPlayback('web', { kind: 'web', url, title: v.title, image: v.thumb, yt: v.videoId }, { url });
+    App.startPlayback('web', { kind: 'web', url, title: v.title, image: v.thumb, yt: v.videoId, ...(v.channel ? { channel: v.channel } : {}) }, { url });
   },
 };

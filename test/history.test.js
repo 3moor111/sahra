@@ -71,3 +71,81 @@ test('cleanWebHistory: drops plain web rows once, keeps platform/YouTube/IPTV/me
     Account.history = [];
   }
 });
+
+/** A stand-in for the Supabase client: one watch_history table, at most 1000 rows per answer. */
+function fakeSb(table) {
+  const calls = { full: 0, deletes: [] };
+  const from = () => {
+    const q = { op: 'select', a: 0, b: 999 };
+    const run = () => {
+      if (q.op === 'delete') {
+        calls.deletes.push(q.keys.length);
+        for (const k of q.keys) table.delete(k);
+        return { error: null };
+      }
+      if (q.op === 'upsert') { for (const r of [].concat(q.rows)) table.set(r.key, r); return { error: null }; }
+      const all = [...table.values()].sort((x, y) => y.updated_at.localeCompare(x.updated_at) || x.key.localeCompare(y.key));
+      if (!q.count) calls.full++;
+      return { data: all.slice(q.a, Math.min(q.b + 1, q.a + 1000)), count: all.length, error: calls.fail ? { message: 'offline' } : null };
+    };
+    Object.assign(q, {
+      select: (_c, o) => { q.count = o?.count; return q; }, eq: () => q, order: () => q,
+      limit: (n) => { q.b = n - 1; return q; }, range: (a, b) => { q.a = a; q.b = b; return q; },
+      delete: () => { q.op = 'delete'; return q; }, in: (_k, keys) => { q.keys = keys; return q; },
+      upsert: (rows) => { q.op = 'upsert'; q.rows = rows; return q; },
+      then: (ok, no) => Promise.resolve().then(run).then(ok, no),
+    });
+    return q;
+  };
+  return { from, calls };
+}
+const oldRow = (i, kind = 'music') => ({ key: `${kind}:${i}`, kind, title: `T${i}`, source: { kind }, position: 50, duration: 1000, updated_at: new Date(Date.UTC(2026, 0, 1) + i * 60000).toISOString() });
+
+test('watch history is kept for good: thousands of rows are read, saved over and cleared whole', async () => {
+  global.localStorage = fakeLocalStorage();
+  localStorage.setItem('sahra.webCleanup.v1', '1');
+  const table = new Map();
+  table.set('media:film', { ...oldRow(0, 'media'), key: 'media:film', title: 'Old film' }); // the oldest, under 2500 songs
+  for (let i = 1; i <= 2500; i++) table.set(`music:${i}`, oldRow(i));
+  const sb = fakeSb(table);
+  try {
+    Account.user = { id: 'u' }; Account.sb = sb; Account.history = [];
+    await Account.loadHistory();
+    assert.equal(Account.history.length, 2501);
+    assert.equal(Account.history.at(-1).title, 'Old film');
+
+    await Account.saveProgress({ kind: 'music', videoId: 'new', title: 'New' }, 5, 100);
+    assert.equal(Account.history.length, 2502);
+    assert.ok(Account.history.some((h) => h.key === 'media:film'));
+
+    // Nothing changed: the minute's look does not read everything again.
+    sb.calls.full = 0;
+    await Account.refreshHistory();
+    assert.equal(sb.calls.full, 0);
+    // Another device added a title.
+    table.set('media:other', { ...oldRow(1, 'media'), key: 'media:other', updated_at: '2099-01-01T00:00:00.000Z' });
+    await Account.refreshHistory();
+    assert.equal(Account.history.length, 2503);
+
+    // A failed read never empties what is shown.
+    sb.calls.fail = true;
+    await Account.loadHistory(); await Account.refreshHistory();
+    assert.equal(Account.history.length, 2503);
+    sb.calls.fail = false;
+
+    const removed = await Account.removeHistory(Account.history.map((h) => h.key));
+    assert.equal(table.size, 0);
+    assert.ok(Math.max(...sb.calls.deletes) <= 40);
+    await Account.restoreHistory(removed);
+    assert.equal(table.size, 2503);
+  } finally { delete global.localStorage; Account.user = null; Account.sb = null; Account.history = []; }
+});
+
+test('watch history without an account is not cut either', async () => {
+  global.localStorage = fakeLocalStorage();
+  try {
+    Account.user = null; Account.sb = null; Account.history = [];
+    for (let i = 0; i < 120; i++) await Account.saveProgress({ kind: 'media', url: `https://x.example/${i}.mp4`, title: `F${i}` }, 60, 600);
+    assert.equal(JSON.parse(localStorage.getItem('sahra.history')).length, 120);
+  } finally { delete global.localStorage; Account.history = []; }
+});

@@ -753,6 +753,22 @@
     return candidates[0] || null;
   }
 
+  // ---------- The person's YouTube home and history with Sahra's Google sign-in ----------
+  // YouTube's service takes that sign-in (made in the person's own browser) as a TV app's, for the pages below.
+  // Its answers come as "tiles" (yt-parse.js fromTile). Not an official feature: when it stops, the YouTube
+  // screen goes back to the suggestions made without an account.
+  const TV_PAGES = /^(FE(history|what_to_watch|subscriptions)|VLWL)$/;
+  /** What a video's own menu on YouTube does, on the person's account: its choices (get_panel), "not interested"
+   *  and "remove from history" (feedback), and Watch later. Only with the Google sign-in. */
+  const tvOnly = (endpoint, body) => {
+    if (endpoint === 'get_panel') return typeof body?.params === 'string';
+    if (endpoint === 'feedback') return Array.isArray(body?.feedbackTokens) && body.feedbackTokens.length === 1;
+    return endpoint === 'browse/edit_playlist' && body?.playlistId === 'WL' && Array.isArray(body.actions) && body.actions.length === 1 && /^ACTION_(ADD_VIDEO|REMOVE_VIDEO_BY_VIDEO_ID)$/.test(body.actions[0]?.action || '');
+  };
+  /** Is this an ask for one of those pages, or for more of one (tv: its first part came this way)? */
+  const tvWants = (endpoint, body, tv) => tvOnly(endpoint, body) || endpoint === 'browse' && !!body && (tv ? !!body.continuation : TV_PAGES.test(body.browseId || ''));
+  const tvBody = (body, hl, gl) => ({ context: { client: { clientName: 'TVHTML5', clientVersion: '7.20261220.19.00', hl: hl || 'en', gl: gl || 'US' } }, ...body });
+
   // ---------- A play reaches the person's own YouTube / YouTube Music history ----------
   // Sahra plays with its own player, so YouTube never hears of it. As YouTube's own player does (and the
   // ytmusicapi library's add_history_item): ask the signed-in player for the video's playback-tracking address
@@ -769,27 +785,46 @@
     for (let i = 0; i < 16; i++) s += CPN_CHARS[Math.floor(rand() * 64) & 63];
     return s;
   }
-  /** The address that marks the video played, from the player's answer; '' if it has none or it is not YouTube's. */
-  function playedUrl(player, where, rand) {
-    const base = player && player.playbackTracking && player.playbackTracking.videostatsPlaybackUrl && player.playbackTracking.videostatsPlaybackUrl.baseUrl;
+  /** One of the player answer's tracking addresses for this play (cpn), with more details added (more);
+   *  '' if it has none or it is not YouTube's. */
+  function trackingUrl(player, which, where, cpn, more) {
+    const base = player && player.playbackTracking && player.playbackTracking[which] && player.playbackTracking[which].baseUrl;
     if (typeof base !== 'string') return '';
     let u;
     try { u = new URL(base); } catch { return ''; }
     if (u.protocol !== 'https:' || !/(^|\.)(youtube\.com|google\.com)$/.test(u.hostname)) return '';
     u.searchParams.set('ver', '2');
     u.searchParams.set('c', where === 'music' ? 'WEB_REMIX' : 'WEB');
-    u.searchParams.set('cpn', playCpn(rand));
+    u.searchParams.set('cpn', cpn);
+    for (const k in more || {}) u.searchParams.set(k, String(more[k]));
     return u.toString();
   }
+  // The plays going on: `${where}:${videoId}` → { cpn, player, at }, so a play's later places belong to the same play.
+  const plays = new Map();
+  const PLAY_KEPT = 4 * 60 * 60000;
   /** videoId played: add it to the history of the person signed in. where 'music' (YouTube Music) or 'video'
    *  (YouTube). auth: the signed-in headers for that site ({ Cookie, Authorization, X-Origin, X-Goog-AuthUser }).
+   *  place, for a video: { start: true for a new play, from, at, len } in seconds; YouTube then keeps where it
+   *  stopped (the red line on its picture), as its own player tells it.
    *  Resolves { ok } or { ok: false, why }; never throws for YouTube's answers. */
-  async function ytPlayed({ videoId, where, auth, ua, hl, gl } = {}) {
+  async function ytPlayed({ videoId, where, auth, ua, hl, gl, place } = {}) {
     if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) return { ok: false, why: 'id' };
     if (!auth || !auth.Cookie || !auth.Authorization) return { ok: false, why: 'signed-out' };
     const kind = where === 'music' ? 'music' : 'video';
     const C = PLAYED[kind];
     const base = { Referer: C.host + '/', ...(ua ? { 'User-Agent': ua } : {}) };
+    const ping = async (url) => {
+      const r = await http({ url, method: 'GET', headers: { ...base, Cookie: auth.Cookie }, timeoutMs: 10000 });
+      return r && r.status < 400 ? { ok: true } : { ok: false, why: `ping ${r ? r.status : '?'}` };
+    };
+    const at = Number(place && place.at), len = Number(place && place.len);
+    const tellPlace = (p) => {
+      if (!(at > 0) || !(len > 0)) return { ok: true };
+      const url = trackingUrl(p.player, 'videostatsWatchtimeUrl', kind, p.cpn, { cmt: at.toFixed(3), st: Math.max(0, Math.min(at, Number(place.from) || 0)).toFixed(3), et: at.toFixed(3), len: len.toFixed(3), el: 'detailpage', state: 'playing' });
+      return url ? ping(url) : { ok: false, why: 'no place tracking' };
+    };
+    const key = `${kind}:${videoId}`, going = plays.get(key);
+    if (place && !place.start && going && Date.now() - going.at < PLAY_KEPT) return tellPlace(going);
     const res = await http({
       url: `${C.host}/youtubei/v1/player?prettyPrint=false`, method: 'POST', timeoutMs: 15000,
       headers: { 'Content-Type': 'application/json', Origin: C.host, ...base, ...auth },
@@ -799,18 +834,23 @@
     let j;
     try { j = JSON.parse(res.text); } catch { return { ok: false, why: 'player answer' }; }
     if (j && j.responseContext && j.responseContext.mainAppWebResponseContext && j.responseContext.mainAppWebResponseContext.loggedOut === true) return { ok: false, why: 'signed-out' };
-    const url = playedUrl(j, kind);
+    const play = { cpn: playCpn(), player: { playbackTracking: j && j.playbackTracking }, at: Date.now() };
+    const url = trackingUrl(j, 'videostatsPlaybackUrl', kind, play.cpn);
     if (!url) return { ok: false, why: 'no tracking' };
-    const ping = await http({ url, method: 'GET', headers: { ...base, Cookie: auth.Cookie }, timeoutMs: 10000 });
-    return ping && ping.status < 400 ? { ok: true } : { ok: false, why: `ping ${ping ? ping.status : '?'}` };
+    const r = await ping(url);
+    if (!r.ok || !place) return r;
+    plays.delete(key);
+    plays.set(key, play);
+    if (plays.size > 10) plays.delete(plays.keys().next().value);
+    return tellPlace(play);
   }
 
   return {
-    setHttp, ytmAudio, lyrics, ytPlayed,
+    setHttp, ytmAudio, lyrics, ytPlayed, tvWants, tvOnly, tvBody,
     // Used by the desktop's Better Lyrics source (main.js).
     LYRICS_UA, parseTtml, lrcToPlain, hasInlineWordTags,
     // For tests.
-    playCpn, playedUrl,
+    playCpn, trackingUrl,
     bareTitle, firstArtist, lrcStamp, ttmlTime, parseLrcLines, parseYrc, ytmAudioPick, ytmAudioIsOriginal, ytmAudioHlsUrl, lyricsRank, neteaseMatches, pickLrclibHit,
   };
 });

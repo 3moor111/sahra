@@ -380,6 +380,7 @@ const App = {
     Player.onLocal = (ev, st) => Room.onLocal(ev, st);
     Player.onNavigate = (url) => this.onWebNavigate(url);
     Account.on(() => this.refresh());
+    Account.on(() => YouTube.fillLengths());
     Account.on(() => { if (Account.user?.id && this._savedPulled?.id !== Account.user.id) this.pullSavedLinks(true); });
     Account.beforeSignOut = () => this.savedSync().flush();
     Account.onSignedOut = (id) => { this._savedPulled = null; this.savedSync().signedOut(id); this.renderSavedLinks(); };
@@ -400,6 +401,7 @@ const App = {
     } catch (e) { console.warn('Accounts unavailable', e); }
     // The record behind the yearly recap, and the recap's places on the home screen and in Settings.
     try { Activity.init(); Wrapped.mount(); } catch (e) { console.warn('Recap unavailable', e); }
+    try { YtSync.start(); } catch (e) { console.warn('YouTube sync unavailable', e); }
     try { YtHistory.start(); } catch (e) { console.warn('YouTube history unavailable', e); }
     await introDone;
     this.go(state === 'signed-out' ? 'auth' : 'menu', { replace: true });
@@ -1191,7 +1193,10 @@ const App = {
     const cats = HistoryCore.CATEGORIES.filter((c) => c === 'all' || (c === 'music' ? songs.length : all.some((h) => HistoryCore.category(h) === c)));
     let cat = localStorage.getItem('sahra.cwFilter') || 'all';
     if (!cats.includes(cat)) cat = 'all';
-    const items = HistoryCore.visible(Account.history, cat).slice(0, 12);
+    // The whole history is here: the first cards now, more as the row is scrolled to its end.
+    const CW_STEP = 24;
+    if (this._cwCat !== cat) { this._cwCat = cat; this._cwShown = CW_STEP; }
+    const found = HistoryCore.visible(Account.history, cat), items = found.slice(0, this._cwShown);
     // The start screen re-renders on every room, friend and progress update: rebuild this row only when what
     // it shows changed, so the cards don't flash and replay their entrance (and an open "Clear all?" stays).
     const sig = JSON.stringify([lang, cat, cats, items.map((h) => [h.key, h.title, h.kind, h.source?.image || h.source?.art || '', h.duration ? Math.round((h.position / h.duration) * 100) : 0])]);
@@ -1238,7 +1243,18 @@ const App = {
       return item;
     })));
     if (!items.length) box.querySelector('.cw-row').append(el('p', { class: 'muted cw-none' }, t('cw.noneHere')));
-    if (scrolled) box.querySelector('.cw-row').scrollLeft = scrolled;
+    const row = box.querySelector('.cw-row');
+    if (scrolled) row.scrollLeft = scrolled;
+    if (found.length > items.length) row.addEventListener('scroll', () => {
+      // Once the scroll has settled, so new cards don't cut it short.
+      clearTimeout(this._cwMoreT);
+      this._cwMoreT = setTimeout(() => {
+        // Math.abs: in Arabic the row scrolls towards negative numbers.
+        if (!row.isConnected || Math.abs(row.scrollLeft) + row.clientWidth < row.scrollWidth - 600) return;
+        this._cwShown = items.length + CW_STEP;
+        this.renderSideRecent();
+      }, 120);
+    }, { passive: true });
   },
 
   async removeRecent(h, item) {
@@ -1321,7 +1337,7 @@ const App = {
       if (!url) return toast('Add the playlist this came from to play it again.');
       this.startPlayback('media', s, { url, live: s.live }, !s.live && h.position > 5 ? h.position : 0);
     } else if (s.kind === 'music') Music.play([{ ...s }], 0, { keepOrigin: true });
-    else if (s.yt) YouTube.play({ videoId: s.yt, title: s.title, thumb: s.image });
+    else if (s.yt) YouTube.play({ videoId: s.yt, title: s.title, thumb: s.image }, { at: HistoryCore.resumeAt(h) });
     else if (s.platform === 'stardima' && typeof Stardima !== 'undefined') Stardima.openFromHistory(h);
     else if (s.platform === 'mycima' && typeof Mycima !== 'undefined') Mycima.openFromHistory(h);
     else if (s.url) this.openLink(s.url, s.platform ? s.title : undefined, s.platform && h.position > 5 ? { resumeAt: h.position, resumeDur: h.duration } : undefined);
@@ -1381,7 +1397,10 @@ const App = {
     if (Account.isLinkOnlySource(Player.source)) return;
     const st = Player.adapter.state();
     if (st.paused && st.time === 0) return;
-    const dur = Player.adapter.video ? Player.adapter.video.duration : NaN;
+    // A YouTube video in its first seconds: nothing to save yet, and a place saved before stays until it plays on.
+    if (Player.source.yt && st.time < 5) return;
+    // The YouTube player has no video element here: its length comes with its reported state.
+    const dur = Player.adapter.video ? Player.adapter.video.duration : (st.duration ?? NaN);
     // An episode watched to the end: the series' place moves on to the next episode, from its start.
     const nx = Player.source.seriesId && dur > 0 && st.time / dur > HistoryCore.FINISHED && EpisodesUI.nav && EpisodesUI.next();
     if (nx && this.iptv) {
@@ -3242,6 +3261,7 @@ const RowArrows = {
     if (row.dataset.arrows || !row.parentNode) return;
     row.dataset.arrows = '1';
     const wrap = el('div', { class: 'row-scroll' });
+    const at = row.scrollLeft; // moving the row in the page puts it back at its start
     row.replaceWith(wrap);
     const step = (dir) => {
       const rtl = getComputedStyle(row).direction === 'rtl';
@@ -3250,6 +3270,7 @@ const RowArrows = {
     const prev = el('button', { class: 'row-arrow prev', type: 'button', tabindex: '-1', 'aria-label': document.documentElement.lang === 'ar' ? 'السابق' : 'Previous', onclick: () => step(-1) }, icon('i-chevron'));
     const next = el('button', { class: 'row-arrow next', type: 'button', tabindex: '-1', 'aria-label': document.documentElement.lang === 'ar' ? 'التالي' : 'Next', onclick: () => step(1) }, icon('i-chevron'));
     wrap.append(prev, row, next);
+    if (at) row.scrollLeft = at;
     const sync = () => {
       const pos = Math.abs(row.scrollLeft), room = row.scrollWidth - row.clientWidth;
       prev.classList.toggle('on', pos > 4);

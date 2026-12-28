@@ -1,4 +1,5 @@
-const HISTORY_MAX = 40; // Continue watching keeps this many titles (one per title, see history-core.js)
+const HISTORY_PAGE = 1000; // watch history is kept for good and read whole, this many rows per request (the server's own limit)
+const HISTORY_DELETE = 40; // rows deleted per request: the keys travel in the address, which has a length limit
 /* Online accounts (Supabase): sign in, profile, friends, who is online, invites, watch history.
  * Without a configured project, or with "continue without an account", everything
  * falls back to a local profile and local history. */
@@ -384,6 +385,9 @@ const Account = {
     // Every episode of a series shares one entry: Continue watching keeps one place per title.
     const series = typeof HistoryCore !== 'undefined' && HistoryCore.seriesKey(source);
     if (series) return series;
+    // A YouTube video has one row, however its player's address was written (it carries the second it started at).
+    const yt = typeof HistoryCore !== 'undefined' && HistoryCore.ytKey(source);
+    if (yt) return yt;
     // Stardima: every episode of a series shares one row too (the series' address in its episode's page).
     const sd = source.platform === 'stardima' && String(source.url || '').match(/stardima\.com\/tvshow\/([^/?#]+)\/play\//);
     if (sd) return `web:stardima:show:${sd[1]}`;
@@ -437,9 +441,28 @@ const Account = {
   },
 
   async loadHistory() {
-    const { data } = await this.sb.from('watch_history').select('*').eq('user_id', this.user.id).order('updated_at', { ascending: false }).limit(HISTORY_MAX);
-    this.history = data || [];
+    const rows = await this.fetchHistory();
+    if (!rows) return; // could not be read: refreshHistory tries again within a minute
+    this.history = rows;
     this.cleanWebHistory();
+  },
+  /** The person's whole watch history, newest first; null when it can't be read. */
+  async fetchHistory() {
+    const id = this.user.id, rows = new Map();
+    for (let from = 0; ; from += HISTORY_PAGE) {
+      const { data, error } = await this.sb.from('watch_history').select('*').eq('user_id', id)
+        .order('updated_at', { ascending: false }).order('key').range(from, from + HISTORY_PAGE - 1);
+      if (error || !data || this.user?.id !== id) return null;
+      for (const r of data) if (!rows.has(r.key)) rows.set(r.key, r);
+      if (data.length < HISTORY_PAGE) return [...rows.values()];
+    }
+  },
+  /** Delete rows from the server, a few at a time. */
+  async deleteHistoryRows(keys) {
+    const id = this.user.id;
+    for (let i = 0; i < keys.length; i += HISTORY_DELETE) {
+      await this.sb.from('watch_history').delete().eq('user_id', id).in('key', keys.slice(i, i + HISTORY_DELETE));
+    }
   },
   /** Continue watching from the other devices: read again (every minute while Sahra is open, and on coming
    * back to it), shown only when something changed. */
@@ -447,10 +470,15 @@ const Account = {
     if (!this.user || !this.sb || this._refreshing) return;
     this._refreshing = true;
     try {
-      const { data, error } = await this.sb.from('watch_history').select('*').eq('user_id', this.user.id).order('updated_at', { ascending: false }).limit(HISTORY_MAX);
-      if (error || !data) return;
-      const sig = (l) => l.map((h) => h.key + '@' + Date.parse(h.updated_at) + ':' + h.position).join('|');
       const before = this.history || [];
+      // A cheap look first: the same number of rows and the same newest one means nothing changed.
+      const { data: top, count, error } = await this.sb.from('watch_history').select('updated_at', { count: 'exact' }).eq('user_id', this.user.id).order('updated_at', { ascending: false }).limit(1);
+      if (error || !top) return;
+      const at = (r) => (r ? Date.parse(r.updated_at) : 0);
+      if (count === before.length && at(top[0]) === at(before[0])) return;
+      const data = await this.fetchHistory();
+      if (!data || this.history !== before) return; // changed here meanwhile: the next look settles it
+      const sig = (l) => l.map((h) => h.key + '@' + Date.parse(h.updated_at) + ':' + h.position).join('|');
       this.history = data;
       this.cleanWebHistory();
       if (sig(this.history) !== sig(before)) this.emit();
@@ -467,7 +495,7 @@ const Account = {
     const removed = this.history.filter((h) => drop.has(h.key));
     this.history = this.history.filter((h) => !drop.has(h.key));
     this.emit();
-    if (this.user && this.sb) await this.sb.from('watch_history').delete().eq('user_id', this.user.id).in('key', [...drop]);
+    if (this.user && this.sb) await this.deleteHistoryRows([...drop]);
     else { try { localStorage.setItem('sahra.history', JSON.stringify(this.history)); } catch {} }
     return removed;
   },
@@ -477,6 +505,32 @@ const Account = {
     this.history = [...rows, ...this.history.filter((h) => !back.has(h.key))].sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
     this.emit();
     if (this.user && this.sb) await this.sb.from('watch_history').upsert(rows.map((r) => ({ key: r.key, kind: r.kind, title: r.title, source: r.source, position: r.position, duration: r.duration, updated_at: r.updated_at, user_id: this.user.id })), { onConflict: 'user_id,key' });
+    else { try { localStorage.setItem('sahra.history', JSON.stringify(this.history)); } catch {} }
+  },
+
+  /** Lengths found later for YouTube rows saved without one: Map video id → seconds. Their place in time stays. */
+  setYtDurations(lengths) {
+    return this.changeYtRows((h) => (!(h.duration > 0) && lengths.get(h.source.yt) > 0 ? { duration: lengths.get(h.source.yt) } : null));
+  },
+  /** Places from the person's own YouTube history (yt-sync.js): Map video id → { position, duration, updated_at? }. */
+  patchYt(places) {
+    const now = HistoryCore.ytPlaces(this.history);
+    return this.changeYtRows((h) => (now.get(h.source.yt) === h && places.get(h.source.yt)) || null);
+  },
+  /** change(row) → what changes in a YouTube row, or null. */
+  async changeYtRows(change) {
+    const changed = [];
+    const rows = this.history.map((h) => {
+      const c = HistoryCore.ytKey(h.source) && change(h);
+      if (!c) return h;
+      const row = { ...h, ...c, position: Math.floor(c.position ?? h.position), duration: Math.floor(c.duration ?? h.duration) || null };
+      changed.push(row);
+      return row;
+    });
+    if (!changed.length) return;
+    this.history = rows.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+    this.emit();
+    if (this.user && this.sb) await this.sb.from('watch_history').upsert(changed.map((r) => ({ key: r.key, kind: r.kind, title: r.title, source: r.source, position: r.position, duration: r.duration, updated_at: r.updated_at, user_id: this.user.id })), { onConflict: 'user_id,key' });
     else { try { localStorage.setItem('sahra.history', JSON.stringify(this.history)); } catch {} }
   },
 
@@ -510,11 +564,13 @@ const Account = {
       source = { ...source, eps: HistoryCore.mergeEps(prev?.source?.eps, mcEp[1], position, duration) };
     }
     if (source.direct) { source = { ...source }; delete source.direct; } // the host's IPTV login stays out of history
+    // The length of a YouTube video already known is kept while the player does not say it yet.
+    if (!Number.isFinite(duration) && typeof HistoryCore !== 'undefined' && HistoryCore.ytKey(source)) duration = HistoryCore.ytPlaces(this.history).get(source.yt)?.duration ?? undefined;
     const row = { key, kind: source.kind, title: source.title, source, position: Math.floor(position || 0), duration: Number.isFinite(duration) ? Math.floor(duration) : null, updated_at: new Date().toISOString() };
     // Older entries of the same title (saved one per episode before) give way to this one.
     const older = typeof HistoryCore !== 'undefined' ? this.history.filter((h) => h.key !== key && HistoryCore.sameTitle(h, row)).map((h) => h.key) : [];
-    this.history = [row, ...this.history.filter((h) => h.key !== key && !older.includes(h.key))].slice(0, HISTORY_MAX);
-    if (older.length && this.user && this.sb) this.sb.from('watch_history').delete().eq('user_id', this.user.id).in('key', older).then(() => {}, () => {});
+    this.history = [row, ...this.history.filter((h) => h.key !== key && !older.includes(h.key))];
+    if (older.length && this.user && this.sb) this.deleteHistoryRows(older).then(() => {}, () => {});
     if (this.user && this.sb) {
       await this.sb.from('watch_history').upsert({ ...row, user_id: this.user.id }, { onConflict: 'user_id,key' });
     } else {

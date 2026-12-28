@@ -43,6 +43,15 @@ const YTParse = (() => {
   };
   const SHORT_DUR = /^(0?:)?[0-5]?\d$|^1:00$/; // up to a minute
 
+  /** How much of a video the person watched, as YouTube draws the red line on its picture (signed-in answers
+   *  only): { watched: percent, startAt: the second it carries on from, when YouTube says it }. */
+  function progress(pictures, whole) {
+    const n = Number(first(pictures, 'thumbnailOverlayProgressBarViewModel')?.startPercent ?? first(pictures, 'thumbnailOverlayResumePlaybackRenderer')?.percentDurationWatched);
+    if (!(n > 0)) return {};
+    const at = Number(find(whole, 'watchEndpoint').map((w) => w?.startTimeSeconds).find((x) => x > 0));
+    return { watched: Math.min(100, n), ...(at > 0 ? { startAt: at } : {}) };
+  }
+
   /** One video from the old videoRenderer family (search, topic shelves, compact related). */
   function fromVideoRenderer(v) {
     if (!v?.videoId) return null;
@@ -54,7 +63,7 @@ const YTParse = (() => {
       kind: 'video', videoId: v.videoId, title: text(v.title) || text(v.headline),
       channel: text(byline), channelId: channelOf(byline), channelThumb: avatar ? pic(avatar) : '',
       thumb: pic(v.thumbnail), duration: text(v.lengthText), views: text(v.shortViewCountText) || text(v.viewCountText),
-      when: text(v.publishedTimeText), live,
+      when: text(v.publishedTimeText), live, ...progress(v.thumbnailOverlays, v),
     };
   }
 
@@ -95,7 +104,43 @@ const YTParse = (() => {
     const views = viewPart ? viewsText(viewPart) : '', viewRaw = viewPart ? text(viewPart.text) : null;
     const when = flat.find((x) => x !== viewRaw && /قبل|\bago\b|منذ|خلال|streamed|تم البث|^\d+\s?(min|hr|day)/i.test(x)) || '';
     const channel = (flat.find((x) => x !== viewRaw && x !== when && !/^\d+:\d\d/.test(x)) || '').replace(/[\u202a-\u202e\u200f]/g, '').trim();
-    return { ...base, kind: 'video', videoId: id, channel, duration: liveBadge ? '' : badge, views, when, live: liveBadge };
+    return { ...base, kind: 'video', videoId: id, channel, duration: liveBadge ? '' : badge, views, when, live: liveBadge, ...progress(l.contentImage, l) };
+  }
+
+  /** One item from a TV answer's tileRenderer (the person's home and history with the Google sign-in). Its red
+   *  line is a rough percent (never under 10), so the second it carries on from is used when it is given. */
+  function fromTile(x) {
+    const go = x?.onSelectCommand || {}, reel = go.reelWatchEndpoint;
+    const videoId = go.watchEndpoint?.videoId || reel?.videoId;
+    if (!videoId) return null;
+    const head = x.header?.tileHeaderRenderer || {}, md = x.metadata?.tileMetadataRenderer || {};
+    const title = text(md.title), thumb = pic(head.thumbnail);
+    const lines = (md.lines || []).map((l) => (l.lineRenderer?.items || []).map((i) => text(i.lineItemRenderer?.text)).filter((s) => s && s !== '•'));
+    const flat = lines.flat(), views = flat.find((s) => VIEWS.test(s)) || '';
+    // A Short's picture comes whole (9:16) and cut shorter: the whole one.
+    const tall = (head.thumbnail?.thumbnails || []).filter((p) => p.height >= p.width * 1.7);
+    if (reel) return { kind: 'short', videoId, title, views, thumb: pic(tall) || thumb, seq: reel.sequenceParams || '' };
+    const badge = first(head.thumbnailOverlays, 'thumbnailOverlayTimeStatusRenderer') || {};
+    const live = badge.style === 'LIVE', duration = live ? '' : text(badge.text);
+    const p = progress(head.thumbnailOverlays, go), sec = seconds(duration);
+    const watched = p.watched > 10 && !p.startAt ? p.watched : p.startAt && sec ? Math.max(p.watched >= 95 ? p.watched : 0, Math.min(100, p.startAt / sec * 100)) : 0;
+    const channel = lines[0]?.[0] && lines[0][0] !== views ? lines[0][0] : '';
+    const long = x.onLongPressCommand || {}, own = long.showMenuCommand || {};
+    const panel = long.showEngagementPanelEndpoint?.globalConfiguration?.params || '', acts = menuItems(own);
+    return {
+      kind: 'video', videoId, title, channel, channelId: find(own, 'browseId').find((b) => /^UC/.test(b)) || '', channelThumb: '', thumb, duration, views,
+      when: flat.find((s) => s !== views && s !== channel && /قبل|\bago\b|منذ|streamed|تم البث/i.test(s)) || '', live,
+      ...(watched ? { watched, ...(p.startAt ? { startAt: p.startAt } : {}) } : {}),
+      ...(acts.length ? { menu: { items: acts } } : panel ? { menu: { panel } } : {}),
+    };
+  }
+
+  /** What a video's own menu offers on the person's account (Not interested, Don't recommend this channel,
+   *  Remove from history), in YouTube's own words: [{ label, token }]. The rest of the menu is Sahra's own.
+   *  From a tile's menu, or from the menu asked for on its own (get_panel). */
+  function menuItems(j) {
+    return [...find(j || {}, 'menuServiceItemRenderer'), ...find(j || {}, 'listItemViewModel')]
+      .map((r) => ({ label: text(r.text) || text(r.title), token: find(r, 'feedbackToken')[0] || '' })).filter((x) => x.label && x.token);
   }
 
   /** One Short from shortsLockupViewModel or reelItemRenderer. */
@@ -132,7 +177,7 @@ const YTParse = (() => {
 
   const READERS = {
     videoRenderer: fromVideoRenderer, compactVideoRenderer: fromVideoRenderer, gridVideoRenderer: fromVideoRenderer,
-    lockupViewModel: fromLockup, shortsLockupViewModel: fromShort, reelItemRenderer: fromShort,
+    lockupViewModel: fromLockup, tileRenderer: fromTile, shortsLockupViewModel: fromShort, reelItemRenderer: fromShort,
     channelRenderer: fromChannelRenderer, playlistRenderer: fromPlaylistRenderer, gridPlaylistRenderer: fromPlaylistRenderer,
     playlistVideoRenderer: fromPlaylistVideo, playlistPanelVideoRenderer: fromPlaylistVideo,
   };
@@ -181,7 +226,10 @@ const YTParse = (() => {
   /** The token that asks for more of a list, if YouTube offers one (the last one wins: it is the list's end). */
   function more(o) {
     const c = find(o, 'continuationItemRenderer').map((r) => r.continuationEndpoint?.continuationCommand?.token || r.button?.buttonRenderer?.command?.continuationCommand?.token).filter(Boolean);
-    return c[c.length - 1] || '';
+    if (c.length) return c[c.length - 1];
+    // A TV answer keeps it on the list itself (each row inside has one of its own, for that row).
+    const list = Object.values(o?.continuationContents || {})[0] || first(o, 'tvSurfaceContentRenderer')?.content || {};
+    return (list.continuations || Object.values(list)[0]?.continuations)?.[0]?.nextContinuationData?.continuation || '';
   }
 
   /** A video's page from "next": details, channel, related videos and where its comments start. */
@@ -200,8 +248,13 @@ const YTParse = (() => {
     const verified = JSON.stringify(owner.badges || []).includes('VERIFIED');
     const desc = text(sec.attributedDescription) || text(sec.description);
     const videoId = first(j, 'currentVideoEndpoint')?.watchEndpoint?.videoId || first(pri, 'videoId') || '';
+    const chapters = [];
+    for (const c of find(j, 'macroMarkersListItemRenderer')) {
+      const time = text(c.timeDescription), at = seconds(time);
+      if (/^[\d:]+$/.test(time) && !chapters.some((x) => x.at === at)) chapters.push({ at, time, title: text(c.title) });
+    }
     return {
-      videoId,
+      videoId, chapters: chapters.sort((a, b) => a.at - b.at),
       title: text(pri.title), views: text(vc.viewCount), viewsShort: text(vc.extraShortViewCount) || text(vc.shortViewCount), live: !!vc.isLive,
       date: text(pri.dateText), ago: text(pri.relativeDateText), description: desc, likes: like,
       channel: { id: owner.navigationEndpoint?.browseEndpoint?.browseId || channelOf(owner.title) || sub.channelId || find(owner, 'browseId').find((b) => /^UC/.test(b)) || '', name: text(owner.title) || text(owner.attributedTitle) || (find(owner, 'title').map(text).find(Boolean) || ''), thumb: pic(owner.thumbnail), subs: text(owner.subscriberCountText), verified },
@@ -301,6 +354,28 @@ const YTParse = (() => {
     return { title, items: list, more: more(j) };
   }
 
+  /** The person's History page (browse FEhistory, and its continuations), grouped by day as YouTube does. */
+  function history(j) {
+    const sections = find(j, 'itemSectionRenderer').map((s) => ({ title: text(first(s.header, 'itemSectionHeaderRenderer')?.title) || text(s.header?.itemSectionHeaderRenderer?.title), items: items(s.contents).filter((x) => x.kind === 'video' || x.kind === 'short') })).filter((s) => s.items.length);
+    if (!sections.length) { const all = items(j).filter((x) => x.kind === 'video' || x.kind === 'short'); if (all.length) sections.push({ title: '', items: all }); } // a TV answer has no days
+    return { sections, more: more(j) };
+  }
+
+  /** The Subscriptions page with the Google sign-in (browse FEsubscriptions, and its continuations): the newest
+   *  videos of every channel, and the first answer's row of new Shorts. Its other tabs, one for each channel,
+   *  and its row of picks (the one with a title, not in order) are left out. */
+  function subscriptions(j) {
+    const tabs = find(j, 'tabRenderer'), tab = tabs.find((x) => x.selected);
+    const channels = tabs.filter((x) => x.thumbnail).map((x) => {
+      let id = '';
+      try { id = /UC[\w-]{22}/.exec(atob(decodeURIComponent(x.endpoint?.browseEndpoint?.params || '')))?.[0] || ''; } catch {}
+      return { channelId: id, title: text(x.title), thumb: pic(x.thumbnail), fresh: x.presentationStyle?.style === 'NEW_CONTENT' };
+    }).filter((c) => c.channelId);
+    const root = tab ? { contents: tab.content } : j;
+    const inOrder = find(root, 'shelfRenderer').filter((s) => !s.headerRenderer);
+    return { items: items(inOrder).filter((x) => x.kind === 'video'), shorts: items(root).filter((x) => x.kind === 'short'), channels, more: more(root) };
+  }
+
   /** Shorts that come after one: the list from reel/reel_watch_sequence and its token for more. */
   function shortsSequence(j) {
     const ids = [];
@@ -347,7 +422,7 @@ const YTParse = (() => {
     return (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]);
   }
 
-  return { text, pic, find, items, shelves, more, watch, comments, channel, playlist, shortsSequence, suggestions, searchParams, seconds, fromVideoRenderer, fromLockup, fromShort, SHORT_DUR };
+  return { text, pic, find, items, shelves, more, watch, comments, channel, playlist, history, subscriptions, menuItems, shortsSequence, suggestions, searchParams, seconds, fromVideoRenderer, fromLockup, fromShort, SHORT_DUR };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = YTParse;

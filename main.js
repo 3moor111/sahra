@@ -1609,13 +1609,13 @@ async function ytWebAuth(origin = 'https://www.youtube.com') {
 }
 // A song or video played in Sahra goes into the person's own YouTube Music / YouTube history (media-core.js
 // ytPlayed), as the person signed in to youtube.com inside Sahra. Nothing happens when no one is signed in.
-appHandle('yt:played', async (_e, { videoId, where } = {}) => {
+appHandle('yt:played', async (_e, { videoId, where, place } = {}) => {
   const music = where === 'music';
   const auth = await ytWebAuth(music ? 'https://music.youtube.com' : 'https://www.youtube.com');
   if (!auth) return { ok: false, why: 'signed-out' };
   const p = ytPrefLang(auth.Cookie, 'en', 'US');
   try {
-    const r = await MediaCore.ytPlayed({ videoId, where: music ? 'music' : 'video', auth, ua: chromeUA(), hl: p.hl, gl: p.gl });
+    const r = await MediaCore.ytPlayed({ videoId, where: music ? 'music' : 'video', auth, ua: chromeUA(), hl: p.hl, gl: p.gl, place });
     if (!r.ok) diag('yt history', music ? 'music' : 'video', r.why);
     return r;
   } catch (e) { diag('yt history', music ? 'music' : 'video', e && e.message); return { ok: false, why: 'network' }; }
@@ -1629,12 +1629,29 @@ function ytPrefLang(cookie, hl, gl) {
   const loc = (app.getLocale() || '').replace('_', '-');
   return { hl: q.get('hl') || loc || hl, gl: q.get('gl') || gl };
 }
-appHandle('ytweb', async (_e, { endpoint, body, hl, gl, auth }) => {
-  if (!/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
+appHandle('ytweb', async (_e, { endpoint, body, hl, gl, auth, tv, client }) => {
+  const own = MediaCore.tvOnly(endpoint, body); // a change on the person's account: only with their Google sign-in
+  if (!own && !/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 20000);
   try {
-    let signed = auth ? await ytWebAuth() : null;
+    let signed = auth && !tv && !own ? await ytWebAuth() : null;
+    // Not signed in to youtube.com in the website views: the Google sign-in gives the same pages (media-core.js).
+    if (auth && !signed && client?.clientId && MediaCore.tvWants(endpoint, body, tv) && ytLoad()?.refresh_token) {
+      try {
+        const res = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
+          method: 'POST', signal: ctrl.signal,
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (await ytAccessToken(client)) },
+          body: JSON.stringify(MediaCore.tvBody(body, hl, gl)),
+        });
+        if (!res.ok) throw new Error(`YouTube answered ${res.status}`);
+        return { ...(await res.json()), sahraSignedIn: true, sahraTv: true };
+      } catch (e) {
+        diag('yt account page', body.browseId || 'more', e && e.message);
+        if (tv || own || ctrl.signal.aborted) throw e;
+      }
+    }
+    if (own) throw new Error('signed-out');
     const ask = async (who, lang, country) => {
       const res = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
         method: 'POST', signal: ctrl.signal,

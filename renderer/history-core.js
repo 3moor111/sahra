@@ -55,11 +55,15 @@ const HistoryCore = {
     return `iptv:${source.host || ''}:series:${source.seriesId}`;
   },
 
-  /** Rows that stand for the same title share this: the series key, or (older rows saved per episode)
+  /** The saved key of a YouTube video, whatever its player address says (a start second, player options);
+   *  null for anything else. */
+  ytKey(source) { return source && source.kind !== 'music' && source.yt && typeof source.yt === 'string' ? `yt:${source.yt}` : null; },
+
+  /** Rows that stand for the same title share this: the YouTube video, the series key, or (older rows saved per episode)
    *  the series name read from the title on the same server. */
   groupKey(row) {
     const src = (row && row.source) || {};
-    const sk = HistoryCore.seriesKey(src);
+    const sk = HistoryCore.ytKey(src) || HistoryCore.seriesKey(src);
     if (sk) return sk;
     if (src.kind === 'iptv' && src.streamType === 'episode') {
       const p = HistoryCore.parseEpisodeTitle(row.title);
@@ -81,8 +85,17 @@ const HistoryCore = {
 
   /** Newest first, one row per title (history is already newest first). */
   dedupe(rows) {
-    const out = [];
-    for (const r of rows || []) if (!out.some((o) => HistoryCore.sameTitle(o, r))) out.push(r);
+    // The same rule as sameTitle, looked up instead of compared pair by pair: the history has no size limit.
+    const out = [], groups = new Set(), names = new Set();
+    for (const r of rows || []) {
+      const src = (r && r.source) || {}, group = HistoryCore.groupKey(r);
+      const name = src.kind === 'iptv' ? (src.seriesName || (HistoryCore.parseEpisodeTitle(r.title) || {}).name || '').toLowerCase() : '';
+      const named = name && JSON.stringify([src.host, name]);
+      if (groups.has(group) || (named && names.has(named))) continue;
+      groups.add(group);
+      if (named) names.add(named);
+      out.push(r);
+    }
     return out;
   },
 
@@ -94,7 +107,33 @@ const HistoryCore = {
     return pos / dur >= HistoryCore.FINISHED || dur - pos <= Math.min(420, Math.max(120, dur * 0.06));
   },
 
-  isFinished(row) { return !!(row && HistoryCore.watchedTo(row.position, row.duration)); },
+  isFinished(row) {
+    if (!row) return false;
+    // YouTube videos have no long credits and many are a few minutes long, where "the last 2 minutes" is half the video.
+    if (HistoryCore.ytKey(row.source)) return row.duration > 0 && row.position / row.duration >= HistoryCore.FINISHED;
+    return HistoryCore.watchedTo(row.position, row.duration);
+  },
+
+  /** The second a row carries on from: 0 when it was barely started or watched to its end. */
+  resumeAt(row) { return row && row.position > 5 && !HistoryCore.isFinished(row) ? row.position : 0; },
+
+  /** How much of a row's title was watched, 0 to 1 (0: its length is not known). */
+  progress(row) {
+    if (!row || !(row.duration > 0)) return 0;
+    return HistoryCore.isFinished(row) ? 1 : Math.min(1, Math.max(0, row.position / row.duration));
+  },
+
+  /** The newest row of each YouTube video, by video id (rows are newest first). Earlier versions also saved a
+   *  row at 0 seconds just for opening the video again: a row with a real place wins over it. */
+  ytPlaces(rows) {
+    const out = new Map();
+    for (const r of rows || []) {
+      if (!r || !HistoryCore.ytKey(r.source)) continue;
+      const had = out.get(r.source.yt);
+      if (!had || (!(had.position > 5) && r.position > 5)) out.set(r.source.yt, r);
+    }
+    return out;
+  },
 
   /** Filter chip a row belongs to. */
   category(row) {
@@ -110,7 +149,9 @@ const HistoryCore = {
   /** What Continue watching shows: unfinished, one per title, optionally one kind only. */
   visible(rows, cat = 'all') {
     // 'lib' rows were saved by the Streaming section of 1.3.0 to 1.4.0, which is gone: nothing can open them.
-    return HistoryCore.dedupe((rows || []).filter((h) => h && h.title && h.source?.platform !== 'lib' && !HistoryCore.isFinished(h)))
+    // A video finished now may have an older, half-watched row from an earlier version: only its newest row counts.
+    const yt = HistoryCore.ytPlaces(rows);
+    return HistoryCore.dedupe((rows || []).filter((h) => h && h.title && h.source?.platform !== 'lib' && !HistoryCore.isFinished(h) && (!HistoryCore.ytKey(h.source) || yt.get(h.source.yt) === h)))
       // Songs have their own chip: "All" is for films, series and videos, so songs don't crowd them out.
       .filter((h) => cat === 'all' ? HistoryCore.category(h) !== 'music' : HistoryCore.category(h) === cat);
   },

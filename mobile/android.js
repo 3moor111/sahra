@@ -228,12 +228,26 @@
     // The yearly recap's picture (wrapped.js): Android's share sheet (WhatsApp, Instagram, save to gallery...).
     saveImage: async (data, name) => { await P().SahraNative.shareImage({ data: String(data || '').replace(/^data:image\/png;base64,/, ''), name: name || 'Sahra.png' }); return { ok: true, shared: true }; },
     ytWeb: async (endpoint, body, hl, gl, opts) => {
-      if (!/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
+      const own = !!core?.tvOnly(endpoint, body); // a change on the person's account: only with their Google sign-in
+      if (!own && !/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
       // auth (the YouTube home's suggestions): as the person signed in to youtube.com in Sahra's website views.
       let signed = null;
-      if (opts && opts.auth && P().SahraWeb && P().SahraWeb.ytAuth) {
+      if (opts && opts.auth && !opts.tv && !own && P().SahraWeb && P().SahraWeb.ytAuth) {
         try { const a = await P().SahraWeb.ytAuth(); if (a && a.authorization) signed = { Cookie: a.cookie, Authorization: a.authorization, 'X-Origin': 'https://www.youtube.com', 'X-Goog-AuthUser': '0' }; } catch {}
       }
+      // Not signed in there: the Google sign-in gives the same pages (media-core.js).
+      if (opts && opts.auth && !signed && core && opts.client?.clientId && core.tvWants(endpoint, body, opts.tv) && (await ytStore.load())?.refresh_token) {
+        try {
+          const j = await nativeHttp({ url: `https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (await ytAccessToken(opts.client)) },
+            data: core.tvBody(body, hl, gl) });
+          return { ...j, sahraSignedIn: true, sahraTv: true };
+        } catch (e) {
+          window.sahra.diag('yt account page', body.browseId || 'more', e && e.message);
+          if (opts.tv || own) throw e;
+        }
+      }
+      if (own) throw new Error('signed-out');
       // Signed in: YouTube's own language for them (its PREF cookie, else the phone's), so Arabic videos keep
       // their Arabic titles instead of YouTube's machine translation into the app's language.
       const hl0 = hl, gl0 = gl;
@@ -267,7 +281,7 @@
     },
     // A song or video played in Sahra goes into the person's own YouTube Music / YouTube history (media-core.js),
     // as the person signed in to youtube.com in Sahra's website views. Nothing happens when no one is signed in.
-    ytPlayed: async (videoId, where) => {
+    ytPlayed: async (videoId, where, place) => {
       const music = where === 'music';
       const origin = music ? 'https://music.youtube.com' : 'https://www.youtube.com';
       if (!core || !P().SahraWeb || !P().SahraWeb.ytAuth) return { ok: false, why: 'unavailable' };
@@ -277,7 +291,7 @@
       const pref = new URLSearchParams((/(?:^|;\s*)PREF=([^;]*)/.exec(auth.Cookie || '') || [])[1] || '');
       const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TV)\b/g, '');
       try {
-        const r = await core.ytPlayed({ videoId, where: music ? 'music' : 'video', auth, ua, hl: pref.get('hl') || navigator.language || 'en', gl: pref.get('gl') || 'US' });
+        const r = await core.ytPlayed({ videoId, where: music ? 'music' : 'video', auth, ua, hl: pref.get('hl') || navigator.language || 'en', gl: pref.get('gl') || 'US', place });
         if (!r.ok) window.sahra.diag('yt history', music ? 'music' : 'video', r.why);
         return r;
       } catch (e) { window.sahra.diag('yt history', music ? 'music' : 'video', e && e.message); return { ok: false, why: 'network' }; }

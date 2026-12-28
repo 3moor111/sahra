@@ -11,7 +11,8 @@ Object.assign(YouTube, {
 
   // Every web answer asks as the person signed in to youtube.com inside Sahra, when someone is, the way
   // YouTube's own site asks: related videos, Shorts, search and channels are then theirs, as on youtube.com.
-  web(endpoint, body) { return window.sahra.ytWeb(endpoint, body, this.lang(), this.gl(), { auth: true }); },
+  /** Asked as the person when they are signed in. tv: more of a list that came with the Google sign-in. */
+  web(endpoint, body, { tv } = {}) { return window.sahra.ytWeb(endpoint, body, this.lang(), this.gl(), { auth: true, tv, client: this.client() }); },
   webCached(key, ms, endpoint, body) { return this.cached('w:' + key, ms, () => this.web(endpoint, body)); },
 
   // ---------- Header and moving between pages ----------
@@ -40,7 +41,6 @@ Object.assign(YouTube, {
     });
     box.addEventListener('blur', () => setTimeout(() => { if (!$('#ytSuggest')?.contains(document.activeElement)) this.hideSuggest(); }, 150));
     $('#ytAccount').addEventListener('click', () => this.accountClick());
-    $('#ytWebsite').addEventListener('click', () => App.openLink('https://www.youtube.com'));
     // Every card that appears gets YouTube's own title and view count (see originals).
     const body = this.body();
     if (body) new MutationObserver(() => this.originals()).observe(body, { childList: true, subtree: true });
@@ -69,8 +69,23 @@ Object.assign(YouTube, {
     this.show({ view: 'search', q, f: {} });
   },
   async enter() {
+    this.refreshSeen();
     await this.loadStatus();
+    YtSync.refresh().then(() => this.refreshSeen()); // what was watched on YouTube since, once read
     if (!this.page) this.show({ view: 'home' }, { root: true });
+  },
+  /** Back on a page drawn before a video was watched: Continue watching and the progress lines follow. */
+  refreshSeen() {
+    if (!this.page) return;
+    for (const th of $$('[data-seen]', this.body())) {
+      th.querySelector('.yt-progress')?.remove();
+      const bar = this.progressBar(th.dataset.seen);
+      if (bar) th.append(bar);
+    }
+    if (this.page.view !== 'home') return;
+    const old = $('.yt-cw', this.body()), now = this.resume();
+    if (old) now ? old.replaceWith(now) : old.remove();
+    else if (now) this.body().prepend(now);
   },
   /** Leaving the YouTube screen: a Short stops playing. */
   leave() { if (this.page?.view === 'shorts') this.stopShorts(); },
@@ -99,18 +114,18 @@ Object.assign(YouTube, {
     this.seq = (this.seq || 0) + 1;
     const my = this.seq;
     const draw = {
-      home: () => this.renderHome(), shorts: () => this.renderShorts(page), subs: () => this.renderSubs(), library: () => this.renderLibrary(),
+      home: () => this.renderHome(), shorts: () => this.renderShorts(page), subs: () => this.renderSubs(), library: () => this.renderLibrary(), history: () => this.renderHistory(page), account: () => this.renderAccountPage(),
       search: () => this.renderSearch(page), channel: () => this.renderChannel(page), playlist: () => this.renderPlaylist(page),
     }[page.view];
     Promise.resolve(draw && draw()).then(() => { if (back && page.scroll && my === this.seq) body.scrollTop = page.scroll; });
   },
   mine(my) { return my === this.seq; },
   body() { return $('#ytBody'); },
-  /** The tabs at the top of each page, as YouTube's own side menu. */
+  /** YouTube's places down the side (along the bottom on a phone); the one showing is marked. */
   tabs(active) {
-    const tab = (id, label, ic) => el('button', { class: 'yt-tab' + (active === id ? ' on' : ''), type: 'button', 'aria-current': active === id ? 'page' : undefined, onclick: () => this.show({ view: id }, { root: true }) }, icon(ic), el('span', {}, t(label)));
-    return el('nav', { class: 'yt-tabs' },
-      tab('home', 'ytw.home', 'o-youtube'), tab('shorts', 'ytw.shorts', 'i-play'), tab('subs', 'ytw.subs', 'i-users'), tab('library', 'ytw.library', 'i-folder'));
+    const tab = (id, label, ic) => el('button', { type: 'button', 'aria-current': active === id ? 'page' : undefined, onclick: () => this.show({ view: id }, { root: true }) }, icon(ic), el('span', {}, t(label)));
+    $('#ytRail').replaceChildren(tab('home', 'ytw.home', 'o-youtube'), tab('shorts', 'ytw.shorts', 'i-play'), tab('subs', 'ytw.subs', 'i-users'), tab('history', 'ytw.history', 'i-history'), tab('library', 'ytw.library', 'i-folder'));
+    return null;
   },
   skeleton(n = 8) { return el('div', { class: 'yt-grid yt-skel' }, Array.from({ length: n }, () => el('div', { class: 'yt-card' }, el('div', { class: 'yt-thumb skel' }), el('div', { class: 'skel', style: 'height:14px;width:80%;border-radius:6px' })))); },
   fill(...nodes) { const b = this.body(); b.replaceChildren(...nodes.flat().filter(Boolean)); return b; },
@@ -118,46 +133,59 @@ Object.assign(YouTube, {
 
   // ---------- Home ----------
   async renderHome() {
-    const my = this.seq;
-    const chip = this.chip;
-    const chips = el('div', { class: 'yt-chips', role: 'tablist' }, [['all', 'ytw.all'], ['music', 'ytw.music'], ['gaming', 'ytw.gaming'], ['news', 'ytw.news'], ['sports', 'ytw.sports'], ['live', 'ytw.live']].map(([id, k]) =>
-      el('button', { class: 'ytw-chip' + (chip === id ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(chip === id), onclick: () => { if (this.chip !== id) { this.chip = id; this.show({ view: 'home' }, { root: true }); } } }, t(k))));
+    const chips = el('div', { class: 'yt-chips', role: 'tablist' });
     const rows = el('div', { class: 'rows yt-rows' });
-    this.fill(this.tabs('home'), chips, rows);
-    rows.append(this.skeleton());
-    const parts = chip === 'all' ? await this.homeAll() : await this.homeTopic(chip);
-    if (!this.mine(my)) return;
-    rows.replaceChildren(...parts.filter(Boolean));
-    if (!rows.children.length) rows.append(this.errorBox(() => this.show({ view: 'home' }, { root: true })));
+    const paint = () => chips.replaceChildren(...[['all', 'ytw.all'], ['music', 'ytw.music'], ['gaming', 'ytw.gaming'], ['news', 'ytw.news'], ['sports', 'ytw.sports'], ['live', 'ytw.live']].map(([id, k]) =>
+      el('button', { class: 'ytw-chip' + (this.chip === id ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(this.chip === id), onclick: () => { if (this.chip !== id) { this.chip = id; this.seq++; paint(); load(); } } }, t(k))));
+    // Another chip changes what is under it; the video to carry on with stays where it is.
+    const load = async () => {
+      const my = this.seq, chip = this.chip;
+      rows.replaceChildren(this.skeleton());
+      const parts = chip === 'all' ? await this.homeAll() : await this.homeTopic(chip);
+      if (!this.mine(my)) return;
+      rows.replaceChildren(...parts.filter(Boolean));
+      if (!rows.children.length) rows.append(this.errorBox(() => load()));
+    };
+    paint();
+    this.fill(this.tabs('home'), this.resume(), chips, rows); // known already: no need to wait for YouTube
+    await load();
+  },
+  /** How many cards fill n rows of the grid (its columns follow the window: .yt-grid in styles.css). */
+  wholeRows(n) {
+    const g = $('.yt-skel', this.body()), cols = g ? getComputedStyle(g).gridTemplateColumns.split(' ').length : 0;
+    return cols > 1 ? cols * n : 6;
   },
   /** All: as YouTube's own home. What you were watching, then the suggestions in a grid (Shorts and your
    *  subscriptions between the first rows), more suggestions as you scroll. Without suggestions, the rows
    *  that were here before: more like your last video and what's popular now. */
   async homeAll() {
-    const cw = this.continueRow();
     const last = this.ytHistory()[0];
-    const tasks = [
-      this.forYou().catch(() => null),
-      // The home does not wait long for the subscriptions (the first read of many channels takes a while).
-      this.status.signedIn ? Promise.race([this.feed(), new Promise((ok) => setTimeout(() => ok([]), 6000))]).then((v) => v.length && this.shelf(t('yt.subs'), v.slice(0, 20).map((x, i) => this.card(x, i)), () => this.show({ view: 'subs' }, { root: true }))).catch(() => null) : null,
-      this.shortsShelf(),
-    ];
-    let [fy, subs, shorts] = await Promise.all(tasks.map((p) => Promise.resolve(p).catch(() => null)));
-    if (fy?.shorts?.length) shorts = this.shortsShelfFrom(t('ytw.shorts'), fy.shorts);
+    // The rows under the suggestions take their places when they come: the suggestions do not wait for them.
+    const later = (p) => {
+      const spot = document.createComment('row');
+      Promise.resolve(p).then((n) => { if (n && spot.parentNode) spot.replaceWith(n); }).catch(() => null);
+      return spot;
+    };
+    const page = (parts) => { const f = document.createDocumentFragment(); f.append(...parts.filter(Boolean)); return [f]; };
+    const subsRow = this.status.signedIn ? this.feed().then((v) => v.length && this.shelf(t('yt.subs'), v.slice(0, 20).map((x, i) => this.card(x, i)), () => this.show({ view: 'subs' }, { root: true }))).catch(() => null) : null;
+    const shortsRow = this.shortsShelf();
+    const fy = await this.forYou().catch(() => null);
+    const subs = later(subsRow), shorts = later(fy?.shorts?.length ? this.shortsShelfFrom(t('ytw.shorts'), fy.shorts) : shortsRow);
     if (fy && fy.list.length >= 8) {
-      const top = this.gridSection(t('ytw.forYou'), fy.list.slice(0, 12));
-      const rest = this.grid(fy.list.slice(12));
-      const out = [cw, top, shorts, subs, el('section', { class: 'row' }, rest)];
-      if (!fy.personal) out.splice(1, 0, this.webSignInNote());
+      const n = this.wholeRows(2);
+      const top = el('section', { class: 'row' }, this.grid(fy.list.slice(0, n)));
+      const rest = this.grid(fy.list.slice(n));
+      const out = [top, shorts, subs, el('section', { class: 'row' }, rest)];
+      if (!fy.personal) out.unshift(this.webSignInNote());
       else if (fy.more) setTimeout(() => this.infinite(rest, fy.more, async (tok) => {
-        const r = await this.web('browse', { continuation: tok });
-        const seen = new Set([...rest.querySelectorAll('[data-vid]')].map((n) => n.dataset.vid));
-        const add = YTParse.items(r).filter((v) => v.kind === 'video' && !seen.has(v.videoId));
+        const r = await this.web('browse', { continuation: tok }, { tv: fy.tv });
+        const seen = new Set([...this.body().querySelectorAll('.yt-grid [data-vid]')].map((n) => n.dataset.vid));
+        const add = YTParse.items(r).filter((v) => v.kind === 'video' && !seen.has(v.videoId) && !(fy.tv && v.watched));
         const n = rest.children.length;
         rest.append(...add.map((v, i) => this.card(v, n + i)));
         return YTParse.more(r);
       }), 0);
-      return out;
+      return page(out);
     }
     const more = await Promise.all([
       last ? this.webCached('next:' + last.source.yt, 30 * 60000, 'next', { videoId: last.source.yt }).then((j) => {
@@ -170,18 +198,19 @@ Object.assign(YouTube, {
       this.topicShelves('sports', 1).catch(() => null),
     ]);
     const [because, live, music, news, sports] = more;
-    const out = [cw, subs, because, shorts, ...(live || []), ...(music || []), ...(news || []), ...(sports || [])];
-    if (!this.status.signedIn && this.ready) out.splice(1, 0, this.signInNote());
-    else out.splice(1, 0, this.webSignInNote());
-    return out;
+    const out = [subs, because, shorts, ...(live || []), ...(music || []), ...(news || []), ...(sports || [])];
+    if (!this.status.signedIn && this.ready) out.unshift(this.signInNote());
+    else out.unshift(this.webSignInNote());
+    return page(out);
   },
   /** The suggestions on YouTube's home. Signed in to youtube.com inside Sahra, YouTube's own home for that
    *  account (the same videos as on youtube.com), with more as you scroll. Otherwise a mix made from what you
    *  watched in Sahra and liked: the videos YouTube suggests next to each, then YouTube's home for everyone. */
   async forYou() {
     const j = await this.homeFeed();
-    const home = j ? YTParse.items(j).filter((v) => v.kind === 'video') : [];
-    if (j?.sahraSignedIn && home.length >= 8) return { list: home, more: YTParse.more(j), personal: true, shorts: this.shortsOf(j) };
+    // The TV home has rows of what was started already: those are in Continue watching.
+    const home = j ? YTParse.items(j).filter((v) => v.kind === 'video' && !(j.sahraTv && v.watched)) : [];
+    if (j?.sahraSignedIn && home.length >= 8) return { list: home, more: YTParse.more(j), tv: j.sahraTv, personal: true, shorts: this.shortsOf(j) };
     const hist = this.ytHistory();
     const watched = new Set(hist.map((h) => h.source.yt));
     const liked = this.status.signedIn ? await this.liked().catch(() => []) : [];
@@ -193,27 +222,100 @@ Object.assign(YouTube, {
     for (const v of home) if (!seen.has(v.videoId)) { seen.add(v.videoId); list.push(v); }
     return { list: list.slice(0, 48), more: '', personal: false };
   },
-  homeFeed() { return this.cached('w:home', 20 * 60000, () => window.sahra.ytWeb('browse', { browseId: 'FEwhat_to_watch' }, this.lang(), this.gl(), { auth: true })).catch(() => null); },
+  /** One history: what was watched in Sahra and on YouTube together, by day. YouTube gives no dates, so what
+   *  Sahra did not see come in (YtSync.stamp) stands in a row of its own. page.f: all, yt, sahra or part. */
+  async renderHistory(page) {
+    const my = this.seq;
+    const kinds = [['all', 'ytw.all'], ['yt', 'ytw.fromYt'], ['sahra', 'ytw.fromSahra'], ['part', 'ytw.unfinished']];
+    const chips = el('div', { class: 'yt-chips', role: 'tablist' }), list = el('div', { class: 'yt-hlist' });
+    let run = 0;
+    const load = () => {
+      const f = page.f || 'all', me = ++run;
+      chips.replaceChildren(...kinds.map(([id, k]) => el('button', { class: 'ytw-chip' + (id === f ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(id === f), onclick: () => { if (id !== (page.f || 'all')) { page.f = id; load(); } } }, t(k))));
+      $$('.yt-sentinel', this.body()).forEach((x) => x.remove());
+      list.replaceChildren();
+      const { dated, undated } = YtSync.merge(this.ytHistory(), YtSync.list, YtSync.days());
+      if (f === 'yt') {
+        list.append(...YtSync.list.map((v) => this.historyRow({ v, yt: true })));
+        if (!list.children.length) list.append(YtSync.live ? this.emptyBox() : this.webSignInNote({ always: true }) || this.emptyBox());
+        else this.infinite(list, YtSync.more, async (tok) => { const h = await YtSync.next(tok); if (me !== run) return ''; const have = new Set([...list.children].map((n) => n.dataset.vid)); list.append(...h.sections.flatMap((s) => s.items).filter((v) => v.kind === 'video' && !have.has(v.videoId) && have.add(v.videoId)).map((v) => this.historyRow({ v, yt: true }))); return h.more; });
+        return;
+      }
+      if (f === 'part') {
+        const part = YtSync.continuing(this.ytHistory(), Infinity);
+        list.append(...part.map((x) => this.historyRow({ row: x.row, v: x.v, yt: !x.row })));
+        if (!part.length) list.append(this.emptyBox());
+        return;
+      }
+      const all = f === 'sahra' ? dated.filter((x) => !x.yt) : dated;
+      if (f === 'all' && undated.length) list.append(this.shelf(t('ytw.onYt'), undated.slice(0, 20).map((v, i) => this.card(v, i)), () => { page.f = 'yt'; load(); }));
+      let day = '', at = 0;
+      const more = () => {
+        for (const x of all.slice(at, at += 40)) {
+          const d = this.dayName(x.at);
+          if (d !== day) list.append(el('h3', { class: 'yt-day' }, day = d));
+          list.append(this.historyRow(x));
+        }
+        return at < all.length ? 'more' : '';
+      };
+      const rest = more();
+      if (!list.children.length) list.append(this.emptyBox());
+      this.infinite(list, rest, async () => (me === run ? more() : ''));
+    };
+    this.fill(this.tabs('history'), el('div', { class: 'yt-head' }, el('h1', {}, t('ytw.historyT')), chips), list);
+    load();
+    const before = YtSync.readAt;
+    await YtSync.refresh();
+    if (this.mine(my) && YtSync.readAt !== before) load();
+  },
+  emptyBox() { return el('div', { class: 'empty' }, t('ytw.nothingHere')); },
+  dayName(ms) {
+    const d = new Date(ms), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), ago = Math.round((day(new Date()) - day(d)) / 86400000);
+    if (ago <= 0) return t('ytw.today');
+    if (ago === 1) return t('ytw.yesterday');
+    return d.toLocaleDateString(this.lang(), ago < 7 ? { weekday: 'long' } : { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+  },
+  /** x: { row?, v?, at?, yt } as YtSync.merge gives it. */
+  historyRow(x) {
+    const v = x.v ? { ...x.v } : this.fromHistory(x.row);
+    const node = el('div', { class: 'yt-hrow', 'data-vid': v.videoId },
+      el('button', { class: 'yt-card-hit', type: 'button', title: v.title, onclick: () => this.play(v) }, this.lazyPic(el('span', { class: 'yt-thumb', 'data-seen': v.videoId },
+        v.duration || x.row?.duration ? el('span', { class: 'yt-dur num' }, v.duration || fmtTime(x.row.duration)) : null, this.progressBar(v.videoId, x.v)), v.thumb)),
+      el('div', { class: 'yt-htxt' },
+        el('button', { class: 'yt-title', type: 'button', onclick: () => this.play(v) }, v.title),
+        el('button', { class: 'yt-meta yt-meta-link yt-ch-name', type: 'button', onclick: () => this.openChannelOf(v) }, v.channel || ''),
+        el('small', { class: 'yt-src' + (x.yt ? ' yt' : '') }, t(x.yt ? 'ytw.srcYt' : 'ytw.srcSahra') + (x.at && !x.yt ? ' ' + new Date(x.at).toLocaleTimeString(this.lang(), { hour: 'numeric', minute: '2-digit' }) : ''))),
+      el('button', { class: 'yt-more', type: 'button', title: t('ytw.forget'), 'aria-label': `${t('ytw.forget')}: ${v.title}`, onclick: (e) => this.forget(x, node, e.currentTarget) }, icon('i-x')));
+    return node;
+  },
+  /** Off the history, wherever the video is in it. Sahra's part can come back with Undo; YouTube's cannot. */
+  async forget(x, node, btn) {
+    const id = x.row?.source.yt || x.v?.videoId;
+    const token = (x.v || YtSync.list.find((v) => v.videoId === id))?.menu?.items?.[0]?.token;
+    btn.disabled = true;
+    try {
+      if (token) { await this.feedback(token); YtSync.drop(id); }
+      else if (x.yt && !x.row) throw new Error('no menu');
+    } catch (e) { btn.disabled = false; return this.editError(e); }
+    const removed = x.row ? await Account.removeHistory(Account.history.filter((h) => h.source?.yt === id).map((h) => h.key)) : [];
+    node.remove();
+    toast(t(token && removed.length ? 'ytw.forgotBoth' : 'ytw.forgot'), 6000, removed.length ? { label: t('cw.undo'), onclick: () => Account.restoreHistory(removed).then(() => { if (this.page?.view === 'history') this.show(this.page, { back: true }); }) } : undefined);
+  },
+  homeFeed() { return this.cached('w:home', 20 * 60000, () => this.web('browse', { browseId: 'FEwhat_to_watch' })).catch(() => null); },
   /** The Shorts row of YouTube's own home for this account (the Shorts YouTube picks for them). */
   shortsOf(j) {
     if (!j?.sahraSignedIn) return [];
     const row = YTParse.shelves(j).find((s) => s.shorts);
     return (row?.items || YTParse.items(j).filter((x) => x.kind === 'short')).filter((x) => x.kind === 'short');
   },
-  /** Under the suggestions when they are not the person's own: one sign-in to youtube.com inside Sahra makes
-   *  them the same as on YouTube. */
-  webSignInNote() {
-    if (localStorage.getItem('sahra.ytHomeNote') === 'no') return null;
+  /** Under the suggestions when they are not the person's own: the Google sign-in makes them the same as on
+   *  YouTube, and brings what was watched there. */
+  webSignInNote({ always } = {}) {
+    if (!this.ready || this.status.signedIn || YtSync.live || (!always && localStorage.getItem('sahra.ytHomeNote2') === 'no')) return null;
     const box = el('div', { class: 'yt-note glass' }, icon('o-youtube'), el('span', {}, t('ytw.forYouSignIn')),
-      el('button', { class: 'btn btn-white btn-sm', type: 'button', onclick: () => this.webSignIn() }, t('ytw.forYouSignInBtn')),
-      el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => { localStorage.setItem('sahra.ytHomeNote', 'no'); box.remove(); } }, t('ytw.notNow')));
+      el('button', { class: 'btn btn-white btn-sm', type: 'button', onclick: () => this.signIn() }, t('ytw.forYouSignInBtn')),
+      always ? null : el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => { localStorage.setItem('sahra.ytHomeNote2', 'no'); box.remove(); } }, t('ytw.notNow')));
     return box;
-  },
-  /** youtube.com's own sign-in, in Sahra's website view; YouTube's home is read again when it closes. */
-  webSignIn() {
-    this.cache.delete('w:home');
-    const url = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=' + encodeURIComponent('https://www.youtube.com/');
-    App.startPlayback('web', { kind: 'web', url, title: 'YouTube' }, { url });
   },
   async homeTopic(chip) {
     const shelves = await this.topicShelves(chip, 12).catch(() => null);
@@ -275,14 +377,38 @@ Object.assign(YouTube, {
     const seen = new Set();
     return (Account.history || []).filter((h) => h.source?.yt && !seen.has(h.source.yt) && seen.add(h.source.yt));
   },
-  continueRow() {
-    const list = this.ytHistory().filter((h) => h.position > 10 && !HistoryCore.isFinished(h)).slice(0, 20);
-    if (!list.length) return null;
-    return this.shelf(t('browse.continue'), list.map((h, i) => this.card(this.fromHistory(h), i)));
+  /** The video to carry on with, big, and the three after it; the rest are in History. */
+  resume() {
+    const list = YtSync.continuing(this.ytHistory(), Infinity).map((x) => {
+      const v = x.v || this.fromHistory(x.row), p = this.place(v.videoId) || YtSync.placeOf(x.v);
+      return { ...v, at: p?.position || 0, len: p?.duration || 0 };
+    });
+    const [v, ...rest] = list;
+    if (!v) return null;
+    const left = (x) => (x.len > x.at ? t('ytw.left', { n: Math.max(1, Math.round((x.len - x.at) / 60)) }) : '');
+    const art = el('span', { class: 'yt-hero-art' });
+    // The big picture, or the usual one for a video that has none (YouTube then sends a small grey one).
+    const big = new Image();
+    const small = `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`, show = (u) => { art.style.backgroundImage = `url("${u}")`; };
+    big.onload = () => show(big.naturalWidth > 320 ? big.src : small);
+    big.onerror = () => show(small);
+    big.src = `https://i.ytimg.com/vi/${v.videoId}/maxresdefault.jpg`;
+    const hero = el('div', { class: 'yt-hero', 'data-vid': v.videoId }, art,
+      el('div', { class: 'yt-hero-in' },
+        el('h2', { class: 'yt-title' }, v.title),
+        v.len ? el('div', { class: 'yt-hero-track num' }, el('span', {}, fmtTime(v.at)), el('span', { class: 'line' }, el('i', { style: `width:${Math.round(v.at / v.len * 100)}%` })), el('span', {}, fmtTime(v.len))) : null,
+        el('div', { class: 'yt-hero-btns' },
+          el('button', { class: 'btn btn-white', type: 'button', onclick: () => this.play(v) }, icon('i-play'), v.at > 10 ? t('ytw.resumeAt', { s: fmtTime(v.at) }) : t('ytw.playNow')),
+          Room.inRoom ? null : el('button', { class: 'btn btn-glass', type: 'button', onclick: () => this.playInRoom(v) }, icon('i-users'), t('ytw.inRoom')))));
+    const next = rest.slice(0, 3).map((x) => el('button', { class: 'yt-q', type: 'button', title: x.title, 'data-vid': x.videoId, onclick: () => this.play(x) },
+      this.lazyPic(el('span', { class: 'yt-thumb', 'data-seen': x.videoId }, x.duration || x.len ? el('span', { class: 'yt-dur num' }, x.duration || fmtTime(x.len)) : null, this.progressBar(x.videoId)), x.thumb),
+      el('span', {}, el('b', { class: 'yt-title' }, x.title), el('small', { class: 'yt-meta' }, left(x)))));
+    return el('section', { class: 'yt-cw yt-resume' + (next.length ? '' : ' alone'), 'aria-label': t('browse.continue') }, hero,
+      next.length ? el('div', { class: 'yt-queue' }, next, rest.length > 3 ? el('button', { class: 'yt-queue-all', type: 'button', onclick: () => this.show({ view: 'history', f: 'part' }) }, t('ytw.allUnfinished', { n: list.length })) : null) : null);
   },
   fromHistory(h) {
     const s = h.source;
-    return { kind: 'video', videoId: s.yt, title: h.title || s.title || '', thumb: s.image || `https://i.ytimg.com/vi/${s.yt}/hqdefault.jpg`, at: h.position, progress: h.duration ? Math.min(1, h.position / h.duration) : 0, when: '' };
+    return { kind: 'video', videoId: s.yt, title: h.title || s.title || '', channel: s.channel || '', thumb: s.image || `https://i.ytimg.com/vi/${s.yt}/hqdefault.jpg`, when: '' };
   },
 
   // ---------- Search ----------
@@ -463,14 +589,14 @@ Object.assign(YouTube, {
     const [subs, feed] = await Promise.all([this.subsList().catch(() => null), this.feed().catch(() => null)]);
     if (!this.mine(my)) return;
     box.replaceChildren();
-    if (subs?.length) {
-      const strip = el('div', { class: 'yt-subs-strip' }, subs.map((s) => el('div', { class: 'yt-sub' },
-        el('button', { class: 'yt-sub-ch', type: 'button', title: s.title, onclick: () => this.openChannel(s.channelId, s.title) }, s.thumb ? el('img', { src: s.thumb, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' }) : el('span', { class: 'yt-initial' }, s.title.slice(0, 1)), el('span', {}, s.title)),
-        el('button', { class: 'yt-unsub', type: 'button', onclick: (e) => this.unsubscribe(s, e.currentTarget) }, t('ytw.unsubscribe')))));
-      box.append(el('section', { class: 'row' }, el('div', { class: 'row-head' }, el('h3', {}, t('ytw.yourSubs'), el('span', { class: 'muted' }, ' ' + subs.length))), strip));
-    }
+    // The channels with something new first (ringed), as YouTube marks them; then the rest by name.
+    const marks = new Map(((await this.feedPager().catch(() => null))?.channels || []).map((c, i) => [c.channelId, { ...c, i }]));
+    if (!this.mine(my)) return;
+    this.keepFaces([...marks.values(), ...(subs || [])]);
+    const people = (subs || [...marks.values()]).map((s) => ({ ...s, fresh: !!marks.get(s.channelId)?.fresh, i: marks.get(s.channelId)?.i ?? 999 })).sort((a, b) => b.fresh - a.fresh || a.i - b.i);
+    if (people.length) box.append(el('div', { class: 'yt-people', 'aria-label': t('ytw.yourSubs') }, people.map((s) => el('button', { class: s.fresh ? 'fresh' : '', type: 'button', title: s.title, onclick: () => this.openChannel(s.channelId, s.title) },
+      s.thumb ? el('img', { class: 'yt-face', src: s.thumb, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' }) : el('span', { class: 'yt-face yt-initial' }, s.title.slice(0, 1)), el('span', {}, s.title), s.fresh ? el('span', { class: 'sr-only' }, t('ytw.hasNew')) : null))));
     if (!subs?.length && !feed?.length) return box.append(subs || feed ? el('div', { class: 'empty' }, t('ytw.noSubs')) : this.errorBox(() => this.show({ view: 'subs' }, { root: true })));
-    // What to see from your channels: everything, videos only, or Shorts only (kept for next time).
     const kinds = [['all', t('ytw.all')], ['videos', t('ytw.videos')], ['shorts', t('ytw.shorts')]];
     let kind = kinds.some(([k]) => k === localStorage.getItem('sahra.ytSubsKind')) ? localStorage.getItem('sahra.ytSubsKind') : 'all';
     const body = el('div');
@@ -484,10 +610,18 @@ Object.assign(YouTube, {
       if (!this.mine(my) || want !== kind) return;
       if (!list) return body.replaceChildren(this.errorBox(() => load()));
       if (!list.length) return body.replaceChildren(el('div', { class: 'empty' }, want === 'shorts' ? t('ytw.noSubShorts') : t('ytw.noSubs')));
+      // Everything: the last 24 hours, the new Shorts in a row, then on with the videos.
+      const first = this.wholeRows(2), old = list.findIndex((v) => !this.isNew(v));
+      const fresh = want !== 'all' ? 0 : old < 0 ? list.length : old >= first / 2 ? old : 0; // less than a row of them: no part of their own
       const grid = want === 'shorts'
         ? el('div', { class: 'yt-shorts-grid' }, list.map((x, i) => this.shortCard(x, i, list)))
-        : this.grid(list);
-      body.replaceChildren(grid);
+        : this.grid(want === 'all' ? list.slice(fresh || first) : list);
+      const shorts = want === 'all' ? (await this.feedPager(want).catch(() => null))?.shorts : null;
+      if (!this.mine(my) || want !== kind) return;
+      const head = (k) => el('div', { class: 'row-head' }, el('h3', {}, t(k)));
+      body.replaceChildren(...(want !== 'all' ? [grid] : [
+        fresh > 0 ? head('ytw.last24') : null, this.grid(list.slice(0, fresh > 0 ? fresh : first)),
+        shorts?.length ? this.shortsShelfFrom(t('ytw.subShorts'), shorts) : null, fresh > 0 ? head('ytw.before') : null, grid]).filter(Boolean));
       // On and on as you scroll, to the oldest video of your channels.
       if (!(await this.feedDone(want).catch(() => true))) this.infinite(grid, 'more', async () => {
         if (want !== kind) return '';
@@ -503,15 +637,27 @@ Object.assign(YouTube, {
     box.append(el('section', { class: 'row' }, el('div', { class: 'row-head yt-subs-head' }, el('h3', {}, t('ytw.latest')), chips), body));
     load();
   },
-  async unsubscribe(s, btn) {
-    if (!YTWatch.needEdit()) return;
-    btn.disabled = true;
-    try {
-      await this.edit('DELETE', 'subscriptions', { id: s.subId });
-      this.dropFeeds();
-      btn.closest('.yt-sub').remove();
-      toast(t('ytw.unsubscribedFrom', { n: s.title }));
-    } catch (e) { btn.disabled = false; this.editError(e); }
+  /** Out in the last 24 hours (YouTube says so many minutes or hours ago), or live now. */
+  isNew(v) { return !!v.live || (v.published ? Date.now() - Date.parse(v.published) < 86400000 : /دقيق|دقائق|ساع|ثاني|ثوان|minute|hour|second/i.test(v.when || '')); },
+  // ---------- Account ----------
+  /** What of YouTube is joined to Sahra, one line each, and what is not. */
+  renderAccountPage() {
+    const p = this.status.profile, on = this.status.signedIn;
+    const line = (ic, title, sub, state, ok) => el('div', { class: 'yt-perm' }, icon(ic), el('div', {}, el('b', {}, t(title)), el('small', {}, t(sub))), el('span', { class: 'state' + (ok ? ' ok' : '') }, t(state)));
+    const draw = () => el('div', { class: 'yt-connect' },
+      on ? el('div', { class: 'yt-who' }, p?.avatar ? el('img', { class: 'yt-face', src: p.avatar, alt: '', referrerpolicy: 'no-referrer' }) : el('span', { class: 'yt-face yt-initial' }, (p?.name || 'Y').slice(0, 1)), el('h1', {}, p?.name || t('yt.account'))) : el('h1', {}, t('ytw.accT')),
+      el('p', {}, t(!this.ready ? 'yt.notSetUp' : on ? 'yt.staysSignedIn' : this.android ? 'yt.welcomeSubCode' : 'ytw.accSub')),
+      line('i-person', 'ytw.accLists', 'ytw.accListsSub', !on ? 'ytw.off' : this.canEdit ? 'ytw.onState' : 'ytw.needsAllow', on && this.canEdit),
+      line('i-history', 'ytw.accHist', 'ytw.accHistSub', YtSync.live ? 'ytw.onState' : 'ytw.off', YtSync.live),
+      line('i-upload', 'ytw.accSend', 'ytw.accSendSub', YtSync.live && !YtSync.tv ? 'ytw.onState' : 'ytw.off', YtSync.live && !YtSync.tv),
+      el('div', { class: 'yt-hero-btns' },
+        this.ready && (!on || !this.canEdit) ? el('button', { class: 'btn btn-white', type: 'button', onclick: () => this.signIn() }, on ? t('ytw.allow') : t('yt.signinGoogle')) : null,
+        on ? el('button', { class: 'btn btn-glass', type: 'button', onclick: () => this.switchAccount() }, icon('i-users'), t('yt.switch')) : null,
+        on ? el('button', { class: 'btn btn-glass', type: 'button', onclick: () => this.signOut() }, icon('i-logout'), t('yt.signOut')) : null,
+        el('button', { class: 'btn btn-ghost', type: 'button', onclick: () => App.openLink('https://www.youtube.com') }, t('yt.website'))));
+    this.fill(this.tabs('account'), draw());
+    const my = this.seq;
+    return YtSync.refresh().then(() => { if (this.mine(my)) this.fill(draw()); });
   },
 
   // ---------- Library: liked videos, your playlists, history in Sahra ----------
@@ -519,16 +665,13 @@ Object.assign(YouTube, {
     const my = this.seq;
     const box = el('div', { class: 'rows yt-rows' });
     this.fill(this.tabs('library'), box);
-    const hist = this.ytHistory();
-    const cw = this.continueRow();
-    if (cw) box.append(cw);
-    if (hist.length) box.append(this.shelf(t('ytw.historyHere'), hist.slice(0, 30).map((h, i) => this.card({ ...this.fromHistory(h), at: 0, progress: HistoryCore.isFinished(h) ? 1 : (h.duration ? h.position / h.duration : 0) }, i))));
     if (!this.status.signedIn) { box.append(this.welcome()); return; }
     const sk = this.skeleton(4);
     box.append(sk);
-    const [liked, lists] = await Promise.all([this.liked().catch(() => null), this.playlists().catch(() => null)]);
+    const [liked, lists, later] = await Promise.all([this.liked().catch(() => null), this.playlists().catch(() => null), this.laterList().catch(() => null)]);
     if (!this.mine(my)) return;
     sk.remove();
+    if (later?.length) box.append(this.shelf(t('ytw.later'), later.map((v, i) => this.card(v, i))));
     if (liked?.length) box.append(this.shelf(t('yt.liked'), liked.map((v, i) => this.card(v, i)), () => this.openPlaylist({ id: 'LL', title: t('yt.liked'), mine: true })));
     const newBtn = el('button', { class: 'yt-card yt-new-pl', type: 'button', onclick: () => this.newPlaylist() }, el('span', { class: 'yt-thumb' }, icon('i-plus', 'ic ic-xl')), el('span', { class: 'yt-title' }, t('ytw.newPlaylist')));
     box.append(this.shelf(t('yt.playlists'), [newBtn, ...(lists || []).map((p, i) => this.playlistCard({ ...p, playlistId: p.id, mine: true }, i))]));
@@ -562,8 +705,7 @@ Object.assign(YouTube, {
   async saveTo(v, anchor) {
     $$('.yt-save-pop').forEach((m) => m.remove());
     const pop = el('div', { class: 'ytw-menu glass yt-save-pop' }, el('div', { class: 'ytw-menu-h' }, t('ytw.saveTo')), App.spinner());
-    (anchor.closest('.ytw-owner') || anchor.parentElement).append(pop);
-    setTimeout(() => document.addEventListener('click', function off(e) { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener('click', off); } }), 0);
+    const box = this.popAt(anchor, pop);
     let lists;
     try { lists = (await this.libraryApi().playlists()).lists; } catch (e) { pop.remove(); return this.editError(e); }
     pop.querySelector('.spinner')?.remove();
@@ -575,6 +717,7 @@ Object.assign(YouTube, {
         catch (err) { b.disabled = false; this.editError(err); }
       } }, icon('i-list'), el('span', {}, p.title))),
       el('button', { class: 'vp-item', type: 'button', onclick: () => { pop.remove(); this.newPlaylist(v.videoId); } }, icon('i-plus'), el('span', {}, t('ytw.newPlaylist'))));
+    box.place();
   },
   /** A change on the account did not go through: say why in plain words. */
   editError(e) {
@@ -646,7 +789,10 @@ Object.assign(YouTube, {
     let w = stage.querySelector('webview, sahra-webview');
     if (!w) {
       w = el('webview', { src: this.embedUrl(s.videoId), partition: 'persist:web', httpreferrer: EMBED_REFERRER, useragent: navigator.userAgent, allowpopups: true }); // YouTube's player with Electron's real user agent (main.js YT_EMBED_PAGE)
-      w.addEventListener('ipc-message', (e) => { if (e.channel === 'wt-swipe') this.stepShort((e.args[0] || {}).dir > 0 ? 1 : -1); });
+      w.addEventListener('ipc-message', (e) => { 
+        if (e.channel === 'wt-swipe') this.stepShort((e.args[0] || {}).dir > 0 ? 1 : -1);
+        if (e.channel === 'wt-state' && this.shorts) YtHistory.short(this.shorts.list[this.shorts.at]?.videoId, e.args[0] || {});
+      });
       stage.replaceChildren(w);
     } else {
       try { w.loadURL(this.embedUrl(s.videoId), { httpReferrer: EMBED_REFERRER }); } catch {}
@@ -777,14 +923,16 @@ Object.assign(YouTube, {
   async fixCards() {
     const root = this.body();
     if (!root) return;
-    const cards = [...root.querySelectorAll('.yt-card[data-vid], .yt-short-card[data-vid]')].filter((c) => c.dataset.vid && !c.dataset.orig);
+    const cards = [...root.querySelectorAll('.yt-card[data-vid], .yt-short-card[data-vid], .yt-hrow[data-vid]')].filter((c) => c.dataset.vid && !c.dataset.orig);
     const need = new Set();
+    this.paintFaces();
     for (const c of cards) {
       c.dataset.orig = '1';
       const hit = this.origSeen.get(c.dataset.vid);
       if (hit) { this.paintOriginal(c, hit); continue; }
       const title = c.querySelector('.yt-title')?.textContent || '';
-      if (!/[\u0600-\u06FF]/.test(title) || c.dataset.noviews || !c.querySelector('.yt-stats')?.textContent) need.add(c.dataset.vid);
+      const row = c.classList.contains('yt-hrow');
+      if (!/[\u0600-\u06FF]/.test(title) || c.querySelector('[data-face]') || (row ? !c.querySelector('.yt-ch-name').textContent : c.dataset.noviews || !c.querySelector('.yt-stats')?.textContent)) need.add(c.dataset.vid);
     }
     const ids = [...need].filter((id) => !this.origSeen.has(id));
     const fmt = new Intl.NumberFormat(this.lang(), { notation: 'compact', maximumFractionDigits: 1 });
@@ -795,13 +943,23 @@ Object.assign(YouTube, {
       for (const id of part) this.origSeen.set(id, {});
       for (const x of r.items || []) {
         const n = Number(x.statistics?.viewCount);
-        this.origSeen.set(x.id, { title: x.snippet?.title || '', views: Number.isFinite(n) && x.statistics?.viewCount != null ? t('ytw.nViews', { n: fmt.format(n) }) : '' });
+        this.origSeen.set(x.id, { title: x.snippet?.title || '', channel: x.snippet?.channelTitle || '', channelId: x.snippet?.channelId || '', views: Number.isFinite(n) && x.statistics?.viewCount != null ? t('ytw.nViews', { n: fmt.format(n) }) : '' });
       }
     }
-    for (const c of root.querySelectorAll('.yt-card[data-vid], .yt-short-card[data-vid]')) {
+    const want = new Map(); // channel id → the names it goes by on the cards
+    for (const c of root.querySelectorAll('.yt-card[data-vid], .yt-short-card[data-vid], .yt-hrow[data-vid]')) {
       const o = this.origSeen.get(c.dataset.vid);
-      if (o) this.paintOriginal(c, o);
+      if (!o) continue;
+      this.paintOriginal(c, o);
+      const n = c.querySelector('[data-face]')?.dataset.face;
+      if (n && o.channelId && !this.faces.has(n)) want.set(o.channelId, (want.get(o.channelId) || new Set()).add(n));
     }
+    const chans = [...want.keys()];
+    for (let i = 0; i < chans.length; i += 50) {
+      const r = await this.api('channels', { part: 'snippet', id: chans.slice(i, i + 50).join(','), maxResults: 50 }).catch(() => null);
+      this.keepFaces((r?.items || []).flatMap((x) => [...(want.get(x.id) || [])].map((title) => ({ title, channelId: x.id, thumb: x.snippet?.thumbnails?.default?.url || '' }))));
+    }
+    this.paintFaces();
   },
   paintOriginal(c, o) {
     const tt = c.querySelector('.yt-title');
@@ -809,6 +967,8 @@ Object.assign(YouTube, {
       tt.textContent = o.title;
       for (const n of [c, c.querySelector('.yt-card-hit')]) if (n?.title) n.title = o.title;
     }
+    const ch = c.querySelector('.yt-ch-name');
+    if (ch && o.channel && !ch.textContent) ch.textContent = o.channel;
     const st = c.querySelector('.yt-stats');
     if (st && o.views && (c.dataset.noviews || !st.textContent)) {
       st.textContent = [o.views, c.classList.contains('yt-short-card') ? '' : st.textContent].filter(Boolean).join(' · ');
@@ -832,22 +992,37 @@ Object.assign(YouTube, {
     }, { root: this.body(), rootMargin: '600px' });
     io.observe(sentinel);
   },
+  /** A picture no bigger than a card shows it: YouTube's biggest is about eight times the bytes. */
+  cardPic(url) {
+    const px = 380 * (window.devicePixelRatio || 1);
+    return px > 660 ? url || '' : (url || '').replace(/^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/)(maxresdefault|hq720|sddefault)\.jpg$/, `$1${px > 500 ? 'sddefault' : 'hqdefault'}.jpg`);
+  },
+  /** Its picture loads when the card comes near the screen. */
+  lazyPic(node, url) {
+    if (!url) return node;
+    const show = (n) => { n.style.backgroundImage = `url("${n.dataset.pic}")`; delete n.dataset.pic; };
+    node.dataset.pic = this.cardPic(url).replace(/"/g, '%22');
+    if (typeof IntersectionObserver === 'undefined') { show(node); return node; }
+    this.picIO ||= new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { this.picIO.unobserve(e.target); if (e.target.dataset.pic) show(e.target); } }, { rootMargin: '500px', scrollMargin: '500px' });
+    this.picIO.observe(node);
+    return node;
+  },
   card(v, i) {
-    const img = (v.thumb || '').replace(/"/g, '%22');
     // Two lines as on YouTube: the channel, then views · when.
     const stats = [v.views, v.when || (v.published ? this.ago(v.published) : '')].filter(Boolean).join(' · ');
     const c = el('div', { class: 'yt-card', style: `--i:${Math.min(i, 12)}`, 'data-vid': v.videoId || '', ...(v.views || v.live ? {} : { 'data-noviews': '1' }) },
-      el('button', { class: 'yt-card-hit', type: 'button', title: v.title, onclick: () => this.play(v, { at: v.at }) },
-        el('span', { class: 'yt-thumb', style: img ? `background-image:url("${img}")` : '' },
+      el('button', { class: 'yt-card-hit', type: 'button', title: v.title, 'aria-label': v.title, onclick: () => this.play(v) },
+        this.lazyPic(el('span', { class: 'yt-thumb', 'data-seen': v.videoId || undefined },
           v.duration ? el('span', { class: 'yt-dur num' }, v.duration) : v.live ? el('span', { class: 'badge badge-live' }, t('ytw.live')) : null,
-          v.progress ? el('span', { class: 'yt-progress' }, el('i', { style: `width:${Math.round(v.progress * 100)}%` })) : null,
-          el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
-        el('span', { class: 'yt-title' }, v.title)),
+          el('span', { class: 'poster-play' }, el('span', {}, icon('i-play'))),
+          this.progressBar(v.videoId, v)), v.thumb)),
       el('div', { class: 'yt-card-meta' },
-        v.channelThumb ? el('img', { class: 'ytw-avatar xs', src: v.channelThumb, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' }) : null,
+        v.channel ? el('button', { class: 'yt-face-btn', type: 'button', tabindex: '-1', 'aria-hidden': 'true', onclick: () => this.openChannelOf(v) }, this.face(v)) : null,
         el('div', { class: 'yt-meta-lines' },
-          v.channel ? (v.channelId ? el('button', { class: 'yt-meta yt-meta-link', type: 'button', onclick: () => this.openChannel(v.channelId, v.channel) }, v.channel) : el('span', { class: 'yt-meta' }, v.channel)) : null,
-          el('span', { class: 'yt-meta yt-stats' }, stats))));
+          el('button', { class: 'yt-title', type: 'button', tabindex: '-1', onclick: () => this.play(v) }, v.title),
+          v.channel ? el('button', { class: 'yt-meta yt-meta-link', type: 'button', onclick: () => this.openChannelOf(v) }, v.channel) : null,
+          el('span', { class: 'yt-meta yt-stats' }, stats)),
+        this.moreButton(v, () => c)));
     return c;
   },
   playlistCard(p, i) {
@@ -860,9 +1035,8 @@ Object.assign(YouTube, {
       el('span', { class: 'yt-meta' }, p.channel || (p.mine ? t('ytw.private') : '')));
   },
   shortCard(s, i, list) {
-    const img = (s.thumb || '').replace(/"/g, '%22');
     return el('button', { class: 'yt-short-card', type: 'button', 'data-vid': s.videoId || '', title: s.title, style: `--i:${Math.min(i, 12)}`, onclick: () => this.openShort(s, list) },
-      el('span', { class: 'yt-short-th', style: img ? `background-image:url("${img}")` : '' }),
+      this.lazyPic(el('span', { class: 'yt-short-th' }), s.thumb),
       el('span', { class: 'yt-title' }, s.title),
       el('span', { class: 'yt-meta yt-stats' }, s.views || ''));
   },
@@ -874,13 +1048,14 @@ Object.assign(YouTube, {
     const open = () => (isList ? this.openPlaylist({ id: v.playlistId, title: v.title, videoId: v.videoId, mix: v.mix }) : isShort ? this.openShort(v, [v]) : this.play(v, { queue }));
     return el('div', { class: 'yt-res' + (isShort ? ' short' : ''), style: `--i:${Math.min(i, 12)}` },
       n ? el('span', { class: 'yt-res-n muted num' }, String(n)) : null,
-      el('button', { class: 'yt-res-th', type: 'button', onclick: open, style: img ? `background-image:url("${img}")` : '', 'aria-label': v.title },
-        isList ? el('span', { class: 'yt-count' }, icon(v.mix ? 'i-radio' : 'i-list'), v.count || '') : v.duration ? el('span', { class: 'yt-dur num' }, v.duration) : v.live ? el('span', { class: 'badge badge-live' }, t('ytw.live')) : isShort ? el('span', { class: 'yt-dur' }, t('ytw.short')) : null),
+      el('button', { class: 'yt-res-th', type: 'button', 'data-seen': !isList && !isShort ? v.videoId : undefined, onclick: open, style: img ? `background-image:url("${img}")` : '', 'aria-label': v.title },
+        isList ? el('span', { class: 'yt-count' }, icon(v.mix ? 'i-radio' : 'i-list'), v.count || '') : v.duration ? el('span', { class: 'yt-dur num' }, v.duration) : v.live ? el('span', { class: 'badge badge-live' }, t('ytw.live')) : isShort ? el('span', { class: 'yt-dur' }, t('ytw.short')) : null,
+        !isList && !isShort ? this.progressBar(v.videoId, v) : null),
       el('div', { class: 'yt-res-txt' },
         el('button', { class: 'yt-res-t', type: 'button', onclick: open }, v.title),
         el('small', { class: 'muted' }, [v.views, v.when].filter(Boolean).join(' · ')),
         v.channel ? el('button', { class: 'yt-res-ch muted', type: 'button', onclick: () => v.channelId && this.openChannel(v.channelId, v.channel) }, v.channelThumb ? el('img', { class: 'ytw-avatar xs', src: v.channelThumb, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' }) : null, el('span', {}, v.channel)) : null),
-      !isList && !isShort ? el('button', { class: 'yt-res-more', type: 'button', title: t('ytw.save'), 'aria-label': t('ytw.save'), onclick: (e) => { if (YTWatch.needEdit()) this.saveTo(v, e.currentTarget); } }, icon('i-playlist-add')) : null);
+      !isList && !isShort ? el('button', { class: 'yt-res-more', type: 'button', title: t('ytw.options'), 'aria-label': t('ytw.options'), 'aria-haspopup': 'menu', onclick: (e) => this.videoMenu(v, e.currentTarget) }, icon('i-more')) : null);
   },
   channelRow(c) {
     return el('div', { class: 'yt-res yt-res-channel' },
@@ -892,5 +1067,5 @@ Object.assign(YouTube, {
       el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => this.openChannel(c.channelId, c.title) }, t('ytw.viewChannel')));
   },
   /** The account changed (sign-in, switch, sign-out): a page that shows the account's things is drawn again. */
-  redraw() { if (this.page && ['home', 'subs', 'library'].includes(this.page.view)) this.show({ view: this.page.view }, { root: !this.pages.length, back: !!this.pages.length }); },
+  redraw() { if (this.page && ['home', 'subs', 'library', 'history', 'account'].includes(this.page.view)) this.show({ view: this.page.view }, { root: !this.pages.length, back: !!this.pages.length }); },
 });
