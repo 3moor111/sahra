@@ -193,7 +193,7 @@ const YTWatch = {
     const edge = this.root().getBoundingClientRect(), mr = m.getBoundingClientRect();
     const off = mr.left < edge.left + 8 ? edge.left + 8 - mr.left : Math.min(0, edge.right - 8 - mr.right); // never past the side of the page
     if (off) m.style.insetInlineStart = parseFloat(m.style.insetInlineStart) + (document.dir === 'rtl' ? -off : off) + 'px';
-    m.style.maxHeight = `min(50vh, ${Math.max(180, innerHeight - m.getBoundingClientRect().top - 12)}px)`; // all of it on the screen; the rest scrolls inside
+    m.style.maxHeight = `min(50vh, ${Math.max(150, innerHeight - m.getBoundingClientRect().top - 12)}px)`; // all of it on the screen; the rest scrolls inside
     setTimeout(() => document.addEventListener('click', this.offMenu = (e) => { if (!m.contains(e.target)) this.closeMenus(); }), 0);
     // Escape, or the phone's Back, closes the menu; the video stays.
     document.addEventListener('keydown', this.menuKey = (e) => { if (e.key !== 'Escape') return; e.preventDefault(); e.stopImmediatePropagation(); this.closeMenus(); anchor.focus({ preventScroll: true }); }, true);

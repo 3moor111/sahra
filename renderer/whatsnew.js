@@ -10,6 +10,15 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.5.0': {
+      items: [
+        { a: 'home', s: 'ytnew', ar: ['يوتيوب بشكل جديد', 'صفحة رئيسية بمقترحاتك، وآخر فيديو ما كملتوش قدامك بصورة كبيرة، وأقسام واضحة للشورتس والاشتراكات والسجل والمكتبة. وبتفتح أسرع.'], en: ['A new YouTube', 'A home page with your suggestions, the last video you did not finish in a big picture on top, and clear places for Shorts, Subscriptions, History and Library. It opens faster too.'] },
+        { a: 'resume', s: 'ythistory', ar: ['سجل يوتيوب جوه سهرة', 'اربط حساب يوتيوب، واللي اتفرجت عليه هناك هتلاقيه في سجل سهرة، وتكمّله من مكانه. الفيديوهات اللي بتشغلها في سهرة لسه مش بتتسجل في سجل يوتيوب.'], en: ['Your YouTube history in Sahra', 'Link your YouTube account and what you watched there appears in Sahra’s history, ready to go on from where you stopped. Videos you play in Sahra are still not added to YouTube’s own history.'] },
+        { a: 'resume', s: 'keepall', ar: ['سجل المشاهدة بيفضل كله', 'سجل المشاهدة مبقاش يقف عند عدد معين. انزل فيه وهتلاقي القديم مع الجديد.'], en: ['Your whole watch history', 'Watch history no longer stops at a set number. Scroll down and the old is there with the new.'] },
+        { a: 'tabs', s: 'ytmenu', ar: ['قايمة على كل فيديو', 'دوس على النقط التلاتة: ضيفه للمشاهدة لاحقًا، احفظه في قايمة، شغّله في غرفة، أو قول ليوتيوب إنه مش مهم ليك.'], en: ['A menu on every video', 'Press the three dots: watch it later, save it to a playlist, play it in a room, or tell YouTube you are not interested.'] },
+        { a: 'smooth', s: 'ytturn', ar: ['يوتيوب أريح على الموبايل', 'ملء الشاشة بيلف الفيديو العريض لوحده. ولما تلف الموبايل، التفاصيل والتعليقات بتيجي جنب الفيديو.'], en: ['YouTube is easier on a phone', 'Full screen turns a wide video on its side by itself. Turn the phone and the details and comments sit beside the video.'] },
+      ],
+    },
     '1.4.2': {
       items: [
         { a: 'music', s: 'importfull', ar: ['قايمة أنغامي بتتنقل كاملة', 'استيراد قايمة من أنغامي بقى يقرا كل أغانيها، بدل ما يقف عند أول 30. لو عندك قايمة اتنقلت ناقصة، استوردها تاني.'], en: ['Anghami playlists import whole', 'Importing an Anghami playlist now reads all its songs instead of stopping at the first 30. If one came through short, import it again.'] },

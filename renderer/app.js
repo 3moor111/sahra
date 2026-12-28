@@ -185,6 +185,29 @@ const App = {
     const s = (cls, ...kids) => el('span', { class: cls }, ...kids);
     const T = (a, e) => (ar ? a : e);
     const scenes = {
+      // YouTube's home: the places down the side, the video to go on with in a big picture, others beside it.
+      ytnew: () => [
+        s('ws-rail', ...[1, 2, 3, 4].map((k) => s('ws-rd ws-r' + k))),
+        s('ws-hero', s('ws-hplay', '▶'), s('ws-hname', T('كمّل من 5:01', 'Resume from 5:01')), s('ws-hbar', s('ws-hfill'))),
+        ...[1, 2, 3].map((k) => s('ws-side ws-v' + k, s('ws-vart'), s('ws-vl1'), s('ws-vl2'))),
+      ],
+      // One history: rows from YouTube join the ones from Sahra.
+      ythistory: () => [
+        s('ws-lt', T('سجل المشاهدة', 'Watch history')),
+        ...[1, 2, 3].map((k) => s('ws-row ws-h' + k + (k === 2 ? '' : ' ws-fromyt'), s('ws-vart'), s('ws-vl1'), s('ws-from', k === 2 ? T('في سهرة', 'In Sahra') : T('على يوتيوب', 'On YouTube')))),
+      ],
+      // The list goes on, back to last year.
+      keepall: () => [
+        s('ws-lt', T('سجل المشاهدة', 'Watch history')),
+        s('ws-view', s('ws-roll', ...[T('النهارده', 'Today'), T('امبارح', 'Yesterday'), T('من أسبوع', 'A week ago'), T('من شهر', 'A month ago'), T('من 6 شهور', '6 months ago'), T('من سنة', 'A year ago')].map((d) => s('ws-row', s('ws-sart'), s('ws-stx', d))))),
+      ],
+      // The three dots of a video open its menu.
+      ytmenu: () => [
+        s('ws-vid', s('ws-vart'), s('ws-vl1'), s('ws-dots', '•••')),
+        s('ws-pop', ...[T('المشاهدة لاحقًا', 'Watch later'), T('حفظ في قايمة', 'Save to playlist'), T('شغّله في غرفة', 'Play in a room'), T('مش مهتم', 'Not interested')].map((x) => s('ws-pi', x))),
+      ],
+      // The phone turns with the video, and its details stand beside it.
+      ytturn: () => [s('ws-phone', s('ws-scr', '▶'), s('ws-det', s('ws-dl1'), s('ws-dl2'), s('ws-dl3')))],
       // The added section fades away and the platforms tile takes its name back.
       removed: () => [s('ws-tile ws-t1', 'Streaming'), s('ws-tile ws-t2', T('أفلام وإضافات', 'Addons'))],
       // MyCima inside Sahra: a search box, posters, an ad that is stopped.
