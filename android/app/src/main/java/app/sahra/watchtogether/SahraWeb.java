@@ -89,8 +89,36 @@ public class SahraWeb extends Plugin {
         return out.toString("UTF-8");
     }
 
+    private static java.lang.ref.WeakReference<SahraWeb> self = new java.lang.ref.WeakReference<>(null);
+
+    /** Sahra TV, a YouTube video in full screen: OK pauses and plays, left and right move ten seconds. Done here because
+     *  the keys do not reach YouTube's page while its picture is in a view of its own. Back is not taken. */
+    static boolean fullKey(KeyEvent e) {
+        SahraWeb me = self.get();
+        if (me == null || me.fullView == null || me.fullId == null) return false;
+        Site w = me.views.get(me.fullId);
+        String h = w == null || w.url == null ? null : Uri.parse(w.url).getHost();
+        if (h == null || !YT.matcher(h).find()) return false;
+        String js;
+        switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER: case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                js = "if (v.paused) v.play(); else v.pause();"; break;
+            case KeyEvent.KEYCODE_MEDIA_PLAY: js = "v.play();"; break;
+            case KeyEvent.KEYCODE_MEDIA_PAUSE: js = "v.pause();"; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_MEDIA_REWIND: js = "if (!ad) v.currentTime = Math.max(0, v.currentTime - 10);"; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: js = "if (!ad) v.currentTime += 10;"; break;
+            default: return false;
+        }
+        boolean moves = js.startsWith("if (!ad)");
+        // A held OK is one press; a held arrow goes on, a step at a time.
+        if (e.getAction() == KeyEvent.ACTION_DOWN && (e.getRepeatCount() == 0 || (moves && e.getRepeatCount() % 6 == 0)))
+            w.evaluateJavascript("(() => { const v = document.querySelector('#movie_player video, video'), ad = !!document.querySelector('.ad-showing'); if (v) { " + js + " } })()", null);
+        return true;
+    }
+
     @Override
     public void load() {
+        self = new java.lang.ref.WeakReference<>(this);
         try (java.io.InputStream in = getContext().getAssets().open("public/webview-inject.js")) {
             script = readText(in);
         } catch (Exception e) { script = ""; }

@@ -896,6 +896,9 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
       expect(a.full && !a.paused, 'Full screen did not open with the picture playing: ' + JSON.stringify(a));
       await d.key('OK', { gap: 1500 }); const b = await look(); expect(b.full && b.paused, 'OK in full screen did not pause: ' + JSON.stringify(b));
       await d.key('OK', { gap: 1500 }); const c = await look(); expect(c.full && !c.paused, 'OK again did not play: ' + JSON.stringify(c));
+      // Whether other keys reach the site itself in full screen (websites with controls of their own need them).
+      await d.site(/youtube|chrome-error/, "(window.__keys = [], addEventListener('keydown', (e) => __keys.push(e.key), true), 1)"); await d.key('UP', { gap: 500 }); await d.key('DOWN', { gap: 700 });
+      note('keys the site got in full screen: ' + await d.site(/youtube|chrome-error/, 'JSON.stringify(window.__keys)'));
       await d.key('BACK', { gap: 2500 });
       expect((await screen()) === 'player', 'Back from full screen left the video');
       expect(await at('.tv-full'), 'After full screen the focus is not on its button: ' + JSON.stringify(await focus()));
@@ -924,6 +927,7 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
   }, { needs: ['continue-without-account'] });
 
   await scenario('streaming-platforms', async () => {
+    for (let i = 0; i < 3 && (await d.eval("document.getElementById('s-player').classList.contains('site-full')")); i++) await d.key('BACK', { gap: 1500 });
     await home();
     await pressOn('.card[data-pick="streaming"]');
     await waitScreen('streaming');

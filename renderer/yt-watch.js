@@ -182,11 +182,7 @@ const YTWatch = {
     // The player's own full screen button, pressed as the person's own press so the page may go full screen.
     const code = "(() => { const b = document.querySelector('.ytp-fullscreen-button'); if (b) { b.click(); return 1; } const p = document.getElementById('movie_player'); if (p && p.requestFullscreen) { p.requestFullscreen(); return 1; } return 0; })()";
     try { await v.executeJavaScript(code, true); } catch {}
-    // On a TV the remote now belongs to the video: OK pauses and plays (YouTube's own button there would leave full screen).
-    if (document.documentElement.classList.contains('tvapp')) {
-      const keys = "(() => { const p = document.getElementById('movie_player'); if (!p) return 0; p.focus(); if (window.__sahraTvKeys) return 1; window.__sahraTvKeys = 1; addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !document.fullscreenElement) return; const v = document.querySelector('video'); if (!v) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) { if (v.paused) v.play(); else v.pause(); } }, true); return 1; })()";
-      setTimeout(() => v.executeJavaScript(keys).catch(() => {}), 600);
-    }
+    // On a TV, OK and the arrows in full screen: SahraWeb.fullKey.
   },
   menu(anchor, title, items) {
     this.closeMenus();

@@ -148,6 +148,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        if (isTvApp(this) && SahraWeb.fullKey(e)) return true;
         if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) keepFocus();
         return super.dispatchKeyEvent(e);
     }
