@@ -86,8 +86,11 @@ function m3u() {
 
 // A live HLS window: 6 two-second segments that move on with the clock, looping the 15 made segments.
 const SEG = 2, LOOP = 15;
+// Counted from an hour before the server started, as a channel that has been on for a while. Counted from 1970 the
+// discontinuity number was 60 million, and hls.js walks a list that long for every playlist: live TV stood still.
+const FROM = Math.floor((Date.now() / 1000 - 3600) / SEG / LOOP) * LOOP;
 function livePlaylist() {
-  const now = Math.floor(Date.now() / 1000 / SEG);
+  const now = Math.floor(Date.now() / 1000 / SEG) - FROM;
   const first = now - 6;
   const out = ['#EXTM3U', '#EXT-X-VERSION:3', `#EXT-X-TARGETDURATION:${SEG}`, `#EXT-X-MEDIA-SEQUENCE:${first}`, `#EXT-X-DISCONTINUITY-SEQUENCE:${Math.floor(first / LOOP)}`];
   for (let s = first; s < now; s++) {

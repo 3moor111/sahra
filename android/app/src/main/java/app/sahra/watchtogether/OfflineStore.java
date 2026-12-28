@@ -238,7 +238,7 @@ final class OfflineStore {
                 }
                 h.put("Content-Range", "bytes " + start + "-" + end + "/" + size);
                 h.put("Content-Length", String.valueOf(end - start + 1));
-                return new WebResourceResponse(typeOf(name), null, 206, "Partial Content", h, slice(f, start, end - start + 1));
+                return new WebResourceResponse(typeOf(name), null, 206, "Partial Content", h, new RangeBody(slice(f, start, end - start + 1), start));
             }
             h.put("Content-Length", String.valueOf(size));
             return new WebResourceResponse(typeOf(name), null, 200, "OK", h, new FileInputStream(f));

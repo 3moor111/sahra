@@ -56,7 +56,23 @@ async function ringGone(where) {
   }
   const moved = seen[seen.length - 1].t - seen[0].t, shown = seen.filter((x) => x.shown).length;
   note(`loading ring ${where}: shown in ${shown} of ${seen.length} looks while the film moved ${moved.toFixed(1)} s`);
-  expect(moved < 1.5 || shown <= 4, 'The loading ring stays over the playing film: ' + JSON.stringify(seen));
+  expect(moved > 1, 'The film stands still: ' + JSON.stringify(seen));
+  expect(shown <= 4, 'The loading ring stays over the playing film: ' + JSON.stringify(seen));
+}
+/** Jumps about in the open film and checks that each time the picture moves again soon and nothing has to be opened again. */
+async function jumpAbout(where) {
+  const took = [];
+  await d.eval("(() => { window.__opened = 0; const v = document.querySelector('#s-player video'); v.addEventListener('loadstart', () => window.__opened++); return true; })()");
+  for (const to of [38, 9, 30, 15]) {
+    const r = await d.eval(`(async () => { const v = document.querySelector('#s-player video'), t0 = performance.now(); v.currentTime = ${to}; if (v.paused) v.play().catch(() => {});
+      while (performance.now() - t0 < 12000) { await new Promise((r) => setTimeout(r, 60)); if (v.error) return { error: v.error.message }; if (!v.seeking && v.currentTime > ${to} + 0.7 && v.currentTime < ${to} + 14) return { ms: Math.round(performance.now() - t0 - 700) }; }
+      return { stuck: v.currentTime, ready: v.readyState }; })()`);
+    took.push(r.ms ?? JSON.stringify(r));
+    expect(r.ms !== undefined, `The film did not go on after a jump to ${to} s (${where}): ${JSON.stringify(r)}`);
+  }
+  const opened = await d.eval('window.__opened');
+  note(`${where}: moving again after a jump in ${took.join(', ')} ms`);
+  expect(!opened, `The film had to be opened again ${opened} times while jumping about`);
 }
 /** Closes What's new or any other card that opens over the screen by itself, with the remote. */
 async function dismissOverlays(max = 6) {
@@ -529,6 +545,7 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
     expect(await d.eval("!!document.querySelector('.vp-menu:not(.hidden)') && document.querySelector('.vp-menu').contains(document.activeElement)"), 'The player menu did not open with focus inside it');
     await shot('18-player-menu');
     await ringGone('with the menu open');
+    await jumpAbout('film');
     await d.key('DOWN'); await d.key('UP');
     await d.key('BACK', { gap: 700 });
     expect(await d.eval("!document.querySelector('.vp-menu:not(.hidden)')"), 'Back did not close the player menu');

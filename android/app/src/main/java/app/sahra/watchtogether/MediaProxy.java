@@ -119,6 +119,10 @@ final class MediaProxy {
         try { body = c.getInputStream(); } catch (IOException e) { body = c.getErrorStream(); }
         if (body == null) body = new ByteArrayInputStream(new byte[0]);
         else if (code == 200 || code == 206) body = ResumingStream.wrap(body, c, code, at, reqHeaders);
+        if (code == 206) {
+            long[] got = gotRange(c.getHeaderField("Content-Range")), asked = askedRange(reqHeaders);
+            body = new RangeBody(body, got != null ? got[0] : asked != null ? asked[0] : 0);
+        }
         String reason = c.getResponseMessage();
         if (reason == null || reason.trim().isEmpty()) reason = code < 400 ? "OK" : "Error";
         if (code < 100 || code > 599 || (code >= 300 && code < 400)) code = 502;
