@@ -811,6 +811,90 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
     await reachAll('YouTube', { limit: 20 });
   }, { needs: ['continue-without-account'] });
 
+  // Music and YouTube as they are since 1.6.0: their inner pages, menus and song and video screens, with the remote.
+  const at = (sel) => d.eval(`!!document.activeElement && !!document.activeElement.closest(${JSON.stringify(sel)})`);
+  const settledOn = (sel, what, timeout = 12000) => d.waitFor(`!!document.activeElement && !!document.activeElement.closest(${JSON.stringify(sel)})`, { timeout, what });
+  await scenario('music-pages', async () => {
+    await home();
+    await pressOn('.card[data-pick="music"]');
+    await waitScreen('music');
+    try { await d.waitFor("document.querySelectorAll('#s-music .music-card, #s-music .song-row').length > 3", { timeout: 20000 }); } catch { throw new Skip('YouTube Music did not answer from here: not tested'); }
+    await settledOn('.music-card, .song-row', 'the first focus on a cover or a song');
+    // Down goes from row to row, never to a row's arrows.
+    for (let i = 0; i < 4; i++) { await d.key('DOWN', { gap: 450 }); expect(!(await at('.row-nav')), 'Down stopped on a row\'s arrows'); }
+    // An artist, album or playlist opens at its top; Back returns to its cover.
+    if (await d.eval("!!document.querySelector('#s-music .music-card')")) {
+      await d.reach('#s-music .music-card', { max: 25 });
+      const card = await focus();
+      await d.key('OK', { gap: 4500 });
+      if ((await screen()) === 'music') {
+        await shot('29a-music-page');
+        const f = await focus();
+        expect(f && f.rect[1] < 560, 'The page opened scrolled down, on: ' + JSON.stringify(f));
+        await d.key('BACK', { gap: 2500 });
+        note('back on: ' + (await focus())?.text?.slice(0, 40) + ' (left ' + card.text.slice(0, 40) + ')');
+        expect((await focus())?.text === card.text, 'Back did not return to the cover');
+      } else { note('the first cover plays a song'); await d.key('BACK', { gap: 1500 }); }
+    }
+    // The song screen: Play first, its last buttons on the screen, its tabs reachable.
+    if (await d.eval("!!document.querySelector('#s-music .song-row')")) {
+      await d.reach('#s-music .song-row', { max: 30 });
+      await d.key('OK', { gap: 3500 });
+      await waitScreen('player');
+      await settledOn('.np-play', 'the focus on Play');
+      await shot('29b-song');
+      const low = await d.eval("Math.max(...[...document.querySelectorAll('.np-act, .np-big .btn')].filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect().bottom))");
+      expect(low <= 720, `The song screen's last buttons are under the edge (${low})`);
+      await d.reach('.np-tabs button:nth-child(3)', { max: 20 });
+      await d.key('OK', { gap: 3500 });
+      await shot('29c-song-similar');
+      await d.key('BACK', { gap: 1500 });
+      await waitScreen('music');
+      expect(await focus(), 'No focus after the song screen');
+    }
+  }, { needs: ['continue-without-account'] });
+
+  await scenario('youtube-pages', async () => {
+    await home();
+    await pressOn('.card[data-pick="youtube"]');
+    await waitScreen('youtube');
+    try { await d.waitFor("document.querySelectorAll('#ytBody .yt-card-hit').length > 3", { timeout: 20000 }); } catch { throw new Skip('YouTube did not answer from here: not tested'); }
+    await settledOn('.yt-card-hit', 'the first focus on a video');
+    // The three dots: a menu that stays, holds the remote, and closes with Back.
+    await d.reach('#ytBody .yt-more', { max: 12 });
+    await d.key('OK', { gap: 1200 });
+    expect(await d.eval("!!document.querySelector('.yt-video-menu')"), 'The three dots opened nothing');
+    expect(await at('.yt-video-menu'), 'The menu does not hold the remote');
+    await shot('30a-youtube-menu');
+    await d.key('DOWN', { gap: 400 }); expect(await at('.yt-video-menu'), 'Down left the menu');
+    await d.key('BACK', { gap: 900 });
+    expect(!(await d.eval("!!document.querySelector('.yt-video-menu')")) && (await screen()) === 'youtube', 'Back did not close only the menu');
+    // A video's page: starts on Full screen, Back returns to the video.
+    await d.reach('#ytBody .yt-card-hit', { max: 12 });
+    const video = await focus();
+    await d.key('OK', { gap: 6000 });
+    await waitScreen('player');
+    await shot('30b-youtube-video');
+    note('on the video page: ' + JSON.stringify(await focus()));
+    for (let i = 0; i < 4 && (await screen()) === 'player'; i++) await d.key('BACK', { gap: 1800 });
+    expect((await screen()) === 'youtube', 'Back did not return to YouTube');
+    note('back on: ' + (await focus())?.text?.slice(0, 40) + ' (left ' + video.text.slice(0, 40) + ')');
+    // Its places at the side, and Shorts.
+    await d.eval("(document.querySelectorAll('#ytRail button')[1].focus(), true)");
+    await d.key('OK', { gap: 5000 });
+    if (await d.eval("!!document.querySelector('.yt-short-btn.down')")) {
+      const no = () => d.eval('YouTube.shorts.at'); const a = await no();
+      if (!(await at('.yt-short-side'))) await d.key('RIGHT', { gap: 700 });
+      note('in Shorts, focus: ' + JSON.stringify(await focus()));
+      await d.eval("(document.querySelector('.yt-short-btn.down').focus(), true)");
+      await d.key('OK', { gap: 2500 }); const b = await no();
+      expect(b === a + 1, `OK on the arrow did not go to the next short (${a} to ${b})`);
+      await d.key('DOWN', { gap: 2500 }); expect((await no()) === b + 1, 'Down did not go to the next short');
+      await shot('30c-youtube-shorts');
+    } else note('no shorts from here');
+    for (const [i, n] of [[2, 'subscriptions'], [3, 'history'], [4, 'library']]) { await d.eval(`(document.querySelectorAll('#ytRail button')[${i}].focus(), true)`); await d.key('OK', { gap: 2500 }); expect(await focus(), 'Nothing focused in ' + n); await shot('30d-youtube-' + n); }
+  }, { needs: ['continue-without-account'] });
+
   await scenario('streaming-platforms', async () => {
     await home();
     await pressOn('.card[data-pick="streaming"]');

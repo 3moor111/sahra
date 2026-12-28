@@ -201,3 +201,22 @@ html.tvapp .music-card > * { max-width: 100%; min-width: 0; }
 html.tvapp .app[data-screen="player"] .corner { display: none !important; }
 html.tvapp .app.in-voice[data-screen="player"] .corner { display: flex !important; }
 html.tvapp .app.in-voice[data-screen="player"] .corner > :not(#voiceDock) { display: none !important; }
+/* ---------- Music and YouTube of 1.6.0 ---------- */
+/* What scrolls under the header and beside YouTube's places showed through their words. */
+html.tvapp :is(#s-music, #s-youtube) .tv-nav { background: rgb(var(--bg-rgb)); }
+/* YouTube's places stand inside the part of the screen every TV shows, on their own ground. */
+html.tvapp #s-youtube { --yt-rail: 148px; }
+html.tvapp #s-youtube .yt-rail { top: 80px; bottom: 0; align-content: start; padding: 6px 10px 0 38px; background: rgb(var(--bg-rgb)); }
+html.tvapp[dir="rtl"] #s-youtube .yt-rail { padding: 6px 38px 0 10px; }
+/* A remote scrolls a row by moving along it: its two arrows only stood in the way of Down. */
+html.tvapp .row-nav > button[aria-label] { display: none; }
+/* The whole song screen on one page: its last row of buttons was under the edge. */
+html.tvapp .np-main { padding: 72px 48px 28px; }
+html.tvapp .np-left { gap: 14px; }
+html.tvapp .np-media { width: 260px; }
+html.tvapp .np-music.lyrics-full .np-media { width: auto; }
+/* Without blur (tv-lite.css) glass is only see-through: the page's words mixed with a menu's. */
+html.tvapp :is(.ytw-menu, .yt-menu, .song-menu, .sl-menu, .found-menu, .vp-pop, .msheet, .ytw-drawer, .yt-modal-card) { background: var(--bg-2); }
+/* The small player over the bottom of the page: what has the focus stays above it. */
+html.tvapp .app.has-mini :is(button, a[href], [tabindex], input, select, label) { scroll-margin-bottom: 180px; }
+html.tvapp .yt-dur { font-size: 13px; }

@@ -76,13 +76,13 @@ const KEYMAP = { UP: ['ArrowUp', 38], DOWN: ['ArrowDown', 40], LEFT: ['ArrowLeft
 
 class Page {
   /** width x height: the TV's screen shape on the 1280 canvas (720 high for 16:9). cpu: how many times slower than this computer. */
-  static async open({ width = 1280, height = 720, dpr = 1, lang = 'en', cpu = 1, storage = {}, outDir = path.join(ROOT, 'tests', 'tv', 'out', 'page'), extra = '' } = {}) {
+  static async open({ net = false, width = 1280, height = 720, dpr = 1, lang = 'en', cpu = 1, storage = {}, outDir = path.join(ROOT, 'tests', 'tv', 'out', 'page'), extra = '' } = {}) {
     const p = new Page();
     p.outDir = outDir; fs.mkdirSync(outDir, { recursive: true });
     p.app = await serveApp();
     p.profile = fs.mkdtempSync(path.join(os.tmpdir(), 'sahra-tv-page-'));
     p.proc = spawn(findChrome(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${p.profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking',
-      '--disable-web-security', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--hide-scrollbars', '--disk-cache-size=20000000', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1',
+      '--disable-web-security', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--hide-scrollbars', '--disk-cache-size=20000000', ...(net ? [] : ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1']),
       ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
     const portFile = path.join(p.profile, 'DevToolsActivePort');
     for (let i = 0; i < 100 && !fs.existsSync(portFile); i++) await wait(100);

@@ -146,12 +146,13 @@
     if (n.getAttribute('tabindex') === '-1' && !n.dataset.tvKeep) return false;
     if (n.matches('input[type=checkbox], input[type=radio]') && n.closest('label')) return false; // the label stands for it
     if (n.matches('input[type=file]')) return false;
+    if (n.matches('.yt-card .yt-meta-link')) return false; // the channel's name under every video cost Down one press more a row; it is on the video's own page
     return visible(n);
   }
 
   // ---------- Layers: only the top one takes the remote ----------
   // Small menus first, then dialogs over the page, the room panel, a film's details, then the screen itself.
-  const POPUPS = '.vp-menu:not(.hidden), .sl-menu, .found-menu, .ytw-menu, .song-menu, [role="menu"]:not(.hidden):not(.vp-menu), [role="listbox"]:not(.hidden)';
+  const POPUPS = '.vp-menu:not(.hidden), .sl-menu, .found-menu, .ytw-menu, .yt-menu, .song-menu, [role="menu"]:not(.hidden):not(.vp-menu), [role="listbox"]:not(.hidden)';
   // Suggestions under a search box are not a dialog: they take the remote only once Down has moved into them.
   const isSuggest = (n) => n.matches('[role="listbox"]');
   const NOT_LAYERS = new Set(['app', 'intro', 'toast', 'inviteToast', 'updateCard', 'voiceAudio', 'fileInput']);
@@ -206,7 +207,7 @@
   const log = (m) => { trace.push(`${(performance.now() / 1000).toFixed(1)} ${m}`); if (trace.length > 60) trace.shift(); };
 
   // A screen's own frame (its Back button, tabs, search box, the profile button): never where a new screen starts.
-  const CHROME = '.tv-nav, .head, .corner, .home-top, .back, [data-home], .row-nav, .seg, .tabs, [role="tablist"], #homeNav, .home-slides';
+  const CHROME = '.tv-nav, .head, .corner, #ytRail, .music-tabs, #s-youtube .ytw-chip, .home-top, .back, [data-home], .row-nav, .seg, .tabs, [role="tablist"], #homeNav, .home-slides';
   const LOADING = '.skel, .skel-row, .loading-block, .spinner, .hero.waiting';
 
   // ---------- Remembering ----------
@@ -217,6 +218,7 @@
   const keyOf = (n) => n.id ? `#${n.id}` : `${n.tagName}|${String(n.className).split(' ')[0]}|${(n.getAttribute('title') || n.getAttribute('aria-label') || n.textContent || '').trim().slice(0, 50)}`;
   const screenKeys = new Map(); // screen name -> keyOf(last focused item)
   function recall(name, scope) {
+    if (name === 'player') return null; // another song or film: from its Play button, not where the last one was left
     const n = screenMemory.get(name);
     if (n && n.isConnected && usable(n) && scope.contains(n)) return n;
     const k = screenKeys.get(name);
@@ -261,7 +263,8 @@
     // arrows keep moving); OK opens the keyboard.
     if (isText(n) && !n.readOnly) { n.readOnly = true; n.dataset.tvLocked = '1'; }
     n.focus({ preventScroll: true });
-    if (scroll) {
+    // A menu beside its button closes when the page scrolls (YouTube's popAt): the menu is on the screen already.
+    if (scroll && !n.closest('.yt-pop')) {
       const row = hRow(n);
       n.scrollIntoView({ block: 'nearest', inline: row ? 'center' : 'nearest', behavior: smooth ? 'smooth' : 'auto' });
     }
@@ -289,7 +292,7 @@
   }, true);
   addEventListener('focusout', (e) => { const n = e.target; if (isText(n) && n.dataset.tvLocked) { n.readOnly = false; delete n.dataset.tvLocked; } }, true);
 
-  const PREFERRED = '.card, .hero button, .poster, .poster-card, .cw-card, .channel-card, .tile, .stream-tile, .yt-card, .music-card, .sd-card, .song-row, .btn-primary';
+  const PREFERRED = '.card, .hero button, .poster, .poster-card, .cw-card, .channel-card, .tile, .stream-tile, .yt-card, .music-card, .sd-card, .song-row, .yt-card-hit, .btn-primary';
   // Reading order: top to bottom, then from the start of the line (right in Arabic).
   function readingOrder(list) {
     const rtl = getComputedStyle(document.body).direction === 'rtl';
@@ -306,6 +309,12 @@
       // Start on the content, not on the screen's Back button, tabs or search box.
       const content = pool.filter(isContent);
       if (content.length) pool = content;
+      // A song's screen: Play, not "Listen together" (a second OK there would open a room).
+      const play = pool.find((n) => n.matches('.np-play, .ytw-chip.tv-full'));
+      if (play) return play;
+      // YouTube Shorts: the button for the next one.
+      const next = pool.find((n) => n.matches('.yt-short-btn.down'));
+      if (next) return next;
       // Settings: its list of sections, not the Sign out button above it.
       const section = pool.find((n) => n.matches('#setNav .set-tab.on'));
       if (section) return section;
@@ -349,9 +358,29 @@
    * Nothing has focus: where it should go. { n, same } (same: it is the very item that had focus), or null to
    * keep waiting for the screen's content.
    */
+  // Pages inside one screen (Music's artist, YouTube's channel): the card that opened each, to come back to. The new page
+  // may hold that same card far down ("similar artists"): it starts at its top, not there.
+  const PAGE_CARD = '.music-card, .mp-pl-open, .mp-liked, .yt-meta-link';
+  let pages = [], turnedAt = 0, returning = null;
+  function turnPage(n) {
+    if (!/^(music|youtube)$/.test(screenName()) || !n.matches(PAGE_CARD) || !last) return;
+    pages = pages.filter((x) => x.screen === last.screen).slice(-20);
+    pages.push({ ...last, n: null }); turnedAt = Date.now(); returning = null;
+  }
+  function pageBack() { const p = pages[pages.length - 1]; if (p && p.screen === screenName()) { pages.pop(); returning = { ...p, at: Date.now() }; turnedAt = 0; } }
+
   function recover(layer) {
     const list = scan(layer), name = screenName();
-    const l = last && last.screen === name && (last.layer === layer || !last.layer) ? last : null;
+    let l = last && last.screen === name && (last.layer === layer || !last.layer) ? last : null;
+    if (name === 'player' && turnedAt) { pages.pop(); turnedAt = 0; } // the card played a song: no page was opened
+    if (layer.id === 'app') {
+      if (returning && (returning.screen !== name || Date.now() - returning.at > 9000)) returning = null;
+      if (returning) {
+        const card = sameAgain(returning, list.filter((x) => belongs(x.n, layer)));
+        if (card) { returning = null; waiting = null; return { n: card }; }
+        l = null;
+      } else if (turnedAt && Date.now() - turnedAt < 9000) l = null;
+    }
     if (l) {
       const again = sameAgain(l, list.filter((x) => belongs(x.n, layer)));
       if (again) { waiting = null; return { n: again, same: true }; }
@@ -467,9 +496,16 @@
     if (!cur || cur === document.body) { const f = firstIn(layer); if (f) focusEl(f); return !!f; }
     if (settled && settled.n === cur && !settled.same && Date.now() - settled.at < 60) return true;
     if (!layer.contains(cur) && !cur.closest('#inviteToast, #toast, #updateCard')) { const f = firstIn(layer); if (f) focusEl(f); return !!f; }
+    const forward = getComputedStyle(document.body).direction === 'rtl' ? 'left' : 'right';
+    // The small player is one button with others inside it: forward goes in to them.
+    if (cur.matches('.mini-player') && dir === forward) { const b = readingOrder([...cur.querySelectorAll('button')].filter(usable))[0]; if (b) return focusEl(b); }
+    // YouTube Shorts: down from the lowest button is the next one, up from the highest the previous one.
+    if (/up|down/.test(dir) && cur.matches(dir === 'down' ? '.yt-short-btn.down' : '.yt-short-btn.up')) { document.querySelector(`.yt-short-side .${dir === 'down' ? 'down' : 'up'}`)?.click(); return true; }
     const best = pick(dir, cur, scan(layer), layer);
     if (best) return focusEl(best);
     const horiz = dir === 'left' || dir === 'right';
+    // From YouTube's places to the page, also when nothing on it is level with them (Shorts).
+    if (dir === forward && cur.closest('#ytRail')) { const f = firstIn(layer); if (f && !f.closest('#ytRail')) return focusEl(f); }
     const row = hRow(cur);
     // Nothing more that way: scroll the page or list so more comes into view (text, lists still loading).
     if (!horiz) {
@@ -514,6 +550,12 @@
     const pool = others.filter((x) => ahead(x.r)).sort((x, y) => gap(x.r) - gap(y.r));
     const head = pool.find(ok);
     if (!head) return null;
+    // Two columns (a video's page): what is under this one comes before the other column's next thing far to the side.
+    const over = (r) => Math.min(a.right, r.right) > Math.max(a.left, r.left);
+    if (!over(head.r) && Math.max(head.r.left - a.right, a.left - head.r.right) > 240) {
+      const col = pool.find((x) => over(x.r) && gap(x.r) - gap(head.r) < 220 && ok(x));
+      if (col) return col.n;
+    }
     const near = pool.filter((x) => gap(x.r) <= gap(head.r) + 24);
     const rowOf = hRow(head.n);
     const remembered = rowOf && railMemory.get(rowOf);
@@ -681,6 +723,7 @@
       const A = app();
       if (A && !document.querySelector('.yt-modal') && document.getElementById('roomDrawer')?.classList.contains('hidden')) { A.back(); return true; }
     }
+    pageBack();
     return false; // mobile/android.js goes on: room panel, the screen's own Back, leaving from the start screen
   }
 
@@ -697,6 +740,7 @@
   }
   /** OK on something: one click, whatever kind of thing it is, and nothing else hears the key (so nothing acts twice). */
   function press(n) {
+    turnPage(n);
     opened = null; pressAt = Date.now(); pressScreen = screenName();
     boxesBefore = new Set([...document.querySelectorAll('input, textarea')].filter((x) => isText(x) && visible(x)));
     if (n.tagName === 'SELECT') { // a list to pick from (a season): Android's own picker
