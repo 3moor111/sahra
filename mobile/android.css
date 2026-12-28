@@ -254,6 +254,7 @@ html.tv .vp-vol, html.tv .vp-btn[data-icon="full"], html.tv .vp-btn[data-icon="e
 @media (max-height: 500px) {
   html.touch #s-menu .start { padding-top: 66px; }
   html.touch #nowPlaying { max-width: 38vw; }
+  html.touch .app[data-screen="player"] #roomPill { display: none !important; } /* it covered the player's own room and settings buttons */
 }
 
 /* ---------- Phones upright: the website player's bar clears the camera cut-out and lines up with the corner ---------- */

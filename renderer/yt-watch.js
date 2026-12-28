@@ -190,10 +190,17 @@ const YTWatch = {
     anchor.closest('.ytw-ctl').append(m);
     const r = anchor.getBoundingClientRect(), box = anchor.closest('.ytw-ctl').getBoundingClientRect();
     m.style.insetInlineStart = (document.dir === 'rtl' ? box.right - r.right : r.left - box.left) + 'px';
+    const edge = this.root().getBoundingClientRect(), mr = m.getBoundingClientRect();
+    const off = mr.left < edge.left + 8 ? edge.left + 8 - mr.left : Math.min(0, edge.right - 8 - mr.right); // never past the side of the page
+    if (off) m.style.insetInlineStart = parseFloat(m.style.insetInlineStart) + (document.dir === 'rtl' ? -off : off) + 'px';
+    m.style.maxHeight = `min(50vh, ${Math.max(180, innerHeight - m.getBoundingClientRect().top - 12)}px)`; // all of it on the screen; the rest scrolls inside
     setTimeout(() => document.addEventListener('click', this.offMenu = (e) => { if (!m.contains(e.target)) this.closeMenus(); }), 0);
     // Escape, or the phone's Back, closes the menu; the video stays.
     document.addEventListener('keydown', this.menuKey = (e) => { if (e.key !== 'Escape') return; e.preventDefault(); e.stopImmediatePropagation(); this.closeMenus(); anchor.focus({ preventScroll: true }); }, true);
-    m.querySelector('button')?.focus();
+    const on = m.querySelector('.vp-item.on') || m.querySelector('button');
+    on?.focus({ preventScroll: true });
+    if (on) m.scrollTop = on.offsetTop - m.clientHeight / 2;
+    m.scrollIntoView({ block: 'nearest' });
     return m;
   },
   closeMenus() { $$('.ytw-menu').forEach((m) => m.remove()); if (this.offMenu) document.removeEventListener('click', this.offMenu); if (this.menuKey) document.removeEventListener('keydown', this.menuKey, true); this.offMenu = this.menuKey = null; },
@@ -404,9 +411,12 @@ const YTWatch = {
     const side = this.side();
     const sr = side && side.getBoundingClientRect();
     const wide = side && getComputedStyle(side).position === 'absolute' && sr.width > 200;
-    dr.classList.toggle('side', !!wide);
+    const rr = this.root().getBoundingClientRect(), beside = !wide && rr.width > 200 && rr.width < pr.width * 0.7; // a phone on its side
+    dr.classList.toggle('side', !!wide || beside);
     if (wide) {
       Object.assign(dr.style, { top: (sr.top - pr.top + (side.querySelector('.ytw-tabs')?.offsetHeight || 0) + 10) + 'px', bottom: '12px', width: sr.width + 'px', insetInlineEnd: getComputedStyle(side).insetInlineEnd, insetInlineStart: 'auto' });
+    } else if (beside) {
+      Object.assign(dr.style, { top: (rr.top - pr.top + 8) + 'px', bottom: '8px', width: (rr.width - 20) + 'px', insetInlineEnd: '10px', insetInlineStart: 'auto' });
     } else {
       const st = $('#s-player .stage')?.getBoundingClientRect();
       const top = st && st.height > 40 ? st.bottom - pr.top : pr.height * 0.35;
@@ -531,7 +541,7 @@ const YTWatch = {
         el('div', { class: 'ytw-cm-top' }, el('b', { class: x.creator ? 'creator' : '', dir: 'auto' }, x.author), x.verified ? icon('i-check', 'ic ytw-v') : null, el('small', { class: 'muted' }, x.when), x.pinned ? el('small', { class: 'muted ytw-pin' }, t('ytw.pinned')) : null),
         txt, readMore,
         el('div', { class: 'ytw-cm-meta muted' }, icon('i-like', 'ic sm'), el('span', { class: 'num' }, x.likes || ''), x.hearted ? el('span', { class: 'ytw-heart', title: t('ytw.hearted') }, icon('i-heart-fill', 'ic sm')) : null),
-        !reply && x.repliesToken && x.replies ? el('button', { class: 'ytw-rep-btn', type: 'button', onclick: (e) => this.drawerReplies(x, e.currentTarget) }, el('span', {}, t('ytw.replies', { n: x.replies })), icon('i-chevron-down', 'ic sm')) : null));
+        !reply && x.repliesToken && x.replies ? el('button', { class: 'ytw-rep-btn', type: 'button', onclick: (e) => this.drawerReplies(x, e.currentTarget) }, el('span', {}, String(x.replies) === '1' ? t('ytw.reply1') : t('ytw.replies', { n: x.replies })), icon('i-chevron-down', 'ic sm')) : null));
   },
   /** Remember the comments list as it stands, to show it again after replies or when the drawer reopens. */
   keepView() {

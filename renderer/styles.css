@@ -2685,6 +2685,7 @@ html:not(.touch) #s-youtube .tv-search { display: flex; flex: 0 1 560px; min-wid
    phone) instead of over it; on a phone the video gets the room of the search box and of a long title. */
 html.touch .yt-short-wrap:has(.yt-short-comments) .yt-short-stage { flex: 1 1 0; min-width: 0; aspect-ratio: auto; }
 html.touch .yt-short-comments { position: static; align-self: stretch; }
+@media (min-width: 601px) { html.touch .yt-short-wrap:has(.yt-short-comments) .yt-short-stage { margin-inline-start: 12px; } }
 @media (max-width: 600px) {
   html.touch .yt-short-wrap:has(.yt-short-comments) .yt-short-stage { flex: 0 0 42%; }
   html.touch .yt-short-comments { flex: 1; min-height: 0; order: 3; }
@@ -3154,6 +3155,14 @@ html.touch .yt-short-comments { position: static; align-self: stretch; }
 .ytw-mini-btn { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: var(--fg); }
 .ytw-mini-btn:hover { background: rgb(var(--fg-rgb) / 0.09); }
 @media (max-width: 600px) { #app.yt-mini #s-player { inset-inline-end: 12px; bottom: 12px; --mini-w: min(290px, calc(100vw - 24px)); } }
+/* A phone on its side: the video on one side, everything about it scrolls beside it; the small player smaller. */
+@media (max-height: 500px) and (min-width: 601px) and (max-width: 1000px) {
+  #s-player.yt-watch.yt-watch.yt-watch { --ytw-side: 296px; --ytw-w: min(calc(100vw - var(--ytw-side) - var(--ytw-pad) * 2), calc((100vh - var(--ytw-top) - 16px) * 1.7778)); }
+  #s-player.yt-watch.yt-watch.yt-watch:not(.site-full) .stage { height: calc(var(--ytw-w) * 0.5625); }
+  #s-player.yt-watch.yt-watch.yt-watch .ytw { top: var(--ytw-top); inset-inline-start: calc(var(--ytw-pad) + var(--ytw-w)); padding-top: 10px; }
+  #s-player.yt-watch.yt-watch.yt-watch .ytw-title { font-size: 17px; }
+  #app.yt-mini #s-player { bottom: 12px; --mini-w: 240px; }
+}
 
 /* Room password (the room panel) */
 .pw-row { display: flex; flex-direction: column; gap: 6px; }

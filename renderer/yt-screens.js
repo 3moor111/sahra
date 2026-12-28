@@ -73,6 +73,11 @@ Object.assign(YouTube, {
     await this.loadStatus();
     YtSync.refresh().then(() => this.refreshSeen()); // what was watched on YouTube since, once read
     if (!this.page) this.show({ view: 'home' }, { root: true });
+    // Back on the Shorts: the one that was playing goes on, unless a video plays in the small player.
+    else if (this.page.view === 'shorts' && !this.shorts && App.screen === 'youtube') {
+      if (Player.kind === 'web' && Player.adapter?.page && !Player.adapter.page.paused) this.show({ view: 'home' }, { root: true });
+      else this.show(this.page, { back: true });
+    }
   },
   /** Back on a page drawn before a video was watched: Continue watching and the progress lines follow. */
   refreshSeen() {
@@ -111,6 +116,7 @@ Object.assign(YouTube, {
     if (page.view !== 'search') $('#ytSearch').value = '';
     const body = this.body();
     body.classList.toggle('yt-shorts-mode', page.view === 'shorts');
+    if (!back) body.scrollTop = 0; // a new page opens at its top; Back returns to where it was
     this.seq = (this.seq || 0) + 1;
     const my = this.seq;
     const draw = {
@@ -886,6 +892,7 @@ Object.assign(YouTube, {
   stopShorts() {
     document.removeEventListener('keydown', this.shortKeys || (() => {}));
     $$('.yt-short-stage webview, .yt-short-stage sahra-webview').forEach((w) => w.remove());
+    if (this.page?.view === 'shorts' && this.shorts?.list.length) this.page.list = this.shorts.list; // coming back shows the same one
     this.shorts = null;
   },
   openShort(s, list) {
