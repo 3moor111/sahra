@@ -298,7 +298,7 @@ const MusicUI = {
     if (typeof CarLib !== 'undefined') CarLib.schedule?.();
     Player.adapter?.syncModes?.();
     MusicMini.sync(true);
-    if (typeof Music !== 'undefined' && Music.view === 'library' && $('#app')?.dataset.screen === 'music') Music.renderView('library');
+    if (typeof Music !== 'undefined' && Music.view === 'library' && $('#app')?.dataset.screen === 'music' && !Music.libraryAgain?.()) Music.renderView('library');
     if (typeof Music !== 'undefined' && Music.view === 'detail' && Music.detailRefresh) Music.detailRefresh();
   },
 
@@ -395,8 +395,8 @@ const MusicUI = {
       const p = this.lib.playlist(id);
       if (!p) return;
       this.lib.addToPlaylist(id, [{ ...removed, item: '' }]);
-      this.lib.moveInPlaylist(id, this.lib.playlist(id).songs.length - 1, index);
-      this.yt().pushPlaylist(id); // back on YouTube (at the end there; Sahra keeps its place)
+      this.lib.moveInPlaylist(id, 0, index); // it was added at the top: back to its own place
+      this.yt().pushPlaylist(id);
       this.changed();
     } });
   },
@@ -489,8 +489,14 @@ const MusicUI = {
       chips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('active', c.dataset.k === k));
       const local = this.stats.summary(ranges[k]);
       // Signed in, the totals are the account's: every device's listening (activity.js keeps it per day).
-      this.accountStats(ranges[k]).then((acc) => { if (acc && range === k && view.isConnected) draw(acc, true); });
-      draw(local);
+      // This device's own come first only when the account takes long, so the numbers do not jump.
+      const mine = typeof Activity !== 'undefined' && Activity.signedIn && Activity.on;
+      const late = mine ? setTimeout(() => { if (range === k) draw(local); }, 1200) : draw(local);
+      if (mine) view.replaceChildren();
+      this.accountStats(ranges[k]).catch(() => null).then((acc) => {
+        clearTimeout(late);
+        if (range === k && view.isConnected && (acc || mine)) draw(acc || local, !!acc);
+      });
     };
     const draw = (sum, all) => {
       view.replaceChildren();
@@ -526,9 +532,9 @@ const MusicMini = {
     this.title = el('b', { class: 'mm-title' });
     this.artist = el('small', { class: 'mm-artist' });
     this.like = el('button', { class: 'mm-btn mm-like', type: 'button', 'aria-label': t('ml.like'), onclick: (e) => { e.stopPropagation(); const s = this.song(); if (s) MusicUI.toggleLike(s); } }, icon('i-heart'));
-    this.prev = el('button', { class: 'mm-btn mm-prev', type: 'button', 'aria-label': 'Previous', onclick: (e) => { e.stopPropagation(); Music.prev(); } }, icon('i-prev'));
-    this.play = el('button', { class: 'mm-btn mm-play', type: 'button', 'aria-label': 'Play or pause', onclick: (e) => { e.stopPropagation(); Player.adapter?.toggle?.(); } }, icon('i-play'));
-    this.next = el('button', { class: 'mm-btn', type: 'button', 'aria-label': 'Next', onclick: (e) => { e.stopPropagation(); Music.next(); } }, icon('i-next'));
+    this.prev = el('button', { class: 'mm-btn mm-prev', type: 'button', 'aria-label': t('mp.prev'), onclick: (e) => { e.stopPropagation(); Music.prev(); } }, icon('i-prev'));
+    this.play = el('button', { class: 'mm-btn mm-play', type: 'button', 'aria-label': t('mp.playPause'), onclick: (e) => { e.stopPropagation(); Player.adapter?.toggle?.(); } }, icon('i-play'));
+    this.next = el('button', { class: 'mm-btn', type: 'button', 'aria-label': t('mp.next'), onclick: (e) => { e.stopPropagation(); Music.next(); } }, icon('i-next'));
     this.close = el('button', { class: 'mm-btn mm-close', type: 'button', 'aria-label': t('ml.stop'), title: t('ml.stop'), onclick: (e) => { e.stopPropagation(); App.stop(); } }, icon('i-x'));
     this.bar = el('span', { class: 'mm-bar' });
     this.root = el('div', { class: 'mini-player glass hidden', role: 'button', tabindex: '0', 'aria-label': t('ml.open'), onclick: () => { if (!this.dragged) SongSheet.open(); }, onkeydown: (e) => { if (e.key === 'Enter' && e.target === this.root) SongSheet.open(); } },

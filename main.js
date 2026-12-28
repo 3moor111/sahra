@@ -46,6 +46,9 @@ const WEB_PARTITION = 'persist:web'; // YouTube / Netflix / websites keep their 
 const ACCOUNTS_FILE = () => path.join(app.getPath('userData'), 'accounts.json');
 let win;
 const PopupPolicy = require('./popup-policy.js');
+// Node gives each address of a site a quarter of a second to answer, then drops it. On a slow moment every one of
+// YouTube's addresses was dropped and a song waited 10 seconds for nothing. Long enough here for one lost packet.
+require('net').setDefaultAutoSelectFamilyAttemptTimeout?.(1500);
 // The live check of ready sites (probe/live-probe.js, .github/workflows/live-check.yml); never in the installed app.
 if (process.env.SAHRA_PROBE) { try { require(process.env.SAHRA_PROBE === 'playlist' ? './probe/playlist-probe.js' : './probe/live-probe.js')(); } catch (e) { console.warn('probe:', e.message); } }
 const AUTH_HOSTS = /(^|\.)(accounts\.google\.com|google\.com|youtube\.com|appleid\.apple\.com|facebook\.com|login\.microsoftonline\.com|login\.live\.com)$/;
@@ -1512,7 +1515,8 @@ async function ytApi(resource, params, client, method = 'GET', body = null) {
 }
 // The changes Sahra makes on the person's YouTube account: like or dislike a song, and their own playlists.
 const YT_EDITS = { 'videos/rate': ['POST'], playlists: ['POST', 'PUT', 'DELETE'], playlistItems: ['POST', 'PUT', 'DELETE'], subscriptions: ['POST', 'DELETE'] };
-// e.code: 'scope' (the sign-in can only read), 'quota' (YouTube's daily limit), 'gone' (not there any more).
+// e.code: 'scope' (the sign-in can only read), 'quota' (YouTube's daily limit), 'gone' (not there any more),
+// 'sort' (the playlist sorts itself and takes no places), 'refused' (YouTube will not make this change).
 function ytError(status, j) {
   const reason = j.error?.errors?.[0]?.reason || j.error?.details?.[0]?.reason || '';
   const e = new Error(j.error?.message || `YouTube answered ${status}`);
@@ -1520,6 +1524,8 @@ function ytError(status, j) {
   if (/insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(reason) || (status === 403 && /insufficient.*scope/i.test(e.message))) e.code = 'scope';
   else if (/quotaExceeded|dailyLimitExceeded|rateLimitExceeded/i.test(reason)) e.code = 'quota';
   else if (status === 404) e.code = 'gone';
+  else if (/manualSortRequired/i.test(reason)) e.code = 'sort';
+  else if (status === 400) e.code = 'refused';
   return e;
 }
 const ytCode = (e) => new Error((e.code ? `[${e.code}] ` : '') + e.message);
@@ -1609,13 +1615,13 @@ async function ytWebAuth(origin = 'https://www.youtube.com') {
 }
 // A song or video played in Sahra goes into the person's own YouTube Music / YouTube history (media-core.js
 // ytPlayed), as the person signed in to youtube.com inside Sahra. Nothing happens when no one is signed in.
-appHandle('yt:played', async (_e, { videoId, where } = {}) => {
+appHandle('yt:played', async (_e, { videoId, where, place } = {}) => {
   const music = where === 'music';
   const auth = await ytWebAuth(music ? 'https://music.youtube.com' : 'https://www.youtube.com');
   if (!auth) return { ok: false, why: 'signed-out' };
   const p = ytPrefLang(auth.Cookie, 'en', 'US');
   try {
-    const r = await MediaCore.ytPlayed({ videoId, where: music ? 'music' : 'video', auth, ua: chromeUA(), hl: p.hl, gl: p.gl });
+    const r = await MediaCore.ytPlayed({ videoId, where: music ? 'music' : 'video', auth, ua: chromeUA(), hl: p.hl, gl: p.gl, place });
     if (!r.ok) diag('yt history', music ? 'music' : 'video', r.why);
     return r;
   } catch (e) { diag('yt history', music ? 'music' : 'video', e && e.message); return { ok: false, why: 'network' }; }
@@ -1629,12 +1635,30 @@ function ytPrefLang(cookie, hl, gl) {
   const loc = (app.getLocale() || '').replace('_', '-');
   return { hl: q.get('hl') || loc || hl, gl: q.get('gl') || gl };
 }
-appHandle('ytweb', async (_e, { endpoint, body, hl, gl, auth }) => {
-  if (!/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
+appHandle('ytweb', async (_e, { endpoint, body, hl, gl, auth, tv, client }) => {
+  const own = MediaCore.tvOnly(endpoint, body); // a change on the person's account: only with their Google sign-in
+  if (!own && !/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 20000);
   try {
-    let signed = auth ? await ytWebAuth() : null;
+    let signed = auth && !tv && !own ? await ytWebAuth() : null;
+    // Not signed in to youtube.com in the website views: the Google sign-in gives the same pages (media-core.js).
+    if (auth && !signed && client?.clientId && MediaCore.tvWants(endpoint, body, tv) && ytLoad()?.refresh_token) {
+      try {
+        const res = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
+          method: 'POST', signal: ctrl.signal,
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (await ytAccessToken(client)) },
+          body: JSON.stringify(MediaCore.tvBody(body, hl, gl)),
+        });
+        if (res.status === 401) ytAccess = null; // asked for again next time
+        if (!res.ok) throw new Error(`YouTube answered ${res.status}`);
+        return { ...(await res.json()), sahraSignedIn: true, sahraTv: true };
+      } catch (e) {
+        diag('yt account page', body.browseId || 'more', e && e.message);
+        if (tv || own || ctrl.signal.aborted) throw e;
+      }
+    }
+    if (own) throw new Error('signed-out');
     const ask = async (who, lang, country) => {
       const res = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
         method: 'POST', signal: ctrl.signal,

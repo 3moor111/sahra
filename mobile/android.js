@@ -144,6 +144,8 @@
     if (/insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(reason) || (status === 403 && /insufficient.*scope/i.test(msg))) code = 'scope';
     else if (/quotaExceeded|dailyLimitExceeded|rateLimitExceeded/i.test(reason)) code = 'quota';
     else if (status === 404) code = 'gone';
+    else if (/manualSortRequired/i.test(reason)) code = 'sort';
+    else if (status === 400) code = 'refused';
     return new Error((code ? `[${code}] ` : '') + msg);
   }
   async function ytApi(resource, params, client, method = 'GET', body = null) {
@@ -234,12 +236,27 @@
     // The yearly recap's picture (wrapped.js): Android's share sheet (WhatsApp, Instagram, save to gallery...).
     saveImage: async (data, name) => { await P().SahraNative.shareImage({ data: String(data || '').replace(/^data:image\/png;base64,/, ''), name: name || 'Sahra.png' }); return { ok: true, shared: true }; },
     ytWeb: async (endpoint, body, hl, gl, opts) => {
-      if (!/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
+      const own = !!core?.tvOnly(endpoint, body); // a change on the person's account: only with their Google sign-in
+      if (!own && !/^(search|browse|next|reel\/reel_watch_sequence)$/.test(endpoint)) throw new Error('Unsupported YouTube request');
       // auth (the YouTube home's suggestions): as the person signed in to youtube.com in Sahra's website views.
       let signed = null;
-      if (opts && opts.auth && P().SahraWeb && P().SahraWeb.ytAuth) {
+      if (opts && opts.auth && !opts.tv && !own && P().SahraWeb && P().SahraWeb.ytAuth) {
         try { const a = await P().SahraWeb.ytAuth(); if (a && a.authorization) signed = { Cookie: a.cookie, Authorization: a.authorization, 'X-Origin': 'https://www.youtube.com', 'X-Goog-AuthUser': '0' }; } catch {}
       }
+      // Not signed in there: the Google sign-in gives the same pages (media-core.js).
+      if (opts && opts.auth && !signed && core && opts.client?.clientId && core.tvWants(endpoint, body, opts.tv) && (await ytStore.load())?.refresh_token) {
+        try {
+          const j = await nativeHttp({ url: `https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (await ytAccessToken(opts.client)) },
+            data: core.tvBody(body, hl, gl) });
+          return { ...j, sahraSignedIn: true, sahraTv: true };
+        } catch (e) {
+          if (/HTTP 401/.test(String(e && e.message))) ytAccess = null; // asked for again next time
+          window.sahra.diag('yt account page', body.browseId || 'more', e && e.message);
+          if (opts.tv || own) throw e;
+        }
+      }
+      if (own) throw new Error('signed-out');
       // Signed in: YouTube's own language for them (its PREF cookie, else the phone's), so Arabic videos keep
       // their Arabic titles instead of YouTube's machine translation into the app's language.
       const hl0 = hl, gl0 = gl;
@@ -273,7 +290,7 @@
     },
     // A song or video played in Sahra goes into the person's own YouTube Music / YouTube history (media-core.js),
     // as the person signed in to youtube.com in Sahra's website views. Nothing happens when no one is signed in.
-    ytPlayed: async (videoId, where) => {
+    ytPlayed: async (videoId, where, place) => {
       const music = where === 'music';
       const origin = music ? 'https://music.youtube.com' : 'https://www.youtube.com';
       if (!core || !P().SahraWeb || !P().SahraWeb.ytAuth) return { ok: false, why: 'unavailable' };
@@ -283,7 +300,7 @@
       const pref = new URLSearchParams((/(?:^|;\s*)PREF=([^;]*)/.exec(auth.Cookie || '') || [])[1] || '');
       const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TVApp|TV)\b/g, '');
       try {
-        const r = await core.ytPlayed({ videoId, where: music ? 'music' : 'video', auth, ua, hl: pref.get('hl') || navigator.language || 'en', gl: pref.get('gl') || 'US' });
+        const r = await core.ytPlayed({ videoId, where: music ? 'music' : 'video', auth, ua, hl: pref.get('hl') || navigator.language || 'en', gl: pref.get('gl') || 'US', place });
         if (!r.ok) window.sahra.diag('yt history', music ? 'music' : 'video', r.why);
         return r;
       } catch (e) { window.sahra.diag('yt history', music ? 'music' : 'video', e && e.message); return { ok: false, why: 'network' }; }
@@ -622,7 +639,7 @@
     tabGoBack() { if (!this.tabCanGoBack()) return; this._at--; this._moving = true; this.executeJavaScript('history.back()').catch(() => { this._moving = false; }); }
     tabGoForward() { if (!this.tabCanGoForward()) return; this._at++; this._moving = true; this.executeJavaScript('history.forward()').catch(() => { this._moving = false; }); }
     getWebContentsId() { return this._id; }
-    async executeJavaScript(code) { const r = await P().SahraWeb.executeJavaScript({ id: this._id, code: String(code) }); try { return JSON.parse(r.json); } catch { return r.json; } }
+    async executeJavaScript(code, gesture) { const r = await P().SahraWeb.executeJavaScript({ id: this._id, code: String(code), gesture: !!gesture }); try { return JSON.parse(r.json); } catch { return r.json; } }
     send(channel, ...args) { P().SahraWeb.send({ id: this._id, channel, args }); }
   }
   customElements.define('sahra-webview', SahraWebview);
@@ -636,6 +653,8 @@
       let shown = v.isConnected && r.width > 2 && r.height > 2 && v.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true });
       // The room panel opens over the video: let it show.
       const drawer = document.getElementById('roomDrawer');
+      // A YouTube video whose page has not come yet: the loading picture under it shows meanwhile.
+      if (shown && !v._came && v.parentElement?.querySelector(':scope > .yt-load')) shown = false;
       if (shown && drawer && !drawer.classList.contains('hidden') && drawer.checkVisibility()) shown = false;
       // The list of videos found on the page opens over it too.
       if (shown && document.querySelector('.found-menu')) shown = false;
@@ -689,6 +708,7 @@
       if (d.type === 'open-tab') { for (const fn of openTabFns) { try { fn({ url: d.url, from: d.id }); } catch {} } return; }
       if (d.type === 'ipc-message' && (d.channel === 'stream:email' || d.channel === 'stream:signedin')) { noteStreamSignIn(v._url, d.channel, (d.args || [])[0]); return; }
       if (d.url) v._url = d.url;
+      if (d.type === 'did-navigate') v._came = true;
       if (d.url && (d.type === 'did-navigate' || d.type === 'did-navigate-in-page')) v._noteNav(d.url);
       if (d.type === 'render-process-gone') v._lost();
       const ev = new Event(d.type);
@@ -714,7 +734,7 @@
       if (TVAPP && window.SahraTV?.back?.()) return;
       const screenName = document.getElementById('app')?.dataset.screen;
       const drawerOpen = !document.getElementById('roomDrawer')?.classList.contains('hidden');
-      const openMenu = document.querySelector('.vp-pop:not(.hidden)');
+      const openMenu = document.querySelector('.vp .vp-menu:not(.hidden)');
       if (openMenu) return openMenu.classList.add('hidden');
       if (document.querySelector('.wrap-ov') && typeof Wrapped !== 'undefined') return Wrapped.close(); // the yearly recap
       if (!drawerOpen && (screenName === 'menu' || screenName === 'auth')) return p.SahraNative.minimize();

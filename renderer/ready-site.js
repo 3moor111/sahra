@@ -34,7 +34,7 @@ const ReadySite = {
 
   /** The site's rows in Continue watching, newest first (one per title). `mine(h)` says whether a row is a
    *  title of this site's own (its address is the site's). Only what was really started (past 5 s). */
-  continueRows(site, mine, max = 60) {
+  continueRows(site, mine, max = Infinity) {
     const list = (typeof Account !== 'undefined' && Account.history) || [];
     return list.filter((h) => h.source?.platform === site && h.position > 5 && mine(h)).slice(0, max);
   },

@@ -115,3 +115,38 @@ test('server refusals shown in the person\'s language; old servers\' English kep
   assert.equal(Room.errorText({ message: 'Room not found' }), 'room.notFound');
   assert.equal(Room.errorText({ code: 'something-new', message: 'Plain text' }), 'Plain text');
 });
+
+test('songs close a small drift too: the music player has a sync speed, on the desktop and on Android', () => {
+  const src = fs.readFileSync(path.join(dir, 'player.js'), 'utf8').replace(/\r\n/g, '\n');
+  const part = src.slice(src.indexOf('class MusicAdapter {'));
+  const body = (name) => part.match(new RegExp('\\n  ' + name + '\\([^\\n]*\\) \\{\\n[\\s\\S]*?\\n  \\}\\n'))[0];
+  vm.runInContext('this.M = class {' + body('state') + body('setSyncRate') + '};', ctx);
+  const m = new ctx.M();
+  const e = { time: 48.3, rate: 1, readState: () => ({ time: e.time }), setRate(r) { e.rate = r; } };
+  Object.assign(m, { engine: e, last: { time: 48.1, paused: false }, apply() { throw new Error('jumped'); } });
+  ctx.Player = { adapter: m, kind: 'music' };
+  Room.clockOffset = 0;
+  assert.equal(m.state().time, 48.3); // not the report from a moment ago
+  let host = 50, top = 1;
+  for (let i = 0; i < 40; i++) {
+    m.last.time = e.time;
+    Room.applyState({ paused: false, time: host, rate: 1, at: Date.now() }, true);
+    top = Math.max(top, e.rate);
+    host += 2; e.time += 2 * e.rate;
+  }
+  assert.ok(Math.abs(e.time - host) < 0.1, `left ${e.time - host}`);
+  assert.ok(top <= 1.05);
+  assert.equal(e.rate, 1);
+  m.engine = { send() {} }; // the YouTube Music page
+  m.setSyncRate(1, true, -1);
+});
+
+test('back after a drop: the same song or film is known by what it is, not by every detail', () => {
+  const mine = { kind: 'music', title: 'A', videoId: 'v1', art: 'x', duration: '3:20', ownerId: 'old' };
+  assert.equal(Room.sameSource({ kind: 'music', videoId: 'v1', title: 'A', ownerId: 'new' }, mine), true); // the server drops some details
+  assert.equal(Room.sameSource({ kind: 'music', videoId: 'v2', title: 'A' }, mine), false);
+  assert.equal(Room.sameSource({ kind: 'iptv', streamId: '7', streamType: 'live', title: 'N' }, { kind: 'iptv', streamId: 7, streamType: 'live', title: 'N', cat: 3 }), true);
+  assert.equal(Room.sameSource({ kind: 'web', url: 'https://a.example/1' }, { kind: 'web', url: 'https://a.example/2' }), false);
+  assert.equal(Room.sameSource(null, mine), false);
+  assert.equal(Room.sameSource(null, null), true);
+});

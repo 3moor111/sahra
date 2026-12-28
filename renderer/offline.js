@@ -559,9 +559,9 @@ const Offline = {
       lists.previousElementSibling?.classList?.contains('dl-lists-h') || (cards.length && lists.before(el('h3', { class: 'dl-lists-h' }, t('off.lists'))));
     };
     const drawSongs = () => {
-      const q = filter.value.trim().toLowerCase();
+      const q = filter.value.trim();
       const all = this.songs();
-      const songs = all.filter((x) => !q || (x.title + ' ' + x.artist + ' ' + (x.album || '')).toLowerCase().includes(q));
+      const songs = q ? SongFind.filter(all, q).map(([x]) => x) : all;
       const ids = songs.map((s) => s.videoId).join(',');
       if (ids === lastIds && list.childElementCount) return;
       lastIds = ids;

@@ -45,7 +45,8 @@ const YTWatch = {
     this.rating = '';
     this.subscribed = null;
     this.main().replaceChildren(this.controlsRow(), this.head(this.data), el('div', { class: 'ytw-loading' }, App.spinner()));
-    this.side().replaceChildren(this.sideHead(), el('div', { class: 'ytw-list' }, Array.from({ length: 6 }, () => el('div', { class: 'ytw-rel skel' }))));
+    this.tab = 'next';
+    this.fillSide(Array.from({ length: 6 }, () => el('div', { class: 'ytw-rel skel' })));
     this.root().scrollTop = 0;
     this.main().scrollTop = 0;
     this.side().scrollTop = 0;
@@ -57,6 +58,8 @@ const YTWatch = {
     this.closeDrawer(true);
     this.cancelCountdown();
     this.closeMenus();
+    clearInterval(this.roomTimer);
+    clearInterval(this.chapterTimer);
     this.id = '';
     this.data = null;
     const s = this.screen();
@@ -130,22 +133,23 @@ const YTWatch = {
   render() {
     const d = this.data;
     const main = this.main();
-    main.replaceChildren(
+    main.replaceChildren(...[
       this.controlsRow(),
       el('div', { class: 'ytw-countdown-slot' }),
       this.head(d),
       this.ownerRow(d),
+      this.chapters(d),
       this.description(d),
       this.commentsCard(),
-    );
-    this.side().replaceChildren(this.sideHead(), el('div', { class: 'ytw-list' }, d.related.map((v, i) => this.relRow(v, i))), d.relatedMore ? this.moreBtn(() => this.moreRelated()) : null);
+    ].filter(Boolean)); // replaceChildren would write a missing part as the word "null"
+    this.fillSide(d.related.map((v, i) => this.relRow(v, i)), d.relatedMore ? this.moreBtn(() => this.moreRelated()) : null);
   },
 
   // ---------- Under the video: theater, full screen, speed, quality, captions ----------
   controlsRow() {
     const tip = (k) => ({ title: t(k), 'aria-label': t(k) });
     return el('div', { class: 'ytw-ctl' },
-      el('button', { class: 'ytw-chip', type: 'button', ...tip('ytw.theater'), 'aria-pressed': String(this.theater), onclick: (e) => { this.theater = !this.theater; this.screen().classList.toggle('yt-theater', this.theater); e.currentTarget.setAttribute('aria-pressed', String(this.theater)); } }, icon('i-tv'), el('span', {}, t('ytw.theater'))),
+      el('button', { class: 'ytw-chip ytw-theater', type: 'button', ...tip('ytw.theater'), 'aria-pressed': String(this.theater), onclick: (e) => { this.theater = !this.theater; this.screen().classList.toggle('yt-theater', this.theater); e.currentTarget.setAttribute('aria-pressed', String(this.theater)); } }, icon('i-tv'), el('span', {}, t('ytw.theater'))),
       el('button', { class: 'ytw-chip', type: 'button', ...tip('ytw.full'), onclick: () => this.fullScreen() }, icon('i-expand'), el('span', {}, t('ytw.full'))),
       el('button', { class: 'ytw-chip ytw-speed', type: 'button', onclick: (e) => this.speedMenu(e.currentTarget) }, icon('i-sliders'), el('span', {}, t('ytw.speed') + ' ' + this.rateLabel(this.info?.rate || 1))),
       el('button', { class: 'ytw-chip ytw-quality', type: 'button', onclick: (e) => this.qualityMenu(e.currentTarget) }, icon('i-settings'), el('span', {}, t('ytw.quality'))),
@@ -186,11 +190,20 @@ const YTWatch = {
     anchor.closest('.ytw-ctl').append(m);
     const r = anchor.getBoundingClientRect(), box = anchor.closest('.ytw-ctl').getBoundingClientRect();
     m.style.insetInlineStart = (document.dir === 'rtl' ? box.right - r.right : r.left - box.left) + 'px';
+    const edge = this.root().getBoundingClientRect(), mr = m.getBoundingClientRect();
+    const off = mr.left < edge.left + 8 ? edge.left + 8 - mr.left : Math.min(0, edge.right - 8 - mr.right); // never past the side of the page
+    if (off) m.style.insetInlineStart = parseFloat(m.style.insetInlineStart) + (document.dir === 'rtl' ? -off : off) + 'px';
+    m.style.maxHeight = `min(50vh, ${Math.max(150, innerHeight - m.getBoundingClientRect().top - 12)}px)`; // all of it on the screen; the rest scrolls inside
     setTimeout(() => document.addEventListener('click', this.offMenu = (e) => { if (!m.contains(e.target)) this.closeMenus(); }), 0);
-    m.querySelector('button')?.focus();
+    // Escape, or the phone's Back, closes the menu; the video stays.
+    document.addEventListener('keydown', this.menuKey = (e) => { if (e.key !== 'Escape') return; e.preventDefault(); e.stopImmediatePropagation(); this.closeMenus(); anchor.focus({ preventScroll: true }); }, true);
+    const on = m.querySelector('.vp-item.on') || m.querySelector('button');
+    on?.focus({ preventScroll: true });
+    if (on) m.scrollTop = on.offsetTop - m.clientHeight / 2;
+    m.scrollIntoView({ block: 'nearest' });
     return m;
   },
-  closeMenus() { $$('.ytw-menu').forEach((m) => m.remove()); if (this.offMenu) document.removeEventListener('click', this.offMenu); this.offMenu = null; },
+  closeMenus() { $$('.ytw-menu').forEach((m) => m.remove()); if (this.offMenu) document.removeEventListener('click', this.offMenu); if (this.menuKey) document.removeEventListener('keydown', this.menuKey, true); this.offMenu = this.menuKey = null; },
   async speedMenu(anchor) {
     const cur = this.info?.rate || this.adapter?.page?.playbackRate || 1;
     const rates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -234,7 +247,9 @@ const YTWatch = {
       el('div', { class: 'ytw-acts' },
         el('div', { class: 'ytw-likes' }, like, dislike),
         el('button', { class: 'ytw-act', type: 'button', onclick: (e) => this.saveMenu(e.currentTarget) }, icon('i-playlist-add'), el('span', {}, t('ytw.save'))),
-        el('button', { class: 'ytw-act', type: 'button', onclick: () => this.share() }, icon('i-share'), el('span', {}, t('ytw.share')))));
+        d.live ? null : el('button', { class: 'ytw-act', type: 'button', onclick: () => YouTube.later({ videoId: this.id }) }, icon('i-history'), el('span', {}, t('ytw.later'))),
+        el('button', { class: 'ytw-act', type: 'button', onclick: () => this.share() }, icon('i-share'), el('span', {}, t('ytw.share'))),
+        Room.inRoom ? null : el('button', { class: 'ytw-act ytw-act-room', type: 'button', onclick: () => this.startRoom() }, icon('i-users'), el('span', {}, t('ytw.inRoom')))));
   },
   description(d) {
     if (!d.description) return null;
@@ -396,9 +411,12 @@ const YTWatch = {
     const side = this.side();
     const sr = side && side.getBoundingClientRect();
     const wide = side && getComputedStyle(side).position === 'absolute' && sr.width > 200;
-    dr.classList.toggle('side', !!wide);
+    const rr = this.root().getBoundingClientRect(), beside = !wide && rr.width > 200 && rr.width < pr.width * 0.7; // a phone on its side
+    dr.classList.toggle('side', !!wide || beside);
     if (wide) {
-      Object.assign(dr.style, { top: (sr.top - pr.top) + 'px', bottom: '12px', width: sr.width + 'px', insetInlineEnd: getComputedStyle(side).insetInlineEnd, insetInlineStart: 'auto' });
+      Object.assign(dr.style, { top: (sr.top - pr.top + (side.querySelector('.ytw-tabs')?.offsetHeight || 0) + 10) + 'px', bottom: '12px', width: sr.width + 'px', insetInlineEnd: getComputedStyle(side).insetInlineEnd, insetInlineStart: 'auto' });
+    } else if (beside) {
+      Object.assign(dr.style, { top: (rr.top - pr.top + 8) + 'px', bottom: '8px', width: (rr.width - 20) + 'px', insetInlineEnd: '10px', insetInlineStart: 'auto' });
     } else {
       const st = $('#s-player .stage')?.getBoundingClientRect();
       const top = st && st.height > 40 ? st.bottom - pr.top : pr.height * 0.35;
@@ -433,6 +451,7 @@ const YTWatch = {
     const dr = this.drawer;
     if (!dr) return;
     this.drawer = null;
+    if (this.tab === 'comments') { this.tab = 'next'; this.showTab(); }
     this.keepView();
     this.dv?.io?.disconnect();
     document.removeEventListener('keydown', this.onDrKey, true);
@@ -522,7 +541,7 @@ const YTWatch = {
         el('div', { class: 'ytw-cm-top' }, el('b', { class: x.creator ? 'creator' : '', dir: 'auto' }, x.author), x.verified ? icon('i-check', 'ic ytw-v') : null, el('small', { class: 'muted' }, x.when), x.pinned ? el('small', { class: 'muted ytw-pin' }, t('ytw.pinned')) : null),
         txt, readMore,
         el('div', { class: 'ytw-cm-meta muted' }, icon('i-like', 'ic sm'), el('span', { class: 'num' }, x.likes || ''), x.hearted ? el('span', { class: 'ytw-heart', title: t('ytw.hearted') }, icon('i-heart-fill', 'ic sm')) : null),
-        !reply && x.repliesToken && x.replies ? el('button', { class: 'ytw-rep-btn', type: 'button', onclick: (e) => this.drawerReplies(x, e.currentTarget) }, el('span', {}, t('ytw.replies', { n: x.replies })), icon('i-chevron-down', 'ic sm')) : null));
+        !reply && x.repliesToken && x.replies ? el('button', { class: 'ytw-rep-btn', type: 'button', onclick: (e) => this.drawerReplies(x, e.currentTarget) }, el('span', {}, String(x.replies) === '1' ? t('ytw.reply1') : t('ytw.replies', { n: x.replies })), icon('i-chevron-down', 'ic sm')) : null));
   },
   /** Remember the comments list as it stands, to show it again after replies or when the drawer reopens. */
   keepView() {
@@ -560,17 +579,89 @@ const YTWatch = {
     if (next) this.onEnd(list, next);
   },
 
-  // ---------- Up next ----------
+  // ---------- Beside the video: Up next, the comments, the room ----------
+  /** list: the videos of Up next. */
+  fillSide(list, more) {
+    const tab = (id, label) => el('button', { type: 'button', role: 'tab', 'data-tab': id, 'aria-selected': String(this.tab === id), onclick: () => this.pickTab(id) }, t(label));
+    this.side().replaceChildren(
+      el('div', { class: 'ytw-tabs', role: 'tablist' }, tab('next', 'ytw.upNext'), tab('comments', 'ytw.comments'), tab('room', 'ytw.room')),
+      el('div', { class: 'ytw-next' }, this.sideHead(), el('div', { class: 'ytw-list' }, list), more),
+      el('div', { class: 'ytw-room' }));
+    this.showTab();
+  },
+  showTab() {
+    const s = this.side();
+    s.dataset.tab = this.tab;
+    s.querySelectorAll('.ytw-tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === this.tab)));
+    clearInterval(this.roomTimer);
+    if (this.tab !== 'room') return;
+    this.paintRoom();
+    this.roomTimer = setInterval(() => { if (!this.id || this.tab !== 'room') return clearInterval(this.roomTimer); this.paintRoom(); }, 1500);
+  },
+  /** Beside the video the comments take the panel's place; under it (narrow window, theater) they are the
+   *  drawer that comes up from below, and Up next stays the open tab. */
+  pickTab(id) {
+    if (id === 'comments') {
+      if (!this.data?.commentsToken) return toast(t('ytw.commentsOff'));
+      this.openDrawer();
+      if (this.drawer?.classList.contains('side')) { this.tab = id; this.showTab(); }
+      return;
+    }
+    this.tab = id;
+    this.closeDrawer(true);
+    this.showTab();
+  },
+  paintRoom() {
+    const box = $('#ytWatch .ytw-room');
+    if (!box) return;
+    const sig = Room.inRoom ? Room.code + Room.members.map((m) => m.id + m.name).join() : '';
+    if (box.childElementCount && box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    box.replaceChildren(...(Room.inRoom ? [
+      el('p', {}, t('ytw.roomOn'), ' ', el('b', { class: 'num', dir: 'ltr' }, Room.code)),
+      el('ul', { class: 'ytw-members' }, Room.members.map((m) => el('li', {}, avatar(m, 'avatar-sm'), el('span', {}, m.name)))),
+      el('button', { class: 'btn btn-white', type: 'button', onclick: () => App.toggleDrawer(true) }, icon('i-chat'), t('ytw.roomChat')),
+    ] : [
+      el('p', { class: 'muted' }, t('ytw.roomSub')),
+      el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.startRoom() }, icon('i-users'), t('ytw.roomOpen')),
+    ]));
+  },
+  /** A room with this video: what is playing is brought into a new room by itself (room.js shareCurrent). */
+  async startRoom() {
+    if (!(await App.ensureRoom())) return;
+    $('#ytWatch .ytw-act-room')?.remove();
+    if (this.tab === 'room') this.paintRoom(); else this.pickTab('room');
+  },
+  /** The video's parts, to jump to. */
+  chapters(d) {
+    clearInterval(this.chapterTimer);
+    if (!(d.chapters?.length > 1)) return null;
+    this.chapterTimer = setInterval(() => { const v = this.adapter?.page; if (v && !v.paused) this.paintChapter(v.currentTime || 0); }, 1000);
+    return el('div', { class: 'ytw-chapters', 'aria-label': t('ytw.chapters') }, d.chapters.map((c) => el('button', { type: 'button', title: c.title, onclick: () => this.seek(c.at) }, el('span', { class: 'num' }, c.time), el('b', { dir: 'auto' }, c.title))));
+  },
+  paintChapter(sec) {
+    const list = this.data?.chapters || [], at = list.findLastIndex((c) => c.at <= sec + 0.5);
+    if (at === this.chapterAt && $('#ytWatch .ytw-chapters [aria-current]')) return;
+    this.chapterAt = at;
+    $$('#ytWatch .ytw-chapters button').forEach((b, i) => {
+      if (i !== at) return b.removeAttribute('aria-current');
+      b.setAttribute('aria-current', 'true');
+      const box = b.parentElement, a = b.getBoundingClientRect(), c = box.getBoundingClientRect();
+      box.scrollBy({ left: a.left + a.width / 2 - c.left - c.width / 2, behavior: 'smooth' }); // only the strip, never the page
+    });
+  },
+
   sideHead() {
     const sw = el('input', { type: 'checkbox', checked: this.autoplay ? '' : undefined, onchange: (e) => { this.autoplay = e.target.checked; if (!this.autoplay) this.cancelCountdown(); } });
-    return el('div', { class: 'ytw-side-h' }, el('h3', {}, t('ytw.upNext')), el('label', { class: 'switch ytw-auto' }, el('span', {}, t('ytw.autoplay')), sw, el('span', { class: 'track' }, el('i'))));
+    return el('div', { class: 'ytw-side-h' }, el('label', { class: 'switch ytw-auto' }, el('span', {}, t('ytw.autoplay')), sw, el('span', { class: 'track' }, el('i'))));
   },
   relRow(v, i) {
     const img = (v.thumb || '').replace(/"/g, '%22');
     const isList = v.kind === 'playlist';
     return el('button', { class: 'ytw-rel', type: 'button', style: `--i:${Math.min(i, 10)}`, title: v.title, onclick: () => (isList ? YouTube.openPlaylist({ id: v.playlistId, title: v.title, videoId: v.videoId, mix: v.mix }) : YouTube.play(v)) },
       el('span', { class: 'ytw-rel-th', style: img ? `background-image:url("${img}")` : '' },
-        isList ? el('span', { class: 'yt-count' }, icon(v.mix ? 'i-radio' : 'i-list'), v.count || '') : v.duration ? el('span', { class: 'yt-dur num' }, v.duration) : v.live ? el('span', { class: 'badge badge-live' }, t('ytw.live')) : null),
+        isList ? el('span', { class: 'yt-count' }, icon(v.mix ? 'i-radio' : 'i-list'), v.count || '') : v.duration ? el('span', { class: 'yt-dur num' }, v.duration) : v.live ? el('span', { class: 'badge badge-live' }, t('ytw.live')) : null,
+        isList ? null : YouTube.progressBar(v.videoId, v)),
       el('span', { class: 'ytw-rel-txt' },
         el('span', { class: 'ytw-rel-t' }, v.title),
         el('small', { class: 'muted' }, v.channel || ''),
@@ -594,7 +685,7 @@ const YTWatch = {
     const list = $('#ytWatch .ytw-list');
     const n = list.childElementCount;
     list.append(...more.map((v, i) => this.relRow(v, n + i)));
-    if (this.data.relatedMore) this.side().append(this.moreBtn(() => this.moreRelated()));
+    if (this.data.relatedMore) $('#ytWatch .ytw-next')?.append(this.moreBtn(() => this.moreRelated()));
   },
   /** What plays next: the next video of the playlist playing, or else the first video of Up next. */
   nextVideo() {
@@ -604,7 +695,9 @@ const YTWatch = {
   },
   playNext(next) { YouTube.play(next, { queue: this.queue && this.queue.items.includes(next) ? this.queue : null }); },
 
-  onVideo(ev) {
+  onVideo(ev, st) {
+    // Watched to its end: saved now, before the next video takes its place (an advert's end is not the video's).
+    if (ev === 'ended' && st?.duration > 0 && st.time / st.duration >= HistoryCore.FINISHED) App.saveProgress();
     if (ev !== 'ended' || this.endedFor === this.id) return;
     this.endedFor = this.id;
     const at = this.queue ? this.queue.items.findIndex((x) => x.videoId === this.id) : -1;

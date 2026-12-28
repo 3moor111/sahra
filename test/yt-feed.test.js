@@ -2,6 +2,17 @@ const test = require('node:test');
 const assert = require('node:assert');
 const YTFeed = require('../renderer/yt-feed.js');
 
+test('paged: a list that comes in order, each video once, until its end', async () => {
+  const asked = [], pages = { t1: { items: ['c', 'd'], more: 't2' }, t2: { items: ['e'], more: '' } };
+  const p = YTFeed.paged({ items: ['a', 'b', 'c'].map((videoId) => ({ videoId })), more: 't1' }, async (t) => { asked.push(t); return { ...pages[t], items: pages[t].items.map((videoId) => ({ videoId })) }; });
+  const ids = (l) => l.map((v) => v.videoId).join('');
+  assert.equal(ids(await p.next(3)), 'abc');
+  assert.deepEqual([asked.length, p.done], [0, false]);
+  assert.equal(ids(await p.next(1)), 'd');
+  assert.equal(ids(await p.next(5)), 'e');
+  assert.deepEqual([p.done, ids(p.got), asked], [true, 'abcde', ['t1', 't2']]);
+});
+
 // Three channels: a busy one (a video a day), a quiet one (one a month) and one that fails.
 const day = (d) => new Date(Date.UTC(2026, 11, 17) - d * 86400000).toISOString();
 const channel = (name, every, count) => Array.from({ length: count }, (_, i) => ({ videoId: `${name}${i}`, published: day(i * every) }));

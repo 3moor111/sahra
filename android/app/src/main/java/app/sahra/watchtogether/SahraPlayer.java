@@ -124,6 +124,7 @@ final class SahraPlayer implements Player.Listener {
                 case "pause": if (p != null) p.pause(); break;
                 case "seek": if (p != null) { if (p.getPlaybackState() == Player.STATE_IDLE) p.prepare(); p.seekTo(Math.max(0, d.optLong("ms", 0))); } break;
                 case "volume": vol = (float) Math.max(0, Math.min(1, d.optDouble("v", 1))); applyVolume(); break;
+                case "rate": if (p != null) p.setPlaybackSpeed((float) Math.max(0.5, Math.min(2, d.optDouble("v", 1)))); break;
                 case "eq": setEq(d.optJSONArray("db")); break;
                 case "detach":
                     // The song's screen closed (Next, another song, or the music stopped). The next song's screen

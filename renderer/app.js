@@ -202,6 +202,43 @@ const App = {
     const s = (cls, ...kids) => el('span', { class: cls }, ...kids);
     const T = (a, e) => (ar ? a : e);
     const scenes = {
+      // Sahra comes up on an older phone, and stays.
+      opensold: () => [s('ws-phone', s('ws-moon'), s('ws-app', s('ws-ap1'), s('ws-ap2'), s('ws-ap3'))), s('ws-ver', T('أندرويد 12', 'Android 12'))],
+      // Music's own page: a mix in a big picture, and rows of covers under it.
+      musichome: () => [s('ws-hero', s('ws-note', '♪'), s('ws-hname', T('مكساتك', 'Your mixes'))), ...[1, 2, 3, 4].map((k) => s('ws-cov ws-c' + k))],
+      // One song, three ways of writing it, found each time.
+      songsearch: () => [s('ws-box', ...[T('حبيبي', 'habibi'), '7abiby', T('habibi', 'حبيبي')].map((x, k) => s('ws-q ws-q' + (k + 1), x))), s('ws-found', s('ws-cov'), s('ws-ftx', T('حبيبي', 'Habibi')), s('ws-ok', '✓'))],
+      // The same list on both sides, song by song.
+      listsync: () => [...['a', 'b'].map((c) => s('ws-list ws-l' + c, s('ws-lt', c === 'a' ? T('سهرة', 'Sahra') : T('يوتيوب', 'YouTube')), ...[1, 2, 3].map((k) => s('ws-li ws-i' + k)))), s('ws-arrow', '⇄')],
+      // Songs from both places fall into one history.
+      heard: () => [s('ws-lt', T('سجل السماع', 'Listening history')), ...[1, 2, 3].map((k) => s('ws-row ws-h' + k, s('ws-sart'), s('ws-from', k % 2 ? T('في سهرة', 'In Sahra') : T('على يوتيوب', 'On YouTube'))))],
+      // Two devices: the second one's playhead draws level with the first.
+      insync: () => ['a', 'b'].map((c) => s('ws-dev ws-d' + c, s('ws-note', '♪'), s('ws-bar', s('ws-fill')))),
+      // The playhead is moved along the bar, and the picture goes on from there.
+      jumpon: () => [s('ws-scr', s('ws-play', '▶'), s('ws-w1'), s('ws-w2'), s('ws-w3')), s('ws-bar', s('ws-fill'), s('ws-knob'))],
+      // YouTube's home: the places down the side, the video to go on with in a big picture, others beside it.
+      ytnew: () => [
+        s('ws-rail', ...[1, 2, 3, 4].map((k) => s('ws-rd ws-r' + k))),
+        s('ws-hero', s('ws-hplay', '▶'), s('ws-hname', T('كمّل من 5:01', 'Resume from 5:01')), s('ws-hbar', s('ws-hfill'))),
+        ...[1, 2, 3].map((k) => s('ws-side ws-v' + k, s('ws-vart'), s('ws-vl1'), s('ws-vl2'))),
+      ],
+      // One history: rows from YouTube join the ones from Sahra.
+      ythistory: () => [
+        s('ws-lt', T('سجل المشاهدة', 'Watch history')),
+        ...[1, 2, 3].map((k) => s('ws-row ws-h' + k + (k === 2 ? '' : ' ws-fromyt'), s('ws-vart'), s('ws-vl1'), s('ws-from', k === 2 ? T('في سهرة', 'In Sahra') : T('على يوتيوب', 'On YouTube')))),
+      ],
+      // The list goes on, back to last year.
+      keepall: () => [
+        s('ws-lt', T('سجل المشاهدة', 'Watch history')),
+        s('ws-view', s('ws-roll', ...[T('النهارده', 'Today'), T('امبارح', 'Yesterday'), T('من أسبوع', 'A week ago'), T('من شهر', 'A month ago'), T('من 6 شهور', '6 months ago'), T('من سنة', 'A year ago')].map((d) => s('ws-row', s('ws-sart'), s('ws-stx', d))))),
+      ],
+      // The three dots of a video open its menu.
+      ytmenu: () => [
+        s('ws-vid', s('ws-vart'), s('ws-vl1'), s('ws-dots', '•••')),
+        s('ws-pop', ...[T('المشاهدة لاحقًا', 'Watch later'), T('حفظ في قايمة', 'Save to playlist'), T('شغّله في غرفة', 'Play in a room'), T('مش مهتم', 'Not interested')].map((x) => s('ws-pi', x))),
+      ],
+      // The phone turns with the video, and its details stand beside it.
+      ytturn: () => [s('ws-phone', s('ws-scr', '▶'), s('ws-det', s('ws-dl1'), s('ws-dl2'), s('ws-dl3')))],
       // The added section fades away and the platforms tile takes its name back.
       removed: () => [s('ws-tile ws-t1', 'Streaming'), s('ws-tile ws-t2', T('أفلام وإضافات', 'Addons'))],
       // MyCima inside Sahra: a search box, posters, an ad that is stopped.
@@ -251,6 +288,12 @@ const App = {
       carfull: () => [
         s('ws-lt', T('أندرويد أوتو · قايمتي', 'Android Auto · My playlist')),
         s('ws-view', s('ws-roll', ...[149, 150, 151, 152, 153, 154].map((n) => s('ws-row', s('ws-sart'), s('ws-stx', (ar ? 'أغنية ' : 'Song ') + n))))),
+        s('ws-chip ws-ok', '✓ ' + T('كل الأغاني', 'All songs')),
+      ],
+      // Playlist import: the list keeps loading past the first 30 songs.
+      importfull: () => [
+        s('ws-lt', T('استيراد من أنغامي', 'Import from Anghami')),
+        s('ws-view', s('ws-roll', ...[29, 30, 31, 32, 33, 34].map((n) => s('ws-row', s('ws-sart'), s('ws-stx', (ar ? 'أغنية ' : 'Song ') + n))))),
         s('ws-chip ws-ok', '✓ ' + T('كل الأغاني', 'All songs')),
       ],
       // Continue watching: "All" keeps films and series, the songs sit under the Music chip.
@@ -391,6 +434,7 @@ const App = {
     Player.onLocal = (ev, st) => Room.onLocal(ev, st);
     Player.onNavigate = (url) => this.onWebNavigate(url);
     Account.on(() => this.refresh());
+    Account.on(() => YouTube.fillLengths());
     Account.on(() => { if (Account.user?.id && this._savedPulled?.id !== Account.user.id) this.pullSavedLinks(true); });
     Account.beforeSignOut = () => this.savedSync().flush();
     Account.onSignedOut = (id) => { this._savedPulled = null; this.savedSync().signedOut(id); this.renderSavedLinks(); };
@@ -412,6 +456,7 @@ const App = {
     } catch (e) { console.warn('Accounts unavailable', e); }
     // The record behind the yearly recap, and the recap's places on the home screen and in Settings.
     try { Activity.init(); Wrapped.mount(); } catch (e) { console.warn('Recap unavailable', e); }
+    try { YtSync.start(); } catch (e) { console.warn('YouTube sync unavailable', e); }
     try { YtHistory.start(); } catch (e) { console.warn('YouTube history unavailable', e); }
     await introDone;
     this.go(state === 'signed-out' ? 'auth' : 'menu', { replace: true });
@@ -449,9 +494,8 @@ const App = {
     // Leaving the player animates like any other screen change (the player is gone by then).
     // The song screen opening or closing as a sheet: it moves by itself, so the page switch is a plain cut.
     if (instant) {
-      $('#app').classList.add('no-screen-anim');
       swap();
-      setTimeout(() => $('#app').classList.remove('no-screen-anim'), 50);
+      this.settleScreen($('#s-' + name));
       return;
     }
     if (this.screen && name !== 'player' && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -460,6 +504,15 @@ const App = {
       vt.finished.catch(() => {});
     }
     else swap();
+  },
+
+  /** A screen that shows with no entrance: its own fade and those of its rows are taken to their end before they are
+   * drawn. (They begin again whenever a hidden screen shows. Switching them off for a moment only put them off: they
+   * played afterwards, a flash each time the song screen opened or closed.) Endless ones, like the playing bars, go on. */
+  settleScreen(s) {
+    for (const a of s?.getAnimations?.({ subtree: true }) || []) {
+      try { if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish(); } catch {}
+    }
   },
 
   back({ instant } = {}) {
@@ -626,17 +679,21 @@ const App = {
   },
 
   /** With "Watch together" ticked, make sure we're in a room before anything plays. */
-  async ensureRoom() {
+  ensureRoom() {
+    // Pressed again while the room is opening: the same room.
+    return (this.openingRoom ||= this.openRoom().finally(() => { this.openingRoom = null; }));
+  },
+  async openRoom() {
     if (Room.inRoom) return true;
     toast(t('room.starting'), 8000);
     try {
       await Room.create();
       await new Promise((r) => { const t0 = Date.now(); const w = () => (Room.inRoom || Date.now() - t0 > 8000 ? r() : setTimeout(w, 100)); w(); });
       if (!Room.inRoom) throw new Error('The room server did not answer');
-      toast(`Room ${Room.code} is ready. Send the code to your family.`);
+      toast(t('room.ready', { code: Room.code }));
       return true;
     } catch (e) {
-      toast(e.message + '. The server may be waking up; try again in a moment.', 5000);
+      toast(t('room.notReady'), 5000);
       return false;
     }
   },
@@ -1203,7 +1260,10 @@ const App = {
     const cats = HistoryCore.CATEGORIES.filter((c) => c === 'all' || (c === 'music' ? songs.length : all.some((h) => HistoryCore.category(h) === c)));
     let cat = localStorage.getItem('sahra.cwFilter') || 'all';
     if (!cats.includes(cat)) cat = 'all';
-    const items = HistoryCore.visible(Account.history, cat).slice(0, 12);
+    // The whole history is here: the first cards now, more as the row is scrolled to its end.
+    const CW_STEP = 24;
+    if (this._cwCat !== cat) { this._cwCat = cat; this._cwShown = CW_STEP; }
+    const found = HistoryCore.visible(Account.history, cat), items = found.slice(0, this._cwShown);
     // The start screen re-renders on every room, friend and progress update: rebuild this row only when what
     // it shows changed, so the cards don't flash and replay their entrance (and an open "Clear all?" stays).
     const sig = JSON.stringify([lang, cat, cats, items.map((h) => [h.key, h.title, h.kind, h.source?.image || h.source?.art || '', h.duration ? Math.round((h.position / h.duration) * 100) : 0])]);
@@ -1250,7 +1310,18 @@ const App = {
       return item;
     })));
     if (!items.length) box.querySelector('.cw-row').append(el('p', { class: 'muted cw-none' }, t('cw.noneHere')));
-    if (scrolled) box.querySelector('.cw-row').scrollLeft = scrolled;
+    const row = box.querySelector('.cw-row');
+    if (scrolled) row.scrollLeft = scrolled;
+    if (found.length > items.length) row.addEventListener('scroll', () => {
+      // Once the scroll has settled, so new cards don't cut it short.
+      clearTimeout(this._cwMoreT);
+      this._cwMoreT = setTimeout(() => {
+        // Math.abs: in Arabic the row scrolls towards negative numbers.
+        if (!row.isConnected || Math.abs(row.scrollLeft) + row.clientWidth < row.scrollWidth - 600) return;
+        this._cwShown = items.length + CW_STEP;
+        this.renderSideRecent();
+      }, 120);
+    }, { passive: true });
   },
 
   async removeRecent(h, item) {
@@ -1333,7 +1404,7 @@ const App = {
       if (!url) return toast('Add the playlist this came from to play it again.');
       this.startPlayback('media', s, { url, live: s.live }, !s.live && h.position > 5 ? h.position : 0);
     } else if (s.kind === 'music') Music.play([{ ...s }], 0, { keepOrigin: true });
-    else if (s.yt) YouTube.play({ videoId: s.yt, title: s.title, thumb: s.image });
+    else if (s.yt) YouTube.play({ videoId: s.yt, title: s.title, thumb: s.image }, { at: HistoryCore.resumeAt(h) });
     else if (s.platform === 'stardima' && typeof Stardima !== 'undefined') Stardima.openFromHistory(h);
     else if (s.platform === 'mycima' && typeof Mycima !== 'undefined') Mycima.openFromHistory(h);
     else if (s.url) this.openLink(s.url, s.platform ? s.title : undefined, s.platform && h.position > 5 ? { resumeAt: h.position, resumeDur: h.duration } : undefined);
@@ -1393,7 +1464,10 @@ const App = {
     if (Account.isLinkOnlySource(Player.source)) return;
     const st = Player.adapter.state();
     if (st.paused && st.time === 0) return;
-    const dur = Player.adapter.video ? Player.adapter.video.duration : NaN;
+    // A YouTube video in its first seconds: nothing to save yet, and a place saved before stays until it plays on.
+    if (Player.source.yt && st.time < 5) return;
+    // The YouTube player has no video element here: its length comes with its reported state.
+    const dur = Player.adapter.video ? Player.adapter.video.duration : (st.duration ?? NaN);
     // An episode watched to the end: the series' place moves on to the next episode, from its start.
     const nx = Player.source.seriesId && dur > 0 && st.time / dur > HistoryCore.FINISHED && EpisodesUI.nav && EpisodesUI.next();
     if (nx && this.iptv) {
@@ -1518,6 +1592,7 @@ const App = {
     $$('#tvTabs button').forEach((b) => b.addEventListener('click', () => this.setTab(b.dataset.tab)));
     $('#accountSelect').addEventListener('change', (e) => this.activate(e.target.value));
     $('#tvBody').addEventListener('scroll', (e) => $('.tv-nav').classList.toggle('solid', e.target.scrollTop > 40), { passive: true });
+    $('#ytBody').addEventListener('scroll', (e) => $('#s-youtube .tv-nav').classList.toggle('solid', e.target.scrollTop > 10), { passive: true });
     let timer;
     $('#tvSearch').addEventListener('input', (e) => {
       clearTimeout(timer);
@@ -2858,7 +2933,7 @@ const App = {
           const opened = await window.sahra.platformApp(pf.id, src.url);
           if (opened) { toast(t(opened === 'store' ? 'stream.needApp' : 'stream.inAppRoom', { name: pf.name }), 9000); break; }
         }
-        if (Player.kind === 'web' && Player.adapter) { Player.adapter.navigate(src.url); Player.source = src; $('#playerTitle').textContent = src.title; this.go('player'); }
+        if (Player.kind === 'web' && Player.adapter) { Player.follow(src); this.go('player'); }
         else Player.load('web', src, { url: src.url });
         break;
       }
@@ -3380,6 +3455,7 @@ const RowArrows = {
     if (row.dataset.arrows || !row.parentNode) return;
     row.dataset.arrows = '1';
     const wrap = el('div', { class: 'row-scroll' });
+    const at = row.scrollLeft; // moving the row in the page puts it back at its start
     row.replaceWith(wrap);
     const step = (dir) => {
       const rtl = getComputedStyle(row).direction === 'rtl';
@@ -3388,6 +3464,7 @@ const RowArrows = {
     const prev = el('button', { class: 'row-arrow prev', type: 'button', tabindex: '-1', 'aria-label': document.documentElement.lang === 'ar' ? 'السابق' : 'Previous', onclick: () => step(-1) }, icon('i-chevron'));
     const next = el('button', { class: 'row-arrow next', type: 'button', tabindex: '-1', 'aria-label': document.documentElement.lang === 'ar' ? 'التالي' : 'Next', onclick: () => step(1) }, icon('i-chevron'));
     wrap.append(prev, row, next);
+    if (at) row.scrollLeft = at;
     const sync = () => {
       const pos = Math.abs(row.scrollLeft), room = row.scrollWidth - row.clientWidth;
       prev.classList.toggle('on', pos > 4);

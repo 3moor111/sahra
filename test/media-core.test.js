@@ -108,3 +108,23 @@ test('audio: HLS fallback playlist taken from the master manifest', () => {
   assert.equal(core.ytmAudioHlsUrl(master, null), 'https://m.example/en.m3u8');
   assert.equal(core.ytmAudioHlsUrl('nothing', null), null);
 });
+
+test('audio: after YouTube\'s bot check the next songs ask iOS Producer first; the HLS copy is read only when asked for', async () => {
+  const core2 = (() => { const p = require.resolve('../renderer/media-core.js'); const old = require.cache[p]; delete require.cache[p]; const m = require(p); require.cache[p] = old; return m; })();
+  const aac = { itag: 140, url: 'https://x.googlevideo.com/c?c=IOS_PRODUCER', mimeType: 'audio/mp4', bitrate: 128000 };
+  const asked = [];
+  core2.setHttp(async (req) => {
+    if (/manifest/.test(req.url)) { asked.push('hls'); return { status: 200, text: '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="234",URI="https://m.googlevideo.com/a.m3u8"\n' }; }
+    const c = JSON.parse(req.body).context.client.clientName;
+    asked.push(c);
+    return { status: 200, text: JSON.stringify(c === 'VISIONOS' ? { playabilityStatus: { status: 'LOGIN_REQUIRED', reason: 'Sign in to confirm you’re not a bot' } }
+      : { ...playerResponse('OK', [aac]), streamingData: { adaptiveFormats: [aac], hlsManifestUrl: 'https://manifest.googlevideo.com/m' } }) };
+  });
+  let s = await core2.ytmAudio('abcdefghijk', 'high');
+  assert.equal(s.client, 'iosProducer'); assert.equal(s.hls, true);
+  s = await core2.ytmAudio('abcdefghijl', 'high');
+  assert.deepEqual(asked, ['VISIONOS', 'IOS_PRODUCER', 'IOS_PRODUCER']);
+  assert.deepEqual(await core2.ytmAudio('abcdefghijk', 'hls'), { hlsUrl: 'https://m.googlevideo.com/a.m3u8' });
+  assert.deepEqual(await core2.ytmAudio('unknownsong', 'hls'), { hlsUrl: null });
+  assert.equal(asked.length, 4);
+});

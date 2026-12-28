@@ -89,9 +89,18 @@ const YouTube = {
     });
   },
   /** After a subscribe or unsubscribe: every subscriptions list is read again. */
-  dropFeeds() { for (const k of ['pager:all', 'pager:videos', 'pager:shorts', 'uploads', 'subsList']) this.cache.delete(k); },
+  dropFeeds() { for (const k of ['pager:own', 'pager:all', 'pager:videos', 'pager:shorts', 'uploads', 'subsList']) this.cache.delete(k); },
   /** The merged list for one kind; it keeps what it has read, so coming back shows the same videos. */
-  feedPager(kind = 'all') {
+  async feedPager(kind = 'all') {
+    // YouTube's own Subscriptions page: one ask, where reading every channel takes about a hundred (and uses up
+    // the day's Data API quota). It has only a few Shorts, so the Shorts list still reads the channels.
+    const own = kind === 'shorts' ? null : await this.cached('pager:own', 20 * 60000, async () => {
+      const j = await this.web('browse', { browseId: 'FEsubscriptions' }).catch(() => null);
+      const page = j?.sahraTv ? YTParse.subscriptions(j) : null;
+      if (!page?.items.length) return null;
+      return Object.assign(YTFeed.paged(page, async (tok) => YTParse.subscriptions(await this.web('browse', { continuation: tok }, { tv: true }))), { ready: true, shorts: page.shorts, channels: page.channels });
+    });
+    if (own) return own;
     return this.cached('pager:' + kind, 20 * 60000, async () => {
       const uploads = (await this.uploadLists()).map((pl) => (kind === 'all' || !/^UU/.test(pl) ? pl : (kind === 'shorts' ? 'UUSH' : 'UULF') + pl.slice(2)));
       return YTFeed.merger(uploads, async (pl, token) => {
@@ -101,20 +110,21 @@ const YouTube = {
     });
   },
   /** What a page of the feed shows: durations for videos, the Short look for Shorts, original titles. */
-  async feedLook(kind, list) {
+  async feedLook(kind, list, p) {
+    if (p.ready) return list;
     if (kind === 'shorts') return list.map((v) => ({ ...v, kind: 'short' }));
     return this.withDurations(list);
   },
   /** The first part of the feed (everything read so far, when it was read before). */
   async feed(kind = 'all') {
     const p = await this.feedPager(kind);
-    if (!p.got.length) await p.next(40);
-    return this.feedLook(kind, p.got.slice());
+    if (!p.got.length) await p.next(p.ready ? 15 : 40);
+    return this.feedLook(kind, p.got.slice(), p);
   },
   /** The next part as you scroll; an empty list at the end. */
   async feedMore(kind = 'all', n = 30) {
     const p = await this.feedPager(kind);
-    return this.feedLook(kind, await p.next(n));
+    return this.feedLook(kind, await p.next(p.ready ? 15 : n), p);
   },
   async feedDone(kind = 'all') { return (await this.feedPager(kind)).done; },
   liked() {
@@ -144,6 +154,22 @@ const YouTube = {
   },
   // ---------- Your music (for the Music screen), from the same sign-in ----------
   songFrom(v) { return { kind: 'song', videoId: v.videoId, title: v.title, artist: (v.channel || '').replace(/ - Topic$/, ''), album: '', duration: v.duration, art: v.thumb }; },
+  /** The songs of a mix YouTube Music made for the person (Supermix and the like), read with their sign-in. start: only its first songs, at once. */
+  async ownMix(id, start = false) {
+    const first = () => this.cached('mix1:' + id, 10 * 60000, async () => YTParse.tvList(await this.web('browse', { browseId: 'VL' + id }, { tv: true })));
+    if (start) return (await first()).rows.filter((x) => x.v).map((x) => this.songFrom(x.v));
+    return this.cached('mix:' + id, 10 * 60000, async () => {
+      const out = new Map();
+      let r = await first();
+      for (let i = 0; i < 8; i++) {
+        for (const x of r.rows) if (x.v) out.set(x.v.videoId, this.songFrom(x.v));
+        if (!r.more || !r.rows.length || out.size >= 120) break;
+        r = YTParse.tvList(await this.web('browse', { continuation: r.more }, { tv: true }).catch(() => ({})));
+      }
+      if (!out.size) throw new Error('No songs in this mix');
+      return [...out.values()];
+    });
+  },
   /** Songs you liked (in YouTube Music or YouTube): liked videos in the Music category. */
   likedSongs() {
     return this.cached('likedSongs', 3 * 60000, async () => {
@@ -187,9 +213,10 @@ const YouTube = {
   // ---------- Changes on your account (likes, your playlists): the music library in music-yt.js ----------
   /** Signed in with a sign-in that may make changes (from 1.0.9; an older one can only read). */
   get canEdit() { return !!(this.status?.signedIn && this.status.canEdit && window.sahra.youtube?.edit); },
+  /** A change makes the lists read before old: they are read again next time. */
+  forgetLists() { for (const k of [...this.cache.keys()]) if (/^(liked|likedSongs|playlists|pl:)/.test(k)) this.cache.delete(k); },
   edit(method, resource, params, body) {
-    // A change makes the lists read before old: they are read again next time.
-    for (const k of [...this.cache.keys()]) if (/^(liked|likedSongs|playlists|pl:)/.test(k)) this.cache.delete(k);
+    this.forgetLists();
     return window.sahra.youtube.edit(method, resource, params, body, this.client());
   },
   /** What music-yt.js needs from YouTube, all fresh (no cache). */
@@ -207,7 +234,7 @@ const YouTube = {
       return complete;
     };
     const song = (it) => { const v = self.fromItem(it); return v ? self.songFrom(v) : null; };
-    return {
+    const official = {
       account: async () => {
         if (!self.canEdit) return '';
         if (!self.status.profile?.channelId) {
@@ -234,7 +261,7 @@ const YouTube = {
       },
       playlists: async () => {
         const lists = [];
-        const complete = await pages('playlists', { part: 'snippet', mine: 'true' }, 4, (items) => { for (const p of items) lists.push({ id: p.id, title: p.snippet?.title || '' }); });
+        const complete = await pages('playlists', { part: 'snippet,contentDetails', mine: 'true' }, 4, (items) => { for (const p of items) lists.push({ id: p.id, title: p.snippet?.title || '', count: p.contentDetails?.itemCount || 0 }); });
         return { lists, complete };
       },
       items: async (playlistId) => {
@@ -256,9 +283,23 @@ const YouTube = {
       },
       deletePlaylist: (id) => self.edit('DELETE', 'playlists', { id }),
       insert: async (playlistId, videoId, position) => (await self.edit('POST', 'playlistItems', { part: 'snippet' }, { snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId }, ...(Number.isInteger(position) && position >= 0 ? { position } : {}) } })).id,
+      // One song at a time (50 units each): the last of them, the caller asks for the rest.
+      insertMany: async (playlistId, ids, place) => [await official.insert(playlistId, ids[ids.length - 1], place)],
       deleteItem: (id) => self.edit('DELETE', 'playlistItems', { id }),
       moveItem: (id, playlistId, videoId, position) => self.edit('PUT', 'playlistItems', { part: 'snippet' }, { id, snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId }, position } }),
     };
+    // Songs of the playlists and Liked music go the way that has no daily limit (yt-lists.js); the list of playlists,
+    // making or deleting one, and likes stay official.
+    return { ...official, ...YTLists.create({
+      old: official,
+      read: (j) => { const r = YTParse.tvList(j); return { ...r, rows: r.rows.map((x) => ({ set: x.set, song: x.v && self.songFrom(x.v) })) }; },
+      ask: async (endpoint, body) => {
+        if (endpoint !== 'browse') self.forgetLists();
+        const j = await self.web(endpoint, body, { tv: true });
+        if (!j?.sahraTv) throw new Error('signed-out');
+        return j;
+      },
+    }) };
   },
 
   /** Search through YouTube's own web API: no account and no quota needed (videos only; the vote box uses it). */
@@ -278,6 +319,7 @@ const YouTube = {
     if (this.accountSig === undefined) this.accountSig = JSON.stringify([!!this.status.signedIn, this.status.profile?.name || '', this.status.profile?.avatar || '']);
     this.renderAccount();
     if (this.canEdit && typeof MusicUI !== 'undefined') MusicUI.ytSync(); // likes and playlists kept on the account
+    this.fillLengths();
     // Android: Sahra was closed while the person was entering the code in the browser; show it again and keep waiting.
     if (!this.status.signedIn && this.ready && (await window.sahra.youtube?.pending?.().catch(() => false))) this.signIn();
     return this.status;
@@ -303,8 +345,10 @@ const YouTube = {
     // Only a real change of account draws the screens again (the same account found again changes nothing).
     const sig = JSON.stringify([!!this.status.signedIn, this.status.profile?.name || '', this.status.profile?.avatar || '']);
     if (sig === this.accountSig) return this.renderAccount();
+    if (this.accountSig) { YtSync.reset(); if (typeof MusicHistory !== 'undefined') MusicHistory.reset(); }
     this.accountSig = sig;
     this.renderAccount();
+    if (this.status.signedIn) YtSync.refresh({ force: true }).then((ok) => { if (ok && App.screen === 'youtube' && this.page && /^(home|library|history|account)$/.test(this.page.view)) this.redraw?.(); });
     if (typeof CarLib !== 'undefined') CarLib.loadAccount(true); // the car's Liked and Playlists follow the account
     this.redraw?.();
     if (typeof Music !== 'undefined') { Music.rendered = false; if (App.screen === 'music') Music.renderView('home'); }
@@ -348,6 +392,7 @@ const YouTube = {
     await this.signIn();
   },
   accountClick(screen = 'youtube') {
+    if (screen === 'youtube') return this.page?.view === 'account' ? this.back() : this.show({ view: 'account' });
     if (!this.status.signedIn) return screen === 'music' ? Music.signIn() : this.signIn();
     const pop = $('#ytAccountMenu');
     if (pop) return pop.remove();
@@ -400,13 +445,43 @@ const YouTube = {
 
   // The screens (home, search, channels, playlists, subscriptions, library, Shorts) are in yt-screens.js.
 
+  /** Where the person left a video: Sahra's row, else what YouTube says of it (yt-sync.js), else undefined.
+   *  The list is read again only when the history changed. */
+  place(id) {
+    if (this._placesOf !== Account.history) { this._placesOf = Account.history; this._places = HistoryCore.ytPlaces(Account.history); }
+    const row = this._places.get(id), there = !row && YtSync.seen.get(id);
+    return there ? { source: { kind: 'web', yt: id }, ...there } : row;
+  },
+  /** The line over a card's picture: how much of the video was watched. v: the video as YouTube listed it. */
+  progressBar(id, v) {
+    if (v) YtSync.note([v]);
+    const p = HistoryCore.progress(this.place(id));
+    return p ? el('span', { class: 'yt-progress' }, el('i', { style: `width:${Math.max(2, Math.round(p * 100))}%` })) : null;
+  },
+  /** Videos saved by earlier versions have no length, so no progress shows and finished ones never leave
+   *  Continue watching: ask YouTube for it (1 quota unit for 50 videos, each asked once). */
+  async fillLengths() {
+    if (!this.status.signedIn || this._filling) return;
+    this._asked = this._asked || new Set();
+    const need = [...HistoryCore.ytPlaces((Account.history || []).filter((h) => !(h.duration > 0) && !this._asked.has(h.source?.yt))).keys()];
+    if (!need.length) return;
+    this._filling = true;
+    try {
+      need.forEach((id) => this._asked.add(id));
+      const got = await this.withDurations(need.map((videoId) => ({ videoId })));
+      await Account.setYtDurations(new Map(got.map((v) => [v.videoId, toSeconds(v.duration)])));
+    } catch (e) { console.warn('YouTube lengths unavailable', e); } finally { this._filling = false; }
+  },
+
   /** Play in YouTube's own embedded player, with the video's page around it (yt-watch.js); the room plays
-   *  the same video in sync. at: start there (Continue watching). queue: a playlist playing in order. */
+   *  the same video in sync. at: start there; not given: where the person left this video, as on YouTube.
+   *  queue: a playlist playing in order. */
   play(v, { at, queue } = {}) {
     if (!App.canStart()) return;
+    at ??= v.live ? 0 : HistoryCore.resumeAt(this.place(v.videoId));
     const start = at > 5 ? `&start=${Math.floor(at)}` : '';
     const url = `https://www.youtube.com/embed/${encodeURIComponent(v.videoId)}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1${start}&origin=${encodeURIComponent(EMBED_REFERRER.replace(/\/$/, ''))}`;
     if (typeof YTWatch !== 'undefined') YTWatch.queue = queue && queue.items.some((x) => x.videoId === v.videoId) ? queue : (YTWatch.queue?.items.some((x) => x.videoId === v.videoId) ? YTWatch.queue : null);
-    App.startPlayback('web', { kind: 'web', url, title: v.title, image: v.thumb, yt: v.videoId }, { url });
+    App.startPlayback('web', { kind: 'web', url, title: v.title, image: v.thumb, yt: v.videoId, ...(v.channel ? { channel: v.channel } : {}) }, { url });
   },
 };

@@ -10,6 +10,31 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.6.0': {
+      items: [
+        { a: 'smooth', s: 'opensold', ar: ['سهرة بتفتح على أندرويد 12 والأقدم', 'الإصدار اللي فات كان بيقفل أول ما يفتح على الأجهزة دي. دلوقتي بيفتح عادي.'], en: ['Sahra opens on Android 12 and older', 'The last version closed as soon as it opened on these devices. Now it opens as it should.'] },
+        { a: 'music', s: 'musichome', ar: ['صفحة موسيقى على ذوقك', 'مكسات من اللي بتسمعه، ومفضلات نسيتها، وفنانينك المفضلين، كلهم في أول صفحة.'], en: ['A music page made for you', 'Mixes from what you play, favourites you forgot and your favourite artists, all on the first page.'] },
+        { a: 'music', s: 'songsearch', ar: ['دوّر بأي كتابة', 'اكتب اسم الأغنية بالعربي أو الإنجليزي أو الفرانكو، وحتى لو فيه غلطة بسيطة هتلاقيها. وشغال جوه قوايمك كمان.'], en: ['Search any way you write', 'Type a song in Arabic, English or Franco, even with a small mistake, and find it. It works inside your playlists too.'] },
+        { a: 'music', s: 'listsync', ar: ['قوايمك زي يوتيوب بالظبط', 'لما تربط حسابك، أغاني قوايمك بتتحفظ على يوتيوب بنفس ترتيبها. وجنب كل قايمة مكتوب لو فيه أغاني ناقصة.'], en: ['Your playlists match YouTube', 'With your account linked, the songs in your playlists are kept on YouTube in the same order. Each list says if any are missing.'] },
+        { a: 'resume', s: 'heard', ar: ['سجل واحد لكل اللي سمعته', 'اللي سمعته في سهرة وعلى يوتيوب في سجل واحد، ومش بيقف عند عدد معين.'], en: ['One history of what you heard', 'What you played in Sahra and on YouTube is in one history, with no set limit.'] },
+        { a: 'together', s: 'insync', ar: ['الأغنية ماشية سوا في الغرفة', 'فرق الصوت بين الأجهزة بيقل لحد ما تسمعوا مع بعض، ولو النت قطع ورجع الأغنية بتكمّل من مكانها.'], en: ['Songs stay together in a room', 'The gap between devices closes until you hear it together, and if the connection drops the song goes on from its place.'] },
+        { a: 'resume', s: 'jumpon', ar: ['التقديم والترجيع بيكمّل على طول', 'على أندرويد، الفيلم أو الأغنية المحفوظة كانت ممكن تقف بعد ما تقدّم أو ترجّع. دلوقتي بتكمّل من المكان اللي اخترته.'], en: ['Jumps play on', 'On Android, a film or a saved song could stand still after you moved forward or back. Now it goes on from the place you chose.'] },
+      ],
+    },
+    '1.5.0': {
+      items: [
+        { a: 'home', s: 'ytnew', ar: ['يوتيوب بشكل جديد', 'صفحة رئيسية بمقترحاتك، وآخر فيديو ما كملتوش قدامك بصورة كبيرة، وأقسام واضحة للشورتس والاشتراكات والسجل والمكتبة. وبتفتح أسرع.'], en: ['A new YouTube', 'A home page with your suggestions, the last video you did not finish in a big picture on top, and clear places for Shorts, Subscriptions, History and Library. It opens faster too.'] },
+        { a: 'resume', s: 'ythistory', ar: ['سجل يوتيوب جوه سهرة', 'اربط حساب يوتيوب، واللي اتفرجت عليه هناك هتلاقيه في سجل سهرة، وتكمّله من مكانه. الفيديوهات اللي بتشغلها في سهرة لسه مش بتتسجل في سجل يوتيوب.'], en: ['Your YouTube history in Sahra', 'Link your YouTube account and what you watched there appears in Sahra’s history, ready to go on from where you stopped. Videos you play in Sahra are still not added to YouTube’s own history.'] },
+        { a: 'resume', s: 'keepall', ar: ['سجل المشاهدة بيفضل كله', 'سجل المشاهدة مبقاش يقف عند عدد معين. انزل فيه وهتلاقي القديم مع الجديد.'], en: ['Your whole watch history', 'Watch history no longer stops at a set number. Scroll down and the old is there with the new.'] },
+        { a: 'tabs', s: 'ytmenu', ar: ['قايمة على كل فيديو', 'دوس على النقط التلاتة: ضيفه للمشاهدة لاحقًا، احفظه في قايمة، شغّله في غرفة، أو قول ليوتيوب إنه مش مهم ليك.'], en: ['A menu on every video', 'Press the three dots: watch it later, save it to a playlist, play it in a room, or tell YouTube you are not interested.'] },
+        { a: 'smooth', s: 'ytturn', ar: ['يوتيوب أريح على الموبايل', 'ملء الشاشة بيلف الفيديو العريض لوحده. ولما تلف الموبايل، التفاصيل والتعليقات بتيجي جنب الفيديو.'], en: ['YouTube is easier on a phone', 'Full screen turns a wide video on its side by itself. Turn the phone and the details and comments sit beside the video.'] },
+      ],
+    },
+    '1.4.2': {
+      items: [
+        { a: 'music', s: 'importfull', ar: ['قايمة أنغامي بتتنقل كاملة', 'استيراد قايمة من أنغامي بقى يقرا كل أغانيها، بدل ما يقف عند أول 30. لو عندك قايمة اتنقلت ناقصة، استوردها تاني.'], en: ['Anghami playlists import whole', 'Importing an Anghami playlist now reads all its songs instead of stopping at the first 30. If one came through short, import it again.'] },
+      ],
+    },
     '1.4.1': {
       items: [
         { a: 'tiles', s: 'removed', ar: ['قسم Streaming اتشال', 'شيلنا قسم الأفلام والمسلسلات بالإضافات. مربع المنصات رجع اسمه Streaming زي الأول، وباقي سهرة زي ما هي.'], en: ['The Streaming section is gone', 'The films and series section with addons has been removed. The platforms tile is called Streaming again, and the rest of Sahra is unchanged.'] },

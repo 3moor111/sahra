@@ -145,7 +145,12 @@
       const more = [...document.querySelectorAll('button, [role=button]')].find((b) => /^(more|show more|see all|المزيد|عرض المزيد|عرض الكل)$/i.test(txt(b)));
       const pressed = !!more && seen.size > 0;
       if (pressed) more.click();
-      else window.scrollTo(0, document.documentElement.scrollHeight);
+      else {
+        // The list scrolls inside its own box, not the window: bringing its end into view loads the next songs.
+        const links = document.querySelectorAll('a[href*="/song/"]');
+        const end = document.querySelector('.section-moredataloader') || links[links.length - 1];
+        if (end) end.scrollIntoView({ block: 'end' });
+      }
       return { url: location.href, title: h1, docTitle: document.title, total: count ? Number(count[1].replace(/,/g, '')) : 0, rows: [...seen.values()], more: pressed };
     })()`,
     spotify: `(() => {

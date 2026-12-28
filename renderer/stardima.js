@@ -594,7 +594,7 @@ const Stardima = {
 
   /** Continue watching's Stardima rows, newest first (one per title). */
   continueRows() {
-    return ReadySite.continueRows('stardima', (h) => !!StardimaCore.route(h.source.url || ''), 20);
+    return ReadySite.continueRows('stardima', (h) => !!StardimaCore.route(h.source.url || ''));
   },
   /** How far each episode of a series was watched: Map episode id -> { pos, dur, pct, watched }. */
   epMarks(showId) {
@@ -645,7 +645,7 @@ const Stardima = {
   },
   /** The "Continue watching" row on Stardima's home: what was started here, with how far each one got. */
   continueRow() {
-    const rows = this.continueRows();
+    const rows = this.continueRows().slice(0, 20); // the Continue watching tab has them all
     if (!rows.length) return null;
     const card = (h, i) => this.continueCard(h, i);
     const strip = el('div', { class: 'strip' }, rows.map(card));

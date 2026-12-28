@@ -162,3 +162,24 @@ test('a collaborators line is the channel, not the time ("Dragons" has "ago" in 
   const a = P.items(lockup('C1', [['ImagineDragons and 4 more'], ['3.5M views', '5 days ago']]))[0];
   assert.equal(a.channel, 'ImagineDragons and 4 more'); assert.equal(a.when, '5 days ago');
 });
+
+test('YouTube\'s own choices for a video: each with its token, from the menu of a card or from a panel', () => {
+  const panel = { x: [{ menuServiceItemRenderer: { text: { simpleText: 'Not interested' }, serviceEndpoint: { feedbackEndpoint: { feedbackToken: 'T1' } } } }, { menuServiceItemRenderer: { text: { simpleText: 'Save' }, serviceEndpoint: {} } }, { listItemViewModel: { title: { content: 'Remove' }, y: { feedbackEndpoint: { feedbackToken: 'T2' } } } }] };
+  assert.deepEqual(P.menuItems(panel), [{ label: 'Not interested', token: 'T1' }, { label: 'Remove', token: 'T2' }]);
+  assert.deepEqual(P.menuItems(null), []);
+  // A choice YouTube makes the person confirm keeps its question.
+  const popup = { overlay: { overlayTwoPanelRenderer: { actionPanel: { overlayPanelRenderer: { header: { overlayPanelHeaderRenderer: { subtitle: { runs: [{ text: 'No more videos from it.' }] } } }, content: { feedbackEndpoint: { feedbackToken: 'T3' } } } } } } };
+  assert.deepEqual(P.menuItems({ listItemViewModel: { title: { content: "Don't recommend channel" }, popup } }), [{ label: "Don't recommend channel", token: 'T3', ask: 'No more videos from it.' }]);
+});
+
+test('chapters: in order, once each, and nothing that has no time', () => {
+  const c = (title, time) => ({ macroMarkersListItemRenderer: { title: { simpleText: title }, timeDescription: { simpleText: time } } });
+  assert.deepEqual(P.watch({ a: [c('Two', '1:05'), c('One', '0:00'), c('Two', '1:05'), c('Ad', 'Sponsored')] }).chapters, [{ at: 0, time: '0:00', title: 'One' }, { at: 65, time: '1:05', title: 'Two' }]);
+  assert.deepEqual(P.watch({}).chapters, []);
+});
+
+test('subscriptions: the channels, and which have something new', () => {
+  const id = 'UC' + 'a'.repeat(22), tab = (name, style, params) => ({ tabRenderer: { title: name, thumbnail: { thumbnails: [{ url: 'https://i/' + name }] }, ...(style ? { presentationStyle: { style } } : {}), endpoint: { browseEndpoint: { browseId: 'FEsubscriptions', params } } } });
+  const params = encodeURIComponent(Buffer.from('\x12\x18' + id).toString('base64'));
+  assert.deepEqual(P.subscriptions({ t: [tab('New', 'NEW_CONTENT', params), tab('Old', '', params), tab('None', '', '')] }).channels.map((c) => [c.title, c.channelId, c.fresh]), [['New', id, true], ['Old', id, false]]);
+});

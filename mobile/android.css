@@ -196,7 +196,6 @@ sahra-webview { display: block; }
   html.touch .tv-tabs { flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   html.touch .tv-tabs button { white-space: nowrap; flex-shrink: 0; padding: 0 10px; font-size: 14px; }
   html.touch .tv-nav .btn-sm { height: 34px; padding: 0 12px; font-size: 13px; }
-  html.touch #ytWebsite { display: none; } /* the website opens from the empty YouTube page and from search; the bar has no room */
   html.touch .tv-body.browse-mode, html.touch #s-music .tv-body, html.touch #s-youtube .tv-body { padding-top: calc(env(safe-area-inset-top) + 126px); }
   html.touch #tvBody:not(.browse-mode) > .empty { padding-top: calc(env(safe-area-inset-top) + 150px) !important; }
   /* Row arrows are for a mouse: a finger swipes the row */
@@ -255,6 +254,7 @@ html.tv .vp-vol, html.tv .vp-btn[data-icon="full"], html.tv .vp-btn[data-icon="e
 @media (max-height: 500px) {
   html.touch #s-menu .start { padding-top: 66px; }
   html.touch #nowPlaying { max-width: 38vw; }
+  html.touch .app[data-screen="player"] #roomPill { display: none !important; } /* it covered the player's own room and settings buttons */
 }
 
 /* ---------- Phones upright: the website player's bar clears the camera cut-out and lines up with the corner ---------- */
