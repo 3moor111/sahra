@@ -41,6 +41,7 @@ class Device {
       console.log(`  adb did not answer (${args.slice(0, 2).join(' ')}): reconnecting`);
       spawnSync('adb', ['reconnect'], { timeout: 15000 });
       spawnSync('adb', ['wait-for-device'], { timeout: 30000 });
+      this.relink = true; // the forwarded port to the page went with the connection
       r = spawnSync('adb', full, { input, timeout, maxBuffer: 64 * 1024 * 1024, encoding: binary ? 'buffer' : 'utf8' });
     }
     if (r.error) throw r.error;
@@ -192,6 +193,11 @@ class Device {
   }
   /** Evaluates an expression in the app's page and returns its value (read-only checks). */
   async eval(expr) {
+    if (this.relink && !this.linking) {
+      // Without this every later question went unanswered, which looked like a frozen page.
+      this.linking = true;
+      try { this.closeCdp(); await this.connect(); this.relink = false; console.log('  opened the line to the page again'); } finally { this.linking = false; }
+    }
     const d = await this.send('Runtime.evaluate', { expression: `(async () => (${expr}))()`, awaitPromise: true, returnByValue: true });
     if (d.result?.exceptionDetails) throw new Error('In page: ' + (d.result.exceptionDetails.exception?.description || d.result.exceptionDetails.text));
     return d.result?.result?.value;
