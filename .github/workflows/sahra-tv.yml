@@ -85,22 +85,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # The audit branch hands the test APK over encrypted: the repository is public, and only the holder of the
-      # private key can open it. Nobody can install it from the run's page.
-      - name: Encrypt the test APK
-        if: github.ref == 'refs/heads/feature/sahra-tv-audit'
-        run: |
-          mkdir -p sealed
-          sha256sum out/Sahra-TV-test-*.apk
-          openssl cms -encrypt -aes256 -binary -stream -outform DER -in "$(ls out/Sahra-TV-test-*.apk)" -out sealed/sahra-tv-test.apk.cms tests/tv/apk-cert.pem
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/feature/sahra-tv-audit'
-        with:
-          name: Sahra-TV-test-encrypted
-          path: sealed/sahra-tv-test.apk.cms
-          if-no-files-found: error
-          retention-days: 3
-
   # The TV screens in a browser on the TV's canvas with a remote: slow and silent providers, one press one action,
   # layout in both languages at four sizes, a big playlist's speed. Quick, so faults show before the emulators finish.
   tv-pages:

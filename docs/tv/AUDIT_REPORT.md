@@ -118,6 +118,14 @@ In [screenshots/audit](screenshots/audit).
 
 `renderer/*`, `mobile/android.js`, `SahraWeb.java`, `MediaProxy.java`, `RangeBody.java` and `OfflineStore.java` are shared with the phone app, `renderer/*` with the desktop app too.
 
+## With 1.6.0 (Dec 28, 2026)
+
+The branch was brought onto Sahra 1.6.0, whose Music and YouTube are new. Tried with the remote and fixed: words over words under the headers, a video's three dots that opened nothing, see-through menus, the song screen's last buttons under the edge, the remote lost inside a YouTube video, Back that landed on the profile button, and Down that stopped on a row's arrows. New scenarios `music-pages` and `youtube-pages`.
+
+Run [52388932872](https://github.com/3moor111/sahra/actions/runs/52388932872): Android 14 at three sizes 29 of 30 each (1 skipped), Android 12 and 11 30 of 30, Android 9 its one check; 25 of 25 page checks; 449 of 449 Node tests; no crash.
+
+Sahra TV is published in releases of its own (tag `tv-v<version>`, `.github/workflows/sahra-tv-release.yml`), never as the latest release: phone apps up to 1.6.0 install the first `.apk` they find there.
+
 ## Limits
 
 - **No real TV was used.** Use the [checklist](REAL_TV_CHECKLIST.md).
