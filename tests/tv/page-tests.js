@@ -219,11 +219,12 @@ add('player-buttons', async (p) => {
   await wait(600);
   await p.key('CH_DOWN', { gap: 200 });
   await p.waitFor(`Player.source && Player.source.streamId === ${JSON.stringify(first)}`, { what: 'the first channel again after Channel down' });
+  // (The new channel builds its own controls first.)
+  await p.waitFor("document.querySelector('#s-player video')?.readyState >= 2 || !document.querySelector('#s-player video')", { timeout: 6000 }).catch(() => {}); await wait(800);
   // A menu with nothing to choose still holds the remote, and closes with OK or Back.
   await p.key('UP', { gap: 300 });
   await p.eval("(() => { const m = document.querySelector('.vp-menu'); m.replaceChildren(Object.assign(document.createElement('div'), { className: 'vp-empty', textContent: 'None' })); m.classList.remove('hidden'); return true; })()");
-  await wait(300);
-  assert.match((await p.focus()).cls, /vp-empty/);
+  await p.waitFor("document.activeElement.classList.contains('vp-empty')", { timeout: 2000, what: 'the empty menu to hold the focus' });
   await p.key('OK', { gap: 300 });
   assert.equal(await p.eval("document.querySelector('.vp-menu').classList.contains('hidden')"), true);
   for (let i = 0; i < 3 && (await p.state()).screen === 'player'; i++) await p.key('BACK', { gap: 700 });

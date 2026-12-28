@@ -47,6 +47,17 @@ async function waitPlaying(timeout = 30000) {
   }
   throw new Error('The video did not play (its time did not move): ' + JSON.stringify(await videoTime()));
 }
+/** The loading ring over a playing film: looked at for 3 s. It may show for a moment, not stay while the picture moves. */
+async function ringGone(where) {
+  const seen = [];
+  for (let i = 0; i < 8; i++) {
+    seen.push(await d.eval("(() => { const v = document.querySelector('#s-player video'), r = document.querySelector('#s-player .vp-spinner'); return { t: v ? +v.currentTime.toFixed(1) : null, ready: v && v.readyState, loading: !!r?.closest('.buffering'), shown: !!r && r.getClientRects().length > 0 && getComputedStyle(r).opacity !== '0' }; })()"));
+    await wait(350);
+  }
+  const moved = seen[seen.length - 1].t - seen[0].t, shown = seen.filter((x) => x.shown).length;
+  note(`loading ring ${where}: shown in ${shown} of ${seen.length} looks while the film moved ${moved.toFixed(1)} s`);
+  expect(moved < 1.5 || shown <= 4, 'The loading ring stays over the playing film: ' + JSON.stringify(seen));
+}
 /** Closes What's new or any other card that opens over the screen by itself, with the remote. */
 async function dismissOverlays(max = 6) {
   for (let i = 0; i < max; i++) {
@@ -456,6 +467,8 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
     await d.key('UP', { gap: 600 });
     await d.waitFor("!!document.activeElement && document.activeElement.matches('.vp-bottom .vp-btn')", { timeout: 6000, what: 'focus on the player controls after Up' });
     await shot('13-live-player-controls');
+    await ringGone('on live TV');
+    await d.key('UP', { gap: 600 }); // the controls may have hidden meanwhile
     await d.key('BACK', { gap: 500 });
     // On a slow emulator the page can get the key seconds late, after the controls already hid themselves
     // (3 s without a key): then this Back rightly leaves the player at once.
@@ -515,6 +528,7 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
     await d.key('OK', { gap: 800 });
     expect(await d.eval("!!document.querySelector('.vp-menu:not(.hidden)') && document.querySelector('.vp-menu').contains(document.activeElement)"), 'The player menu did not open with focus inside it');
     await shot('18-player-menu');
+    await ringGone('with the menu open');
     await d.key('DOWN'); await d.key('UP');
     await d.key('BACK', { gap: 700 });
     expect(await d.eval("!document.querySelector('.vp-menu:not(.hidden)')"), 'Back did not close the player menu');

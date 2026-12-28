@@ -18,5 +18,6 @@ html.tvapp .intro.out .intro-logo, html.tvapp .intro.out .intro-word { transitio
 /* Moving the highlight: its shadow, border and colours change at once. Faded, each press made the TV's processor draw
  * the old and the new card again for every frame of a quarter of a second (measured with tests/tv/page-tests.js). */
 html.tvapp :is(button, a, label, input, select, [tabindex]), html.tvapp :is(.poster-img, .channel-img, .cw-img, .sg-img, .poster-play, .poster-play span) { transition-property: transform, opacity !important; }
-/* The player's loading circle turned, unseen, for the whole film: the TV drew over the video on every frame. */
-html.tvapp .vp:not(.buffering) .vp-spinner { animation: none; }
+/* The player's loading circle turned, unseen, for the whole film: the TV drew over the video on every frame.
+ * Taken out, not only made clear: the emulators' web views went on showing it over a playing film. */
+html.tvapp .vp:not(.buffering) .vp-spinner { display: none; }
