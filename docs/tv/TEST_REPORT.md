@@ -1,4 +1,5 @@
 # Sahra TV test report
+n> Superseded by [AUDIT_REPORT.md](AUDIT_REPORT.md) (Dec 28, 2026).
 
 Branch `feature/sahra-tv`, commit `86f7fef`, GitHub Actions run [51965202724](https://github.com/3moor111/sahra/actions/runs/51965202724) (Dec 26, 2026).
 
