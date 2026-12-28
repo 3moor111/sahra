@@ -216,7 +216,7 @@ html.tvapp .np-left { gap: 14px; }
 html.tvapp .np-media { width: 260px; }
 html.tvapp .np-music.lyrics-full .np-media { width: auto; }
 /* Without blur (tv-lite.css) glass is only see-through: the page's words mixed with a menu's. */
-html.tvapp :is(.ytw-menu, .yt-menu, .song-menu, .sl-menu, .found-menu, .vp-pop, .msheet, .ytw-drawer, .yt-modal-card) { background: var(--bg-2); }
+html.tvapp :is(.glass, .yt-menu, .song-menu, .sl-menu, .found-menu, .vp-pop, .msheet, .yt-modal-card) { background: var(--bg-2); }
 /* The small player over the bottom of the page: what has the focus stays above it. */
 html.tvapp .app.has-mini :is(button, a[href], [tabindex], input, select, label) { scroll-margin-bottom: 180px; }
 html.tvapp .yt-dur { font-size: 13px; }

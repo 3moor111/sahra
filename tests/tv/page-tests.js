@@ -302,6 +302,18 @@ if (HAS_MEDIA) add('film-bad-spot', async (p) => {
   await p.waitFor(`document.querySelector('#s-player video').currentTime > ${two.now + 1}`, { timeout: 15000, what: 'the film playing on' });
 });
 
+// A TV that has never had Sahra is not told what is new; the window itself lets nothing show through.
+add('first-start', async (p) => {
+  await p.eval("(localStorage.clear(), localStorage.setItem('rig.seeded', '1'), true)");
+  await p.send('Page.reload'); await wait(1500);
+  await p.waitFor("window.SahraTV && document.getElementById('app')?.dataset.screen && !document.querySelector('#intro:not(.gone)')", { timeout: 20000 });
+  await wait(2500);
+  assert.equal(await p.eval("!!document.getElementById('whatsNew')"), false, 'a first start shows no news');
+  await p.eval('(App.showWhatsNew(), true)'); await wait(500);
+  const bg = await p.eval("getComputedStyle(document.querySelector('.wn-card')).backgroundColor");
+  assert.match(bg, /^rgb\(/, 'the window is solid: ' + bg);
+});
+
 // Updates: Sahra TV takes the newest of its own releases, never the phone's app.
 add('tv-update', async (p) => {
   await settled(p);

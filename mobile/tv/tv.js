@@ -109,6 +109,12 @@
   }
   if (on('lite') && document.readyState === 'loading') document.write('<link rel="stylesheet" href="tv/tv-lite.css" />');
 
+  // A first install has nothing "new" to it (whatsnew.js looks for anything Sahra kept before). Said here, before the line
+  // below keeps something of its own: every new TV began with the phone's news.
+  try {
+    if (/^\d+\.\d+\.\d+$/.test(window.SAHRA_VERSION || '') && !Object.keys(localStorage).some((k) => k.startsWith('sahra.'))) localStorage.setItem('sahra.seenVersion', window.SAHRA_VERSION);
+  } catch {}
+
   // The TV player always fills the screen (a TV has no page around the video to keep).
   try { const p = JSON.parse(localStorage.getItem('sahra.vp') || '{}'); if (!p.full) localStorage.setItem('sahra.vp', JSON.stringify({ ...p, full: true })); } catch {}
 
@@ -466,7 +472,7 @@
     }
     // Android gave the page its focus back (a website's view closed) and put it on the first thing it found, the profile
     // button: nobody chose that.
-    const stray = ae && ae !== placed && layer.id === 'app' && Date.now() - pageFocusAt < 900 && lastKeyAt < pageFocusAt && !!ae.closest('.corner, .tv-nav, .head');
+    const stray = ae && ae !== placed && layer.id === 'app' && Date.now() - pageFocusAt < 900 && lastKeyAt < pageFocusAt && !!ae.closest('.corner, .tv-nav, .head, .player-top');
     const ok = !stray && ae && ae !== document.body && layer.contains(ae) && usable(ae) || (ae && layer.id === 'app' && ae.closest('#inviteToast, #toast, #updateCard') && usable(ae));
     if (!ok) {
       const f = recover(layer);
