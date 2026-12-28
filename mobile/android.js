@@ -13,6 +13,9 @@
   if (TVAPP && document.readyState === 'loading') document.write('<link rel="stylesheet" href="tv/tv.css" /><script src="tv/tv.js"></script>');
   const P = () => (window.Capacitor && window.Capacitor.Plugins) || {};
   const GH = 'https://api.github.com/repos/3moor111/sahra/releases/latest';
+  // Sahra TV has releases of its own (tag tv-v1.2.3), never marked as the latest: every phone app up to 1.6.0 takes the
+  // first .apk of the latest release, so a TV app in there could be put on phones.
+  const GH_ALL = 'https://api.github.com/repos/3moor111/sahra/releases?per_page=30';
   const AUTH_REDIRECT = 'app.sahra.watchtogether://auth/callback';
   const VERSION = window.SAHRA_VERSION || '0.0.0';
   const isPhone = () => Math.min(screen.width, screen.height) < 600;
@@ -58,10 +61,11 @@
     if (upd.state === 'downloading' || upd.state === 'ready') return { ...upd };
     setUpd({ state: 'checking' });
     try {
-      const rel = await withTimeout(20000, (signal) => fetch(GH, { signal }).then((r) => r.json()));
-      const next = String(rel.tag_name || '').replace(/^v/, '');
-      // The phone app takes the phone APK; Sahra TV only a "-tv.apk" (none is published yet, so Sahra TV never
-      // offers to install the phone app over itself).
+      let rel = await withTimeout(20000, (signal) => fetch(TVAPP ? GH_ALL : GH, { signal }).then((r) => r.json()));
+      const isTv = (a) => /-tv\.apk$/i.test(a.name), num = (r) => String(r.tag_name || '').replace(/^(tv-)?v/, '');
+      // Sahra TV: the newest of its own releases. The phone app takes the phone APK, never a "-tv.apk".
+      if (TVAPP) rel = (Array.isArray(rel) ? rel : []).filter((r) => !r.draft && !r.prerelease && /^tv-v\d/.test(r.tag_name) && (r.assets || []).some(isTv)).reduce((a, b) => (!a || newer(num(b), num(a)) ? b : a), null) || {};
+      const next = num(rel);
       updAsset = (rel.assets || []).find((a) => (TVAPP ? /-tv\.apk$/i.test(a.name) : /\.apk$/i.test(a.name) && !/-tv\.apk$/i.test(a.name)));
       if (!next || !newer(next, VERSION) || !updAsset) setUpd({ state: 'latest' });
       else {

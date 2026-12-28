@@ -302,6 +302,17 @@ if (HAS_MEDIA) add('film-bad-spot', async (p) => {
   await p.waitFor(`document.querySelector('#s-player video').currentTime > ${two.now + 1}`, { timeout: 15000, what: 'the film playing on' });
 });
 
+// Updates: Sahra TV takes the newest of its own releases, never the phone's app.
+add('tv-update', async (p) => {
+  await settled(p);
+  const rel = (tag, names, x = {}) => ({ tag_name: tag, draft: false, prerelease: false, assets: names.map((n) => ({ name: n, browser_download_url: 'https://example.com/' + n })), ...x });
+  const list = [rel('v99.0.0', ['Sahra-99.0.0-android.apk', 'Sahra-Setup-99.0.0.exe']), rel('tv-v98.0.0', ['Sahra-98.0.0-tv.apk']), rel('tv-v98.10.0', ['Sahra-98.10.0-tv.apk']), rel('tv-v98.11.0', ['Sahra-98.11.0-tv.apk'], { draft: true })];
+  const ask = (answer) => p.eval(`(async () => { const real = window.fetch, asked = []; window.fetch = async (u, o) => /api\\.github\\.com/.test(String(u)) ? (asked.push(String(u)), new Response(${JSON.stringify(JSON.stringify(answer))})) : real(u, o); __native.calls.length = 0;
+    try { const r = await window.sahra.updates.check(); return { state: r.state, next: r.next, asked, got: __native.calls.filter((c) => c[0] === 'SahraNative.downloadUpdate').map((c) => c[1].url) }; } finally { window.fetch = real; } })()`);
+  const none = await ask([list[0]]); assert.equal(none.state, 'latest', 'a phone release is nothing for a TV: ' + JSON.stringify(none)); assert.deepEqual(none.got, []);
+  const some = await ask(list); assert.deepEqual(some.got, ['https://example.com/Sahra-98.10.0-tv.apk'], JSON.stringify(some));
+});
+
 // The words for a TV, not a computer, also after the language is applied again.
 add('tv-words', async (p) => {
   await settled(p);

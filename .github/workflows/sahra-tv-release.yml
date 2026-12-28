@@ -1,0 +1,122 @@
+# Sahra TV's own release: builds the signed TV app for a tag tv-v<version>, tries that very file on Android TV
+# emulators, and puts it into a draft release. The draft is published by hand, and never as "latest": phone apps up to
+# 1.6.0 take the first .apk of the latest release (mobile/android.js, GH_ALL).
+name: Sahra TV release
+
+on:
+  push:
+    tags: ['tv-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the version matches the tag
+        run: |
+          ver="$(node -p "require('./package.json').version")"
+          [ "$GITHUB_REF_NAME" = "tv-v$ver" ] || { echo "::error::$GITHUB_REF_NAME holds version $ver"; exit 1; }
+          echo "VER=$ver" >> "$GITHUB_ENV"
+      - name: Release signing key
+        run: |
+          [ -n "$KEY_PROPS" ] && [ -n "$KEY_B64" ] || { echo "::error::The signing key secrets are missing."; exit 1; }
+          printf '%s' "$KEY_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/sahra-release.keystore"
+          { printf '%s\n' "$KEY_PROPS" | tr -d '\r'; printf '\nstoreFile=%s\n' "$RUNNER_TEMP/sahra-release.keystore"; } > "$RUNNER_TEMP/keystore.properties"
+          echo "SAHRA_KEYSTORE_PROPERTIES=$RUNNER_TEMP/keystore.properties" >> "$GITHUB_ENV"
+        env:
+          KEY_PROPS: ${{ secrets.SAHRA_KEYSTORE_PROPERTIES }}
+          KEY_B64: ${{ secrets.SAHRA_KEYSTORE_BASE64 }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: node --test test/*.test.js
+      - name: Google sign-in config
+        run: printf '%s\n' "$SAHRA_OAUTH_JS" > renderer/oauth.js
+        env:
+          SAHRA_OAUTH_JS: ${{ secrets.SAHRA_OAUTH_JS }}
+      - name: Build the signed TV app
+        run: |
+          node mobile/build-web.js
+          npx cap sync android
+          node mobile/tv/build-tv.js
+          cd android && chmod +x gradlew && ./gradlew assembleTvRelease --no-daemon
+      - name: Check it
+        run: |
+          apk=android/app/build/outputs/apk/tvRelease/app-tvRelease.apk
+          [ -f "$apk" ] || { echo "::error::No signed TV app was made"; ls android/app/build/outputs/apk/tvRelease; exit 1; }
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$bt/aapt2" dump badging "$apk" | tee badging.txt | grep -E "^package:|application-label:|leanback"
+          grep -q "package: name='app.sahra.watchtogether.tv'" badging.txt || { echo "::error::Wrong app id"; exit 1; }
+          grep -q "application-label:'Sahra TV'" badging.txt || { echo "::error::Wrong name"; exit 1; }
+          if grep -q "application-debuggable" badging.txt; then echo "::error::This is a test build"; exit 1; fi
+          unzip -l "$apk" | grep -q "assets/public/tv/tv.js" || { echo "::error::No TV screens inside"; exit 1; }
+          new="$("$bt/apksigner" verify --print-certs "$apk" | grep -i 'SHA-256 digest' | head -1)"; echo "TV app: $new"
+          gh release download -p '*-android.apk' -D "$RUNNER_TEMP/phone"
+          old="$("$bt/apksigner" verify --print-certs "$RUNNER_TEMP"/phone/*.apk | grep -i 'SHA-256 digest' | head -1)"; echo "Phone app: $old"
+          [ -n "$new" ] && [ "${new##*: }" = "${old##*: }" ] || { echo "::error::Not signed with Sahra's release key"; exit 1; }
+          mkdir -p out && cp "$apk" "out/Sahra-$VER-tv.apk" && sha256sum out/*.apk
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/cache/save@v4
+        with:
+          path: out
+          key: sahra-tv-release-${{ github.run_id }}-${{ github.run_attempt }}
+
+  try:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        api: [31, 34]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: sahra-tv-release-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash tests/tv/try-release.sh "$(ls out/Sahra-*-tv.apk)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tv-release-shots-${{ matrix.api }}
+          path: shots
+          retention-days: 7
+
+  draft:
+    needs: try
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: sahra-tv-release-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --latest=false --title "Sahra TV ${GITHUB_REF_NAME#tv-v}" --notes "Sahra for Android TV."
+          gh release upload "$GITHUB_REF_NAME" out/Sahra-*-tv.apk
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
