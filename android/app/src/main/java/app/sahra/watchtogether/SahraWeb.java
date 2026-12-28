@@ -509,6 +509,7 @@ public class SahraWeb extends Plugin {
         double x = call.getDouble("x", 0d), y = call.getDouble("y", 0d), wd = call.getDouble("w", 0d), ht = call.getDouble("h", 0d);
         boolean visible = Boolean.TRUE.equals(call.getBoolean("visible", false));
         boolean focus = Boolean.TRUE.equals(call.getBoolean("focus", false));
+        boolean leave = Boolean.TRUE.equals(call.getBoolean("leave", false));
         getActivity().runOnUiThread(() -> {
             Site w = views.get(id);
             if (w == null) { call.resolve(); return; }
@@ -533,7 +534,8 @@ public class SahraWeb extends Plugin {
             boolean had = w.hasFocus();
             w.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
             if (show && focus && !w.hasFocus()) w.requestFocus();
-            if (!show && had) page.requestFocus();
+            // leave: on a TV, a YouTube video beside its own page of buttons: the remote belongs to the page.
+            if (had && (!show || (leave && fullView == null))) page.requestFocus();
             call.resolve();
         });
     }

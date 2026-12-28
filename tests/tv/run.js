@@ -875,10 +875,21 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
     await d.key('OK', { gap: 6000 });
     await waitScreen('player');
     await shot('30b-youtube-video');
-    note('on the video page: ' + JSON.stringify(await focus()));
+    // The remote is on the page's buttons, not lost inside the video.
+    await settledOn('.tv-full', 'the focus on Full screen');
+    await d.key('RIGHT', { gap: 500 }); expect(await at('.ytw-speed'), 'Right did not go to the next button of the video');
+    await d.key('LEFT', { gap: 500 });
+    await d.waitFor("!document.querySelector('#s-player .yt-load')", { timeout: 25000 }).then(async () => {
+      expect(await at('.tv-full'), 'The video took the remote when it came: ' + JSON.stringify(await focus()));
+      await d.key('OK', { gap: 3500 }); await shot('30b-youtube-full');
+      const full = await d.eval("document.getElementById('s-player').classList.contains('site-full')"); note('full screen: ' + full);
+      if (full) { await d.key('OK', { gap: 1200 }); expect(await d.eval("document.getElementById('s-player').classList.contains('site-full')"), 'OK in full screen left it'); await d.key('BACK', { gap: 2500 }); expect((await screen()) === 'player', 'Back from full screen left the video'); await settledOn('.yt-watch', 'the focus back on the video\'s page'); }
+    }, () => note('the video itself did not load from here'));
     for (let i = 0; i < 4 && (await screen()) === 'player'; i++) await d.key('BACK', { gap: 1800 });
     expect((await screen()) === 'youtube', 'Back did not return to YouTube');
+    await wait(1200);
     note('back on: ' + (await focus())?.text?.slice(0, 40) + ' (left ' + video.text.slice(0, 40) + ')');
+    expect((await focus())?.text === video.text, 'Back did not return to the video, but to: ' + (await focus())?.text);
     // Its places at the side, and Shorts.
     await d.eval("(document.querySelectorAll('#ytRail button')[1].focus(), true)");
     await d.key('OK', { gap: 5000 });

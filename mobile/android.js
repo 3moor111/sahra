@@ -662,13 +662,16 @@
       if (shown && drawer && !drawer.classList.contains('hidden') && drawer.checkVisibility()) shown = false;
       // The list of videos found on the page opens over it too.
       if (shown && document.querySelector('.found-menu')) shown = false;
-      const focus = TV && shown && !!v.closest('#s-player.web-mode');
-      const key = [r.left, r.top, r.width, r.height, shown, focus].map((n) => (typeof n === 'number' ? Math.round(n) : n)).join(',');
+      const inPlayer = TV && shown && !!v.closest('#s-player.web-mode');
+      // A YouTube video has its page of buttons beside it: the remote is for them until the video fills the screen.
+      const beside = inPlayer && !!v.closest('#s-player.yt-watch:not(.site-full)');
+      const focus = inPlayer && !beside, leave = beside;
+      const key = [r.left, r.top, r.width, r.height, shown, focus, leave].map((n) => (typeof n === 'number' ? Math.round(n) : n)).join(',');
       if (key === v._key) continue;
       v._key = key;
       // Sahra TV draws on a 1280x720 canvas that the web view scales to the screen: native views need screen units.
       const k = TVAPP ? (window.visualViewport?.scale || 1) : 1;
-      P().SahraWeb.setBounds({ id: v._id, x: r.left * k, y: r.top * k, w: r.width * k, h: r.height * k, visible: shown, focus });
+      P().SahraWeb.setBounds({ id: v._id, x: r.left * k, y: r.top * k, w: r.width * k, h: r.height * k, visible: shown, focus, leave });
     }
   }
   setInterval(place, 150);

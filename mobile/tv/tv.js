@@ -262,6 +262,7 @@
     // A text box is only highlighted while passing over it (read-only, so the TV keyboard stays closed and the
     // arrows keep moving); OK opens the keyboard.
     if (isText(n) && !n.readOnly) { n.readOnly = true; n.dataset.tvLocked = '1'; }
+    placed = n;
     n.focus({ preventScroll: true });
     // A menu beside its button closes when the page scrolls (YouTube's popAt): the menu is on the screen already.
     if (scroll && !n.closest('.yt-pop')) {
@@ -463,7 +464,10 @@
       if (f && isContent(f) && ((f.matches(PREFERRED) && !heroComing(layer)) || !loading(layer))) { waiting = null; focusEl(f); }
       return layer;
     }
-    const ok = ae && ae !== document.body && layer.contains(ae) && usable(ae) || (ae && layer.id === 'app' && ae.closest('#inviteToast, #toast, #updateCard') && usable(ae));
+    // Android gave the page its focus back (a website's view closed) and put it on the first thing it found, the profile
+    // button: nobody chose that.
+    const stray = ae && ae !== placed && layer.id === 'app' && Date.now() - pageFocusAt < 900 && lastKeyAt < pageFocusAt && !!ae.closest('.corner, .tv-nav, .head');
+    const ok = !stray && ae && ae !== document.body && layer.contains(ae) && usable(ae) || (ae && layer.id === 'app' && ae.closest('#inviteToast, #toast, #updateCard') && usable(ae));
     if (!ok) {
       const f = recover(layer);
       settled = f ? { n: f.n, same: !!f.same, at: Date.now() } : null;
@@ -471,6 +475,8 @@
     } else if (layer.id === 'app' && ae !== (waiting && waiting.at)) waiting = null;
     return layer;
   }
+  let placed = null, pageFocusAt = 0;
+  addEventListener('focus', (e) => { if (e.target === window) { pageFocusAt = Date.now(); for (const ms of [0, 60, 250]) setTimeout(settle, ms); } });
   let settled = null; // the last time focus was put back by itself: { n, same, at }
   // The page changed: look again soon (a few times a second at most: each look measures the page, which costs a weak
   // TV box). When nothing changes, only a slow check is left, for what no change on the page announces.
@@ -663,6 +669,13 @@
       else if (action === 'next') Mu?.next();
       else if (action === 'prev') Mu?.prev();
       else if (action === 'stop') app()?.stop?.();
+      return true;
+    }
+    // A website's or YouTube's video, while Sahra's own buttons have the remote.
+    const view = isPlayerScreen() && player()?.kind === 'web' && player()?.adapter?.view;
+    if (view && view.executeJavaScript) {
+      const js = { toggle: 'v.paused ? v.play() : v.pause()', play: 'v.play()', pause: 'v.pause()', stop: 'v.pause()', ff: 'v.currentTime += 10', rw: 'v.currentTime -= 10' }[action];
+      if (js) Promise.resolve(view.executeJavaScript(`(() => { const v = document.querySelector('video'); if (v) { ${js}; } return !!v; })()`)).catch(() => {});
       return true;
     }
     const c = controls();
