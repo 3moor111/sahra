@@ -2528,6 +2528,8 @@ html.touch .home-slide-arrow { display: none; }
 .yt-meta-lines .yt-meta { display: block; }
 [dir="rtl"] :is(.yt-meta-lines, .yt-htxt, .yt-q, .yt-hero, .ytw-rel-txt) :is(.yt-title, .yt-meta, .ytw-rel-t, small) { text-align: right; } /* English words stay beside the picture they belong to */
 [dir="ltr"] :is(.yt-meta-lines, .yt-htxt, .yt-q, .yt-hero, .ytw-rel-txt) :is(.yt-title, .yt-meta, .ytw-rel-t, small) { text-align: left; }
+[dir="rtl"] .ytw-title { text-align: right; }
+[dir="ltr"] .ytw-title { text-align: left; }
 .yt-stats:empty { display: none; }
 .yt-meta-link:hover { color: var(--text); }
 .yt-progress { position: absolute; inset-inline: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.3); z-index: 1; }

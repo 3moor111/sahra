@@ -77,6 +77,7 @@ Object.assign(YouTube, {
     let box;
     const item = (ic, label, fn) => el('button', { class: 'vp-item', type: 'button', role: 'menuitem', onclick: () => { box.close(); fn(); } }, icon(ic), el('span', {}, label));
     const gone = (x) => async () => {
+      if (x.ask && !confirm(x.label + (v.channel ? ' (' + v.channel + ')' : '') + '\n' + x.ask)) return;
       try { await this.feedback(x.token); card?.remove(); toast(t('ytw.told')); } catch (e) { this.editError(e); }
     };
     const own = (items) => items.map((x) => item('i-x', x.label, gone(x)));

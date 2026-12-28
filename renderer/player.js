@@ -2840,6 +2840,18 @@ const Player = {
   onLocal: () => {},
   onNavigate: () => {},
 
+  /** The room's next web page opens in the page view that is already on. What is around the view (the title, the
+   *  address box, a YouTube video's own page) becomes the new one's, as load() does for a new view. */
+  follow(source) {
+    this.adapter.navigate(source.url);
+    this.source = source;
+    $('#playerTitle').textContent = source.title || 'Playing';
+    $('#nowPlaying .np-title').textContent = source.title || 'Playing';
+    $('#webUrl').classList.toggle('hidden', !!source.yt);
+    $('#webUrl').value = source.url;
+    if (typeof YTWatch !== 'undefined') { if (source.yt) YTWatch.open(source, this.adapter); else YTWatch.close(); }
+  },
+
   load(kind, source, opts) {
     const wasMusic = this.kind === 'music';
     const change = kind === 'music' && typeof Music !== 'undefined' ? Music.change : null; // read before the new screen takes it
@@ -2854,7 +2866,8 @@ const Player = {
     this.adapter = kind === 'preview' ? new LocalPreviewAdapter(stage, opts) : new map[kind](stage, opts);
     this.kind = kind;
     this.source = source;
-    this.adapter.onLocal = (ev, st) => { this.onLocal(ev, st); if (this.source === source && source?.yt && typeof YTWatch !== 'undefined') YTWatch.onVideo(ev, st); };
+    const mine = this.adapter;
+    this.adapter.onLocal = (ev, st) => { this.onLocal(ev, st); if (this.adapter === mine && typeof YTWatch !== 'undefined' && YTWatch.id && this.source?.yt === YTWatch.id) YTWatch.onVideo(ev, st); };
     if (this.duckF < 1 || this.prayerMute) this.adapter.setDuck?.(this.prayerMute ? 0 : this.duckF, 0);
     if (kind === 'web') this.adapter.onNavigate = (url) => { $('#webUrl').value = url; this.onNavigate(url); };
     if (kind === 'web') this.adapter.onHistory = () => this.updateWebBack();

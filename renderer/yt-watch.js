@@ -133,7 +133,7 @@ const YTWatch = {
   render() {
     const d = this.data;
     const main = this.main();
-    main.replaceChildren(
+    main.replaceChildren(...[
       this.controlsRow(),
       el('div', { class: 'ytw-countdown-slot' }),
       this.head(d),
@@ -141,7 +141,7 @@ const YTWatch = {
       this.chapters(d),
       this.description(d),
       this.commentsCard(),
-    );
+    ].filter(Boolean)); // replaceChildren would write a missing part as the word "null"
     this.fillSide(d.related.map((v, i) => this.relRow(v, i)), d.relatedMore ? this.moreBtn(() => this.moreRelated()) : null);
   },
 

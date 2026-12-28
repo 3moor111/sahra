@@ -623,10 +623,10 @@ const App = {
       await Room.create();
       await new Promise((r) => { const t0 = Date.now(); const w = () => (Room.inRoom || Date.now() - t0 > 8000 ? r() : setTimeout(w, 100)); w(); });
       if (!Room.inRoom) throw new Error('The room server did not answer');
-      toast(`Room ${Room.code} is ready. Send the code to your family.`);
+      toast(t('room.ready', { code: Room.code }));
       return true;
     } catch (e) {
-      toast(e.message + '. The server may be waking up; try again in a moment.', 5000);
+      toast(t('room.notReady'), 5000);
       return false;
     }
   },
@@ -2798,7 +2798,7 @@ const App = {
           const opened = await window.sahra.platformApp(pf.id, src.url);
           if (opened) { toast(t(opened === 'store' ? 'stream.needApp' : 'stream.inAppRoom', { name: pf.name }), 9000); break; }
         }
-        if (Player.kind === 'web' && Player.adapter) { Player.adapter.navigate(src.url); Player.source = src; $('#playerTitle').textContent = src.title; this.go('player'); }
+        if (Player.kind === 'web' && Player.adapter) { Player.follow(src); this.go('player'); }
         else Player.load('web', src, { url: src.url });
         break;
       }

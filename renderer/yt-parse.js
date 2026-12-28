@@ -136,11 +136,13 @@ const YTParse = (() => {
   }
 
   /** What a video's own menu offers on the person's account (Not interested, Don't recommend this channel,
-   *  Remove from history), in YouTube's own words: [{ label, token }]. The rest of the menu is Sahra's own.
+   *  Remove from history), in YouTube's own words: [{ label, token, ask }]. ask: what YouTube says before it does
+   *  it, for a choice it makes the person confirm (there is no way back from it). The rest of the menu is Sahra's own.
    *  From a tile's menu, or from the menu asked for on its own (get_panel). */
   function menuItems(j) {
     return [...find(j || {}, 'menuServiceItemRenderer'), ...find(j || {}, 'listItemViewModel')]
-      .map((r) => ({ label: text(r.text) || text(r.title), token: find(r, 'feedbackToken')[0] || '' })).filter((x) => x.label && x.token);
+      .map((r) => ({ label: text(r.text) || text(r.title), token: find(r, 'feedbackToken')[0] || '', ask: text(find(find(r, 'overlayTwoPanelRenderer'), 'overlayPanelHeaderRenderer')[0]?.subtitle) }))
+      .filter((x) => x.label && x.token).map(({ ask, ...x }) => (ask ? { ...x, ask } : x));
   }
 
   /** One Short from shortsLockupViewModel or reelItemRenderer. */

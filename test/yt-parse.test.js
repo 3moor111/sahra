@@ -167,6 +167,9 @@ test('YouTube\'s own choices for a video: each with its token, from the menu of 
   const panel = { x: [{ menuServiceItemRenderer: { text: { simpleText: 'Not interested' }, serviceEndpoint: { feedbackEndpoint: { feedbackToken: 'T1' } } } }, { menuServiceItemRenderer: { text: { simpleText: 'Save' }, serviceEndpoint: {} } }, { listItemViewModel: { title: { content: 'Remove' }, y: { feedbackEndpoint: { feedbackToken: 'T2' } } } }] };
   assert.deepEqual(P.menuItems(panel), [{ label: 'Not interested', token: 'T1' }, { label: 'Remove', token: 'T2' }]);
   assert.deepEqual(P.menuItems(null), []);
+  // A choice YouTube makes the person confirm keeps its question.
+  const popup = { overlay: { overlayTwoPanelRenderer: { actionPanel: { overlayPanelRenderer: { header: { overlayPanelHeaderRenderer: { subtitle: { runs: [{ text: 'No more videos from it.' }] } } }, content: { feedbackEndpoint: { feedbackToken: 'T3' } } } } } } };
+  assert.deepEqual(P.menuItems({ listItemViewModel: { title: { content: "Don't recommend channel" }, popup } }), [{ label: "Don't recommend channel", token: 'T3', ask: 'No more videos from it.' }]);
 });
 
 test('chapters: in order, once each, and nothing that has no time', () => {
