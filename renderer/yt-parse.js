@@ -234,6 +234,48 @@ const YTParse = (() => {
     return (list.continuations || Object.values(list)[0]?.continuations)?.[0]?.nextContinuationData?.continuation || '';
   }
 
+  /** One page of the person's own playlist or Liked music from a TV answer: every row, a song that is there twice too.
+   *  set: the row's own id in the playlist; v: its video (null for one that is private or gone). odd: rows with neither. */
+  function tvList(j) {
+    const rows = [];
+    let odd = 0;
+    for (const t of find(j, 'tileRenderer')) {
+      const v = fromTile(t);
+      const set = find(t, 'setVideoId')[0] || '', ok = v?.kind === 'video' && !!v.title;
+      if (ok || set) rows.push({ set, v: ok ? v : null }); else odd++;
+    }
+    return { rows, odd, more: more(j) || first(j, 'playlistVideoListRenderer')?.continuations?.[0]?.nextContinuationData?.continuation || '' };
+  }
+
+  /** The person's own music page from a TV answer (FEtopics_music, and more of it): its shelves in YouTube's order,
+   *  [{ title, items, more }]. An item is a video { kind: 'video', … }, a playlist, album or mix { kind: 'playlist',
+   *  playlistId, videoId, title, by, thumb }, or an artist { kind: 'channel', channelId, title, by, thumb }.
+   *  more: asks for the next items of that shelf (musicMore). */
+  function musicShelves(j) {
+    return find(j, 'shelfRenderer').map((s) => ({
+      title: text(first(s.headerRenderer || s.header, 'avatarLockupRenderer')?.title) || text(s.title),
+      items: musicTiles(s.content),
+      more: s.content?.horizontalListRenderer?.continuations?.[0]?.nextContinuationData?.continuation || '',
+    })).filter((s) => s.items.length);
+  }
+  const musicMore = (j) => musicTiles(j?.continuationContents);
+  function musicTiles(o) {
+    const out = [], seen = new Set();
+    for (const t of find(o, 'tileRenderer')) {
+      const go = t.onSelectCommand || {}, md = t.metadata?.tileMetadataRenderer || {};
+      const page = go.browseEndpoint?.browseId || '', type = t.contentType || '';
+      const list = /^VL/.test(page) ? page.slice(2) : go.watchPlaylistEndpoint?.playlistId || go.watchEndpoint?.playlistId || '';
+      const v = type === 'TILE_CONTENT_TYPE_VIDEO' ? fromTile(t) : null;
+      const base = { title: text(md.title), by: (md.lines || []).map((l) => (l.lineRenderer?.items || []).map((i) => text(i.lineItemRenderer?.text)).filter((x) => x && x !== '•').join(' · '))[0] || '', thumb: pic(t.header?.tileHeaderRenderer?.thumbnail) };
+      const it = v ? (v.kind === 'video' && !v.live ? v : null)
+        : /^UC/.test(page) ? { kind: 'channel', channelId: page, ...base }
+          : list ? { kind: 'playlist', playlistId: list, videoId: go.watchEndpoint?.videoId || '', ...base } : null;
+      const id = it && (it.playlistId || it.channelId || it.videoId);
+      if (it && it.title && !seen.has(id)) { seen.add(id); out.push(it); }
+    }
+    return out;
+  }
+
   /** A video's page from "next": details, channel, related videos and where its comments start. */
   function watch(j) {
     const pri = first(j, 'videoPrimaryInfoRenderer') || {};
@@ -424,7 +466,7 @@ const YTParse = (() => {
     return (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]);
   }
 
-  return { text, pic, find, items, shelves, more, watch, comments, channel, playlist, history, subscriptions, menuItems, shortsSequence, suggestions, searchParams, seconds, fromVideoRenderer, fromLockup, fromShort, SHORT_DUR };
+  return { text, pic, find, items, shelves, more, tvList, musicShelves, musicMore, watch, comments, channel, playlist, history, subscriptions, menuItems, shortsSequence, suggestions, searchParams, seconds, fromVideoRenderer, fromLockup, fromShort, SHORT_DUR };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = YTParse;

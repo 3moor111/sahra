@@ -154,6 +154,22 @@ const YouTube = {
   },
   // ---------- Your music (for the Music screen), from the same sign-in ----------
   songFrom(v) { return { kind: 'song', videoId: v.videoId, title: v.title, artist: (v.channel || '').replace(/ - Topic$/, ''), album: '', duration: v.duration, art: v.thumb }; },
+  /** The songs of a mix YouTube Music made for the person (Supermix and the like), read with their sign-in. start: only its first songs, at once. */
+  async ownMix(id, start = false) {
+    const first = () => this.cached('mix1:' + id, 10 * 60000, async () => YTParse.tvList(await this.web('browse', { browseId: 'VL' + id }, { tv: true })));
+    if (start) return (await first()).rows.filter((x) => x.v).map((x) => this.songFrom(x.v));
+    return this.cached('mix:' + id, 10 * 60000, async () => {
+      const out = new Map();
+      let r = await first();
+      for (let i = 0; i < 8; i++) {
+        for (const x of r.rows) if (x.v) out.set(x.v.videoId, this.songFrom(x.v));
+        if (!r.more || !r.rows.length || out.size >= 120) break;
+        r = YTParse.tvList(await this.web('browse', { continuation: r.more }, { tv: true }).catch(() => ({})));
+      }
+      if (!out.size) throw new Error('No songs in this mix');
+      return [...out.values()];
+    });
+  },
   /** Songs you liked (in YouTube Music or YouTube): liked videos in the Music category. */
   likedSongs() {
     return this.cached('likedSongs', 3 * 60000, async () => {
@@ -197,9 +213,10 @@ const YouTube = {
   // ---------- Changes on your account (likes, your playlists): the music library in music-yt.js ----------
   /** Signed in with a sign-in that may make changes (from 1.0.9; an older one can only read). */
   get canEdit() { return !!(this.status?.signedIn && this.status.canEdit && window.sahra.youtube?.edit); },
+  /** A change makes the lists read before old: they are read again next time. */
+  forgetLists() { for (const k of [...this.cache.keys()]) if (/^(liked|likedSongs|playlists|pl:)/.test(k)) this.cache.delete(k); },
   edit(method, resource, params, body) {
-    // A change makes the lists read before old: they are read again next time.
-    for (const k of [...this.cache.keys()]) if (/^(liked|likedSongs|playlists|pl:)/.test(k)) this.cache.delete(k);
+    this.forgetLists();
     return window.sahra.youtube.edit(method, resource, params, body, this.client());
   },
   /** What music-yt.js needs from YouTube, all fresh (no cache). */
@@ -217,7 +234,7 @@ const YouTube = {
       return complete;
     };
     const song = (it) => { const v = self.fromItem(it); return v ? self.songFrom(v) : null; };
-    return {
+    const official = {
       account: async () => {
         if (!self.canEdit) return '';
         if (!self.status.profile?.channelId) {
@@ -244,7 +261,7 @@ const YouTube = {
       },
       playlists: async () => {
         const lists = [];
-        const complete = await pages('playlists', { part: 'snippet', mine: 'true' }, 4, (items) => { for (const p of items) lists.push({ id: p.id, title: p.snippet?.title || '' }); });
+        const complete = await pages('playlists', { part: 'snippet,contentDetails', mine: 'true' }, 4, (items) => { for (const p of items) lists.push({ id: p.id, title: p.snippet?.title || '', count: p.contentDetails?.itemCount || 0 }); });
         return { lists, complete };
       },
       items: async (playlistId) => {
@@ -266,9 +283,23 @@ const YouTube = {
       },
       deletePlaylist: (id) => self.edit('DELETE', 'playlists', { id }),
       insert: async (playlistId, videoId, position) => (await self.edit('POST', 'playlistItems', { part: 'snippet' }, { snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId }, ...(Number.isInteger(position) && position >= 0 ? { position } : {}) } })).id,
+      // One song at a time (50 units each): the last of them, the caller asks for the rest.
+      insertMany: async (playlistId, ids, place) => [await official.insert(playlistId, ids[ids.length - 1], place)],
       deleteItem: (id) => self.edit('DELETE', 'playlistItems', { id }),
       moveItem: (id, playlistId, videoId, position) => self.edit('PUT', 'playlistItems', { part: 'snippet' }, { id, snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId }, position } }),
     };
+    // Songs of the playlists and Liked music go the way that has no daily limit (yt-lists.js); the list of playlists,
+    // making or deleting one, and likes stay official.
+    return { ...official, ...YTLists.create({
+      old: official,
+      read: (j) => { const r = YTParse.tvList(j); return { ...r, rows: r.rows.map((x) => ({ set: x.set, song: x.v && self.songFrom(x.v) })) }; },
+      ask: async (endpoint, body) => {
+        if (endpoint !== 'browse') self.forgetLists();
+        const j = await self.web(endpoint, body, { tv: true });
+        if (!j?.sahraTv) throw new Error('signed-out');
+        return j;
+      },
+    }) };
   },
 
   /** Search through YouTube's own web API: no account and no quota needed (videos only; the vote box uses it). */
@@ -314,7 +345,7 @@ const YouTube = {
     // Only a real change of account draws the screens again (the same account found again changes nothing).
     const sig = JSON.stringify([!!this.status.signedIn, this.status.profile?.name || '', this.status.profile?.avatar || '']);
     if (sig === this.accountSig) return this.renderAccount();
-    if (this.accountSig) YtSync.reset();
+    if (this.accountSig) { YtSync.reset(); if (typeof MusicHistory !== 'undefined') MusicHistory.reset(); }
     this.accountSig = sig;
     this.renderAccount();
     if (this.status.signedIn) YtSync.refresh({ force: true }).then((ok) => { if (ok && App.screen === 'youtube' && this.page && /^(home|library|history|account)$/.test(this.page.view)) this.redraw?.(); });

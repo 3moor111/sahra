@@ -130,24 +130,42 @@
     return null;
   }
 
-  // The audio-only stream for a song: { url, itag, mimeType, bitrate, duration, size, loudnessDb, opus, hlsUrl, client }
+  // Where YouTube asks visionOS to sign in ("not a bot") it does so for every song: for a while iOS Producer is asked
+  // first, so each song does not wait for that refusal.
+  let refusedUntil = 0;
+  const REFUSED_MS = 30 * 60000;
+  // The HLS copy of the last songs, read only when a song's own file is refused (ytmAudio(id, 'hls')): it took up to
+  // a second before every song.
+  const hlsOf = new Map();
+
+  // The audio-only stream for a song: { url, itag, mimeType, bitrate, duration, size, loudnessDb, opus, hls, client }
+  // (hls: there is an HLS copy too; want 'hls' answers { hlsUrl } for a song asked before)
   // (size: the file's length in bytes when YouTube gives it, else 0; offline downloads use it).
   async function ytmAudio(videoId, want, log = () => {}) {
     if (typeof videoId !== 'string' || !/^[\w-]{6,20}$/.test(videoId)) throw new Error('Bad video id');
+    if (want === 'hls') { const h = hlsOf.get(videoId); return { hlsUrl: h ? await ytmAudioHlsFallback(h.resp, h.aacFormat) : null }; }
     let lastErr;
+    const clients = Object.entries(YTM_AUDIO_CLIENTS);
+    if (Date.now() < refusedUntil) clients.reverse();
     // visionOS first; iOS Producer (AAC only) when it fails — e.g. Made for Kids.
-    for (const [key, client] of Object.entries(YTM_AUDIO_CLIENTS)) {
+    for (const [key, client] of clients) {
       try {
         const resp = await ytmAudioPlayer(videoId, client);
         const picked = ytmAudioPick(resp, key === 'iosProducer' ? 'aac' : (want === 'aac' || want === 'normal' || want === 'low' ? want : 'play'));
         if (!picked) throw new Error('no audio stream in player response');
         const { aacFormat, ...stream } = picked;
-        // The HLS fallback is only fetched when the progressive URL exists but may
-        // be cut off; a failed manifest fetch never fails the call.
-        stream.hlsUrl = await ytmAudioHlsFallback(resp, aacFormat);
+        const manifest = resp.streamingData?.hlsManifestUrl;
+        stream.hls = !!manifest;
+        hlsOf.delete(videoId);
+        if (manifest) hlsOf.set(videoId, { resp: { streamingData: { hlsManifestUrl: manifest } }, aacFormat });
+        if (hlsOf.size > 80) hlsOf.delete(hlsOf.keys().next().value);
         stream.client = key;
         return stream;
-      } catch (e) { lastErr = e; log('ytm:audio', key, 'failed', e?.message || e); }
+      } catch (e) {
+        lastErr = e;
+        if (key === 'visionos' && /^LOGIN_REQUIRED: .*\bbot\b/.test(e?.message || '')) refusedUntil = Date.now() + REFUSED_MS;
+        log('ytm:audio', key, 'failed', e?.message || e);
+      }
     }
     throw lastErr || new Error('Audio stream unavailable');
   }
@@ -737,37 +755,64 @@
   // The best synced lyrics for a song from every source at once. `more` adds sources only one app has
   // (the desktop's Better Lyrics, which needs a browser window for its challenge): ({ videoId, bare, artist,
   // album, durationSecs }) => Promise<candidate[]>.
-  async function lyrics({ title, artist, album, duration, videoId }, more = []) {
+  // With `quick`, the first good answer comes at once and says `more: true` while other sources are still
+  // looking; asking again without it waits for all of them (the same search, not a new one).
+  const LYRICS_GRACE_MS = 600, LYRICS_PLAIN_MS = 2500;
+  const lyricsRuns = new Map();
+  const bestLyrics = (list) => [...list].sort((a, b) => (lyricsRank(a) - lyricsRank(b)) || (LYRICS_SOURCE_ORDER.indexOf(a.source) - LYRICS_SOURCE_ORDER.indexOf(b.source)))[0] || null;
+  function lyricsRun({ title, artist, album, duration, videoId }, more) {
     const main = firstArtist(artist);
     const bare = bareTitle(title, main);
     if (!bare) return null;
     const durationSecs = duration ? Math.round(duration) : 0;
-    const settled = await Promise.allSettled([
-      fetchUnison({ videoId, bare, artist: main, album, durationSecs }).then((c) => (c ? [c] : [])),
-      fetchLrclib({ bare, artist: main, album, durationSecs }).then((c) => (c ? [c] : [])),
-      ...more.map((f) => f({ videoId, bare, artist: main, album, durationSecs })),
-      fetchNetEase({ bare, artist: main, durationSecs }).then((c) => (c ? [c] : [])),
-    ]);
-    const candidates = settled.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])).filter(Boolean);
-    candidates.sort((a, b) => (lyricsRank(a) - lyricsRank(b)) || (LYRICS_SOURCE_ORDER.indexOf(a.source) - LYRICS_SOURCE_ORDER.indexOf(b.source)));
-    return candidates[0] || null;
+    const key = [videoId || '', bare, main, durationSecs].join('|');
+    if (videoId && lyricsRuns.has(key)) return lyricsRuns.get(key);
+    const run = { found: [], done: false, wake: new Set() };
+    const one = (p) => Promise.resolve(p).then((r) => { run.found.push(...[r].flat().filter(Boolean)); }, () => {}).then(() => { for (const f of [...run.wake]) f(); });
+    const ask = { videoId, bare, artist: main, album, durationSecs };
+    run.all = Promise.all([fetchUnison(ask), fetchLrclib(ask), ...more.map((f) => f(ask)), fetchNetEase(ask)].map(one)).then(() => { run.done = true; lyricsRuns.delete(key); for (const f of [...run.wake]) f(); });
+    lyricsRuns.set(key, run);
+    return run;
+  }
+  async function lyrics(track, more = []) {
+    const run = lyricsRun(track, more);
+    if (!run) return null;
+    if (!track.quick) { await run.all; return bestLyrics(run.found); }
+    await new Promise((resolve) => {
+      let timer = null;
+      const end = () => { run.wake.delete(look); clearTimeout(timer); resolve(); };
+      const look = () => {
+        const best = bestLyrics(run.found);
+        if (run.done || (best && lyricsRank(best) === 0)) return end();
+        if (best && best.synced && !look.grace) { look.grace = true; clearTimeout(timer); timer = setTimeout(end, LYRICS_GRACE_MS); } // a moment for word by word
+        else if (best && !look.grace && !timer) timer = setTimeout(end, LYRICS_PLAIN_MS);
+      };
+      run.wake.add(look);
+      look();
+    });
+    const best = bestLyrics(run.found);
+    return best && !run.done ? { ...best, more: true } : best;
   }
 
   // ---------- The person's YouTube home and history with Sahra's Google sign-in ----------
   // YouTube's service takes that sign-in (made in the person's own browser) as a TV app's, for the pages below.
   // Its answers come as "tiles" (yt-parse.js fromTile). Not an official feature: when it stops, the YouTube
   // screen goes back to the suggestions made without an account.
-  const TV_PAGES = /^(FE(history|what_to_watch|subscriptions)|VLWL)$/;
+  const TV_PAGES = /^(FE(history|what_to_watch|subscriptions|topics_music)|VLWL)$/;
   /** What a video's own menu on YouTube does, on the person's account: its choices (get_panel), "not interested"
    *  and "remove from history" (feedback), and Watch later. Only with the Google sign-in. */
   const tvOnly = (endpoint, body) => {
     if (endpoint === 'get_panel') return typeof body?.params === 'string';
     if (endpoint === 'feedback') return Array.isArray(body?.feedbackTokens) && body.feedbackTokens.length === 1;
+    if (endpoint === 'browse/edit_playlist' && /^PL[\w-]+$/.test(body?.playlistId || '')) { // a playlist of their own (yt-lists.js)
+      return Array.isArray(body.actions) && body.actions.length > 0 && body.actions.length <= 50 && body.actions.every((a) => /^ACTION_(ADD_VIDEO|REMOVE_VIDEO|MOVE_VIDEO_BEFORE|SET_PLAYLIST_NAME)$/.test(a?.action || ''));
+    }
     return endpoint === 'browse/edit_playlist' && body?.playlistId === 'WL' && Array.isArray(body.actions) && body.actions.length === 1 && /^ACTION_(ADD_VIDEO|REMOVE_VIDEO_BY_VIDEO_ID)$/.test(body.actions[0]?.action || '');
   };
-  /** Is this an ask for one of those pages, or for more of one (tv: its first part came this way)? */
-  const tvWants = (endpoint, body, tv) => tvOnly(endpoint, body) || endpoint === 'browse' && !!body && (tv ? !!body.continuation : TV_PAGES.test(body.browseId || ''));
-  const tvBody = (body, hl, gl) => ({ context: { client: { clientName: 'TVHTML5', clientVersion: '7.20261220.19.00', hl: hl || 'en', gl: gl || 'US' } }, ...body });
+  /** Is this an ask for one of those pages, or (tv: only this way) for more of one, one of the person's playlists or Liked music? */
+  const tvWants = (endpoint, body, tv) => tvOnly(endpoint, body) || endpoint === 'browse' && !!body && (tv ? !!body.continuation || /^VL(LM|PL[\w-]+|RDTMAK[\w-]+)$/.test(body.browseId || '') : TV_PAGES.test(body.browseId || ''));
+  /** jar: what a change answered with (consistencyTokenJar), so this read shows that change. */
+  const tvBody = ({ jar, ...body }, hl, gl) => ({ context: { client: { clientName: 'TVHTML5', clientVersion: '7.20261220.19.00', hl: hl || 'en', gl: gl || 'US' }, ...(jar ? { request: { consistencyTokenJars: [jar] } } : {}) }, ...body });
 
   // ---------- A play reaches the person's own YouTube / YouTube Music history ----------
   // Sahra plays with its own player, so YouTube never hears of it. As YouTube's own player does (and the

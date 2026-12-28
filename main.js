@@ -46,6 +46,9 @@ const WEB_PARTITION = 'persist:web'; // YouTube / Netflix / websites keep their 
 const ACCOUNTS_FILE = () => path.join(app.getPath('userData'), 'accounts.json');
 let win;
 const PopupPolicy = require('./popup-policy.js');
+// Node gives each address of a site a quarter of a second to answer, then drops it. On a slow moment every one of
+// YouTube's addresses was dropped and a song waited 10 seconds for nothing. Long enough here for one lost packet.
+require('net').setDefaultAutoSelectFamilyAttemptTimeout?.(1500);
 // The live check of ready sites (probe/live-probe.js, .github/workflows/live-check.yml); never in the installed app.
 if (process.env.SAHRA_PROBE) { try { require(process.env.SAHRA_PROBE === 'playlist' ? './probe/playlist-probe.js' : './probe/live-probe.js')(); } catch (e) { console.warn('probe:', e.message); } }
 const AUTH_HOSTS = /(^|\.)(accounts\.google\.com|google\.com|youtube\.com|appleid\.apple\.com|facebook\.com|login\.microsoftonline\.com|login\.live\.com)$/;
@@ -1512,7 +1515,8 @@ async function ytApi(resource, params, client, method = 'GET', body = null) {
 }
 // The changes Sahra makes on the person's YouTube account: like or dislike a song, and their own playlists.
 const YT_EDITS = { 'videos/rate': ['POST'], playlists: ['POST', 'PUT', 'DELETE'], playlistItems: ['POST', 'PUT', 'DELETE'], subscriptions: ['POST', 'DELETE'] };
-// e.code: 'scope' (the sign-in can only read), 'quota' (YouTube's daily limit), 'gone' (not there any more).
+// e.code: 'scope' (the sign-in can only read), 'quota' (YouTube's daily limit), 'gone' (not there any more),
+// 'sort' (the playlist sorts itself and takes no places), 'refused' (YouTube will not make this change).
 function ytError(status, j) {
   const reason = j.error?.errors?.[0]?.reason || j.error?.details?.[0]?.reason || '';
   const e = new Error(j.error?.message || `YouTube answered ${status}`);
@@ -1520,6 +1524,8 @@ function ytError(status, j) {
   if (/insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(reason) || (status === 403 && /insufficient.*scope/i.test(e.message))) e.code = 'scope';
   else if (/quotaExceeded|dailyLimitExceeded|rateLimitExceeded/i.test(reason)) e.code = 'quota';
   else if (status === 404) e.code = 'gone';
+  else if (/manualSortRequired/i.test(reason)) e.code = 'sort';
+  else if (status === 400) e.code = 'refused';
   return e;
 }
 const ytCode = (e) => new Error((e.code ? `[${e.code}] ` : '') + e.message);
@@ -1644,6 +1650,7 @@ appHandle('ytweb', async (_e, { endpoint, body, hl, gl, auth, tv, client }) => {
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (await ytAccessToken(client)) },
           body: JSON.stringify(MediaCore.tvBody(body, hl, gl)),
         });
+        if (res.status === 401) ytAccess = null; // asked for again next time
         if (!res.ok) throw new Error(`YouTube answered ${res.status}`);
         return { ...(await res.json()), sahraSignedIn: true, sahraTv: true };
       } catch (e) {

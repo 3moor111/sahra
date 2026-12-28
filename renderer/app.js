@@ -185,6 +185,20 @@ const App = {
     const s = (cls, ...kids) => el('span', { class: cls }, ...kids);
     const T = (a, e) => (ar ? a : e);
     const scenes = {
+      // Sahra comes up on an older phone, and stays.
+      opensold: () => [s('ws-phone', s('ws-moon'), s('ws-app', s('ws-ap1'), s('ws-ap2'), s('ws-ap3'))), s('ws-ver', T('أندرويد 12', 'Android 12'))],
+      // Music's own page: a mix in a big picture, and rows of covers under it.
+      musichome: () => [s('ws-hero', s('ws-note', '♪'), s('ws-hname', T('مكساتك', 'Your mixes'))), ...[1, 2, 3, 4].map((k) => s('ws-cov ws-c' + k))],
+      // One song, three ways of writing it, found each time.
+      songsearch: () => [s('ws-box', ...[T('حبيبي', 'habibi'), '7abiby', T('habibi', 'حبيبي')].map((x, k) => s('ws-q ws-q' + (k + 1), x))), s('ws-found', s('ws-cov'), s('ws-ftx', T('حبيبي', 'Habibi')), s('ws-ok', '✓'))],
+      // The same list on both sides, song by song.
+      listsync: () => [...['a', 'b'].map((c) => s('ws-list ws-l' + c, s('ws-lt', c === 'a' ? T('سهرة', 'Sahra') : T('يوتيوب', 'YouTube')), ...[1, 2, 3].map((k) => s('ws-li ws-i' + k)))), s('ws-arrow', '⇄')],
+      // Songs from both places fall into one history.
+      heard: () => [s('ws-lt', T('سجل السماع', 'Listening history')), ...[1, 2, 3].map((k) => s('ws-row ws-h' + k, s('ws-sart'), s('ws-from', k % 2 ? T('في سهرة', 'In Sahra') : T('على يوتيوب', 'On YouTube'))))],
+      // Two devices: the second one's playhead draws level with the first.
+      insync: () => ['a', 'b'].map((c) => s('ws-dev ws-d' + c, s('ws-note', '♪'), s('ws-bar', s('ws-fill')))),
+      // The playhead is moved along the bar, and the picture goes on from there.
+      jumpon: () => [s('ws-scr', s('ws-play', '▶'), s('ws-w1'), s('ws-w2'), s('ws-w3')), s('ws-bar', s('ws-fill'), s('ws-knob'))],
       // YouTube's home: the places down the side, the video to go on with in a big picture, others beside it.
       ytnew: () => [
         s('ws-rail', ...[1, 2, 3, 4].map((k) => s('ws-rd ws-r' + k))),
@@ -462,9 +476,8 @@ const App = {
     // Leaving the player animates like any other screen change (the player is gone by then).
     // The song screen opening or closing as a sheet: it moves by itself, so the page switch is a plain cut.
     if (instant) {
-      $('#app').classList.add('no-screen-anim');
       swap();
-      setTimeout(() => $('#app').classList.remove('no-screen-anim'), 50);
+      this.settleScreen($('#s-' + name));
       return;
     }
     if (this.screen && name !== 'player' && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -473,6 +486,15 @@ const App = {
       vt.finished.catch(() => {});
     }
     else swap();
+  },
+
+  /** A screen that shows with no entrance: its own fade and those of its rows are taken to their end before they are
+   * drawn. (They begin again whenever a hidden screen shows. Switching them off for a moment only put them off: they
+   * played afterwards, a flash each time the song screen opened or closed.) Endless ones, like the playing bars, go on. */
+  settleScreen(s) {
+    for (const a of s?.getAnimations?.({ subtree: true }) || []) {
+      try { if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish(); } catch {}
+    }
   },
 
   back({ instant } = {}) {
@@ -639,7 +661,11 @@ const App = {
   },
 
   /** With "Watch together" ticked, make sure we're in a room before anything plays. */
-  async ensureRoom() {
+  ensureRoom() {
+    // Pressed again while the room is opening: the same room.
+    return (this.openingRoom ||= this.openRoom().finally(() => { this.openingRoom = null; }));
+  },
+  async openRoom() {
     if (Room.inRoom) return true;
     toast(t('room.starting'), 8000);
     try {

@@ -70,46 +70,67 @@ const Room = {
   },
   setPassword(password) { this.send({ type: 'password', password: String(password || '').trim().slice(0, 32) }); },
 
+  /** When to give up a connection that has not opened and make a new one (ms). On a weak network one connection can
+   *  hang for most of a minute while a new one answers at once. Not side by side: browsers open only one connection
+   *  at a time to a server, so a second one would wait behind the one that hangs. */
+  TRIES: [3000, 7000, 12000, 20000, 30000, 42000],
   connect() {
+    this.dropSocket();
     return new Promise((resolve, reject) => {
       const url = settings.get().server;
-      let ws;
-      try { ws = new WebSocket(url); } catch (e) { return reject(new Error('Bad server URL')); }
-      this.dropSocket();
-      this.ws = ws;
-      const fail = () => reject(new Error(t('room.unreachable', { url })));
+      const timers = [];
+      let last = null, over = false, broken = 0;
+      const quit = (x) => { if (!x) return; x.onmessage = x.onclose = x.onerror = null; try { x.close(); } catch {} };
+      const end = () => {
+        over = true;
+        timers.forEach(clearTimeout);
+        if (this.cancelConnect === cancel) this.cancelConnect = null;
+        if (last !== this.ws) quit(last);
+        const box = $('#toast'); // "waking up" stays while it is true
+        if (box && box.textContent === t('room.waking')) box.classList.add('hidden');
+      };
+      const fail = (e) => { if (over) return; end(); reject(e || new Error(t('room.unreachable', { url }))); };
+      const cancel = () => fail();
+      this.cancelConnect = cancel;
+      const open = () => {
+        if (over || last?.readyState === 1) return; // open: its hello is on the way
+        quit(last);
+        let ws;
+        try { ws = new WebSocket(url); } catch (e) { return fail(new Error('Bad server URL')); }
+        last = ws;
+        ws.onmessage = (e) => {
+          if (over && this.ws !== ws) return;
+          this.lastHeard = Date.now();
+          const msg = JSON.parse(e.data);
+          if (!over && msg.type === 'error') return fail(new Error(this.errorText(msg))); // refused before hello (server busy)
+          if (!over && msg.type === 'hello') {
+            this.ws = ws;
+            end();
+            this.id = msg.id;
+            this.token = msg.token || null;
+            this.features = Array.isArray(msg.features) ? msg.features : [];
+            this.clockOffset = msg.now - Date.now(); // rough until the first pongs come back
+            this.clockSamples = [];
+            if (this.features.includes('clock')) for (let i = 0; i < 5; i++) setTimeout(() => this.ws === ws && this.ping(), 150 + i * 250);
+            resolve();
+          }
+          if (this.ws === ws) this.handle(msg);
+        };
+        // No internet is told at once; a connection that broke while opening is tried twice more.
+        const gone = () => {
+          if (over || last !== ws) return;
+          quit(ws);
+          last = null;
+          if (navigator.onLine === false || ++broken >= 3) return fail();
+          timers.push(setTimeout(() => { if (!last) open(); }, 800));
+        };
+        ws.onerror = gone;
+        ws.onclose = () => { gone(); if (this.ws === ws && this.code) this.lost(); };
+      };
       // A free server asleep takes up to ~50 s to wake: wait for it, and say so instead of failing.
-      const slow = setTimeout(() => toast(t('room.waking')), 4000);
-      const timer = setTimeout(() => { ws.close(); fail(); }, 60000);
-      let greeted = false;
-      ws.onmessage = (e) => {
-        if (this.ws !== ws) return;
-        this.lastHeard = Date.now();
-        const msg = JSON.parse(e.data);
-        if (msg.type === 'error' && !greeted) { // refused before hello (server busy)
-          clearTimeout(timer); clearTimeout(slow);
-          this.dropSocket();
-          return reject(new Error(this.errorText(msg)));
-        }
-        if (msg.type === 'hello') {
-          greeted = true;
-          clearTimeout(timer); clearTimeout(slow);
-          this.id = msg.id;
-          this.token = msg.token || null;
-          this.features = Array.isArray(msg.features) ? msg.features : [];
-          this.clockOffset = msg.now - Date.now(); // rough until the first pongs come back
-          this.clockSamples = [];
-          if (this.features.includes('clock')) for (let i = 0; i < 5; i++) setTimeout(() => this.ws === ws && this.ping(), 150 + i * 250);
-          resolve();
-        }
-        this.handle(msg);
-      };
-      ws.onerror = () => { clearTimeout(timer); clearTimeout(slow); fail(); };
-      ws.onclose = () => {
-        clearTimeout(timer); clearTimeout(slow);
-        fail(); // no effect once connected
-        if (this.ws === ws && this.code) this.lost();
-      };
+      timers.push(setTimeout(() => toast(t('room.waking'), 60000), 4000), setTimeout(fail, 60000));
+      for (const ms of this.TRIES) timers.push(setTimeout(open, ms));
+      open();
     });
   },
 
@@ -123,6 +144,7 @@ const Room = {
 
   /** Forget the current socket without triggering "connection lost". keepOpen: don't close it yet. */
   dropSocket(keepOpen) {
+    this.cancelConnect?.(); // one still being opened
     const ws = this.ws;
     this.ws = null;
     if (!ws) return null;
@@ -245,6 +267,15 @@ const Room = {
     this.reset();
   },
 
+  /** Is the room still on what I have open? By what it is, not letter by letter: the server keeps only some of the
+   *  details its sharer has, and a song or film must not start over for that. */
+  sameSource(a, b) {
+    if (!a || !b) return !a && !b;
+    const link = (u) => { try { return new URL(u).href; } catch { return u || ''; } };
+    const id = (s) => JSON.stringify([s.kind, s.videoId || '', link(s.url), String(s.streamId ?? ''), s.streamType || '', s.host || '', s.kind === 'music' ? '' : s.title || '']);
+    return id(a) === id(b);
+  },
+
   /** Back in the room after a dropped connection: pick up where we were without restarting playback. */
   resumed(msg, back) {
     this.reconnecting = false;
@@ -254,9 +285,8 @@ const Room = {
     const queued = this.chatQueue || [];
     this.chatQueue = [];
     for (const m of queued) this.send(m);
-    const bare = (s) => s && JSON.stringify({ ...s, ownerId: undefined });
     const prev = this.source;
-    const changed = bare(msg.source) !== bare(prev);
+    const changed = !this.sameSource(msg.source, prev);
     this.source = msg.source;
     if (!msg.source) { if (prev) Player.stop(); }
     else if (changed || Player.kind === 'stream') {
@@ -282,6 +312,7 @@ const Room = {
     clearInterval(this.hb);
     Prayer.onLeft();
     Vote.reset();
+    if (Player.adapter?.syncBase) Player.adapter.setSyncRate?.(Player.adapter.syncBase, false); // no catch-up speed left on
     this.code = null;
     this.source = null;
     this.members = [];

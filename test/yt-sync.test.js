@@ -114,6 +114,16 @@ test('tvWants: only the person\'s own pages, and more of them', () => {
   assert.equal(core.tvWants('browse', { continuation: 'x' }), false);
   assert.equal(core.tvWants('browse', { continuation: 'x' }, true), true);
   assert.equal(core.tvWants('next', { continuation: 'x' }, true), false);
+  // Their playlists and Liked music only when asked for this way: YouTube's own screens keep theirs.
+  assert.equal(core.tvWants('browse', { browseId: 'VLPLmine' }), false);
+  assert.equal(core.tvWants('browse', { browseId: 'VLPLmine' }, true), true);
+  assert.equal(core.tvWants('browse', { browseId: 'VLLM' }, true), true);
+  assert.equal(core.tvWants('browse', { browseId: 'VLRDx' }, true), false);
+  assert.equal(core.tvWants('browse', { browseId: 'FEtopics_music' }), true);
+  assert.equal(core.tvWants('browse', { browseId: 'VLRDTMAK5uy_a' }, true), true); // a mix made for the person
+  assert.deepEqual(core.tvBody({ browseId: 'VLLM', jar: { a: 1 } }).context.request, { consistencyTokenJars: [{ a: 1 }] });
+  assert.equal(core.tvBody({ browseId: 'VLLM', jar: { a: 1 } }).jar, undefined);
+  assert.equal(core.tvBody({ browseId: 'VLLM' }).context.request, undefined);
 });
 
 test('refresh: reads on until there is enough; reset leaves nothing of the last account', async () => {
@@ -177,14 +187,19 @@ test('a video YouTube lists under two days is one video in Sahra', () => {
   S.sections = was;
 });
 
-test('tvOnly: one video at a time, and only Watch later can be changed this way', () => {
+test('tvOnly: the menu changes one video at a time; a playlist of their own takes many changes', () => {
   assert.equal(core.tvOnly('get_panel', { panelId: 'x', params: 'p' }), true);
   assert.equal(core.tvOnly('feedback', { feedbackTokens: ['a'] }), true);
   assert.equal(core.tvOnly('feedback', { feedbackTokens: ['a', 'b'] }), false);
   const edit = (playlistId, ...action) => core.tvOnly('browse/edit_playlist', { playlistId, actions: action.map((a) => ({ action: a })) });
   assert.equal(edit('WL', 'ACTION_ADD_VIDEO'), true);
   assert.equal(edit('WL', 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID'), true);
-  assert.equal(edit('PLother', 'ACTION_ADD_VIDEO'), false);
+  assert.equal(edit('PLmine', 'ACTION_ADD_VIDEO', 'ACTION_MOVE_VIDEO_BEFORE', 'ACTION_REMOVE_VIDEO'), true);
+  assert.equal(edit('PLmine', 'ACTION_SET_PLAYLIST_NAME'), true);
+  assert.equal(edit('PLmine'), false);
+  assert.equal(edit('PLmine', 'ACTION_ADD_VIDEO', 'ACTION_SET_PLAYLIST_PRIVACY'), false);
+  assert.equal(edit('PLmine', ...Array(51).fill('ACTION_ADD_VIDEO')), false);
+  assert.equal(edit('LL', 'ACTION_ADD_VIDEO'), false);
   assert.equal(edit('WL', 'ACTION_ADD_VIDEO', 'ACTION_ADD_VIDEO'), false);
   assert.equal(edit('WL', 'ACTION_SET_PLAYLIST_NAME'), false);
 });

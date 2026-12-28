@@ -10,19 +10,23 @@
  * The first time a library meets a YouTube account, the likes and playlists made in Sahra before are
  * copied there (`ytMove`). A different account later is a fresh start: nothing is copied or removed.
  *
- * YouTube allows each app about 10,000 "units" a day: a read costs 1, a like or a playlist change 50.
- * When that runs out Sahra waits a few hours and carries on where it stopped.
+ * Songs of playlists are read and changed in a way that has no daily limit (yt-lists.js). Likes, and making or
+ * deleting a playlist, use the official one, where YouTube allows each app about 10,000 "units" a day: a read costs 1,
+ * a change 50. When that runs out Sahra waits a few hours and carries on where it stopped.
  *
  * The core below takes the library store and a small YouTube interface, so it runs in node tests. */
 const MusicYT = (() => {
   const OUTBOX = 'sahra.ytOutbox.v1';
   const STATE = 'sahra.ytState.v1';
   const RECENT_MS = 15 * 60000; // YouTube's lists can lag a little behind a change just made
+  const SONGS_MS = 90000; // the songs of a playlist: only a few seconds
   const PAUSE_MS = 3 * 3600e3; // after the daily limit
   const FULL_MS = 5 * 60000; // a whole read of YouTube at most this often (unless forced)
+  const DAY_MS = 24 * 3600e3;
+  const BATCH = 50; // songs sent to YouTube in one ask
 
   /** "[quota] …" → 'quota'. Errors cross from the main process as text with the kind in front. */
-  const kindOf = (e) => { const m = /\[(scope|quota|gone)\]/.exec(String(e?.message || e || '')); return (e && e.code) || (m ? m[1] : ''); };
+  const kindOf = (e) => { const m = /\[(scope|quota|gone|sort|refused)\]/.exec(String(e?.message || e || '')); return (e && e.code) || (m ? m[1] : ''); };
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const lower = (s) => String(s || '').trim().toLowerCase();
 
@@ -30,10 +34,12 @@ const MusicYT = (() => {
    * store: MusicLib store. api: {
    *   account() → channel id ('' when not signed in with changes allowed),
    *   rate(videoId, 'like'|'dislike'|'none'), ratings([ids]) → { id: rating },
-   *   liked() → { songs, complete }, playlists() → { lists: [{ id, title }], complete },
-   *   items(playlistId) → { items: [{ item, song }], complete },
+   *   liked() → { songs, complete }, playlists() → { lists: [{ id, title, count }], complete },
+   *   items(playlistId, count) → { items: [{ item, song }], complete, held: [items there whose video YouTube does not show now] },
    *   createPlaylist(title) → id, renamePlaylist(id, title), deletePlaylist(id),
-   *   insert(playlistId, videoId, position) → item id, deleteItem(item), moveItem(item, playlistId, videoId, position) }
+   *   insertMany(playlistId, [videoId], position) → the item ids of the last of them, one or more ('' for a song YouTube
+   *     no longer has, null for one it did not take or does not show yet),
+   *   deleteItem(item), moveItem(item, playlistId, videoId, position, the item it goes before or '') }
    * storage: this device's storage for the waiting changes. onChanged(): the library changed from YouTube.
    */
   function create({ store, api, storage, now = () => Date.now(), uid, onChanged, onStop }) {
@@ -47,7 +53,7 @@ const MusicYT = (() => {
     const edit = (fn) => { const s = clone(store.load()); const out = fn(s); store.save(s); return out; };
     const recent = () => {
       const r = state().recent || {};
-      for (const k of Object.keys(r)) if (now() - (r[k].at || 0) > RECENT_MS) delete r[k];
+      for (const k of Object.keys(r)) if (now() - (r[k].at || 0) > (/^[adm]:/.test(k) ? SONGS_MS : RECENT_MS)) delete r[k];
       return r;
     };
     const remember = (key, v) => setState((s) => { s.recent = { ...recent(), [key]: { ...v, at: now() } }; });
@@ -88,7 +94,8 @@ const MusicYT = (() => {
       if (op.op === 'rename') { if (p.yt) await api.renamePlaylist(p.yt, p.name); return; }
       if (op.op === 'move') {
         const i = p.songs.findIndex((x) => x.videoId === op.videoId);
-        if (p.yt && i >= 0 && p.songs[i].item) await api.moveItem(p.songs[i].item, p.yt, op.videoId, p.songs.slice(0, i).filter((x) => x.item && x.item !== 'none').length); // YouTube counts only its own songs
+        const there = (x) => x.item && x.item !== 'none'; // YouTube counts only its own songs
+        if (p.yt && i >= 0 && there(p.songs[i])) await api.moveItem(p.songs[i].item, p.yt, op.videoId, p.songs.slice(0, i).filter(there).length, p.songs.slice(i + 1).find(there)?.item || '');
         return;
       }
       if (op.op === 'push') {
@@ -98,24 +105,49 @@ const MusicYT = (() => {
           remember('p:' + yt, {});
           edit((s) => { const q = s.playlists.find((x) => x.id === p.id); if (q) q.yt = yt; });
         }
-        // Each song that YouTube doesn't have yet, in order.
+        // The songs YouTube doesn't have yet, those beside each other together. The last ones go first: a playlist
+        // YouTube sorts by "newest first" takes no places and puts each lot on top of the one before, so they end up in order.
+        const left = new Set(); // not taken, or not shown yet: they wait for the next read
         for (;;) {
           const q = store.load().playlists.find((x) => x.id === p.id);
           if (!q || q.yt !== yt) return;
-          const at = q.songs.findIndex((x) => !x.item);
-          if (at < 0) return;
-          const song = q.songs[at];
-          let item = '';
-          try { item = await api.insert(yt, song.videoId, at); } catch (e) {
+          const todo = (x) => !x.item && !left.has(x.videoId);
+          let end = q.songs.length;
+          while (end && !todo(q.songs[end - 1])) end--;
+          if (!end) return;
+          let at = end - 1;
+          while (at && end - at < BATCH && todo(q.songs[at - 1])) at--;
+          const ids = q.songs.slice(at, end).map((x) => x.videoId);
+          let got = [];
+          // Their place on YouTube: after the songs before them that YouTube has too.
+          const place = q.songs.slice(0, at).filter((x) => x.item && x.item !== 'none').length;
+          try {
+            got = await api.insertMany(yt, ids, place).catch((e) => {
+              if (kindOf(e) !== 'sort') throw e;
+              return api.insertMany(yt, ids); // a playlist YouTube sorts by itself takes no places
+            });
+          } catch (e) {
             if (kindOf(e) !== 'gone') throw e;
             // The playlist itself was removed on YouTube: it becomes Sahra's own again and is made anew.
             if (/playlist/i.test(String(e?.message || ''))) { edit((s) => { const r = s.playlists.find((x) => x.id === p.id); if (r) { delete r.yt; r.songs.forEach((x) => { delete x.item; }); } }); return doOp(op, acct); }
-            item = ''; // a song YouTube no longer has: left out on YouTube, kept in Sahra
+            got = ['']; // a song YouTube no longer has: left out on YouTube, kept in Sahra
           }
-          edit((s) => {
+          if (!got.length) return;
+          ids.splice(0, ids.length - got.length); // what was sent: all of them, or the last few
+          const kept = edit((s) => {
             const r = s.playlists.find((x) => x.id === p.id);
-            const t = r && r.songs.find((x) => x.videoId === song.videoId && !x.item);
-            if (t) { if (item) t.item = item; else t.item = 'none'; }
+            return got.map((item, i) => {
+              if (item === null) { left.add(ids[i]); return true; }
+              const t = r && r.songs.find((x) => x.videoId === ids[i] && !x.item);
+              if (t) t.item = item || 'none';
+              return !!t;
+            });
+          });
+          got.forEach((item, i) => {
+            if (!item) return;
+            if (kept[i]) remember('a:' + item, {});
+            // Taken out in Sahra while it was on its way: it goes from YouTube too.
+            else { remember('d:' + item, {}); queue({ op: 'del', item }, false); }
           });
         }
       }
@@ -134,7 +166,9 @@ const MusicYT = (() => {
           if (!op) break;
           try { await doOp(op, acct); } catch (e) {
             const k = kindOf(e);
-            if (k !== 'gone') { stop(k, e); return false; }
+            // Refused for good: only this change is given up (its songs stay marked as not on YouTube), the rest go on.
+            if (k === 'refused') stop(k, e);
+            else if (k !== 'gone') { stop(k, e); return false; }
           }
           write(OUTBOX, outbox().filter((o) => o.n !== op.n));
         }
@@ -150,8 +184,8 @@ const MusicYT = (() => {
       const P = await api.playlists();
       const lists = [];
       for (const yp of (P.lists || []).slice(0, 60)) {
-        const it = await api.items(yp.id);
-        lists.push({ id: yp.id, title: yp.title, items: it.items || [], complete: it.complete !== false });
+        const it = await api.items(yp.id, yp.count);
+        lists.push({ id: yp.id, title: yp.title, items: it.items || [], held: new Set(it.held || []), complete: it.complete !== false });
       }
       return { L, P, lists };
     }
@@ -161,20 +195,26 @@ const MusicYT = (() => {
       const ids = new Set((L.songs || []).map((x) => x.videoId));
       // Liked here and on YouTube before, missing from YouTube's list now: ask YouTube what it is now.
       const lib = store.load();
-      const ask = lib.liked.filter((x) => x.yt === acct && !ids.has(x.videoId) && !(rec['r:' + x.videoId]?.rating === 'like')).map((x) => x.videoId).slice(0, 200);
+      // Still liked, and not on that list (it leaves out what is not music): asked about again a day later.
+      const asked = state().asked || {};
+      for (const id of Object.keys(asked)) if (ids.has(id) || now() - asked[id] > DAY_MS) delete asked[id];
+      // Only when the whole list was read: otherwise a missing song says nothing.
+      const ask = L.complete === false ? [] : lib.liked.filter((x) => x.yt === acct && !ids.has(x.videoId) && !asked[x.videoId] && !(rec['r:' + x.videoId]?.rating === 'like')).map((x) => x.videoId).slice(0, 200);
       let ratings = {};
       if (ask.length) ratings = (await api.ratings(ask)) || {};
+      for (const [id, rating] of Object.entries(ratings)) if (rating === 'like') asked[id] = now();
+      setState((s) => { s.asked = asked; });
       let changed = false;
       edit((s) => {
         const have = new Map(s.liked.map((x) => [x.videoId, x]));
-        const t = now();
-        (L.songs || []).forEach((y, i) => {
+        let at = now(); // a song new here comes in beside the one before it on YouTube's list
+        (L.songs || []).forEach((y) => {
           const r = rec['r:' + y.videoId];
           if (r && r.rating !== 'like') return; // unliked or disliked here a moment ago
           const x = have.get(y.videoId);
-          if (x) { if (x.yt !== acct) { x.yt = acct; changed = true; } return; }
+          if (x) { at = Math.min(at, x.at); if (x.yt !== acct) { x.yt = acct; changed = true; } return; }
           s.disliked = s.disliked.filter((v) => v !== y.videoId);
-          const n = { ...y, at: t - i - 1, yt: acct };
+          const n = { ...y, at: --at, yt: acct };
           s.liked.push(n);
           have.set(y.videoId, n);
           changed = true;
@@ -187,6 +227,13 @@ const MusicYT = (() => {
           if (rating === 'dislike' && !s.disliked.includes(id)) { s.disliked.unshift(id); changed = true; }
         }
         s.liked.sort((a, b) => b.at - a.at);
+        // The songs on YouTube's list stand in its order (newest like first); the others keep their places among them.
+        const rank = new Map((L.songs || []).map((x, i) => [x.videoId, i]));
+        const places = s.liked.flatMap((x, i) => (rank.has(x.videoId) ? [i] : []));
+        const times = places.map((i) => s.liked[i].at);
+        const inOrder = places.map((i) => s.liked[i]).sort((a, b) => rank.get(a.videoId) - rank.get(b.videoId));
+        places.forEach((i, k) => { if (s.liked[i] !== inOrder[k]) changed = true; s.liked[i] = inOrder[k]; });
+        places.forEach((i, k) => { s.liked[i].at = times[k]; });
       });
       return changed;
     }
@@ -198,7 +245,10 @@ const MusicYT = (() => {
       const before = JSON.stringify(store.load().playlists);
       edit((s) => {
         const seen = new Set();
-        for (const yp of lists) {
+        const leaving = new Set(outbox().filter((o) => o.op === 'del').map((o) => o.item));
+        for (const read of lists) {
+          // Songs just taken out in Sahra that YouTube's list still shows stay out.
+          const yp = { ...read, items: read.items.filter((it) => !leaving.has(it.item) && !rec['d:' + it.item]) };
           let p = s.playlists.find((x) => x.yt === yp.id);
           if (!p) {
             // A playlist of the same name made in Sahra and not on YouTube yet becomes that one.
@@ -216,11 +266,18 @@ const MusicYT = (() => {
             return { ...(mine || it.song), item: it.item };
           });
           const onYT = new Set(yp.items.map((it) => it.song.videoId));
-          // Songs YouTube doesn't have yet stay (they are on their way); songs removed on YouTube go,
-          // unless YouTube's list of this playlist was cut short.
+          // Songs YouTube doesn't have yet stay (they are on their way, or were added a moment ago and its list
+          // lags), each next to the song it stood after here; songs removed on YouTube go, unless YouTube's list
+          // of this playlist was cut short.
+          const items = new Set(out.map((o) => o.item));
+          let after = null; // the last song of this device's order that is in the new list
           for (const x of p.songs) {
-            if ((!x.item || x.item === 'none') && !onYT.has(x.videoId)) out.push(x);
-            else if (!yp.complete && x.item && !out.some((o) => o.item === x.item)) out.push(x);
+            const own = !x.item || x.item === 'none';
+            const there = own ? onYT.has(x.videoId) : items.has(x.item);
+            if (there) { after = out.find((o) => (own ? o.videoId === x.videoId : o.item === x.item)); continue; }
+            if (!own && yp.complete && !rec['a:' + x.item] && !yp.held.has(x.item)) continue;
+            out.splice(after ? out.indexOf(after) + 1 : 0, 0, x);
+            after = x;
           }
           // A song just dragged to a new place (waiting for YouTube, or YouTube's list still the old order):
           // this device's order stays; YouTube's list must not put it back.
@@ -239,10 +296,28 @@ const MusicYT = (() => {
       return changed;
     }
 
-    let running = null;
+    /** Songs that never reached YouTube (the change was lost, or another device made it) are sent again after a whole
+     *  read, each playlist's at most once a day. Not songs left behind from before this was kept: the person sends those
+     *  (sendMissing), as they may be many. */
+    function mend() {
+      const short = store.load().playlists.filter((p) => p.songs.some((x) => !x.item));
+      if (!short.length) return setState((s) => { s.whole = store.load().yt; delete s.tried; });
+      if (state().whole !== store.load().yt) return;
+      const tried = state().tried || {};
+      for (const p of short) {
+        const sig = p.songs.filter((x) => !x.item).map((x) => x.videoId).join();
+        if (tried[p.id]?.sig === sig && now() - tried[p.id].at < DAY_MS) continue;
+        tried[p.id] = { sig, at: now() };
+        queue({ op: 'push', pid: p.id }, false);
+      }
+      setState((s) => { s.tried = tried; });
+    }
+
+    let running = null, whole = false; // whole: the one running reads all of YouTube for sure
     /** Send the waiting changes, then (at most every 10 minutes, or when forced) read YouTube's side. */
     function sync({ force = false } = {}) {
-      if (running) return running;
+      if (running) return force && !whole ? running.then(() => sync({ force }), () => sync({ force })) : running;
+      whole = force;
       running = (async () => {
         const acct = await api.account();
         if (!acct) return 'off';
@@ -270,6 +345,7 @@ const MusicYT = (() => {
           if (playlistsFrom(yt.P, yt.lists)) changed = true;
         } catch (e) { stop(kindOf(e), e); if (changed) onChanged && onChanged(); return 'stopped'; }
         setState((s) => { s.lastFull = now(); });
+        mend();
         // The first time: Sahra's likes and playlists from before go to YouTube too.
         lib = store.load();
         if (lib.ytMove) {
@@ -295,7 +371,23 @@ const MusicYT = (() => {
       liked(song, on) { if (!song?.videoId) return; remember('r:' + song.videoId, { rating: on ? 'like' : 'none' }); queue({ op: 'rate', id: song.videoId, rating: on ? 'like' : 'none' }); },
       disliked(song, on) { if (!song?.videoId) return; remember('r:' + song.videoId, { rating: on ? 'dislike' : 'none' }); queue({ op: 'rate', id: song.videoId, rating: on ? 'dislike' : 'none' }); },
       pushPlaylist(pid) { queue({ op: 'push', pid }); },
-      removedSong(song) { if (song?.item && song.item !== 'none') queue({ op: 'del', item: song.item }); },
+      removedSong(song) { if (song?.item && song.item !== 'none') { remember('d:' + song.item, {}); queue({ op: 'del', item: song.item }); } },
+      /** Songs in Sahra's playlists that YouTube does not have (not counting those it no longer offers). */
+      missing: () => (store.load().yt ? store.load().playlists.reduce((n, p) => n + p.songs.filter((x) => !x.item).length, 0) : 0),
+      /** How one playlist stands: 'here' (only in Sahra), 'sending', 'missing' (n songs) or 'same' as on YouTube. */
+      standing(pid) {
+        const p = store.load().playlists.find((x) => x.id === pid);
+        if (!p) return null;
+        const n = p.songs.filter((x) => !x.item).length;
+        if (outbox().some((o) => o.pid === pid)) return { state: 'sending', n };
+        return !p.yt ? { state: 'here', n } : n ? { state: 'missing', n } : { state: 'same', n: 0 };
+      },
+      /** Send all of those now, and from now on by themselves. */
+      sendMissing() {
+        setState((s) => { s.whole = store.load().yt; delete s.tried; });
+        for (const p of store.load().playlists) if (p.songs.some((x) => !x.item)) queue({ op: 'push', pid: p.id }, false);
+        return sync({ force: true });
+      },
       moved(pid, videoId) { remember('m:' + pid, {}); queue({ op: 'move', pid, videoId }); },
       renamed(pid) { queue({ op: 'rename', pid }); },
       deletedPlaylist(p) { if (p?.yt) queue({ op: 'delPl', yt: p.yt }); },

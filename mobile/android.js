@@ -138,6 +138,8 @@
     if (/insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(reason) || (status === 403 && /insufficient.*scope/i.test(msg))) code = 'scope';
     else if (/quotaExceeded|dailyLimitExceeded|rateLimitExceeded/i.test(reason)) code = 'quota';
     else if (status === 404) code = 'gone';
+    else if (/manualSortRequired/i.test(reason)) code = 'sort';
+    else if (status === 400) code = 'refused';
     return new Error((code ? `[${code}] ` : '') + msg);
   }
   async function ytApi(resource, params, client, method = 'GET', body = null) {
@@ -243,6 +245,7 @@
             data: core.tvBody(body, hl, gl) });
           return { ...j, sahraSignedIn: true, sahraTv: true };
         } catch (e) {
+          if (/HTTP 401/.test(String(e && e.message))) ytAccess = null; // asked for again next time
           window.sahra.diag('yt account page', body.browseId || 'more', e && e.message);
           if (opts.tv || own) throw e;
         }

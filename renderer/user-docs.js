@@ -1,6 +1,6 @@
 /* Small lists that follow the Sahra account to every device (table user_docs,
  * supabase/migration-2026-12-user-docs.sql; sync-core.js keeps them in step):
- *   music_history   songs played lately (newest first, 50)
+ *   music_history   songs played lately (newest first, 50; the whole history: music-history.js, which says why this stays 50)
  *   music_searches  recent music searches (12)
  *   mylist          IPTV "My list", for each IPTV provider (the same provider and user on any device)
  *   dismissed       banners closed with their X (the yearly recap banner)

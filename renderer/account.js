@@ -494,18 +494,21 @@ const Account = {
     const drop = new Set(keys);
     const removed = this.history.filter((h) => drop.has(h.key));
     this.history = this.history.filter((h) => !drop.has(h.key));
+    if (typeof MusicHistory !== 'undefined') MusicHistory.dropped(removed.map((h) => h.key));
     this.emit();
     if (this.user && this.sb) await this.deleteHistoryRows([...drop]);
     else { try { localStorage.setItem('sahra.history', JSON.stringify(this.history)); } catch {} }
     return removed;
   },
+  /** Put rows back (or in). True when they are saved. */
   async restoreHistory(rows) {
-    if (!rows.length) return;
+    if (!rows.length) return true;
     const back = new Set(rows.map((r) => r.key));
     this.history = [...rows, ...this.history.filter((h) => !back.has(h.key))].sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
     this.emit();
-    if (this.user && this.sb) await this.sb.from('watch_history').upsert(rows.map((r) => ({ key: r.key, kind: r.kind, title: r.title, source: r.source, position: r.position, duration: r.duration, updated_at: r.updated_at, user_id: this.user.id })), { onConflict: 'user_id,key' });
-    else { try { localStorage.setItem('sahra.history', JSON.stringify(this.history)); } catch {} }
+    if (this.user && this.sb) return !(await this.sb.from('watch_history').upsert(rows.map((r) => ({ key: r.key, kind: r.kind, title: r.title, source: r.source, position: r.position, duration: r.duration, updated_at: r.updated_at, user_id: this.user.id })), { onConflict: 'user_id,key' })).error;
+    try { localStorage.setItem('sahra.history', JSON.stringify(this.history)); } catch {}
+    return true;
   },
 
   /** Lengths found later for YouTube rows saved without one: Map video id → seconds. Their place in time stays. */

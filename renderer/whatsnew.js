@@ -10,6 +10,17 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.6.0': {
+      items: [
+        { a: 'smooth', s: 'opensold', ar: ['سهرة بتفتح على أندرويد 12 والأقدم', 'الإصدار اللي فات كان بيقفل أول ما يفتح على الأجهزة دي. دلوقتي بيفتح عادي.'], en: ['Sahra opens on Android 12 and older', 'The last version closed as soon as it opened on these devices. Now it opens as it should.'] },
+        { a: 'music', s: 'musichome', ar: ['صفحة موسيقى على ذوقك', 'مكسات من اللي بتسمعه، ومفضلات نسيتها، وفنانينك المفضلين، كلهم في أول صفحة.'], en: ['A music page made for you', 'Mixes from what you play, favourites you forgot and your favourite artists, all on the first page.'] },
+        { a: 'music', s: 'songsearch', ar: ['دوّر بأي كتابة', 'اكتب اسم الأغنية بالعربي أو الإنجليزي أو الفرانكو، وحتى لو فيه غلطة بسيطة هتلاقيها. وشغال جوه قوايمك كمان.'], en: ['Search any way you write', 'Type a song in Arabic, English or Franco, even with a small mistake, and find it. It works inside your playlists too.'] },
+        { a: 'music', s: 'listsync', ar: ['قوايمك زي يوتيوب بالظبط', 'لما تربط حسابك، أغاني قوايمك بتتحفظ على يوتيوب بنفس ترتيبها. وجنب كل قايمة مكتوب لو فيه أغاني ناقصة.'], en: ['Your playlists match YouTube', 'With your account linked, the songs in your playlists are kept on YouTube in the same order. Each list says if any are missing.'] },
+        { a: 'resume', s: 'heard', ar: ['سجل واحد لكل اللي سمعته', 'اللي سمعته في سهرة وعلى يوتيوب في سجل واحد، ومش بيقف عند عدد معين.'], en: ['One history of what you heard', 'What you played in Sahra and on YouTube is in one history, with no set limit.'] },
+        { a: 'together', s: 'insync', ar: ['الأغنية ماشية سوا في الغرفة', 'فرق الصوت بين الأجهزة بيقل لحد ما تسمعوا مع بعض، ولو النت قطع ورجع الأغنية بتكمّل من مكانها.'], en: ['Songs stay together in a room', 'The gap between devices closes until you hear it together, and if the connection drops the song goes on from its place.'] },
+        { a: 'resume', s: 'jumpon', ar: ['التقديم والترجيع بيكمّل على طول', 'على أندرويد، الفيلم أو الأغنية المحفوظة كانت ممكن تقف بعد ما تقدّم أو ترجّع. دلوقتي بتكمّل من المكان اللي اخترته.'], en: ['Jumps play on', 'On Android, a film or a saved song could stand still after you moved forward or back. Now it goes on from the place you chose.'] },
+      ],
+    },
     '1.5.0': {
       items: [
         { a: 'home', s: 'ytnew', ar: ['يوتيوب بشكل جديد', 'صفحة رئيسية بمقترحاتك، وآخر فيديو ما كملتوش قدامك بصورة كبيرة، وأقسام واضحة للشورتس والاشتراكات والسجل والمكتبة. وبتفتح أسرع.'], en: ['A new YouTube', 'A home page with your suggestions, the last video you did not finish in a big picture on top, and clear places for Shorts, Subscriptions, History and Library. It opens faster too.'] },

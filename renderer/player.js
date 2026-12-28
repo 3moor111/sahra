@@ -922,6 +922,8 @@ const AudioStreams = {
     this.get(videoId).catch(() => {});
   },
   drop(videoId) { this.map.delete(this.key(videoId)); },
+  /** The address of the song's HLS copy, for a song whose own file YouTube refuses; '' when there is none. */
+  hls(videoId) { return window.sahra.audio(videoId, 'hls').then((r) => r?.hlsUrl || '', () => ''); },
 };
 
 /** Android only: copy Sahra's problem log (why a song went quiet, what was tried), to paste in a message. */
@@ -1143,6 +1145,8 @@ class AudioEngine {
   }
 
   setXfade(sec) { this.xfade = Math.max(0, Math.min(5, Number(sec) || 0)); }
+  /** Room sync speed (MusicAdapter.setSyncRate); the browser keeps the song's pitch. */
+  setRate(r) { this.rate = r; this.activeEl().playbackRate = r; }
 
   /** at: where to start (seconds), for a song whose address ran out mid-song and is asked again. */
   async load(videoId, at = 0) {
@@ -1194,6 +1198,7 @@ class AudioEngine {
 
   playEl(a) {
     if (this.ctx?.state === 'suspended') this.ctx.resume().catch(() => {});
+    a.playbackRate = this.rate || 1; // a new song in the element starts at normal speed
     a.play().catch(() => { /* autoplay may need a click; the play button retries */ });
   }
 
@@ -1296,12 +1301,22 @@ class AudioEngine {
     // playlist first (hls.js is already bundled for IPTV), then give up.
     const at = a.currentTime || 0; // the song goes on from here, not from its start
     window.sahra?.diag?.('music error', a.error?.code || '', this.videoId, 'at', Math.round(at));
-    if (this.stream?.hlsUrl && !this.triedHls && window.Hls && Hls.isSupported()) {
+    if (this.stream?.hls && !this.triedHls && window.Hls && Hls.isSupported()) {
       this.triedHls = true;
+      this.playHls(a, at);
+      return;
+    }
+    this.fail(at);
+  }
+
+  async playHls(a, at) {
+    const id = this.videoId, url = await AudioStreams.hls(id);
+    if (a !== this.activeEl() || this.videoId !== id || this.failed || !a.isConnected) return;
+    if (url) {
       const hls = new Hls();
       this.hls = hls;
       this.hlsEl = a;
-      hls.loadSource(this.stream.hlsUrl);
+      hls.loadSource(url);
       hls.attachMedia(a);
       hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) this.fail(a.currentTime || at); });
       hls.on(Hls.Events.MANIFEST_PARSED, () => { if (at > 1) { this.suppressUntil = Date.now() + 1500; try { a.currentTime = at; } catch {} } this.playEl(a); });
@@ -1423,6 +1438,7 @@ class NativeAudioEngine {
     this.off = this.api.onEvent((e) => this.onNative(e));
     this.timer = setInterval(() => { if (this.alive && this.st.playing) this.emit('state', this.readState()); }, 250);
     this.cmd('eq', { db: AUDIO_EQ_PRESETS[this.eqPreset] });
+    this.cmd('rate', { v: 1 }); // Android's player goes on from the song before, with its speed
     this.load(videoId);
   }
 
@@ -1432,7 +1448,7 @@ class NativeAudioEngine {
 
   readState() {
     const s = this.st;
-    const time = s.pos / 1000 + (s.playing ? Math.max(0, Date.now() - s.at) / 1000 : 0);
+    const time = s.pos / 1000 + (s.playing ? Math.max(0, Date.now() - s.at) / 1000 * (this.rate || 1) : 0);
     return { time: s.dur > 0 ? Math.min(time, s.dur / 1000) : time, paused: !s.want, duration: s.dur > 0 ? s.dur / 1000 : undefined };
   }
 
@@ -1446,7 +1462,11 @@ class NativeAudioEngine {
     // Nothing at all after 20 s (no answer from YouTube or the network): treat it like a failure.
     this.watchdog = setTimeout(() => { if (this.alive && this.videoId === videoId && !this.started) this.fail(at, 'slow'); }, 20000);
     let stream;
-    try { stream = hls ? this.stream : await AudioStreams.get(videoId); } catch { if (this.alive && this.videoId === videoId) this.fail(at, 'address'); return; }
+    try {
+      const hlsUrl = hls ? await AudioStreams.hls(videoId) : '';
+      if (hlsUrl) stream = { ...this.stream, hlsUrl };
+      else { hls = false; stream = await AudioStreams.get(videoId); }
+    } catch { if (this.alive && this.videoId === videoId) this.fail(at, 'address'); return; }
     if (!this.alive || this.videoId !== videoId) return;
     this.stream = stream;
     const p = this.pending;
@@ -1549,7 +1569,7 @@ class NativeAudioEngine {
       window.sahra?.diag?.('music retry', n, why, http || '', id, 'at', Math.round(at), navigator.onLine === false ? 'offline' : '');
       // A refused address (403/410) has run out: a new one; refused again, YouTube's HLS copy of the song.
       if (why !== 'error' || http || n > 1) AudioStreams.drop(id);
-      const useHls = (http === 403 || http === 410) && n >= 2 && this.stream?.hlsUrl;
+      const useHls = (http === 403 || http === 410) && n >= 2 && this.stream?.hls;
       const go = () => { if (this.alive && this.videoId === id && !this.failed) this.load(id, at, { hls: !!useHls }); };
       const wait = NativeAudioEngine.RETRIES[n - 1];
       clearTimeout(this.retryTimer);
@@ -1584,6 +1604,12 @@ class NativeAudioEngine {
   setDuck(f) { this.duckF = f; this.applyVolume(); }
   setVolume(v) { this.vol = Math.max(0, Math.min(1, Number(v))); this.applyVolume(); }
   setEq(preset) { if (!AUDIO_EQ_PRESETS[preset]) return; this.eqPreset = preset; this.cmd('eq', { db: AUDIO_EQ_PRESETS[preset] }); }
+  /** Room sync speed (MusicAdapter.setSyncRate); Android's player keeps the song's pitch. */
+  setRate(r) {
+    this.st = { ...this.st, pos: Math.round(this.readState().time * 1000), at: Date.now() };
+    this.rate = r;
+    this.cmd('rate', { v: r });
+  }
   setXfade() { /* Android's player goes from song to song gapless; crossfade is a desktop setting */ }
 
   /** The adapter took the song Android's player already started (see 'advanced'): only the next one is left to queue. */
@@ -1612,6 +1638,7 @@ const SongSheet = {
     if (!s || s.classList.contains('active') || s === this.peekEl) return;
     this.unpeek();
     s.classList.add('peek');
+    App.settleScreen(s);
     this.peekEl = s;
   },
   unpeek() { this.peekEl?.classList.remove('peek'); this.peekEl = null; },
@@ -1701,8 +1728,8 @@ class MusicAdapter {
     this.cover = el('div', { class: 'np-cover', style: art ? `background-image:url("${art}")` : '' });
     this.songEl = el('h2', { class: 'np-song' }, source.title);
     this.artistEl = el('p', { class: 'np-artist' }, [source.artist, source.album].filter(Boolean).join(' · '));
-    this.playBtn = el('button', { class: 'np-play', type: 'button', 'aria-label': 'Play or pause', onclick: () => this.toggle() }, icon('i-play'));
-    this.seek = el('input', { class: 'np-seek', type: 'range', min: 0, max: 1000, value: 0, 'aria-label': 'Position' });
+    this.playBtn = el('button', { class: 'np-play', type: 'button', 'aria-label': t('mp.playPause'), onclick: () => this.toggle() }, icon('i-play'));
+    this.seek = el('input', { class: 'np-seek', type: 'range', min: 0, max: 1000, value: 0, 'aria-label': t('mp.position') });
     this.tCur = el('span', { class: 'num' }, '0:00');
     this.tDur = el('span', { class: 'num' }, source.duration || '');
     this.panel = el('div', { class: 'np-panel' });
@@ -1713,32 +1740,39 @@ class MusicAdapter {
     this.tabs = el('div', { class: 'seg np-tabs' },
       tabBtn('lyrics', 'i-mic', t('ml.lyricsTab')),
       tabBtn('next', 'i-queue-next', t('ml.upNext')),
+      tabBtn('alike', 'i-radio', t('mp.alike')),
       tabBtn('queue', 'i-list', t('ml.queueTab'), this.qCount = el('i', { class: 'np-qcount hidden' })),
       tabBtn('comments', 'i-chat', t('ytw.comments')));
     // Phones and narrow windows: the lyrics and queue under the song fold away and open when you want them
     // (closed at first; your choice stays from song to song). Wide screens keep the panel beside the song.
     this.foldBtn = el('button', { class: 'np-fold', type: 'button', onclick: () => this.setPanelOpen(!this.root.classList.contains('panel-open')) }, icon('i-chevron-down'));
-    const videoBtn = el('button', { class: 'btn btn-glass btn-sm' + (this.audioOnly ? ' hidden' : ''), type: 'button', onclick: () => { this.root.classList.toggle('show-video'); videoBtn.classList.toggle('on'); } }, 'Video');
+    const videoBtn = el('button', { class: 'btn btn-glass btn-sm' + (this.audioOnly ? ' hidden' : ''), type: 'button', onclick: () => { this.root.classList.toggle('show-video'); videoBtn.classList.toggle('on'); } }, t('ml.cmVideo'));
     this.videoBtn = videoBtn;
-    this.audioBtn = el('button', { class: 'btn btn-glass btn-sm' + (this.audioOnly ? ' on' : ''), type: 'button', 'aria-pressed': String(this.audioOnly), title: 'Play audio only, without the video', onclick: () => this.setAudioOnly(!this.audioOnly) }, 'Audio only');
-    this.eqSel = el('select', { class: 'input select-quiet np-audio-sel', 'aria-label': 'Equalizer preset', onchange: (e) => this.setEq(e.target.value) },
+    this.audioBtn = el('button', { class: 'btn btn-glass btn-sm' + (this.audioOnly ? ' on' : ''), type: 'button', 'aria-pressed': String(this.audioOnly), title: t('ml.audioOnly'), onclick: () => this.setAudioOnly(!this.audioOnly) }, t('ml.audioOnly'));
+    this.eqSel = el('select', { class: 'input select-quiet np-audio-sel', 'aria-label': t('ml.eq'), onchange: (e) => this.setEq(e.target.value) },
       Object.keys(AUDIO_EQ_PRESETS).map((p) => el('option', { value: p, selected: p === this.eqPreset || undefined }, p)));
-    this.xfadeSel = el('select', { class: 'input select-quiet np-audio-sel', 'aria-label': 'Crossfade', onchange: (e) => this.setXfade(Number(e.target.value)) },
-      [0, 1, 2, 3, 4, 5].map((n) => el('option', { value: n, selected: n === this.xfade || undefined }, n === 0 ? 'Gapless' : n + 's crossfade')));
+    this.xfadeSel = el('select', { class: 'input select-quiet np-audio-sel', 'aria-label': t('ml.xfade'), onchange: (e) => this.setXfade(Number(e.target.value)) },
+      [0, 1, 2, 3, 4, 5].map((n) => el('option', { value: n, selected: n === this.xfade || undefined }, n === 0 ? t('ml.gapless') : t('ml.xfadeN', { n }))));
     // EQ and crossfade only apply in audio mode; the toggle restarts the song.
     this.qualSel = el('select', { class: 'input select-quiet np-audio-sel', 'aria-label': t('ml.quality'), onchange: (e) => { settings.set({ musicQuality: e.target.value }); toast(t('ml.qualityNext')); } },
       ['high', 'normal', 'low'].map((q) => el('option', { value: q, selected: q === Music.quality() || undefined }, t('ml.q.' + q))));
     this.audioRow = el('div', { class: 'np-audio' + (this.audioOnly ? '' : ' hidden') },
       el('label', { class: 'np-audio-label' }, t('ml.quality'), this.qualSel),
-      el('label', { class: 'np-audio-label' }, 'EQ', this.eqSel),
-      el('label', { class: 'np-audio-label' }, 'Crossfade', this.xfadeSel));
+      el('label', { class: 'np-audio-label' }, t('ml.eq'), this.eqSel),
+      el('label', { class: 'np-audio-label' }, t('ml.xfade'), this.xfadeSel));
     const song = () => this.song();
     const act = (cls, ic, label, fn) => el('button', { class: 'np-act ' + cls, type: 'button', 'aria-label': label, title: label, onclick: fn }, icon(ic));
     this.shufBtn = el('button', { class: 'np-mode', type: 'button', 'aria-label': t('music.shuffle'), title: t('music.shuffle'), onclick: () => { Music.setShuffle(!Music.shuffle); this.syncModes(); } }, icon('i-shuffle'));
     this.repBtn = el('button', { class: 'np-mode', type: 'button', 'aria-label': t('ml.repeatAll'), title: t('ml.repeatAll'), onclick: () => { Music.cycleRepeat(); this.syncModes(); } }, icon('i-repeat'));
     this.likeBtn = act('np-like', 'i-heart', t('ml.like'), () => MusicUI.toggleLike(song()));
     this.dislikeBtn = act('np-dislike', 'i-dislike', t('ml.dislike'), () => MusicUI.toggleDislike(song()));
-    this.addBtn = act('', 'i-playlist-add', t('ml.addTo'), () => MusicUI.addToPlaylist([song()]));
+    this.addBtn = el('button', { class: 'btn np-add', type: 'button', onclick: () => MusicUI.addToPlaylist([song()]) }, icon('i-playlist-add'), t('ml.addTo'));
+    // The song that is playing goes into the new room by itself (room.js shareCurrent).
+    Room.warm(); // a room may be asked for from here: its server is awake by then
+    this.roomBtn = el('button', { class: 'btn btn-primary np-room' + (Room.inRoom ? ' hidden' : ''), type: 'button', onclick: async () => {
+      this.roomBtn.disabled = true;
+      try { await App.ensureRoom(); } finally { this.roomBtn.disabled = false; this.syncModes(); }
+    } }, icon('i-users'), t('mp.together'));
     this.sleepBtn = act('np-sleep', 'i-moon', t('ml.sleep'), () => MusicUI.sleepMenu());
     this.moreBtn = act('', 'i-more', t('ml.more'), () => MusicUI.songMenu(song()));
     this.volBtn = act('np-volbtn', 'i-volume', t('ml.mute'), () => { Music.toggleMute(); this.syncModes(); });
@@ -1751,16 +1785,17 @@ class MusicAdapter {
       el('div', { class: 'np-main' },
         el('div', { class: 'np-left' },
           el('div', { class: 'np-media' }, this.cover),
-          el('div', { class: 'np-meta' }, this.songEl, this.artistEl),
-          el('div', { class: 'np-time' }, this.tCur, this.seek, this.tDur),
-          el('div', { class: 'np-controls' },
+          el('div', { class: 'np-meta' }, el('div', { class: 'np-names' }, this.songEl, this.artistEl), this.likeBtn),
+          el('div', { class: 'np-time', dir: 'ltr' }, this.tCur, this.seek, this.tDur),
+          el('div', { class: 'np-controls', dir: 'ltr' },
             this.shufBtn,
-            el('button', { class: 'np-skip', type: 'button', 'aria-label': 'Previous', onclick: () => Music.prev() }, icon('i-prev')),
+            el('button', { class: 'np-skip', type: 'button', 'aria-label': t('mp.prev'), onclick: () => Music.prev() }, icon('i-prev')),
             this.playBtn,
-            el('button', { class: 'np-skip', type: 'button', 'aria-label': 'Next', onclick: () => Music.next() }, icon('i-next')),
+            el('button', { class: 'np-skip', type: 'button', 'aria-label': t('mp.next'), onclick: () => Music.next() }, icon('i-next')),
             this.repBtn),
+          el('div', { class: 'np-big' }, this.roomBtn, this.addBtn),
           el('div', { class: 'np-actions' },
-            this.likeBtn, this.dislikeBtn, this.addBtn, this.sleepBtn, this.volBox, this.soundBtn, this.moreBtn)),
+            this.dislikeBtn, this.sleepBtn, this.volBox, this.soundBtn, this.moreBtn)),
         el('div', { class: 'np-right glass' }, el('div', { class: 'np-right-head' }, this.tabs, this.foldBtn), this.panel)));
     this.setPanelOpen(settings.get().musicPanelOpen === true, { quiet: true });
     stage.append(this.root);
@@ -1863,7 +1898,7 @@ class MusicAdapter {
     if (!navigator.onLine && typeof Offline !== 'undefined') { toast(t('off.cantPlay'), 3000); return Music.next(); }
     if (this.fellBack || !this.audioOnly) return;
     this.fellBack = true;
-    toast('Audio-only playback failed — playing the video version instead.', 4000);
+    toast(t('mp.videoInstead'), 4000);
     this.engine.destroy();
     this.audioOnly = false;
     this.audioBtn.classList.remove('on');
@@ -1982,6 +2017,7 @@ class MusicAdapter {
   syncModes() {
     if (!this.shufBtn) return;
     const guest = Music.guest();
+    this.roomBtn.classList.toggle('hidden', Room.inRoom);
     this.shufBtn.classList.toggle('on', Music.shuffle);
     this.shufBtn.disabled = guest;
     this.repBtn.classList.toggle('on', Music.repeat !== 'off');
@@ -2116,7 +2152,21 @@ class MusicAdapter {
     this.update({});
   }
 
-  state() { return { time: this.last.time, paused: this.last.paused, rate: 1, live: false }; }
+  state() {
+    // The engine's own second: the last report can be a quarter of a second old. (Just after a skip, or before the
+    // song loads, the engine is not there yet: the second asked for counts.)
+    const now = this.engine?.readState?.().time;
+    const time = now !== undefined && Math.abs(now - this.last.time) < 1 ? now : this.last.time;
+    return { time, paused: this.last.paused, rate: 1, live: false };
+  }
+
+  /** Room sync speed (see MediaAdapter.setSyncRate): songs a little apart from the room's come together unheard. */
+  setSyncRate(base, nudge, ahead = 0) {
+    if (!this.engine?.setRate) return; // the YouTube Music page (video on) plays at its own speed
+    const r = syncRate(base, nudge, ahead);
+    this.syncBase = nudge ? base : null;
+    if (Math.abs((this.engine.rate || 1) - r) > 0.001) this.engine.setRate(r);
+  }
 
   /** Android pressing Play for a song that should be playing but isn't (see wantPlay). A song at its very end
    * is left alone: the next one is on its way, and Play there would start this one again from the top. */
@@ -2157,7 +2207,26 @@ class MusicAdapter {
     this.tab = t;
     $$('.tab', this.tabs).forEach((b) => b.classList.toggle('active', b.dataset.t === t));
     if (t === 'comments') return this.renderComments();
+    if (t === 'alike') return this.renderAlike();
     t === 'lyrics' ? this.renderLyrics() : this.renderQueue();
+  }
+
+  /** Songs like the one playing (its radio). Asked for only when this tab opens; a song pressed here starts its own queue. */
+  async renderAlike() {
+    if (this.tab !== 'alike') return;
+    const id = this.src.videoId, note = (...x) => this.panel.replaceChildren(el('p', { class: 'np-note' }, ...x));
+    if (Music.guest()) return note(t('mp.guest', { p: Room.nameOf(Room.source?.ownerId) }));
+    if (this.alike?.id !== id) {
+      this.panel.replaceChildren(App.spinner());
+      const songs = (await YTM.queue({ videoId: id }).catch(() => [])).filter((s) => s.videoId !== id && !MusicUI.isDisliked(s));
+      if (this.src.videoId !== id) return;
+      if (songs.length) this.alike = { id, songs };
+      if (!this.root.isConnected || this.tab !== 'alike') return;
+      if (!songs.length) return note(t('mp.alikeFail'), ' ', el('button', { class: 'btn btn-glass btn-sm', type: 'button', onclick: () => this.renderAlike() }, t('mp.retry')));
+    }
+    const songs = this.alike.songs;
+    this.panel.replaceChildren(el('ol', { class: 'song-list compact' }, songs.map((s, i) => Music.songRow(s, i, () => Music.play(songs, i, { from: t('mp.alike') }), false, null, { addQueue: true }))));
+    this.panel.scrollTop = 0;
   }
 
   /** YouTube Music's comments for what is playing. A song and its official music video each have their own,
@@ -2261,12 +2330,20 @@ class MusicAdapter {
   }
 
   async loadLyrics() {
-    if (this.tab === 'lyrics') this.panel.replaceChildren(el('p', { class: 'np-note' }, 'Looking for lyrics…'));
-    const ly = await YTM.lyrics(this.src);
-    if (!this.root.isConnected) return;
-    this.lyrics = ly;
-    this.lines = (ly && ly.lines.filter((l) => l.line)) || [];
-    if (this.tab === 'lyrics') this.renderLyrics();
+    if (this.tab === 'lyrics') this.panel.replaceChildren(el('p', { class: 'np-note' }, t('mp.lyricsWait')));
+    const src = this.src;
+    const show = (ly) => {
+      if (!this.root.isConnected || this.src.videoId !== src.videoId) return;
+      this.lyrics = ly;
+      this.lines = (ly && ly.lines.filter((l) => l.line)) || [];
+      if (this.tab === 'lyrics') this.renderLyrics();
+    };
+    const ly = await YTM.lyrics(src);
+    show(ly);
+    // Better ones (timed word by word) from a slower source take their place, unless the words are being read translated.
+    if (ly?.more) YTM.betterLyrics(src, ly).then((b) => { if (b && !this.trans) show(b); });
+    // The next song's words are ready before it starts.
+    setTimeout(() => { const n = Player.adapter === this && navigator.onLine && Music.upcoming(); if (n?.videoId) YTM.lyrics(n); }, 4000);
   }
 
   /** Timing offset (seconds) for lyric highlighting only, per song. Stored in
@@ -2294,19 +2371,19 @@ class MusicAdapter {
   }
   fmtOffset() {
     const v = this.lyricOffset || 0;
-    return v === 0 ? '0.0s' : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1) + 's';
+    return t('mp.sec', { n: v === 0 ? '0.0' : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1) });
   }
 
   renderLyrics() {
     if (this.tab !== 'lyrics') return;
-    if (!this.lyrics) return this.panel.replaceChildren(el('p', { class: 'np-note' }, this.lyrics === null ? 'No lyrics found for this song.' : 'Looking for lyrics…'));
+    if (!this.lyrics) return this.panel.replaceChildren(el('p', { class: 'np-note' }, this.lyrics === null ? t('mp.lyricsNone') : t('mp.lyricsWait')));
     if (!this.lines.length) {
       return this.panel.replaceChildren(
         this.lyrics.plain ? el('div', { class: 'lyric-offset' }, el('span', { class: 'lyric-tools' },
           el('button', { type: 'button', class: 'lyric-tool' + (this.root.classList.contains('lyrics-full') ? ' on' : ''), title: t('ml.fullLyrics'), 'aria-label': t('ml.fullLyrics'), onclick: () => this.toggleFullLyrics() }, icon('i-expand')))) : '',
-        el('div', { class: 'np-plain' }, this.lyrics.plain || 'No lyrics found for this song.'));
+        el('div', { class: 'np-plain' }, this.lyrics.plain || t('mp.lyricsNone')));
     }
-    this.offsetLabel = el('span', { class: 'lyric-offset-label', title: 'Double-click to reset', ondblclick: () => this.setLyricOffset(0) }, this.fmtOffset());
+    this.offsetLabel = el('span', { class: 'lyric-offset-label', title: t('mp.lyricsReset'), ondblclick: () => this.setLyricOffset(0) }, this.fmtOffset());
     this.wordEls = [];
     this.lineEls = this.lines.map((l) => {
       if (l.words?.length) {
@@ -2320,9 +2397,9 @@ class MusicAdapter {
     if (this.trans && this.trans.lines) this.lineEls.forEach((p, i) => { const tr = this.trans.lines[i]; if (tr && tr !== this.lines[i].line) p.append(el('small', { class: 'lyric-tr', dir: 'auto' }, tr)); });
     this.panel.replaceChildren(
       el('div', { class: 'lyric-offset' },
-        el('button', { type: 'button', class: 'lyric-offset-btn', 'aria-label': 'Lyrics earlier', onclick: () => this.setLyricOffset((this.lyricOffset || 0) - 0.5) }, '−'),
+        el('button', { type: 'button', class: 'lyric-offset-btn', 'aria-label': t('mp.lyricsEarlier'), onclick: () => this.setLyricOffset((this.lyricOffset || 0) - 0.5) }, '−'),
         this.offsetLabel,
-        el('button', { type: 'button', class: 'lyric-offset-btn', 'aria-label': 'Lyrics later', onclick: () => this.setLyricOffset((this.lyricOffset || 0) + 0.5) }, '+'),
+        el('button', { type: 'button', class: 'lyric-offset-btn', 'aria-label': t('mp.lyricsLater'), onclick: () => this.setLyricOffset((this.lyricOffset || 0) + 0.5) }, '+'),
         el('span', { class: 'lyric-tools' },
           el('button', { type: 'button', class: 'lyric-tool' + (this.trans?.on ? ' on' : ''), title: t('ml.translate'), 'aria-label': t('ml.translate'), 'aria-pressed': String(!!this.trans?.on), onclick: () => this.toggleTranslate() }, icon('i-translate')),
           el('button', { type: 'button', class: 'lyric-tool' + (this.root.classList.contains('lyrics-full') ? ' on' : ''), title: t('ml.fullLyrics'), 'aria-label': t('ml.fullLyrics'), onclick: () => this.toggleFullLyrics() }, icon('i-expand')))),
@@ -2394,7 +2471,7 @@ class MusicAdapter {
     if (this.qCount) { this.qCount.textContent = up.length ? String(up.length) : ''; this.qCount.classList.toggle('hidden', !up.length); }
     if (this.tab !== 'queue' && this.tab !== 'next') return;
     const leading = !Room.inRoom || Room.isOwner || Room.source?.kind !== 'music';
-    if (!leading) return this.panel.replaceChildren(el('p', { class: 'np-note' }, `${Room.nameOf(Room.source?.ownerId)} is choosing the music. You'll hear each song as it starts.`));
+    if (!leading) return this.panel.replaceChildren(el('p', { class: 'np-note' }, t('mp.guest', { p: Room.nameOf(Room.source?.ownerId) })));
     if (this.tab === 'queue') {
       // Only the songs you queued yourself, in the order they will play, right after the song now.
       const upSet = new Set(up);
@@ -2411,7 +2488,7 @@ class MusicAdapter {
     const upSet = new Set(up);
     const at = Music.queue.map((s, i) => i).filter((i) => !(i > Music.index && upSet.has(Music.queue[i])));
     const items = at.map((i, n) => Music.songRow(Music.queue[i], n, () => Music.jump(i), i === Music.index, null, { queueIndex: i, drag: i !== Music.index }));
-    if (!items.length) return this.panel.replaceChildren(el('p', { class: 'np-note' }, 'Nothing queued.'));
+    if (!items.length) return this.panel.replaceChildren(el('p', { class: 'np-note' }, t('mp.queueNone')));
     const list = el('ol', { class: 'song-list compact np-queue' }, items);
     makeSortable(list, (from, to) => Music.move(at[from], at[to]));
     this.panel.replaceChildren(

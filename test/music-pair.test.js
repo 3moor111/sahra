@@ -7,7 +7,7 @@ const vm = require('vm');
 
 function load(call) {
   const src = fs.readFileSync(path.join(__dirname, '../renderer/music.js'), 'utf8') + '\n;globalThis.__YTM = YTM;';
-  const ctx = { settings: { get: () => ({}) }, window: {}, console, localStorage: { getItem: () => null, setItem() {} } };
+  const ctx = { SongFind: require('../renderer/song-find.js'), settings: { get: () => ({}) }, window: {}, console, localStorage: { getItem: () => null, setItem() {} } };
   vm.createContext(ctx);
   vm.runInContext(src, ctx);
   ctx.__YTM.call = call;
