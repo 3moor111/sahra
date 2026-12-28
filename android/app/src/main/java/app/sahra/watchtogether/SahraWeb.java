@@ -11,6 +11,7 @@ import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -78,13 +79,22 @@ public class SahraWeb extends Plugin {
     // Ready sites (Any link > Ready sites, popup-policy.js READY_SITES): { the site's own pages, its players and file hosts }.
     private final java.util.List<Pattern[]> readySites = new java.util.ArrayList<>();
 
+    /** A whole file as text. Not InputStream.readAllBytes(): Android has it only since 13, and on an older TV the
+     *  missing method is an Error, not an Exception, so it closed the app as it started. */
+    private static String readText(java.io.InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] b = new byte[16384];
+        for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+        return out.toString("UTF-8");
+    }
+
     @Override
     public void load() {
         try (java.io.InputStream in = getContext().getAssets().open("public/webview-inject.js")) {
-            script = new String(in.readAllBytes(), "UTF-8");
+            script = readText(in);
         } catch (Exception e) { script = ""; }
         try (java.io.InputStream in = getContext().getAssets().open("public/sahra-adrules.json")) {
-            org.json.JSONObject r = new org.json.JSONObject(new String(in.readAllBytes(), "UTF-8"));
+            org.json.JSONObject r = new org.json.JSONObject(readText(in));
             adHosts = Pattern.compile(r.getString("ad"), Pattern.CASE_INSENSITIVE);
             JSONArray a = r.getJSONArray("adult");
             adultWords = new String[a.length()];
@@ -308,6 +318,11 @@ public class SahraWeb extends Plugin {
             boolean early = !script.isEmpty() && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
             if (early) WebViewCompat.addDocumentStartJavaScript(w, script, Collections.singleton("*"));
             w.setWebViewClient(new WebViewClient() {
+                @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+                    if (!MainActivity.isTvApp(getContext())) return super.onRenderProcessGone(v, d);
+                    lost(id, d);
+                    return true;
+                }
                 @Override public void onPageStarted(WebView v, String u, Bitmap f) {
                     w.url = u;
                     w.found.clear();
@@ -380,6 +395,11 @@ public class SahraWeb extends Plugin {
                 @Override public boolean onCreateWindow(WebView v, boolean dialog, boolean user, Message msg) {
                     WebView probe = new WebView(getContext());
                     probe.setWebViewClient(new WebViewClient() {
+                        @Override public boolean onRenderProcessGone(WebView p, RenderProcessGoneDetail d) {
+                            if (!MainActivity.isTvApp(getContext())) return super.onRenderProcessGone(p, d);
+                            p.destroy();
+                            return true;
+                        }
                         @Override public boolean shouldOverrideUrlLoading(WebView p, WebResourceRequest r) {
                             Uri to = r.getUrl();
                             Uri from = Uri.parse(w.url == null ? "" : w.url);
@@ -420,6 +440,33 @@ public class SahraWeb extends Plugin {
             } else w.loadUrl(url);
             call.resolve();
         });
+    }
+
+    /** Sahra TV: Android closed the process that draws web pages (a TV box short of memory does this). Without an
+     *  answer here Android closes the whole app. The dead view is taken away and the page is told, so the person
+     *  gets a message and the remote back. */
+    private void lost(String id, RenderProcessGoneDetail d) {
+        Diag.log("website view " + (d.didCrash() ? "crashed" : "closed by Android to free memory"));
+        if (id != null && id.equals(fullId)) leaveFull();
+        Site w = views.remove(id);
+        if (w == null) return;
+        layer().removeView(w);
+        w.destroy();
+        WebView page = getBridge() == null ? null : getBridge().getWebView();
+        if (page != null) page.requestFocus();
+        JSObject x = new JSObject();
+        x.put("crashed", d.didCrash());
+        emit(id, "render-process-gone", x);
+    }
+
+    /** The activity is made again (Sahra TV after its page was lost): the old website views go with it. */
+    @Override
+    protected void handleOnDestroy() {
+        if (getContext() != null && MainActivity.isTvApp(getContext())) {
+            for (Site w : new java.util.ArrayList<>(views.values())) { if (layer != null) layer.removeView(w); w.destroy(); }
+            views.clear();
+        }
+        super.handleOnDestroy();
     }
 
     /** Where the page's element is (CSS pixels of Sahra's page) and whether it shows. */
@@ -469,9 +516,12 @@ public class SahraWeb extends Plugin {
             // spills over the wide one. Zoom back out to the page's own fit once the new size is laid out.
             if (oldW > 1 && Math.abs(oldW - lp.width) > 8) w.postDelayed(() -> { for (int i = 0; i < 30 && w.zoomOut(); i++) { } }, 300);
             boolean show = visible && wd > 2 && ht > 2;
+            // Asked before hiding: a view that is hidden loses the focus at once, and Android (from 9) then gives it
+            // to nobody. The remote's next presses went nowhere until something else took the focus.
+            boolean had = w.hasFocus();
             w.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
             if (show && focus && !w.hasFocus()) w.requestFocus();
-            if (!show && w.hasFocus()) page.requestFocus();
+            if (!show && had) page.requestFocus();
             call.resolve();
         });
     }
@@ -515,8 +565,9 @@ public class SahraWeb extends Plugin {
         getActivity().runOnUiThread(() -> {
             Site w = views.remove(id);
             if (w != null) {
-                if (w.hasFocus()) getBridge().getWebView().requestFocus();
+                boolean had = w.hasFocus();
                 layer().removeView(w);
+                if (had) getBridge().getWebView().requestFocus();
                 w.stopLoading();
                 w.loadUrl("about:blank");
                 w.destroy();

@@ -416,7 +416,8 @@
       await P().SahraNative.mediaPrepare(info);
       for (const h of lastMediaHosts) await P().SahraNative.mediaPrepare({ url: 'https://' + h + '/', referer: info.referer || info.url });
     },
-    openExternal: (url) => P().SahraNative.openExternal({ url }),
+    // A TV has no browser to hand the address to (the button did nothing): show it as a code for a phone instead.
+    openExternal: (url) => (TVAPP && window.SahraTV ? window.SahraTV.showLink(url) : P().SahraNative.openExternal({ url })),
     // Music in the background: Android keeps Sahra running while a song is loaded and shows it with its
     // controls in the notification shade, on the lock screen and on headphones (MusicService.java).
     music: {
@@ -438,6 +439,9 @@
       return r?.opened || null;
     },
     platform: async () => 'android',
+    // Sahra TV: Android closed the page (little memory) or it crashed, and MainActivity opened it again: app.js carries on
+    // with what was playing.
+    recovered: async () => { try { return !!(TVAPP && window.SahraTVHost && window.SahraTVHost.takeRestart()); } catch { return false; } },
     // Home screen widgets (SahraWidgets.java): the page sends what "Continue watching" shows, and hears a widget
     // tap that opened Sahra (or brought it to the front). A tap from before the page listened waits for it.
     widget: {
@@ -583,9 +587,12 @@
     constructor() { super(); this._id = 'w' + (++seq) + '_' + Date.now().toString(36); this._url = ''; }
     connectedCallback() {
       if (this._made) return;
+      this._url = this.getAttribute('src') || 'about:blank';
+      this._create();
+    }
+    _create() {
       this._made = true;
       views.set(this._id, this);
-      this._url = this.getAttribute('src') || 'about:blank';
       P().SahraWeb.create({ id: this._id, url: this._url, referer: this.getAttribute('httpreferrer') || undefined, desktop: this.hasAttribute('data-desktop') }).then(() => { this._key = ''; place(); });
     }
     disconnectedCallback() {
@@ -596,7 +603,10 @@
         P().SahraWeb.destroy({ id: this._id });
       });
     }
-    loadURL(url, opts) { this._url = url; return P().SahraWeb.loadURL({ id: this._id, url, referer: opts && opts.httpReferrer }); }
+    // Its page is gone (Sahra TV: Android closed the process that draws it): the native view went with it, and the
+    // next address opens in a new one.
+    _lost() { this._made = false; views.delete(this._id); this._id = 'w' + (++seq) + '_' + Date.now().toString(36); }
+    loadURL(url, opts) { this._url = url; if (!this._made && this.isConnected) { this._create(); return Promise.resolve(); } return P().SahraWeb.loadURL({ id: this._id, url, referer: opts && opts.httpReferrer }); }
     getURL() { return this._url; }
     // Back and forward inside an extra tab (player.js): the pages it went through in this view. The main
     // website view keeps its own trail in player.js.
@@ -680,6 +690,7 @@
       if (d.type === 'ipc-message' && (d.channel === 'stream:email' || d.channel === 'stream:signedin')) { noteStreamSignIn(v._url, d.channel, (d.args || [])[0]); return; }
       if (d.url) v._url = d.url;
       if (d.url && (d.type === 'did-navigate' || d.type === 'did-navigate-in-page')) v._noteNav(d.url);
+      if (d.type === 'render-process-gone') v._lost();
       const ev = new Event(d.type);
       Object.assign(ev, { channel: d.channel, args: d.args || [], url: d.url, isMainFrame: d.isMainFrame !== false });
       v.dispatchEvent(ev);

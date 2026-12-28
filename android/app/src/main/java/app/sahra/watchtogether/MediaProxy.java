@@ -104,7 +104,7 @@ final class MediaProxy {
             String lk = k.toLowerCase();
             if (lk.equals("access-control-allow-origin")) hasAcao = true;
             if (lk.equals("set-cookie") || lk.equals("content-encoding") || lk.equals("transfer-encoding") || lk.equals("content-length") && c.getContentEncoding() != null) continue;
-            headers.put(k, String.join(", ", e.getValue()));
+            headers.put(k, android.text.TextUtils.join(", ", e.getValue()));
         }
         if (!hasAcao) headers.put("Access-Control-Allow-Origin", "*");
         headers.put("Access-Control-Expose-Headers", "*");

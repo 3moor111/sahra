@@ -8,4 +8,8 @@
     <string name="widget_continue_desc">The last thing you watched. Tap play to carry on from the same minute.</string>
     <string name="widget_music_name">Now playing</string>
     <string name="widget_music_desc">The song that\'s on, with like, back, play and next.</string>
+    <!-- Sahra TV on a TV whose web view was never updated (MainActivity.tooOld): both languages at once, as the app's own language is not known yet -->
+    <string name="webview_too_old">Sahra TV needs a newer Android System WebView.\nThis TV has version %1$d; it needs 88 or newer. Update it, then open Sahra TV again.\n\nيحتاج تطبيق سهرة TV إلى إصدار أحدث من Android System WebView.\nإصدار هذا التلفاز %1$d والمطلوب 88 أو أحدث. حدّثه ثم افتح سهرة TV من جديد.</string>
+    <string name="webview_update">Update · تحديث</string>
+    <string name="webview_no_store">This TV has no app store. Update the TV\'s own software in its settings.\nلا يوجد متجر تطبيقات على هذا التلفاز. حدّث نظام التلفاز من إعداداته.</string>
 </resources>
