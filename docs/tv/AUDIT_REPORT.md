@@ -37,11 +37,28 @@ Severity: P0 closes or cannot be used, P1 a main function fails, P2 visible faul
 | 16 | P2 | Headers, tabs, margins and cards out of line; two focus rings at once | Per-screen rules that disagreed | One header line, one margin, one ring | `screens-*` (4 sizes and languages) |
 | 17 | P2 | Picture-in-picture and full screen buttons that cannot work on a TV | Phone controls shown | Hidden on TV | `player-buttons` |
 | 18 | P3 | English words in the Arabic screens | Written in the code | Translated | `screens-ar-*` |
-| 19 | P3 | A playlist with only small categories looked empty | Categories under 8 items were skipped | Its fullest one is shown | Code only |
+| 19 | P2 | The room pill lay over the player's own room button | Two room buttons in one corner | The corner is empty in the player, except in a call | `watch-together`, emulator pictures |
+| 20 | P1 | A film stopped for good at a spot that cannot be decoded | It was opened again at the same second each time until the tries ran out | The second time it goes on just after the spot (phone and desktop too) | `film-bad-spot` |
+| 21 | P3 | "From your computer" and "Drop a video here" on a TV | The desktop words were remembered before Android's arrived | Both places are set | `tv-words` |
+| 22 | P3 | A playlist with only small categories looked empty | Categories under 8 items were skipped | Its fullest one is shown | Code only |
 
 The page checks were also run on the original app: 10 of the 12 behaviour checks failed there, which shows they catch these faults.
 
 @@RESULTS@@
+
+## Files changed
+
+| File | Why |
+|---|---|
+| `android/.../SahraWeb.java`, `MediaProxy.java` | Java calls older Android lacks; lost website views; focus back to the page |
+| `android/.../MainActivity.java`, `strings.xml` | TV only: page made again after its process ends, old web view message, focus kept |
+| `mobile/android.js` | Lost website views, outside links as a QR code, a TV's words |
+| `mobile/tv/tv.js`, `tv.css`, `tv-lite.css` | Remote and focus, layout, old web views, no unseen animation |
+| `renderer/app.js`, `util.js`, `styles.css` | Try again, late answers, small playlists, translations |
+| `renderer/vplayer.js`, `player.js` | Loading circle; bad spots in films |
+| `tests/tv/*`, `test/tv-layer.test.js`, `.github/workflows/sahra-tv.yml` | Page checks, stability scenarios, six emulators |
+
+`renderer/*`, `mobile/android.js`, `SahraWeb.java` and `MediaProxy.java` are shared with the phone app, `renderer/*` with the desktop app too.
 
 ## Limits
 
@@ -49,4 +66,5 @@ The page checks were also run on the original app: 10 of the 12 behaviour checks
 - Netflix, Shahid, OSN+ and the other platforms: only that the page opens and Back returns. Films need accounts and protection the emulator lacks. On the old web view Netflix itself asks for an update.
 - Not tested: signing in with a real account, voice calls, real remotes' extra keys, casting, Bluetooth.
 - After changing the language, the film at the top of the start screen keeps its old words until that screen loads again. "Looking for lyrics…" is English in Arabic too.
+- During testing on a computer nearly out of memory (0.45 GB free) the test browser stopped answering three times, at different places. It did not happen again in 1,802 presses with memory free, nor on the emulators. The cause was not found.
 - Emulator speed is not a TV's speed: it draws with the processor.

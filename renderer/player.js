@@ -160,7 +160,16 @@ class MediaAdapter {
     // Back to the last second that played, unless the viewer (or the room) had just moved elsewhere: then
     // there. And a paused video stays paused (the room may have paused it as the error came).
     const now = v.currentTime || 0, good = this.lastGood || now;
-    const at = Math.max(0, Math.abs(now - good) > 3 ? now : good - 2);
+    let at = Math.max(0, Math.abs(now - good) > 3 ? now : good - 2);
+    // A bad spot in the film (the picture or sound there cannot be read): opening it again at the same second fails
+    // again until the tries are used up. The second time at one spot, carry on just after it, a little further each time.
+    if (v.error && v.error.code === 3) {
+      const same = this.badAt !== undefined && Math.abs(now - this.badAt) < 8;
+      this.badTimes = same ? this.badTimes + 1 : 0;
+      this.badAt = now;
+      if (this.badTimes) at = now + 2 * this.badTimes;
+      if (Number.isFinite(v.duration) && at > v.duration - 1) at = Math.max(0, v.duration - 1);
+    }
     const resume = !v.paused || v.seeking || Date.now() - (this.pausedAt || 0) < 1000; // a pause just now came with the error
     this.reloadAt = at;
     this.reloading = true;

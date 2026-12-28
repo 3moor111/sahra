@@ -444,7 +444,14 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
     await d.waitFor("!!document.activeElement && document.activeElement.matches('.vp-bottom .vp-btn')", { timeout: 2500, what: 'focus on the player controls after Up' });
     // Back right away (the controls also hide by themselves after 3 s without a key).
     await d.key('BACK', { gap: 500 });
-    await d.waitFor("document.getElementById('app').dataset.screen === 'player' && document.querySelector('#s-player .player')?.classList.contains('idle')", { timeout: 6000, what: 'Back hiding the controls first (still in the player)' });
+    // (On a stalled emulator the key can arrive after the controls hid by themselves; that Back leaves the player: open the channel again.)
+    await d.waitFor("document.getElementById('app').dataset.screen !== 'player' || document.querySelector('#s-player .player')?.classList.contains('idle')", { timeout: 6000, what: 'Back hiding the controls first' });
+    if ((await screen()) !== 'player') {
+      const t = (await d.state()).trace.join(' ');
+      expect(/leave the player \(controls hidden\)/.test(t), 'Back left the player while its controls were showing');
+      note('Back arrived after the controls had hidden by themselves (slow emulator): opened the channel again');
+      await d.key('OK', { gap: 1500 }); await waitScreen('player'); await waitPlaying(40000);
+    }
     await shot('14-live-player');
     await d.key('UP', { gap: 600 });
     await d.waitFor("!!document.activeElement && document.activeElement.matches('.vp-bottom .vp-btn')", { timeout: 6000, what: 'focus on the player controls after Up' });

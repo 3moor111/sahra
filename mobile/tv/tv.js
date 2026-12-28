@@ -67,6 +67,7 @@
       if (sym.getAttribute('viewBox')) svg.setAttribute('viewBox', sym.getAttribute('viewBox'));
       let g = use.nextElementSibling;
       if (!g || !g.classList.contains('tv-icon')) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'tv-icon'); use.after(g); }
+      for (const a of ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin']) if (sym.hasAttribute(a)) g.setAttribute(a, sym.getAttribute(a)); else g.removeAttribute(a);
       g.replaceChildren(...[...sym.childNodes].map((n) => n.cloneNode(true)));
       use.style.display = 'none';
     };

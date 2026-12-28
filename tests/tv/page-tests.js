@@ -287,6 +287,22 @@ add('yearly-recap', async (p) => {
   assert.match((await p.focus()).cls, /set-tab/);
 });
 
+// A film with a bad spot: opened again at the same second once, then just after it. It does not stop there for good.
+if (HAS_MEDIA) add('film-bad-spot', async (p) => {
+  await settled(p);
+  await p.eval("(App.go('iptv'), App.setTab('movies'), true)"); await p.waitFor("document.querySelectorAll('#s-iptv .grid .poster-card').length > 2");
+  await p.press('#s-iptv .grid .poster-card'); await p.waitFor("document.querySelector('#detail .detail-actions .btn')"); await wait(400);
+  await p.press('#detail .detail-actions .btn');
+  await p.waitFor("document.querySelector('#s-player video')?.currentTime > 3", { timeout: 20000 });
+  const fail = () => p.eval(`(async () => { const v = document.querySelector('#s-player video'), at = v.currentTime;
+    Object.defineProperty(v, 'error', { configurable: true, get: () => ({ code: 3, message: 'bad spot' }) }); v.dispatchEvent(new Event('error')); delete v.error;
+    await new Promise((r) => v.addEventListener('seeked', r, { once: true })); return { at, now: v.currentTime }; })()`);
+  const one = await fail(); assert.ok(one.now < one.at, 'the first time, the same second again: ' + JSON.stringify(one));
+  await p.waitFor(`document.querySelector('#s-player video').currentTime > ${one.at - 0.5}`, { timeout: 15000 });
+  const two = await fail(); assert.ok(two.now > two.at + 1.5, 'the second time, after the spot: ' + JSON.stringify(two));
+  await p.waitFor(`document.querySelector('#s-player video').currentTime > ${two.now + 1}`, { timeout: 15000, what: 'the film playing on' });
+});
+
 // The words for a TV, not a computer, also after the language is applied again.
 add('tv-words', async (p) => {
   await settled(p);

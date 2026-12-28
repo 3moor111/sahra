@@ -185,8 +185,9 @@ html.tvapp .hero-bg:not(.blurred) { transform: none; }
 html.tvapp .hero { overflow: clip; }
 /* Web views older than Chrome 111 cannot mix colours: the streaming tiles had no background at all. */
 @supports not (color: color-mix(in srgb, red 50%, blue)) {
-  html.tvapp .st-art { background: linear-gradient(160deg, var(--b2), var(--bg-2)); }
-  html.tvapp .st-mark { background: var(--b1); }
+  /* !important: a colour mix with var() in it is only found wrong when used, and empties the tile instead of giving way. */
+  html.tvapp .st-art { background: linear-gradient(160deg, var(--b2), var(--bg-2)) !important; }
+  html.tvapp .st-mark:not(.has-icon) { background: var(--b1) !important; }
 }
 html.tvapp .wrap-ov:focus { outline: none; box-shadow: none; } /* the whole recap, not a button in it */
 /* The QR sign-in card needs its width without :has(), which web views older than 105 do not know (tv.js puts the class):

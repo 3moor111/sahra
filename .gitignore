@@ -12,3 +12,6 @@ android/app/src/tv/assets/
 
 # Results of the TV tests
 tests/tv/out/
+
+# The test APK handed over by the audit branch
+out-tv/
