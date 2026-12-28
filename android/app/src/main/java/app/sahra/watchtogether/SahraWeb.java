@@ -79,13 +79,22 @@ public class SahraWeb extends Plugin {
     // Ready sites (Any link > Ready sites, popup-policy.js READY_SITES): { the site's own pages, its players and file hosts }.
     private final java.util.List<Pattern[]> readySites = new java.util.ArrayList<>();
 
+    /** A whole file as text. Not InputStream.readAllBytes(): Android has it only since 13, and on an older one the
+     *  missing method is an Error, not an Exception, so it closed the app as it started. */
+    private static String readText(java.io.InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] b = new byte[16384];
+        for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+        return out.toString("UTF-8");
+    }
+
     @Override
     public void load() {
         try (java.io.InputStream in = getContext().getAssets().open("public/webview-inject.js")) {
-            script = new String(in.readAllBytes(), "UTF-8");
+            script = readText(in);
         } catch (Exception e) { script = ""; }
         try (java.io.InputStream in = getContext().getAssets().open("public/sahra-adrules.json")) {
-            org.json.JSONObject r = new org.json.JSONObject(new String(in.readAllBytes(), "UTF-8"));
+            org.json.JSONObject r = new org.json.JSONObject(readText(in));
             adHosts = Pattern.compile(r.getString("ad"), Pattern.CASE_INSENSITIVE);
             JSONArray a = r.getJSONArray("adult");
             adultWords = new String[a.length()];
