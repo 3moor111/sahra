@@ -51,6 +51,7 @@ public class SahraWeb extends Plugin {
     // A website's own fullscreen video (its player's fullscreen button): Android hands over a view to show full screen.
     private View fullView;
     private WebChromeClient.CustomViewCallback fullDone;
+    private Integer turned; // how the screen was held before a full screen video turned it
     private String fullId;
 
     // A small built-in list of ad and tracking servers (the desktop app uses the full EasyList engine).
@@ -356,6 +357,14 @@ public class SahraWeb extends Plugin {
                     view.setBackgroundColor(0xFF000000);
                     ((ViewGroup) getActivity().getWindow().getDecorView()).addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                     emit(id, "enter-html-full-screen", null);
+                    // YouTube on a phone: a wide video turns the screen on its side, as in YouTube's own app.
+                    String h = w.url == null ? null : Uri.parse(w.url).getHost();
+                    boolean phone = getContext().getResources().getConfiguration().smallestScreenWidthDp < 600;
+                    if (phone && h != null && YT.matcher(h).find()) w.evaluateJavascript("(() => { const v = document.querySelector('video'); return !!v && v.videoWidth > v.videoHeight; })()", (wide) -> {
+                        if (fullView != view || !"true".equals(wide)) return;
+                        turned = getActivity().getRequestedOrientation();
+                        getActivity().setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                    });
                 }
                 @Override public void onHideCustomView() { leaveFull(); }
                 @Override public void onPermissionRequest(PermissionRequest r) {
@@ -418,6 +427,7 @@ public class SahraWeb extends Plugin {
         WebChromeClient.CustomViewCallback done = fullDone;
         String id = fullId;
         fullView = null; fullDone = null; fullId = null;
+        if (turned != null) { getActivity().setRequestedOrientation(turned); turned = null; }
         if (done != null) done.onCustomViewHidden();
         emit(id, "leave-html-full-screen", null);
     }
