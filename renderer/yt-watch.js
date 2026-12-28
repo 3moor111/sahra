@@ -149,7 +149,7 @@ const YTWatch = {
   controlsRow() {
     const tip = (k) => ({ title: t(k), 'aria-label': t(k) });
     return el('div', { class: 'ytw-ctl' },
-      el('button', { class: 'ytw-chip', type: 'button', ...tip('ytw.theater'), 'aria-pressed': String(this.theater), onclick: (e) => { this.theater = !this.theater; this.screen().classList.toggle('yt-theater', this.theater); e.currentTarget.setAttribute('aria-pressed', String(this.theater)); } }, icon('i-tv'), el('span', {}, t('ytw.theater'))),
+      el('button', { class: 'ytw-chip ytw-theater', type: 'button', ...tip('ytw.theater'), 'aria-pressed': String(this.theater), onclick: (e) => { this.theater = !this.theater; this.screen().classList.toggle('yt-theater', this.theater); e.currentTarget.setAttribute('aria-pressed', String(this.theater)); } }, icon('i-tv'), el('span', {}, t('ytw.theater'))),
       el('button', { class: 'ytw-chip', type: 'button', ...tip('ytw.full'), onclick: () => this.fullScreen() }, icon('i-expand'), el('span', {}, t('ytw.full'))),
       el('button', { class: 'ytw-chip ytw-speed', type: 'button', onclick: (e) => this.speedMenu(e.currentTarget) }, icon('i-sliders'), el('span', {}, t('ytw.speed') + ' ' + this.rateLabel(this.info?.rate || 1))),
       el('button', { class: 'ytw-chip ytw-quality', type: 'button', onclick: (e) => this.qualityMenu(e.currentTarget) }, icon('i-settings'), el('span', {}, t('ytw.quality'))),
@@ -191,10 +191,12 @@ const YTWatch = {
     const r = anchor.getBoundingClientRect(), box = anchor.closest('.ytw-ctl').getBoundingClientRect();
     m.style.insetInlineStart = (document.dir === 'rtl' ? box.right - r.right : r.left - box.left) + 'px';
     setTimeout(() => document.addEventListener('click', this.offMenu = (e) => { if (!m.contains(e.target)) this.closeMenus(); }), 0);
+    // Escape, or the phone's Back, closes the menu; the video stays.
+    document.addEventListener('keydown', this.menuKey = (e) => { if (e.key !== 'Escape') return; e.preventDefault(); e.stopImmediatePropagation(); this.closeMenus(); anchor.focus({ preventScroll: true }); }, true);
     m.querySelector('button')?.focus();
     return m;
   },
-  closeMenus() { $$('.ytw-menu').forEach((m) => m.remove()); if (this.offMenu) document.removeEventListener('click', this.offMenu); this.offMenu = null; },
+  closeMenus() { $$('.ytw-menu').forEach((m) => m.remove()); if (this.offMenu) document.removeEventListener('click', this.offMenu); if (this.menuKey) document.removeEventListener('keydown', this.menuKey, true); this.offMenu = this.menuKey = null; },
   async speedMenu(anchor) {
     const cur = this.info?.rate || this.adapter?.page?.playbackRate || 1;
     const rates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];

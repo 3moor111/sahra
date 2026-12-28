@@ -294,8 +294,12 @@ class WebAdapter {
     // YouTube's embedded player needs a site to be on (as for Music); if a video may not be embedded,
     // the YouTube watch page opens instead.
     this.embed = /youtube\.com\/embed\//.test(url);
-    const w = (this.view = el('webview', { src: url, allowpopups: true, partition: 'persist:web', httpreferrer: this.embed ? EMBED_REFERRER : undefined, useragent: this.embed ? navigator.userAgent : undefined }));
+    const w = (this.view = el('webview', { src: ytHl(url), allowpopups: true, partition: 'persist:web', httpreferrer: this.embed ? EMBED_REFERRER : undefined, useragent: this.embed ? navigator.userAgent : undefined }));
     stage.append(w);
+    // Until YouTube's page is there: the video's picture and "Loading" (the page then shows the same itself).
+    if (this.embed) {
+      stage.append(ytLoad(url, w));
+    }
     if (this.embed) this.watchdog = setTimeout(() => {
       if (this.attached || !this.view.isConnected) return;
       const id = /embed\/([^?]+)/.exec(url)?.[1];
@@ -364,7 +368,8 @@ class WebAdapter {
     // that first page, not another page.
     this.trail = [url];
     this.ahead = []; // pages left with "previous page", for "next page"
-    const nav = (e) => {
+    const nav = (ev) => {
+      const e = { url: noHl(ev.url) };
       const tr = this.trail;
       if (this.goingBack) { this.goingBack = false; if (tr.length > 1) this.ahead.push(tr.pop()); }
       else if (this.goingForward) { this.goingForward = false; tr.push(this.ahead.pop() || e.url); }
@@ -725,8 +730,8 @@ class WebAdapter {
   }
 
   navigate(url) {
-    if (!this.ready || this.view.getURL() === url) return;
-    this.view.loadURL(url, /youtube\.com\/embed\//.test(url) ? { httpReferrer: EMBED_REFERRER } : undefined);
+    if (!this.ready || noHl(this.view.getURL()) === url) return;
+    this.view.loadURL(ytHl(url), /youtube\.com\/embed\//.test(url) ? { httpReferrer: EMBED_REFERRER } : undefined);
   }
 
   destroy() {
@@ -833,6 +838,16 @@ class LocalPreviewAdapter extends StreamAdapter {
  * Sahra draws the screen (art, lyrics, queue, controls); the song plays in YouTube's official
  * embedded player, a webview kept out of sight (or shown with "Video"). */
 const EMBED_REFERRER = 'https://sahra-rooms.onrender.com/';
+/** YouTube's embed in the app's own language, on this device only: a room and the history keep the plain address. */
+const ytHl = (url) => (/youtube\.com\/embed\//.test(url) ? url + '&hl=' + YouTube.lang() : url);
+/** What shows in the video's place until YouTube's page has come. */
+function ytLoad(url, view) {
+  const id = /embed\/([\w-]+)/.exec(url)?.[1] || '';
+  const box = el('div', { class: 'yt-load', role: 'status' }, el('div', { class: 'yt-load-pic', style: `background-image:url("https://i.ytimg.com/vi/${id}/hqdefault.jpg")` }), el('div', { class: 'yt-load-in' }, el('div', { class: 'yt-load-ring' }), el('b', {}, t('yt.loadingVideo'))));
+  view.addEventListener('dom-ready', () => box.remove(), { once: true });
+  return box;
+}
+const noHl = (url) => String(url || '').replace(/(youtube\.com\/embed\/.*)&hl=[\w-]+$/, '$1');
 class WebviewEngine {
   constructor(host, videoId) {
     this.listeners = {};

@@ -837,6 +837,7 @@ if (TOP && /(^|\.)youtube(-nocookie)?\.com$/i.test(location.hostname) && /^\/emb
   // older way may run a moment later, still well before the player picks its video.
   try { contextBridge.executeInMainWorld({ func: sahraH264 }); } catch { webFrame.executeJavaScript(`(${sahraH264})()`).catch(() => {}); }
   sahraYtWatch((ch, d) => ipcRenderer.sendToHost(ch, d), () => ytOp('stats'), () => adNow);
+  sahraYtLoading(() => adNow);
   // YouTube's own ads in the embed: muted, fast-forwarded and skipped as soon as YouTube offers Skip. Sahra
   // does not block YouTube's requests (that makes YouTube stop the video after about a minute), so this is
   // how ads stay out of the way.
@@ -962,6 +963,61 @@ function sahraH264() {
     const di = mc.decodingInfo.bind(mc);
     try { mc.decodingInfo = (c) => (bad.test(String((c && c.video && c.video.contentType) || '')) ? Promise.resolve({ supported: false, smooth: false, powerEfficient: false }) : di(c)); } catch (e) {}
   }
+}
+/** While a video on Sahra's YouTube page gets ready: its own picture, dimmed, with a turning ring and "Loading".
+ *  It leaves once the video moves (its first picture is often black; an ad does not count), when YouTube shows an error or waits for a
+ *  press, and after 20 seconds at most. Only on the pages Sahra shows (hl=…), not on the music player's. */
+function sahraYtLoading(isAd) {
+  const q = new URLSearchParams(location.search), hl = q.get('hl');
+  const id = (/^\/embed\/([\w-]{6,})/.exec(location.pathname) || [])[1];
+  if (!hl || !id) return;
+  const box = document.createElement('div'), pic = document.createElement('div'), mid = document.createElement('div');
+  const ring = document.createElement('div'), txt = document.createElement('div');
+  const css = (n, o) => Object.assign(n.style, o);
+  box.id = 'sahra-loading';
+  box.dir = hl === 'ar' ? 'rtl' : 'ltr';
+  css(box, { position: 'fixed', inset: '0', zIndex: '2147483000', background: '#0b0b0e', overflow: 'hidden', pointerEvents: 'none', display: 'grid', placeItems: 'center', transition: 'opacity .25s ease-out' });
+  css(pic, { position: 'absolute', inset: '-24px', background: `center / cover no-repeat url("https://i.ytimg.com/vi/${id}/hqdefault.jpg")`, filter: 'blur(14px) brightness(.42)' });
+  css(mid, { position: 'relative', display: 'grid', justifyItems: 'center', gap: '16px' });
+  css(ring, { width: '44px', height: '44px', boxSizing: 'border-box', borderRadius: '50%', border: '3px solid rgba(255,255,255,.24)', borderTopColor: '#fff' });
+  css(txt, { color: '#fff', font: '600 16px/1.5 Roboto, "Segoe UI", system-ui, sans-serif' });
+  txt.textContent = hl === 'ar' ? 'الفيديو بيحمّل…' : 'Loading video…';
+  mid.append(ring, txt);
+  box.append(pic, mid);
+  const put = () => { if (!document.documentElement) return false; document.documentElement.append(box); return true; };
+  if (!put()) { const mo = new MutationObserver(() => { if (put()) mo.disconnect(); }); mo.observe(document, { childList: true }); }
+  try { ring.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: 900, iterations: Infinity }); } catch (e) {}
+  const t0 = Date.now();
+  let seen = null, gone = false, idle = 0;
+  const leave = () => {
+    if (gone) return;
+    gone = true;
+    clearInterval(tm);
+    box.style.opacity = '0';
+    setTimeout(() => box.remove(), 300);
+  };
+  const tm = setInterval(() => {
+    const p = document.getElementById('movie_player'), v = p && p.querySelector('video');
+    if (v && v !== seen && !isAd()) {
+      seen = v;
+      if (v.requestVideoFrameCallback) {
+        let first = null;
+        const frame = (_now, m) => {
+          if (isAd()) first = null;
+          else if (first === null) first = m.mediaTime;
+          else if (Math.abs(m.mediaTime - first) > 0.15) return leave();
+          if (!gone) v.requestVideoFrameCallback(frame);
+        };
+        v.requestVideoFrameCallback(frame);
+      }
+    }
+    if (v && !v.requestVideoFrameCallback && !isAd() && v.readyState > 2 && !v.paused) leave();
+    const err = document.querySelector('.ytp-error');
+    if (err && err.offsetWidth > 0) leave();
+    // Not started and nothing on its way: YouTube waits for a press on its own play button.
+    idle = p && /\b(unstarted|cued|paused)-mode\b/.test(p.className) && v && v.paused ? idle + 1 : 0;
+    if (idle > 20 || Date.now() - t0 > 20000) leave();
+  }, 200);
 }
 /** Watches YouTube's player in the embed. Each change of its state goes to the app's log ('wt-ylog'), and a
  *  video that stopped by itself (an error, a black frozen picture, no progress, a player that reset) is

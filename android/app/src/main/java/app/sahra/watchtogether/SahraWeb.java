@@ -346,6 +346,8 @@ public class SahraWeb extends Plugin {
                 }
             });
             w.setWebChromeClient(new WebChromeClient() {
+                // Before a video's first picture Android draws a big grey play sign: nothing instead.
+                @Override public Bitmap getDefaultVideoPoster() { return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888); }
                 // Protected video (Widevine): Netflix, Shahid, OSN+, Disney+… ask for it; Android refuses unless
                 // the app approves. Only that permission, only for secure pages; camera, microphone and the rest stay off.
                 @Override public void onShowCustomView(View view, CustomViewCallback done) {
@@ -482,7 +484,16 @@ public class SahraWeb extends Plugin {
         getActivity().runOnUiThread(() -> {
             Site w = views.get(id);
             if (w == null) { call.reject("gone"); return; }
-            w.evaluateJavascript(code, (res) -> { JSObject r = new JSObject(); r.put("json", res); call.resolve(r); });
+            Runnable run = () -> w.evaluateJavascript(code, (res) -> { JSObject r = new JSObject(); r.put("json", res); call.resolve(r); });
+            // Asked for as the person's own press (full screen needs one): the press was on Sahra's page, not on
+            // this view, so a key YouTube's player has no use for tells the view that somebody is there.
+            String h = w.url == null ? null : Uri.parse(w.url).getHost();
+            if (Boolean.TRUE.equals(call.getBoolean("gesture", false)) && h != null && YT.matcher(h).find()) {
+                w.requestFocus();
+                w.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_Q));
+                w.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_Q));
+                w.postDelayed(run, 80);
+            } else run.run();
         });
     }
 

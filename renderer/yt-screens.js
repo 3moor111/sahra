@@ -788,14 +788,14 @@ Object.assign(YouTube, {
     if (!stage) return;
     let w = stage.querySelector('webview, sahra-webview');
     if (!w) {
-      w = el('webview', { src: this.embedUrl(s.videoId), partition: 'persist:web', httpreferrer: EMBED_REFERRER, useragent: navigator.userAgent, allowpopups: true }); // YouTube's player with Electron's real user agent (main.js YT_EMBED_PAGE)
+      w = el('webview', { src: ytHl(this.embedUrl(s.videoId)), partition: 'persist:web', httpreferrer: EMBED_REFERRER, useragent: navigator.userAgent, allowpopups: true }); // YouTube's player with Electron's real user agent (main.js YT_EMBED_PAGE)
       w.addEventListener('ipc-message', (e) => { 
         if (e.channel === 'wt-swipe') this.stepShort((e.args[0] || {}).dir > 0 ? 1 : -1);
         if (e.channel === 'wt-state' && this.shorts) YtHistory.short(this.shorts.list[this.shorts.at]?.videoId, e.args[0] || {});
       });
-      stage.replaceChildren(w);
+      stage.replaceChildren(w, ytLoad(this.embedUrl(s.videoId), w));
     } else {
-      try { w.loadURL(this.embedUrl(s.videoId), { httpReferrer: EMBED_REFERRER }); } catch {}
+      try { w.loadURL(ytHl(this.embedUrl(s.videoId)), { httpReferrer: EMBED_REFERRER }); } catch {}
     }
     $('.yt-short-side .up').disabled = i === 0;
     this.shortInfo(s);

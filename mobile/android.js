@@ -620,7 +620,7 @@
     tabGoBack() { if (!this.tabCanGoBack()) return; this._at--; this._moving = true; this.executeJavaScript('history.back()').catch(() => { this._moving = false; }); }
     tabGoForward() { if (!this.tabCanGoForward()) return; this._at++; this._moving = true; this.executeJavaScript('history.forward()').catch(() => { this._moving = false; }); }
     getWebContentsId() { return this._id; }
-    async executeJavaScript(code) { const r = await P().SahraWeb.executeJavaScript({ id: this._id, code: String(code) }); try { return JSON.parse(r.json); } catch { return r.json; } }
+    async executeJavaScript(code, gesture) { const r = await P().SahraWeb.executeJavaScript({ id: this._id, code: String(code), gesture: !!gesture }); try { return JSON.parse(r.json); } catch { return r.json; } }
     send(channel, ...args) { P().SahraWeb.send({ id: this._id, channel, args }); }
   }
   customElements.define('sahra-webview', SahraWebview);
@@ -634,6 +634,8 @@
       let shown = v.isConnected && r.width > 2 && r.height > 2 && v.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true });
       // The room panel opens over the video: let it show.
       const drawer = document.getElementById('roomDrawer');
+      // A YouTube video whose page has not come yet: the loading picture under it shows meanwhile.
+      if (shown && !v._came && v.parentElement?.querySelector(':scope > .yt-load')) shown = false;
       if (shown && drawer && !drawer.classList.contains('hidden') && drawer.checkVisibility()) shown = false;
       // The list of videos found on the page opens over it too.
       if (shown && document.querySelector('.found-menu')) shown = false;
@@ -685,6 +687,7 @@
       if (d.type === 'open-tab') { for (const fn of openTabFns) { try { fn({ url: d.url, from: d.id }); } catch {} } return; }
       if (d.type === 'ipc-message' && (d.channel === 'stream:email' || d.channel === 'stream:signedin')) { noteStreamSignIn(v._url, d.channel, (d.args || [])[0]); return; }
       if (d.url) v._url = d.url;
+      if (d.type === 'did-navigate') v._came = true;
       if (d.url && (d.type === 'did-navigate' || d.type === 'did-navigate-in-page')) v._noteNav(d.url);
       const ev = new Event(d.type);
       Object.assign(ev, { channel: d.channel, args: d.args || [], url: d.url, isMainFrame: d.isMainFrame !== false });
@@ -707,7 +710,7 @@
       if (full?.left) return;
       const screenName = document.getElementById('app')?.dataset.screen;
       const drawerOpen = !document.getElementById('roomDrawer')?.classList.contains('hidden');
-      const openMenu = document.querySelector('.vp-pop:not(.hidden)');
+      const openMenu = document.querySelector('.vp .vp-menu:not(.hidden)');
       if (openMenu) return openMenu.classList.add('hidden');
       if (document.querySelector('.wrap-ov') && typeof Wrapped !== 'undefined') return Wrapped.close(); // the yearly recap
       if (!drawerOpen && (screenName === 'menu' || screenName === 'auth')) return p.SahraNative.minimize();

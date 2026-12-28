@@ -1524,6 +1524,7 @@ const App = {
     $$('#tvTabs button').forEach((b) => b.addEventListener('click', () => this.setTab(b.dataset.tab)));
     $('#accountSelect').addEventListener('change', (e) => this.activate(e.target.value));
     $('#tvBody').addEventListener('scroll', (e) => $('.tv-nav').classList.toggle('solid', e.target.scrollTop > 40), { passive: true });
+    $('#ytBody').addEventListener('scroll', (e) => $('#s-youtube .tv-nav').classList.toggle('solid', e.target.scrollTop > 10), { passive: true });
     let timer;
     $('#tvSearch').addEventListener('input', (e) => {
       clearTimeout(timer);

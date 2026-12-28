@@ -2503,6 +2503,12 @@ html.touch .home-slide-arrow { display: none; }
 .ytw-rel-t { font-size: 14px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; unicode-bidi: plaintext; }
 .ytw-rel-txt small { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
 .ytw-more { align-self: center; margin-top: 4px; }
+/* A YouTube video on its way: its own picture, dimmed, and "Loading" (webview-preload.js sahraYtLoading looks the same) */
+.yt-load { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; overflow: hidden; background: #0b0b0e; color: #fff; pointer-events: none; }
+.yt-load-pic { position: absolute; inset: -24px; background: center / cover no-repeat; filter: blur(14px) brightness(.42); }
+.yt-load-in { position: relative; display: grid; justify-items: center; gap: 16px; font-size: 16px; }
+.yt-load-ring { width: 44px; height: 44px; border-radius: 50%; border: 3px solid rgb(255 255 255 / .24); border-top-color: #fff; animation: yt-load-turn .9s linear infinite; }
+@keyframes yt-load-turn { to { transform: rotate(360deg); } }
 .ytw-loading { padding: 30px; display: grid; place-items: center; }
 .ytw-countdown { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 14px; animation: screen-in var(--mid) var(--ease); }
 .ytw-countdown .ytw-rel-th { width: 120px; }
@@ -2611,7 +2617,7 @@ html.touch .home-slide-arrow { display: none; }
 #ytBody.yt-shorts-mode { overflow: hidden; padding-bottom: 0; display: flex; flex-direction: column; }
 .yt-short-wrap { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; gap: 18px; padding: 0 24px 10px; position: relative; }
 .yt-short-stage { height: 100%; max-height: 100%; aspect-ratio: 9 / 16; border-radius: 18px; overflow: hidden; background: #000; display: grid; place-items: center; position: relative; }
-.yt-short-stage webview { width: 100%; height: 100%; border: 0; }
+.yt-short-stage :is(webview, sahra-webview) { width: 100%; height: 100%; border: 0; }
 .yt-short-stage.next { animation: yt-short-next 320ms var(--ease); }
 .yt-short-stage.prev { animation: yt-short-prev 320ms var(--ease); }
 @keyframes yt-short-next { from { transform: translateY(40px); opacity: .4; } }
@@ -2738,7 +2744,7 @@ html:not(.touch) #s-youtube .tv-search { display: flex; flex: 0 1 560px; min-wid
 .yt-perm .state.ok { color: #3ccf7a; }
 .yt-connect .yt-hero-btns { margin-top: 22px; }
 
-@media (max-width: 1000px) { .yt-resume { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1000px) { .yt-resume { grid-template-columns: minmax(0, 1fr); } .ytw-theater { display: none; } /* the video already has the whole width */ }
 @media (max-height: 500px) { .yt-rail { top: 64px; } .yt-rail button { padding: 8px 4px; } .yt-rail button span { display: none; } }
 @media (max-width: 760px) {
   #s-youtube #ytBody { padding-inline-start: 0; padding-bottom: calc(env(safe-area-inset-bottom) + 84px); }
@@ -2748,6 +2754,11 @@ html:not(.touch) #s-youtube .tv-search { display: flex; flex: 0 1 560px; min-wid
   .app[data-screen="youtube"] .mini-player { bottom: calc(env(safe-area-inset-bottom) + 72px); }
   #app.yt-mini[data-screen="youtube"] #s-player { bottom: calc(env(safe-area-inset-bottom) + 76px); }
   .yt-resume { padding: 0 16px; gap: 16px; margin-bottom: 18px; }
+  /* One margin for the whole screen, tablets held upright too */
+  #s-youtube :is(.row-head, .strip, .yt-grid, .yt-chips) { padding-inline: 16px; scroll-padding-inline: 16px; }
+  #s-youtube .yt-note { margin-inline: 16px; }
+  .ytw-owner .ytw-acts { margin-inline-start: 0; }
+  html.touch #s-youtube .tv-search { flex: 1 1 200px; min-width: 0; }
   .yt-hero { min-height: 270px; border-radius: 22px; }
   .yt-hero::after { background: linear-gradient(to top, rgb(11 11 14 / .97) 30%, rgb(11 11 14 / .82) 58%, transparent 96%); }
   .yt-hero-in { padding: 18px; gap: 12px; }
