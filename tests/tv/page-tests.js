@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { Page, fixtures, wait } = require('./lib/page.js');
+const { build, Page, fixtures, wait } = require('./lib/page.js');
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf('--' + n); if (i < 0) return d; const v = args[i + 1]; args.splice(i, 2); return v; };
@@ -211,6 +211,10 @@ add('player-buttons', async (p) => {
   const icons = await p.eval("[...document.querySelectorAll('.vp-row .vp-btn')].filter((n) => n.checkVisibility()).map((n) => n.dataset.icon)");
   assert.ok(!icons.includes('pip') && !icons.includes('full') && !icons.includes('exitFull'), 'no buttons that cannot work on a TV: ' + icons);
   assert.ok(icons.length >= 2);
+  // Controls hidden while the focus sits on the title bar's Back button: Up still shows the controls, at the first press.
+  await p.eval("(document.getElementById('playerBack').focus(), document.querySelector('#s-player .player').classList.add('idle'), true)");
+  await p.key('UP', { gap: 400 });
+  assert.ok(await p.eval("document.activeElement.matches('.vp-bottom .vp-btn')"), 'the first Up goes to the controls');
   const first = await p.eval('Player.source.streamId');
   await p.key('CH_UP', { gap: 200 });
   await p.waitFor(`Player.source && Player.source.streamId !== ${JSON.stringify(first)}`, { what: 'the next channel after Channel up' });
@@ -250,7 +254,35 @@ add('old-web-view', async (p) => {
   assert.match(await p.eval('crypto.randomUUID()'), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   await p.eval("(App.go('settings'), true)"); await wait(500);
   assert.match((await p.focus()).cls, /set-tab/);
-}, { open: { extra: "for (const T of [Element, Document, DocumentFragment]) delete T.prototype.replaceChildren; delete Element.prototype.checkVisibility; delete Crypto.prototype.randomUUID;" } });
+  // Its style sheets are rewritten without the sizes it does not know, and the screens still lie as they should.
+  const css = await p.eval("[...document.querySelectorAll('style')].map((n) => n.textContent).join(' ')");
+  assert.ok(css.length > 200000, 'the style sheet was put in place again');
+  assert.doesNotMatch(css, /\ddvh|\dcq[wh]\b/);
+  assert.deepEqual(await p.layout(), []);
+}, { open: { extra: "{ const s = CSS.supports.bind(CSS); CSS.supports = (...a) => !/dvh|cqw/.test(a.join(' ')) && s(...a); } for (const T of [Element, Document, DocumentFragment]) delete T.prototype.replaceChildren; delete Element.prototype.checkVisibility; delete Crypto.prototype.randomUUID;" } });
+
+// The yearly recap has its own keys: one press one page, OK pauses, its last page's buttons work, Back closes it.
+add('yearly-recap', async (p) => {
+  await settled(p);
+  await p.eval("(App.go('settings'), true)"); await wait(400);
+  await p.eval(`(Activity.yearRows = async (y) => ({ from: 'device', rows: Array.from({ length: 60 }, (_, i) => ({ d: y + '-0' + (1 + i % 9) + '-1' + (i % 9), c: ['movie', 'series', 'music', 'youtube', 'live'][i % 5], k: 'k' + (i % 12), t: 'Title ' + (i % 12), s: 3000 + i * 20, n: 1, m: {} })) }), Wrapped.open(), true)`);
+  await p.waitFor('Wrapped.slides.length > 2 && Wrapped.i === 0');
+  await wait(300);
+  const at = () => p.eval('Wrapped.i');
+  await p.key('RIGHT', { gap: 300 }); assert.equal(await at(), 1);
+  await p.key('RIGHT', { gap: 300 }); assert.equal(await at(), 2);
+  await p.key('LEFT', { gap: 300 }); assert.equal(await at(), 1);
+  await p.key('OK', { gap: 200 }); assert.equal(await p.eval('Wrapped.paused'), true);
+  await p.key('OK', { gap: 200 }); assert.equal(await p.eval('Wrapped.paused'), false);
+  for (let i = 0; i < 12; i++) await p.key('RIGHT', { gap: 120 });
+  await wait(1200);
+  assert.equal(await at(), await p.eval('Wrapped.slides.length - 1'));
+  assert.ok(await p.eval("!!document.activeElement.closest('.wrap-actions, .wrap-years')"), 'the last page gives the focus to its buttons');
+  await p.shot('recap-last');
+  await p.key('BACK', { gap: 400 });
+  assert.equal(await p.eval("!!document.querySelector('.wrap-ov')"), false);
+  assert.match((await p.focus()).cls, /set-tab/);
+});
 
 // ---------- Every screen: layout, reach, no errors ----------
 const SCREENS = [['menu', "App.go('menu',{replace:true})"], ['iptv', "App.go('iptv')"], ['iptv-live', "App.setTab('live')"], ['iptv-movies', "App.setTab('movies')"], ['detail', "document.querySelector('#s-iptv .grid .poster-card')?.click()"],
@@ -323,6 +355,7 @@ add('random-walk', async (p) => {
   const pick = args.length ? cases.filter((c) => args.some((a) => c.name.startsWith(a))) : cases;
   if (!pick.length) throw new Error('No case is called ' + args.join(', '));
   fs.mkdirSync(OUT, { recursive: true });
+  build(); // the page as the app packs it (mobile/www)
   const fx = await fixtures({ port: PORT, media: MEDIA });
   const report = [];
   const run = async (c) => {

@@ -117,6 +117,9 @@ class VideoControls {
     video.addEventListener('waiting', () => this.ui.classList.add('buffering'));
     for (const ev of ['playing', 'canplay', 'seeked', 'pause']) video.addEventListener(ev, () => this.ui.classList.remove('buffering'));
     video.addEventListener('loadstart', () => this.ui.classList.add('buffering'));
+    // The picture is moving again: some web views say 'waiting' after 'playing', and the ring stayed over the film.
+    let was = 0;
+    video.addEventListener('timeupdate', () => { if (!video.paused && video.readyState > 2 && video.currentTime > was && video.currentTime < was + 2) this.ui.classList.remove('buffering'); was = video.currentTime; });
     document.addEventListener('fullscreenchange', this.onFs = () => this.render());
     document.addEventListener('keydown', this.onKey = (e) => this.key(e));
     video.addEventListener('enterpictureinpicture', sync);

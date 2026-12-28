@@ -91,7 +91,7 @@ async function leaveRoom() {
   if (!(await d.eval("!!(window.Room && Room.inRoom) || !!document.getElementById('togetherToggle')?.checked"))) return;
   await home();
   await dismissOverlays();
-  if (await d.eval("document.getElementById('togetherToggle').checked")) { await pressOn('label.tick:has(#togetherToggle)', { max: 30 }); await wait(1200); }
+  if (await d.eval("document.getElementById('togetherToggle').checked")) { await pressOn('#togetherBar label.tick', { max: 30 }); await wait(1200); }
   if (await d.eval("!!(window.Room && Room.inRoom)")) note('still in a room after Watch together was switched off');
 }
 /** Types into the focused box one character at a time and checks what arrived; a dropped letter is typed again. */
@@ -220,7 +220,7 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
     // No scenario may hang the run: three minutes each at most (unless it says otherwise).
     let timer;
     await Promise.race([
-      (async () => { if (name !== 'launch') { await foreground(); await closeLayers(); } await fn(); })(),
+      (async () => { if (name !== 'launch' && name !== 'old-web-view') { await foreground(); await closeLayers(); } await fn(); })(),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`The scenario took more than ${minutes} minutes (stopped)`)), minutes * 60000); }),
     ]).finally(() => clearTimeout(timer));
     // The app must not have closed (and been opened again) or stopped answering while the scenario passed.
@@ -579,7 +579,7 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
     await useLocalRoomServer();
     await dismissOverlays();
     // "Watch together" switch, by remote.
-    await pressOn('label.tick:has(#togetherToggle)', { max: 30 });
+    await pressOn('#togetherBar label.tick', { max: 30 });
     await wait(800);
     expect(await d.eval("document.getElementById('togetherToggle').checked"), 'OK did not turn on Watch together');
     await shot('25-watch-together-on');
@@ -623,7 +623,7 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
     expect(await d.eval("document.getElementById('roomDrawer').classList.contains('hidden')"), 'Back did not close the room panel');
     bot.close();
     await home();
-    if (await d.eval("document.getElementById('togetherToggle').checked")) { await pressOn('label.tick:has(#togetherToggle)', { max: 30 }); await wait(1000); }
+    if (await d.eval("document.getElementById('togetherToggle').checked")) { await pressOn('#togetherBar label.tick', { max: 30 }); await wait(1000); }
   }, { needs: ['iptv-browse'], after: leaveRoom });
 
   await scenario('watch-together-guest', async () => {
@@ -634,8 +634,8 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
     await home();
     await useLocalRoomServer();
     await dismissOverlays();
-    if (await d.eval('Room.inRoom')) { await pressOn('label.tick:has(#togetherToggle)', { max: 30 }); await wait(1200); } // leave the earlier room
-    if (!(await d.eval("document.getElementById('togetherToggle').checked"))) { await pressOn('label.tick:has(#togetherToggle)', { max: 30 }); await wait(800); }
+    if (await d.eval('Room.inRoom')) { await pressOn('#togetherBar label.tick', { max: 30 }); await wait(1200); } // leave the earlier room
+    if (!(await d.eval("document.getElementById('togetherToggle').checked"))) { await pressOn('#togetherBar label.tick', { max: 30 }); await wait(800); }
     await d.reach('#quickJoinCode', { max: 20 });
     await d.key('OK', { gap: 900 });
     await typeChecked('#quickJoinCode', code, { upper: true });
@@ -682,9 +682,9 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
     await fill('username', 'big');
     await fill('password', 'big');
     await pressOn('#accountForm button[type="submit"]');
-    await d.waitFor("/added|err/.test(document.getElementById('accountMsg').className + ' ' + document.getElementById('accountMsg').textContent)", { timeout: 30000, what: 'the playlist form to answer' }).catch(() => {});
+    await d.waitFor("/added|أُضيفت|err/.test(document.getElementById('accountMsg').className + ' ' + document.getElementById('accountMsg').textContent)", { timeout: 30000, what: 'the playlist form to answer' }).catch(() => {});
     const msg = await d.eval("document.getElementById('accountMsg').textContent");
-    expect(/added/i.test(msg), 'The big playlist was not added: ' + msg);
+    expect(/added|أُضيفت/i.test(msg), 'The big playlist was not added: ' + msg);
     // Key timing: from each key reaching the page to focus landing on something new, and long blocked moments.
     await d.eval(`(() => { const w = window; w.__tvLat = []; w.__tvLong = 0; let t0 = 0;
       addEventListener('focusin', () => { const k = w.SahraTV?.lastKeyAt?.() || 0; if (k && k !== t0) { w.__tvLat.push(Date.now() - k); t0 = k; } }, true);
@@ -904,12 +904,15 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
     expect(d.pid() === pid, `The app closed when its page's process ended (process ${pid}, now ${d.pid() || 'none'})`);
     expect(d.inFront(), 'The app is not in front after its page came back');
     await d.connect();
-    await waitScreen('menu', 30000);
+    // The start screen, or the film of the room the TV was in: the room is joined again by itself.
+    await d.waitFor("['menu', 'player'].includes(document.getElementById('app')?.dataset.screen)", { timeout: 30000, what: 'a screen of the app' });
+    if ((await screen()) !== 'menu') { note('back in its room, on: ' + (await screen())); await home(); }
     await d.waitFor('!!SahraTV.state().focus', { timeout: 20000, what: 'something to have the focus' });
     await shot('37-after-page-killed');
     await dismissOverlays();
     const a = JSON.stringify(await focus());
-    await d.key('RIGHT'); await d.key('RIGHT');
+    const next = (await d.eval('document.dir')) === 'rtl' ? 'LEFT' : 'RIGHT';
+    await d.key(next); await d.key(next);
     expect(JSON.stringify(await focus()) !== a, 'The remote does nothing after the page came back');
   }, { needs: ['continue-without-account'] });
 
@@ -959,6 +962,8 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
     d.sh(`dumpsys gfxinfo ${PKG} reset`);
     const m0 = pss(), end = Date.now() + Number(process.env.TV_LONG || 150) * 1000;
     let n = 0, round = 0; const mem = [];
+    // A question like "Remove this playlist?" is Android's own box, which stops the page and so the test's view of it: answered No here.
+    await d.eval('(window.confirm = () => false, window.alert = () => {}, true)');
     while (Date.now() < end) {
       if (!d.inFront()) { await d.resume(); await wait(800); } // Back on the start screen leaves the app, as it should
       await d.eval(`(App.go('${screens[round % screens.length]}'), true)`);
@@ -968,7 +973,8 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
       d.sh(`input keyevent ${some.join(' ')}`); n += some.length;
       await wait(1900);
       if (d.inFront()) {
-        const s = await d.state();
+        let s = await d.state();
+        if (!s.focus && !s.videoMode) { await wait(2500); s = await d.state(); } // its content may still be loading
         expect(s.focus || s.videoMode || !s.candidates, `Focus was lost on ${s.screen} (${s.layer}) after keys ${some.join(' ')}`);
       }
       if (++round % screens.length === 0) mem.push(Math.round(pss()));
@@ -996,11 +1002,11 @@ async function scenario(name, fn, { needs = [], after = null, restarts = false, 
     await fill('m3u', `${FIX}/get.php`); // the same M3U playlist at an address without u, y or z
     note('form before adding: ' + JSON.stringify(await d.eval("(() => { const f = document.getElementById('accountForm'); return { name: f.name.value, m3u: f.m3u.value, m3uShown: !f.querySelector('.m3u-only').classList.contains('hidden') }; })()")));
     await pressOn('#accountForm button[type="submit"]');
-    await d.waitFor("/added|err/.test(document.getElementById('accountMsg').className + ' ' + document.getElementById('accountMsg').textContent)", { timeout: 25000, what: 'the playlist form to answer' }).catch(() => {});
+    await d.waitFor("/added|أُضيفت|err/.test(document.getElementById('accountMsg').className + ' ' + document.getElementById('accountMsg').textContent)", { timeout: 25000, what: 'the playlist form to answer' }).catch(() => {});
     const msg = await d.eval("document.getElementById('accountMsg').textContent");
     note('playlist form says: ' + msg);
     await shot('23a-m3u-added');
-    expect(/added/i.test(msg), 'The M3U playlist was not added: ' + msg);
+    expect(/added|أُضيفت/i.test(msg), 'The M3U playlist was not added: ' + msg);
     await home();
     await pressOn('.card[data-pick="iptv"]');
     await waitScreen('iptv');

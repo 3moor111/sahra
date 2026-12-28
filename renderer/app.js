@@ -1476,6 +1476,7 @@ const App = {
     const showQr = (on) => {
       qrStop?.(); qrStop = null;
       $('#authQrBox').classList.toggle('hidden', !on);
+      $('#authQrBox').closest('.auth').classList.toggle('with-qr', on); // for web views without :has() (tv/tv.css)
       for (const n of [$('#authQr'), $('.auth .auth-quick'), $('.auth .auth-or'), $('.auth .seg'), $('#authForm')]) n?.classList.toggle('hidden', on);
       if (on) { $('#forgotForm').classList.add('hidden'); qrStop = QrLogin.show($('#authQrInner'), () => { showQr(false); this.go('menu', { replace: true }); }); $('#authQrBack').focus(); }
     };
@@ -1531,7 +1532,7 @@ const App = {
 
   /** The playlist did not answer: say so where its rows would be, with a button to ask again. */
   tvFailed(message, again) {
-    return el('div', { class: 'empty tv-failed' }, el('p', { class: 'err' }, message || t('iptv.noAnswer')),
+    return el('div', { class: 'empty tv-failed' }, el('p', { class: 'err' }, message && !/^(HTTP \d|Failed to fetch|Network|timeout|The (operation|user) )/i.test(message) ? message : t('iptv.noAnswer')),
       el('button', { class: 'btn btn-primary', type: 'button', onclick: again }, t('iptv.again')));
   },
 

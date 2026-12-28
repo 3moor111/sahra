@@ -183,3 +183,18 @@ html.tvapp .tv-link-card p { margin: 0; max-width: 100%; overflow-wrap: anywhere
    strip of the picture showed under the shade. */
 html.tvapp .hero-bg:not(.blurred) { transform: none; }
 html.tvapp .hero { overflow: clip; }
+/* Web views older than Chrome 111 cannot mix colours: the streaming tiles had no background at all. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  html.tvapp .st-art { background: linear-gradient(160deg, var(--b2), var(--bg-2)); }
+  html.tvapp .st-mark { background: var(--b1); }
+}
+html.tvapp .wrap-ov:focus { outline: none; box-shadow: none; } /* the whole recap, not a button in it */
+/* The QR sign-in card needs its width without :has(), which web views older than 105 do not know (tv.js puts the class):
+   the code and the steps ran out of the card on both sides. */
+html.tvapp .auth.with-qr { max-width: 860px; }
+/* Icons are drawn from shared symbols. Older web views reused another icon's colour (a black Play sign on the black
+   button): asking for the colour by name makes them look it up each time. */
+html.tvapp use, html.tvapp symbol, html.tvapp symbol * { color: inherit; vector-effect: inherit; }
+/* A long list of artists ran over the next album's name on the TV's web view. */
+html.tvapp .music-card { overflow: hidden; min-width: 0; }
+html.tvapp .music-card > * { max-width: 100%; min-width: 0; }

@@ -36,6 +36,25 @@
     };
   }
 
+  // Sizes by "dvh" (Chrome 108) and "cqw" (105, the yearly recap) are thrown away by these web views, which leaves
+  // the recap with no size at all. On a TV nothing slides over the page, so dvh is vh; cqw is counted here.
+  window.SahraOldStyles = (css) => css.replace(/(\d)dvh/g, '$1vh').replace(/(-?[\d.]+)cq([wh])\b/g, 'calc($1 * var(--cq$2, 1px))');
+  if (window.CSS && (!CSS.supports('height', '1dvh') || !CSS.supports('width', '1cqw'))) {
+    addEventListener('DOMContentLoaded', () => {
+      for (const link of document.querySelectorAll('link[rel="stylesheet"][href$=".css"]')) {
+        fetch(link.href).then((r) => r.text()).then((css) => {
+          if (!/\ddvh|\dcq[wh]/.test(css)) return;
+          const st = document.createElement('style');
+          st.textContent = window.SahraOldStyles(css);
+          link.replaceWith(st); // same place, so the order of the rules stays
+        }).catch(() => {});
+      }
+      new MutationObserver(() => {
+        for (const n of document.querySelectorAll('.wrap-stage')) if (n.clientWidth) { n.style.setProperty('--cqw', n.clientWidth / 100 + 'px'); n.style.setProperty('--cqh', n.clientHeight / 100 + 'px'); }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+  }
+
   // ---------- The 1280x720 canvas ----------
   // The web view scales the page to the screen (MainActivity: wide viewport + overview mode), so every TV,
   // 720p, 1080p or 4K at any density, shows the same layout. Not a fixed zoom: the width follows the screen's
@@ -348,6 +367,14 @@
     if (!document.body || !document.getElementById('app')) return null;
     hideIdleSuggestions();
     const layer = topLayer();
+    // The yearly recap reads the remote itself and puts the focus on its last page's buttons, which fade in: chosen
+    // while still faint, they were taken for hidden and the focus moved off them for good.
+    if (layer.classList.contains('wrap-ov')) {
+      lastLayer = layer;
+      const ae = document.activeElement;
+      if (!layer.contains(ae) || (ae !== layer && !ae.getClientRects().length)) (layer.querySelector('.wrap-actions button, .wrap-years button') || layer).focus({ preventScroll: true });
+      return layer;
+    }
     if (layer !== lastLayer) {
       const prev = lastLayer;
       lastLayer = layer;
@@ -373,6 +400,8 @@
       }
     }
     if (!document.hasFocus()) return layer; // a website's own view (native) has the remote
+    // While the film was loading only the Back button could take the focus. The film is here now: the keys are its own.
+    if (settled && settled.n === document.activeElement && isPlayerScreen() && controls()?.ui?.isConnected && settled.n.closest('.player-top') && lastKeyAt < settled.at) { settled.n.blur(); settled = null; return layer; }
     if (videoMode()) return layer; // the video's controls are hidden: keys go to the player
     const ae = document.activeElement;
     // Focus stood on the Back button because the screen had nothing else yet: the content is here now.
@@ -682,8 +711,11 @@
     }
     const ae = document.activeElement;
     const typing = isText(ae) && !ae.readOnly;
+    // Asked before the controls come back: after wake() they are no longer hidden, and with the focus left on the
+    // title bar's Back button the first press went to that button instead of the video.
+    const toVideo = videoMode();
     if (isPlayerScreen() && !/^(GoBack|BrowserBack|Escape|Unidentified)$/.test(k)) wake(); // any key brings the controls back (not Back)
-    if (videoMode() && (k in DIRS || k === 'Enter' || k === ' ')) {
+    if (toVideo && (k in DIRS || k === 'Enter' || k === ' ')) {
       if (videoKey(e, k)) { e.preventDefault(); e.stopImmediatePropagation(); }
       return;
     }
