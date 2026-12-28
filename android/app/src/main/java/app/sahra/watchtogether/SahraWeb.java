@@ -384,6 +384,7 @@ public class SahraWeb extends Plugin {
                     fullView = view; fullDone = done; fullId = id;
                     view.setBackgroundColor(0xFF000000);
                     ((ViewGroup) getActivity().getWindow().getDecorView()).addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                    if (MainActivity.isTv(getContext())) { view.setFocusable(true); view.requestFocus(); } // a remote's keys go to what has the focus
                     emit(id, "enter-html-full-screen", null);
                     // YouTube on a phone: a wide video turns the screen on its side, as in YouTube's own app.
                     String h = w.url == null ? null : Uri.parse(w.url).getHost();
@@ -533,7 +534,10 @@ public class SahraWeb extends Plugin {
             // to nobody. The remote's next presses went nowhere until something else took the focus.
             boolean had = w.hasFocus();
             w.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
-            if (show && focus && !w.hasFocus()) w.requestFocus();
+            // In full screen the picture and the keys are the full view's; the site's own view is an empty shell meanwhile,
+            // and OK pressed on it did nothing.
+            View keys = fullView != null && id != null && id.equals(fullId) ? fullView : w;
+            if (show && focus && !keys.hasFocus()) keys.requestFocus();
             // leave: on a TV, a YouTube video beside its own page of buttons: the remote belongs to the page.
             if (had && (!show || (leave && fullView == null))) page.requestFocus();
             call.resolve();
