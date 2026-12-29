@@ -185,6 +185,8 @@ const App = {
     const s = (cls, ...kids) => el('span', { class: cls }, ...kids);
     const T = (a, e) => (ar ? a : e);
     const scenes = {
+      // No internet: Next passes the song that is not downloaded and lands on the one that is.
+      offnext: () => [s('ws-off', T('مفيش نت', 'No internet')), ...[1, 2, 3].map((k) => s('ws-o ws-o' + k, k === 2 ? '✕' : '♪'))],
       // Sahra comes up on an older phone, and stays.
       opensold: () => [s('ws-phone', s('ws-moon'), s('ws-app', s('ws-ap1'), s('ws-ap2'), s('ws-ap3'))), s('ws-ver', T('أندرويد 12', 'Android 12'))],
       // Music's own page: a mix in a big picture, and rows of covers under it.

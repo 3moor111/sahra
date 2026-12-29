@@ -3692,3 +3692,12 @@ html:not(.touch) #s-mycima .row-arrow.on:hover { opacity: 1; }
 .ws-insync .ws-fill { left: 0; top: 0; width: 60%; height: 100%; border-radius: 3px; background: #2fbf71; animation: ws-ia 4.6s linear infinite; } .ws-insync .ws-db .ws-fill { animation-name: ws-ib; }
 @keyframes ws-ia { 0% { width: 20%; } 100% { width: 90%; } }
 @keyframes ws-ib { 0% { width: 4%; background: #e04b3c; } 45% { width: 51.5%; background: #2fbf71; } 100% { width: 90%; } }
+
+/* What's new 1.6.1: Next with no internet */
+.ws-offnext .ws-off { top: 6px; inset-inline: 0; text-align: center; font-weight: 700; font-size: 7px; opacity: .8; }
+.ws-scene.ws-offnext .ws-o { bottom: 14px; width: 34px; height: 34px; border-radius: 7px; text-align: center; line-height: 34px; font-size: 15px; color: #fff; background: rgb(128 128 128 / .35); }
+.ws-offnext .ws-o1 { inset-inline-start: calc(50% - 61px); animation: ws-onow 4.4s ease-in-out infinite; }
+.ws-offnext .ws-o2 { inset-inline-start: calc(50% - 17px); }
+.ws-offnext .ws-o3 { inset-inline-start: calc(50% + 27px); animation: ws-onext 4.4s ease-in-out infinite; }
+@keyframes ws-onow { 0%, 40% { background: var(--red); transform: scale(1.15); } 50%, 92% { background: rgb(128 128 128 / .35); transform: none; } 100% { background: var(--red); transform: scale(1.15); } }
+@keyframes ws-onext { 0%, 40% { background: rgb(128 128 128 / .35); transform: none; } 50%, 92% { background: var(--red); transform: scale(1.15); } 100% { background: rgb(128 128 128 / .35); transform: none; } }

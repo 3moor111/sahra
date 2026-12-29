@@ -10,6 +10,13 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.6.1': {
+      items: [
+        { a: 'music', s: 'carlist', ar: ['العربية بتشغّل الأغنية اللي دوست عليها', 'في أندرويد أوتو، لو القايمة اتغيرت كانت ممكن تشتغل أغنية تانية. دلوقتي بتشتغل اللي قدامك.'], en: ['The car plays the song you tap', 'In Android Auto, a changed list could start another song. Now it plays the one you see.'] },
+        { a: 'music', s: 'carfull', ar: ['القوايم الطويلة بتفتح أسرع في العربية', 'قايمة فيها ألف أغنية بقت تفتح على طول، والبحث بالصوت بيقول لو ملقاش حاجة.'], en: ['Long lists open faster in the car', 'A list of a thousand songs now opens at once, and voice search says when it finds nothing.'] },
+        { a: 'music', s: 'offnext', ar: ['التالي من غير نت مش بيقطع', 'من غير إنترنت، «التالي» بيروح لأغنية متحملة، ولو مفيش بيكمّل اللي شغال.'], en: ['Next keeps playing offline', 'With no internet, Next goes to a downloaded song, or keeps the current one playing.'] },
+      ],
+    },
     '1.6.0': {
       items: [
         { a: 'smooth', s: 'opensold', ar: ['سهرة بتفتح على أندرويد 12 والأقدم', 'الإصدار اللي فات كان بيقفل أول ما يفتح على الأجهزة دي. دلوقتي بيفتح عادي.'], en: ['Sahra opens on Android 12 and older', 'The last version closed as soon as it opened on these devices. Now it opens as it should.'] },
