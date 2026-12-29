@@ -1665,14 +1665,26 @@ const Music = {
     return k >= 0 && k !== this.index ? this.queue[k] : null;
   },
 
-  next() {
+  /** byEnd: the song finished by itself (not a press of Next). */
+  next(byEnd) {
     if (this.guest()) return;
     this.change = 1;
     const k = this.nextIndex();
     if (k >= 0) { this.index = k; this.start(); }
+    else if (typeof Offline !== 'undefined' && !navigator.onLine && this.current) this.offlineNext(byEnd === true);
     else if (this.repeat === 'all' && this.queue.length > 1) { this.index = 0; this.start(); }
     else if (this.listMode && this.shuffle) this.reshuffleList();
     else if (this.current) this.play([this.current], 0, { change: 'same' }).then(() => { const j = this.nextIndex(0); if (j > 0) { this.index = j; this.start(); } });
+  },
+
+  /** No internet and nothing downloaded ahead: Next leaves the song playing (starting anything else would only
+   * silence it). A song that ended goes on to the one after, which waits there for the internet to come back. */
+  offlineNext(byEnd) {
+    const first = this.repeat === 'all' ? this.nextIndex(-1) : -1;
+    if (first >= 0 && first !== this.index) this.index = first;
+    else if (byEnd && this.index + 1 < this.queue.length) this.index++;
+    else return toast(t('ml.offlineNext'), 3000);
+    this.start();
   },
 
   /** The song played to its end (not a press of Next): repeat and the sleep timer have their say first. */
@@ -1680,7 +1692,7 @@ const Music = {
     if (this.guest()) return;
     if (this.sleep?.end) return this.sleepNow();
     if (this.repeat === 'one' && Player.adapter) { Player.adapter.seekTo(0); if (Player.adapter.last.paused) Player.adapter.toggle(); return; }
-    this.next();
+    this.next(true);
   },
 
   /* ---------- Queue ---------- */

@@ -211,9 +211,15 @@ public class SahraNative extends Plugin {
     @PluginMethod
     public void carSearchResult(PluginCall call) {
         org.json.JSONArray songs = call.getData().optJSONArray("songs");
-        SahraCarService.searchSongs = songs != null ? songs : new org.json.JSONArray();
-        getActivity().runOnUiThread(() -> { SahraCarService s = SahraCarService.instance; if (s != null) s.answerSearch(songs); });
+        String query = call.getString("query", "");
+        getActivity().runOnUiThread(() -> { SahraCarService s = SahraCarService.instance; if (s != null) s.answerSearch(query, songs); });
         call.resolve();
+    }
+
+    /** A song asked for by voice in the car could not be found. */
+    @PluginMethod
+    public void carSearchFailed(PluginCall call) {
+        getActivity().runOnUiThread(() -> { SahraSession.searchOver(true); call.resolve(); });
     }
 
     /** The song that plays now (title, artist, art, playing, positionMs, durationMs): keeps music going in the background. */

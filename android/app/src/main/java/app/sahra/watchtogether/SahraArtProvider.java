@@ -26,11 +26,22 @@ public class SahraArtProvider extends ContentProvider {
     static Uri uri(Context c, String url) {
         if (url == null || !allowed(url)) return null;
         String enc = Base64.encodeToString(url.getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
-        Uri u = new Uri.Builder().scheme("content").authority(c.getPackageName() + ".art").appendPath("a").appendPath(enc).build();
+        return covers(c).buildUpon().appendPath(enc).build();
+    }
+
+    private static Uri covers(Context c) {
+        return new Uri.Builder().scheme("content").authority(c.getPackageName() + ".art").appendPath("a").build();
+    }
+
+    /**
+     * Lets the car read the covers: one permission for every cover address, given again before each list or song
+     * goes to the car (a car app installed or connected since the last time gets it too). Asking once per song
+     * held the app for over a second on a long playlist.
+     */
+    static void grant(Context c) {
         for (String pkg : READERS) {
-            try { c.grantUriPermission(pkg, u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
+            try { c.grantUriPermission(pkg, covers(c), Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION); } catch (Exception ignored) {}
         }
-        return u;
     }
 
     static boolean allowed(String url) {

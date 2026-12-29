@@ -469,7 +469,8 @@
     // The car's taps come back through music.onAction ("carPlay", "carSearch", ...).
     car: {
       library: (d) => P().SahraNative?.carLibrary?.(d).catch(() => {}),
-      searchResult: (songs) => P().SahraNative?.carSearchResult?.({ songs }).catch(() => {}),
+      searchResult: (query, songs) => P().SahraNative?.carSearchResult?.({ query, songs }).catch(() => {}),
+      searchFailed: () => P().SahraNative?.carSearchFailed?.().catch(() => {}),
     },
   };
 

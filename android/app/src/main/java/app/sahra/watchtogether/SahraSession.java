@@ -9,6 +9,8 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 
 import org.json.JSONArray;
@@ -60,7 +62,10 @@ final class SahraSession {
             @Override public void onPlayFromSearch(String query, Bundle extras) {
                 // "Play Amr Diab on Sahra": an empty query means "play something", so the last song.
                 if (query == null || query.trim().isEmpty()) send("carResume", -1, null);
-                else send("carSearchPlay", -1, query.trim());
+                else {
+                    if (pageAlive()) searching(); // the car shows it is looking while YouTube answers
+                    send("carSearchPlay", -1, query.trim());
+                }
             }
             @Override public void onCustomAction(String action, Bundle extras) {
                 if ("like".equals(action) || "shuffle".equals(action) || "repeat".equals(action)) send(action, -1, null);
@@ -85,7 +90,8 @@ final class SahraSession {
             SahraWake.carTap(app, "play".equals(action) ? "carResume" : action, ms, arg);
             return;
         }
-        needPhone();
+        // Pause or Stop with Sahra closed: nothing is playing, so there is nothing to tell the driver.
+        if (!"pause".equals(action) && !"close".equals(action)) needPhone();
     }
 
     static final long ACTIONS = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
@@ -112,6 +118,29 @@ final class SahraSession {
             .build());
     }
 
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static final Runnable stopSearching = () -> searchOver(true);
+
+    /** A song asked for by voice is being looked for. A song already playing goes on until the new one is found. */
+    private static void searching() {
+        if (MusicService.instance != null && MusicService.isOn()) return;
+        connecting();
+        main.removeCallbacks(stopSearching);
+        main.postDelayed(stopSearching, 30000);
+    }
+
+    /** The voice search ended with no song to play (nothing found, or no internet): say so, or show the last song again. */
+    static void searchOver(boolean failed) {
+        main.removeCallbacks(stopSearching);
+        if (session == null || !failed) return;
+        if (MusicService.instance != null) { MusicService.instance.refresh(); if (MusicService.isOn()) return; }
+        session.setPlaybackState(new PlaybackState.Builder()
+            .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH)
+            .setState(PlaybackState.STATE_ERROR, 0, 0f, SystemClock.elapsedRealtime())
+            .setErrorMessage(SahraCarService.label(app, "notFound", "No songs found. Check the connection and try again."))
+            .build());
+    }
+
     /** Sahra is opening on the phone for the car: the car shows it is loading. */
     static void connecting() {
         if (session == null) return;
@@ -134,6 +163,8 @@ final class SahraSession {
     /** The song now, from what the page last sent (MusicService's fields). */
     static void publish(Context c, android.graphics.Bitmap art, boolean artReady) {
         MediaSession s = get(c);
+        main.removeCallbacks(stopSearching); // a song is here: the search is over
+        SahraArtProvider.grant(c);
         MediaMetadata.Builder m = new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, MusicService.title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, MusicService.artist)
@@ -170,7 +201,7 @@ final class SahraSession {
             .addCustomAction(new PlaybackState.CustomAction.Builder("shuffle", SahraCarService.label(c, shuffle ? "shuffleOn" : "shuffleOff", shuffle ? "Shuffle on" : "Shuffle off"), shuffle ? R.drawable.ic_car_shuffle_on : R.drawable.ic_car_shuffle).build())
             .addCustomAction(new PlaybackState.CustomAction.Builder("repeat", SahraCarService.label(c, "all".equals(repeat) ? "repeatAll" : "one".equals(repeat) ? "repeatOne" : "repeatOff", "Repeat"),
                 "all".equals(repeat) ? R.drawable.ic_car_repeat_on : "one".equals(repeat) ? R.drawable.ic_car_repeat_one : R.drawable.ic_car_repeat).build())
-            .addCustomAction(new PlaybackState.CustomAction.Builder("like", MusicService.liked ? "Unlike" : "Like", MusicService.liked ? R.drawable.ic_music_liked : R.drawable.ic_music_like).build());
+            .addCustomAction(new PlaybackState.CustomAction.Builder("like", SahraCarService.label(c, MusicService.liked ? "unlike" : "like", MusicService.liked ? "Unlike" : "Like"), MusicService.liked ? R.drawable.ic_music_liked : R.drawable.ic_music_like).build());
         s.setPlaybackState(p.build());
         publishQueue(c, s);
     }

@@ -7,6 +7,8 @@
 
     <!-- Voice search in the music player opens Android's "Speak now" box. -->
     <queries>
+        <!-- Android Auto, so it can be given the song covers before it first connects. -->
+        <package android:name="com.google.android.projection.gearhead" />
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>

@@ -2665,6 +2665,8 @@ const MusicNotify = {
 const CarLib = {
   timer: null,
   sentJson: '',
+  asked: 0, // the latest thing asked for by voice or tap
+  typed: 0, // the latest words in the car's search box
   lists: {}, // the page's own lists by the car's key, to play a tapped song inside its list
   home: { picks: null, top: [], at: 0 },
   // What the Google sign-in brings from YouTube Music (liked songs, your playlists with their songs),
@@ -2751,7 +2753,7 @@ const CarLib = {
     if (this.lists.search) lists.search = this.lists.search;
     this.lists = lists;
     const labels = {};
-    for (const k of ['home', 'liked', 'playlists', 'recent', 'likedSongs', 'shuffleAll', 'songs', 'upNext', 'openPhone', 'allowCar', 'allowTitle', 'allowText', 'carChannel', 'shuffleOn', 'shuffleOff', 'repeatAll', 'repeatOne', 'repeatOff']) labels[k] = t('car.' + k);
+    for (const k of ['home', 'liked', 'playlists', 'recent', 'likedSongs', 'shuffleAll', 'songs', 'upNext', 'openPhone', 'allowCar', 'allowTitle', 'allowText', 'carChannel', 'shuffleOn', 'shuffleOff', 'repeatAll', 'repeatOne', 'repeatOff', 'like', 'unlike', 'notFound']) labels[k] = t('car.' + k);
     return { home: home.map(({ title, songs }) => ({ title, songs })), liked, playlists, recent: hist, labels };
   },
   send() {
@@ -2771,6 +2773,7 @@ const CarLib = {
       return toast(t('car.allowApp'), 12000, { label: t('car.allowBtn'), onclick: () => window.sahra?.music?.openOverlaySettings?.() });
     }
     if (action === 'carResume') {
+      this.asked++;
       if (a) { if (a.last.paused) a.toggle(); return; }
       const h = this.songs(Music.history(), 30);
       if (h.length) Music.play(h.slice(0, 1), 0, { from: t('car.recent') });
@@ -2778,13 +2781,18 @@ const CarLib = {
     }
     if (action === 'carSearch' || action === 'carSearchPlay') {
       const q = String(arg || '').trim();
+      // Searches can finish out of order: only the latest words count. A tap on a song also ends a voice search.
+      const spoken = action === 'carSearchPlay';
+      const n = spoken ? ++this.asked : ++this.typed;
       let songs = [];
       try { songs = ((await YTM.search(q))?.songs || []).filter((x) => !MusicUI.isDisliked(x)); } catch {}
-      if (action === 'carSearchPlay') { if (songs.length) Music.play(songs, 0); return; }
+      if (n !== (spoken ? this.asked : this.typed)) return;
+      if (spoken) { if (songs.length) return Music.play(songs, 0); return this.api()?.searchFailed(); }
       this.lists.search = this.songs(songs, 30);
-      return this.api()?.searchResult(this.lists.search);
+      return this.api()?.searchResult(q, this.lists.search);
     }
     if (action !== 'carPlay') return;
+    this.asked++;
     let d;
     try { d = JSON.parse(arg); } catch { return; }
     if (Number.isFinite(d.jump)) return Music.jump(d.jump);
