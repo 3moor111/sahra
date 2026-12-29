@@ -122,7 +122,13 @@ In [screenshots/audit](screenshots/audit).
 
 The branch was brought onto Sahra 1.6.0, whose Music and YouTube are new. Tried with the remote and fixed: words over words under the headers, a video's three dots that opened nothing, see-through menus, the song screen's last buttons under the edge, the remote lost inside a YouTube video, Back that landed on the profile button, and Down that stopped on a row's arrows. New scenarios `music-pages` and `youtube-pages`.
 
-Run [52388932872](https://github.com/3moor111/sahra/actions/runs/52388932872): Android 14 at three sizes 29 of 30 each (1 skipped), Android 12 and 11 30 of 30, Android 9 its one check; 25 of 25 page checks; 449 of 449 Node tests; no crash.
+Then found and fixed: OK did nothing in a YouTube video's full screen and other websites got no keys there at all, Back from full screen landed on the wrong button, see-through windows, and phone news on a TV's first start.
+
+Run [52414722020](https://github.com/3moor111/sahra/actions/runs/52414722020), commit `516e86c`: Android 14 at three sizes 30 of 31 each (1 skipped: its network cannot be cut), Android 12 and 11 31 of 31, Android 9 its one check; 27 of 27 page checks; 449 of 449 Node tests; no crash.
+
+YouTube asks the test computers to sign in, so its own video never played there: full screen was tried with a moving picture put in its place. Left and right (10 seconds) in full screen were not measured. The signed app was only seen to open and stay open on Android 12 and 14, since the trial's first Back left it; its screens are the tested ones, byte for byte.
+
+Published on Dec 29, 2026: [tv-v1.6.0](https://github.com/3moor111/sahra/releases/tag/tv-v1.6.0).
 
 Sahra TV is published in releases of its own (tag `tv-v<version>`, `.github/workflows/sahra-tv-release.yml`), never as the latest release: phone apps up to 1.6.0 install the first `.apk` they find there.
 
