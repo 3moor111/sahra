@@ -3695,3 +3695,22 @@ html:not(.touch) #s-mycima .row-arrow.on:hover { opacity: 1; }
 /* IPTV: the playlist did not answer (app.js tvFailed) */
 .tv-failed { display: grid; justify-items: center; gap: 16px; padding: 48px 24px; text-align: center; }
 .tv-failed .err { margin: 0; max-width: 60ch; }
+
+/* What's new 1.6.1: Sahra TV */
+.ws-tvhome .ws-tv { top: 5px; inset-inline: 22%; height: 68px; border-radius: 7px; border: 2px solid rgb(var(--fg-rgb) / .35); overflow: hidden; }
+.ws-tvhome .ws-cards { inset-inline: 5px; top: 5px; height: 26px; animation: ws-tvup 4.4s var(--ease) infinite; }
+.ws-tvhome .ws-cont { inset-inline: 5px; top: 36px; height: 20px; animation: ws-tvdown 4.4s var(--ease) infinite; }
+.ws-tvhome .ws-cd { top: 0; width: calc((100% - 15px) / 6); height: 100%; border-radius: 3px; background: linear-gradient(160deg, #e0322a, #7a1410); }
+.ws-tvhome .ws-c2, .ws-tvhome .ws-c5 { background: linear-gradient(160deg, #3c8de0, #173a63); } .ws-tvhome .ws-c3, .ws-tvhome .ws-c6 { background: linear-gradient(160deg, #8a4fff, #3b1d73); }
+.ws-tvhome .ws-c1 { inset-inline-start: 0; } .ws-tvhome .ws-c2 { inset-inline-start: calc((100% - 15px) / 6 + 3px); } .ws-tvhome .ws-c3 { inset-inline-start: calc((100% - 15px) / 3 + 6px); }
+.ws-tvhome .ws-c4 { inset-inline-start: calc((100% - 15px) / 2 + 9px); } .ws-tvhome .ws-c5 { inset-inline-start: calc((100% - 15px) * 2 / 3 + 12px); } .ws-tvhome .ws-c6 { inset-inline-start: calc((100% - 15px) * 5 / 6 + 15px); }
+.ws-tvhome .ws-cont > span { top: 0; width: 31%; height: 100%; border-radius: 3px; background: rgb(var(--fg-rgb) / .18); }
+.ws-tvhome .ws-v1 { inset-inline-start: 0; } .ws-tvhome .ws-v2 { inset-inline-start: 34.5%; } .ws-tvhome .ws-v3 { inset-inline-start: 69%; }
+@keyframes ws-tvup { 0%, 20% { transform: translateY(31px); } 40%, 92% { transform: none; } 100% { transform: translateY(31px); } }
+@keyframes ws-tvdown { 0%, 20% { transform: translateY(-31px); } 40%, 92% { transform: none; } 100% { transform: translateY(-31px); } }
+.ws-tvfocus .ws-btns { top: 20px; inset-inline: 16%; height: 22px; }
+.ws-tvfocus .ws-b { top: 0; width: 28%; height: 100%; border-radius: 7px; background: rgb(var(--fg-rgb) / .14); animation: ws-tvpick 4.5s var(--ease) infinite; }
+.ws-tvfocus .ws-b1 { inset-inline-start: 0; } .ws-tvfocus .ws-b2 { inset-inline-start: 36%; animation-delay: 1.5s; } .ws-tvfocus .ws-b3 { inset-inline-start: 72%; animation-delay: 3s; }
+.ws-tvfocus .ws-bl { top: 9px; inset-inline: 22%; height: 4px; border-radius: 2px; background: rgb(128 128 128 / .9); }
+.ws-tvfocus .ws-ok { bottom: 7px; left: 50%; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; border: 1px solid rgb(var(--fg-rgb) / .45); text-align: center; line-height: 20px; font-weight: 700; }
+@keyframes ws-tvpick { 0%, 30% { background: var(--text); transform: scale(1.14); } 34%, 96% { background: rgb(var(--fg-rgb) / .14); transform: none; } 100% { background: var(--text); transform: scale(1.14); } }

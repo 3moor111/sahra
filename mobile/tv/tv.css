@@ -1,13 +1,16 @@
 /* Sahra TV: the screens of the separate Android TV app, seen from the sofa.
  * Loaded after styles.css and android.css, only in the TV app (html.tvapp, see mobile/tv/tv.js).
  * The page is laid out on a 1280x720 canvas that the web view scales to the screen (no CSS zoom), with a
- * safe margin for TVs that cut the picture's edges (overscan), and an unmistakable gold focus. */
+ * safe margin for TVs that cut the picture's edges (overscan), and an unmistakable focus. */
 
 html.android.tv.tvapp { zoom: 1; } /* android.css shrinks the old TV mode with zoom: Sahra TV scales the canvas instead */
 html.tvapp {
   --tv-safe-x: 48px;   /* 3.75% of 1280: inside the overscan margin of TVs */
   --tv-safe-y: 27px;   /* 3.75% of 720 */
-  --tv-ring: 0 0 0 3px var(--gold), 0 0 0 7px rgba(232, 185, 49, .22); /* no soft shadow: blurring it on every move is slow on TV boxes */
+  /* The chosen thing is filled, light on the dark theme and dark on the light one (no glow: blurring a shadow on every move is slow on TV boxes). */
+  --tv-fill: var(--text);
+  --tv-on: var(--bg);
+  --tv-ring: 0 0 0 3px var(--tv-fill);
   font-size: 16px;
   overflow: hidden;
 }
@@ -15,32 +18,48 @@ html.tvapp body { cursor: none; user-select: none; -webkit-user-select: none; }
 html.tvapp * { scrollbar-width: none; }
 html.tvapp ::-webkit-scrollbar { display: none; }
 
-/* ---------- Focus: always obvious, never cut off, never moving the layout ---------- */
+/* ---------- Focus: always obvious, never cut off, never moving the layout ----------
+ * tv.js says what kind of thing has the focus (data-tvf): a button, tab or row is filled ("fill"), a start-screen
+ * card takes its own colour ("card"), a poster or picture grows inside a thin frame ("pic"), and a text box or
+ * the seek bar gets the frame alone. */
 html.tvapp :focus { outline: none; }
 html.tvapp :focus-visible { outline: none !important; }
-html.tvapp :is(button, a[href], [tabindex], summary, select, label.tick, label.switch):focus {
-  box-shadow: var(--tv-ring) !important;
-  border-radius: 14px;
-  transition: transform 140ms var(--ease);
+html.tvapp [data-tvf]:focus, html.tvapp [data-tvf]:focus * { outline: none !important; }
+html.tvapp [data-tvf]:focus { transition: transform 140ms var(--ease); }
+html.tvapp [data-tvf="fill"]:focus {
+  background: var(--tv-fill) !important; border-color: transparent !important; color: var(--tv-on) !important;
+  box-shadow: none !important; transform: scale(1.06); z-index: 4;
 }
+html.tvapp [data-tvf="fill"]:focus :is(b, strong, span, small, p, em, i, svg, h3, h4, div:not([style])) { color: var(--tv-on) !important; }
+html.tvapp [data-tvf="fill"]:focus .switch { box-shadow: 0 0 0 2px var(--tv-on); }
+/* A wide row grows less: at 6% its ends left the screen. */
+html.tvapp [data-tvf="fill"][data-tvwide]:focus { transform: scale(1.015); }
+/* What is only chosen (the open tab or chip) stays quieter than what the remote is on. */
+html.tvapp :is(.chip, .tab, .tv-tabs button, .yt-chips button, .music-tabs button):is(.active, .on, [aria-selected="true"]):not(:focus) {
+  background: rgb(var(--fg-rgb) / .2) !important; color: var(--text) !important;
+}
+html.tvapp #s-menu .card[data-tvf="card"]:focus {
+  background: linear-gradient(150deg, var(--c1), var(--c2)) !important; border-color: transparent !important; color: #fff !important;
+  box-shadow: none !important; transform: scale(1.1); z-index: 4;
+}
+html.tvapp #s-menu .card[data-tvf="card"]:focus :is(b, small) { color: #fff !important; }
+html.tvapp #s-menu .card[data-tvf="card"]:focus::before { opacity: 0 !important; }
+html.tvapp #s-menu .card[data-tvf="card"]:focus .card-art { background: rgba(255, 255, 255, .22) !important; }
+html.tvapp [data-tvf="pic"]:focus { transform: scale(1.06); box-shadow: none !important; z-index: 4; }
+html.tvapp [data-tvf="pic"]:focus [data-tvpic] { box-shadow: var(--tv-ring) !important; transform: none !important; }
+html.tvapp [data-tvf="pic"][data-tvself]:focus { box-shadow: var(--tv-ring) !important; }
+/* A white Play button looked like the focus while the remote was elsewhere. */
+html.tvapp .btn-white:not(:focus) { background: rgb(var(--fg-rgb) / .2) !important; color: var(--text) !important; }
+/* The chosen colour already has a white ring: the one under the remote also grows much larger. */
+html.tvapp .swatches button:focus { transform: scale(1.35) !important; }
+/* The first card of Continue watching lost its edge when it grew. */
+html.tvapp .cw-row { padding-inline: 10px; margin-inline: -10px; }
 /* Scrolling keeps the focused thing away from the edges. */
 html.tvapp :is(button, a[href], [tabindex], summary, input, select, textarea, label) { scroll-margin: 96px 72px; }
-/* Text boxes: a gold frame while passing over them, a brighter one while typing. */
-html.tvapp :is(input, textarea, select):focus { box-shadow: 0 0 0 3px var(--gold) !important; background: rgb(var(--fg-rgb) / .09) !important; }
-html.tvapp :is(input, textarea):not([readonly]):focus { box-shadow: 0 0 0 3px var(--gold), 0 0 0 8px rgba(232, 185, 49, .3) !important; }
-html.tvapp .tv-search:focus-within { box-shadow: 0 0 0 3px var(--gold); }
-/* Cards and posters grow a little and lift when chosen (transform: no layout jump). */
-html.tvapp :is(.card, .cw-card, .channel-card, .poster, .stream-tile, .tile, .yt-card, .music-card, .sd-card, .poster-card):focus {
-  transform: scale(1.06);
-  box-shadow: none !important;
-  z-index: 4;
-}
-/* One ring only, round the picture (the general rule above weighs more than one class, so say it with two). */
-html.tvapp :is(.cw-card, .channel-card, .poster, .poster-card, .sg-card):is(button, a, [tabindex]):focus { box-shadow: none !important; outline: none !important; }
-html.tvapp :is(.cw-card, .channel-card, .poster, .poster-card, .sg-card):focus > :is(.cw-img, .channel-img, .poster-img, .sg-img) {
-  box-shadow: var(--tv-ring) !important; outline: none !important; transform: none !important;
-}
-html.tvapp :is(.card, .tile, .yt-card, .music-card, .sd-card):is(button, a, [tabindex]):focus { box-shadow: var(--tv-ring) !important; outline: none !important; }
+/* Text boxes: a frame while passing over them, a thicker one while typing. */
+html.tvapp :is(input, textarea, select):focus { box-shadow: var(--tv-ring) !important; background: rgb(var(--fg-rgb) / .09) !important; }
+html.tvapp :is(input, textarea):not([readonly]):focus { box-shadow: var(--tv-ring), 0 0 0 8px rgb(var(--fg-rgb) / .25) !important; }
+html.tvapp .tv-search:focus-within { box-shadow: var(--tv-ring); border-color: transparent; }
 /* Rows that scroll sideways need room above and below for the grown card and its ring. */
 html.tvapp :is(.strip, .cw-row, .rail, .row-scroll, .channel-row) { padding-block: 14px 22px; scroll-padding-inline: 96px; }
 /* Older TV web views (Chrome 113, the one on Android TV 14) do not stretch a box that keeps its shape with
@@ -89,12 +108,12 @@ html.tvapp #s-player .vp-bottom { padding: 72px calc(var(--tv-safe-x) + 8px) cal
 html.tvapp #s-player .player-top { padding: calc(var(--tv-safe-y) + 4px) calc(var(--tv-safe-x) + 8px); }
 html.tvapp .vp-btn { width: 52px; height: 52px; border-radius: 14px; }
 html.tvapp .vp-btn .ic { width: 26px; height: 26px; }
-html.tvapp .vp-btn:focus { background: rgba(255, 255, 255, .16); }
+html.tvapp #s-player { --tv-fill: #fff; --tv-on: #141416; }
 html.tvapp .vp-time { font-size: 17px; }
 html.tvapp .vp-bar { height: 28px; }
 html.tvapp .vp-bar:focus { box-shadow: none !important; }
-html.tvapp .vp-bar:focus .vp-track { box-shadow: 0 0 0 3px var(--gold); border-radius: 4px; }
-html.tvapp .vp-bar:focus .vp-knob { transform: translate(-50%, -50%) scale(1.5) !important; background: var(--gold); opacity: 1 !important; }
+html.tvapp .vp-bar:focus .vp-track { box-shadow: var(--tv-ring); border-radius: 4px; }
+html.tvapp .vp-bar:focus .vp-knob { transform: translate(-50%, -50%) scale(1.5) !important; background: #fff; opacity: 1 !important; }
 html.tvapp .vp-pip { display: none !important; } /* picture-in-picture is a phone and computer feature */
 html.tvapp .vp-menu { min-width: 320px; font-size: 17px; }
 html.tvapp .vp-item { min-height: 48px; }
@@ -116,14 +135,14 @@ html.tvapp #roomDrawer { top: var(--tv-safe-y); bottom: var(--tv-safe-y); inset-
 
 /* The light-graphics rules are in tv-lite.css (tv.js loads it). */
 
-/* ---------- Start screen: Continue watching straight under the film at the top ----------
- * On a TV the start screen shows only its top at first. Continue watching (what you watched on any of your
- * devices) comes before the six cards, the way streaming apps put it, so it is in view without scrolling. */
+/* ---------- Start screen: the main cards under the film at the top, Continue watching under them ----------
+ * The same order as on the phone and computer. With Continue watching above them the six cards started below
+ * the edge of the screen, and looked missing. */
 html.tvapp:not(.tvfix-off):not(.tvoff-cw) #s-menu .start > .home-top { order: 0; }
 html.tvapp:not(.tvfix-off):not(.tvoff-cw) #s-menu .start > .home-hero { order: 1; }
 html.tvapp:not(.tvfix-off):not(.tvoff-cw) #s-menu .start > .wrap-banner { order: 2; }
-html.tvapp:not(.tvfix-off):not(.tvoff-cw) #s-menu .start > #sideRecent { order: 3; margin-bottom: 18px; }
-html.tvapp:not(.tvfix-off):not(.tvoff-cw) #s-menu .start > .cards { order: 4; }
+html.tvapp:not(.tvfix-off):not(.tvoff-cw) #s-menu .start > .cards { order: 3; }
+html.tvapp:not(.tvfix-off):not(.tvoff-cw) #s-menu .start > #sideRecent { order: 4; margin-block: 14px 18px; }
 html.tvapp:not(.tvfix-off):not(.tvoff-cw) #s-menu .start > .home-suggest { order: 5; }
 html.tvapp:not(.tvfix-off):not(.tvoff-cw) #s-menu .start > .start-foot { order: 6; }
 
@@ -136,9 +155,7 @@ html.tvapp #s-menu .card[data-pick] { flex: 1 1 0; min-width: 0; padding: 16px; 
 html.tvapp #s-menu .card small { font-size: 13px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; height: 2.7em; }
 html.tvapp .new-pill { font-size: 13px; height: 24px; }
 
-/* ---------- Platform tiles: one ring, round the picture; the words under it stay inside the tile ---------- */
-html.tvapp .stream-tile:is(button, a, [tabindex]):focus { box-shadow: none !important; transform: none; }
-html.tvapp .stream-tile:focus .st-art { transform: none; outline: none; box-shadow: var(--tv-ring); }
+/* ---------- Platform tiles: the frame goes round the picture; the words under it stay inside the tile ---------- */
 html.tvapp .stream-tile:focus .st-mark { transform: none; }
 html.tvapp .st-open { opacity: 0 !important; } /* OK opens the tile: the pill was drawn over the platform's mark */
 /* The Ready sites tile is small: its label sits above the mark, not over it. */
@@ -163,7 +180,6 @@ html.tvapp .tv-failed { min-height: 320px; align-content: center; justify-items:
 html.tvapp #s-link .link-form { align-items: stretch; }
 html.tvapp #s-link .link-form > * { height: 56px; }
 html.tvapp .swatches button { width: 40px; height: 40px; min-height: 0; border-radius: 50%; }
-html.tvapp .swatches button:focus { border-radius: 50%; }
 html.tvapp .chip { display: inline-flex; align-items: center; justify-content: center; }
 /* A film's page covers the screen: its Back button on the same line as everywhere else, and no profile button on
    top, which the remote could not reach there. */

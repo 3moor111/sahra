@@ -69,7 +69,15 @@ Back always does one predictable thing, from the top down:
 
 ## Look
 
-The focused thing has a gold ring, 3 px solid plus a soft 7 px glow. Cards and posters grow by 6% and lift. The ring is drawn with a shadow and `transform`, so nothing moves around it and nothing is clipped. Sideways rows have extra room above and below for the grown card.
+The focused thing is shown by its kind (`tv.js` sets `data-tvf`, `tv.css` draws it):
+
+- Buttons, tabs, chips and rows are filled: white with dark words on the dark theme and in the player, dark with light words on the light theme. They grow by 6% (wide rows by 1.5%).
+- The start screen's cards fill with their own colour and grow by 10%.
+- Posters, thumbnails and platform tiles grow by 6% inside a thin frame, so the picture keeps its colours.
+- Text boxes and the seek bar get the frame alone.
+- A tab or chip that is open but not focused is only lightly shaded.
+
+Nothing around the focused thing moves. Sideways rows have extra room for the grown card.
 
 ## Stable ids for tests
 

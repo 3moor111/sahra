@@ -10,6 +10,12 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.6.1': {
+      items: [
+        { a: 'home', s: 'tvhome', ar: ['سهرة TV: الأقسام قدامك على طول', 'أقسام سهرة الأساسية بقت فوق «متابعة المشاهدة»، زي الموبايل والكمبيوتر.'], en: ['Sahra TV: the main sections come first', 'The main sections are now above Continue watching, as on the phone and computer.'] },
+        { a: 'tiles', s: 'tvfocus', ar: ['سهرة TV: اختيار أوضح بالريموت', 'بدل الإطار الأصفر، اللي واقف عليه بيتملي ويكبر، والصور حواليها خط أبيض رفيع.'], en: ['Sahra TV: a clearer remote selection', 'Instead of the yellow frame, what you are on fills and grows, and pictures get a thin white line.'] },
+      ],
+    },
     '1.6.0': {
       items: [
         { a: 'smooth', s: 'opensold', ar: ['سهرة بتفتح على أندرويد 12 والأقدم', 'الإصدار اللي فات كان بيقفل أول ما يفتح على الأجهزة دي. دلوقتي بيفتح عادي.'], en: ['Sahra opens on Android 12 and older', 'The last version closed as soon as it opened on these devices. Now it opens as it should.'] },

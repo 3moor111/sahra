@@ -202,6 +202,10 @@ const App = {
     const s = (cls, ...kids) => el('span', { class: cls }, ...kids);
     const T = (a, e) => (ar ? a : e);
     const scenes = {
+      // The TV start screen: the main cards move up above Continue watching.
+      tvhome: () => [s('ws-tv', s('ws-cont', s('ws-v1'), s('ws-v2'), s('ws-v3')), s('ws-cards', ...[1, 2, 3, 4, 5, 6].map((k) => s('ws-cd ws-c' + k))))],
+      // The remote moves along the buttons: the chosen one fills and grows.
+      tvfocus: () => [s('ws-btns', ...[1, 2, 3].map((k) => s('ws-b ws-b' + k, s('ws-bl')))), s('ws-ok', 'OK')],
       // Sahra comes up on an older phone, and stays.
       opensold: () => [s('ws-phone', s('ws-moon'), s('ws-app', s('ws-ap1'), s('ws-ap2'), s('ws-ap3'))), s('ws-ver', T('أندرويد 12', 'Android 12'))],
       // Music's own page: a mix in a big picture, and rows of covers under it.

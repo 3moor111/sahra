@@ -309,6 +309,23 @@
     const s = n.closest('.screen.active');
     if (s) { screenMemory.set(screenName(), n); screenKeys.set(screenName(), keyOf(n)); }
   }
+  // ---------- How the focused thing is shown (tv.css) ----------
+  const PICTURE = '.poster-img, .channel-img, .cw-img, .sg-img, .sd-img, .yt-thumb, .music-art, .st-art, .yt-short-th, .sd-song-pic, .sd-poster, .sp-poster, .ep-thumb, .home-card-img';
+  addEventListener('focusin', (e) => {
+    const n = e.target;
+    if (!(n instanceof HTMLElement)) return;
+    delete n.dataset.tvself; delete n.dataset.tvwide;
+    if (isText(n) || n.matches('select, .vp-bar')) return void delete n.dataset.tvf;
+    if (n.matches('#s-menu .card')) return void (n.dataset.tvf = 'card');
+    // A poster or thumbnail keeps its picture. A low row with a small cover in it is filled like any row.
+    const pic = n.offsetHeight > 80 ? (n.matches(PICTURE) ? n : n.querySelector(PICTURE)) : null;
+    const self = !pic && (n.matches('.swatches button') || (n.offsetHeight > 80 && !!n.querySelector('img, video, [style*="background-image"]')));
+    if (pic && pic !== n) pic.dataset.tvpic = '';
+    if (self || pic === n) n.dataset.tvself = '';
+    n.dataset.tvf = pic || self ? 'pic' : 'fill';
+    if (n.offsetWidth > 600) n.dataset.tvwide = '';
+  }, true);
+
   addEventListener('focusin', (e) => {
     const n = e.target;
     if (!(n instanceof Element) || !n.matches(FOCUSABLE)) return;
