@@ -89,6 +89,12 @@ public class SahraWeb extends Plugin {
         return out.toString("UTF-8");
     }
 
+    /** The view that hands keys to the site: Android wraps it in a plain frame, and keys given to the frame go nowhere. */
+    private static View inside(View v) {
+        while (v instanceof ViewGroup && ((ViewGroup) v).getChildCount() > 0 && ((ViewGroup) v).getChildAt(0) instanceof ViewGroup) v = ((ViewGroup) v).getChildAt(0);
+        return v;
+    }
+
     private static java.lang.ref.WeakReference<SahraWeb> self = new java.lang.ref.WeakReference<>(null);
 
     /** Sahra TV, a YouTube video in full screen: OK pauses and plays, left and right move ten seconds. Done here because
@@ -412,7 +418,7 @@ public class SahraWeb extends Plugin {
                     fullView = view; fullDone = done; fullId = id;
                     view.setBackgroundColor(0xFF000000);
                     ((ViewGroup) getActivity().getWindow().getDecorView()).addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                    if (MainActivity.isTv(getContext())) { view.setFocusable(true); view.requestFocus(); } // a remote's keys go to what has the focus
+                    if (MainActivity.isTv(getContext())) { View in = inside(view); in.setFocusable(true); in.requestFocus(); } // a remote's keys go to what has the focus
                     emit(id, "enter-html-full-screen", null);
                     // YouTube on a phone: a wide video turns the screen on its side, as in YouTube's own app.
                     String h = w.url == null ? null : Uri.parse(w.url).getHost();
@@ -564,7 +570,7 @@ public class SahraWeb extends Plugin {
             w.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
             // In full screen the picture and the keys are the full view's; the site's own view is an empty shell meanwhile,
             // and OK pressed on it did nothing.
-            View keys = fullView != null && id != null && id.equals(fullId) ? fullView : w;
+            View keys = fullView != null && id != null && id.equals(fullId) ? inside(fullView) : w;
             if (show && focus && !keys.hasFocus()) keys.requestFocus();
             // leave: on a TV, a YouTube video beside its own page of buttons: the remote belongs to the page.
             if (had && (!show || (leave && fullView == null))) page.requestFocus();
