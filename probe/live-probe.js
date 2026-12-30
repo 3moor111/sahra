@@ -146,6 +146,7 @@ async function run() {
 
   for (let i = 0; i < 120 && !win; i++) { win = BrowserWindow.getAllWindows().find((w) => /renderer[\\/]index\.html/.test(w.webContents.getURL())); if (!win) await wait(500); }
   if (!win) { log('no Sahra window'); return; }
+  win.webContents.setAudioMuted(true);
   try { win.setSize(1366, 820); win.center(); } catch {}
   win.webContents.on('console-message', (d) => { const m = d.message || ''; if (/stardima|error|failed/i.test(m)) log('console', m.slice(0, 240)); });
   await wait(9000);

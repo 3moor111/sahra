@@ -1965,6 +1965,14 @@ button.sl-folder-head:hover { background: rgb(var(--fg-rgb) / .04); }
 @keyframes ws-eqshow2 { 0%, 42% { opacity: 0; } 52%, 100% { opacity: 1; } }
 @keyframes ws-lift { 0%, 25% { transform: none; } 55%, 100% { transform: translateY(-36px); box-shadow: 0 2px 6px rgb(0 0 0 / .4); } }
 @keyframes ws-down { 0%, 25% { transform: none; } 55%, 100% { transform: translateY(18px); } }
+/* Stardima is back: its posters return one after another */
+.ws-sdback .ws-lt { top: 5px; }
+.ws-sdback .ws-slot { top: 19px; width: 26px; height: 38px; border-radius: 4px; border: 1px dashed rgb(var(--fg-rgb) / .25); left: 50%; }
+.ws-sdback .ws-s1 { margin-left: -59px; } .ws-sdback .ws-s2 { margin-left: -28px; } .ws-sdback .ws-s3 { margin-left: 3px; } .ws-sdback .ws-s4 { margin-left: 34px; }
+.ws-sdback .ws-poster { inset: -1px; display: grid; place-items: center; border-radius: 4px; background: linear-gradient(160deg, #2aa7b8, #0b3a44); color: #fff; font-size: 9px; animation: ws-sdin 4.4s var(--ease) infinite both; }
+.ws-sdback .ws-s2 .ws-poster { animation-delay: .25s; } .ws-sdback .ws-s3 .ws-poster { animation-delay: .5s; } .ws-sdback .ws-s4 .ws-poster { animation-delay: .75s; }
+.ws-sdback .ws-chip { bottom: 4px; inset-inline-end: 8px; padding: 2px 6px; border-radius: 9px; background: #2fbf71; color: #fff; font-weight: 700; white-space: nowrap; animation: ws-pop 4.4s var(--ease) infinite; }
+@keyframes ws-sdin { 0%, 15% { opacity: 0; transform: translateY(8px); } 30%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 /* The car plays inside the picked playlist */
 .ws-carlist .ws-lt { top: 5px; }
 .ws-carlist .ws-song { inset-inline: 10px; height: 14px; border-radius: 4px; background: rgb(var(--fg-rgb) / .08); }

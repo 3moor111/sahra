@@ -2,15 +2,16 @@
  * screens (stardima.js), and finds the video file inside each video server's page, so the film or episode
  * plays in Sahra's own player. The site's pages, its ads and its pop-ups are never shown.
  *
- * Where the data comes from (seen on the live site, December 2026):
- *  - www.stardima.com/            the home page: a top carousel, then rows (مسلسلات, أفلام, الرائج…) of cards.
- *  - /aflam, /mosalsalat, /newrelases, /search?query=…  asked with X-Requested-With: XMLHttpRequest they
- *                                 answer JSON: { videos: [...], pagination: { current_page, last_page } }.
- *  - /movie/<id>, /tvshow/<id>    a title's page (picture, year, dubbed or subtitled, story, the play link).
- *  - /play/<id>, /tvshow/<id>/play/<episode>  the player page: the video page's address, and for a series
- *                                 its seasons (data-season-id).
- *  - /series/season/<id>?X-Requested-With=XMLHttpRequest  a season's episodes, each with its video page.
- *  - v2.hyperwatching.com/watch/<hash>  the video page: its servers, in the page's data-page JSON.
+ * Where the data comes from (the site as rebuilt, seen on 30 December 2026; every page is a web page now):
+ *  - www.stardima.com/            the home page: a top carousel, then rows of cards. The address redirects to
+ *                                 a mirror (watch-17.stardima.com.im…) whose number changes: never written here.
+ *  - /aflam, /mosalsalat, /newrelases, /search?query=…  a grid of cards and the page numbers; the films' and
+ *                                 series' filters are the <select> boxes above it.
+ *  - /api/suggest?q=…             the search box's suggestions, as JSON.
+ *  - /movie/<id>, /tvshow/<id>    a title's page; a series' also has its seasons (?season=N) and episodes, 24
+ *                                 at a time (?season=N&from=25).
+ *  - /play/<id>, /tvshow/<id>/play/<episode>  the player page: the video page's address (data-src).
+ *  - v2.hyperwatching.com/p/<hash>  the video page: one button per server (data-srv).
  *  - v2.hyperwatching.com/embed/<hash>/server/<id>/url  one server's own page ({ watch_url }).
  *  - the server's page (Uqload, Lulustream, Mixdrop…) packs the player's setup with "p,a,c,k,e,d"; the
  *    unpacked setup holds the video's address (an .m3u8 or .mp4).
@@ -42,7 +43,7 @@ const StardimaCore = (() => {
   const canon = (u) => {
     try {
       const x = new URL(u);
-      if (!SD_HOST.test(x.hostname) || /^www\.stardima\.com$/i.test(x.hostname) || /^\/(storage|images?|img|assets|build)\//i.test(x.pathname)) return u;
+      if (!SD_HOST.test(x.hostname) || /^www\.stardima\.com$/i.test(x.hostname) || /^\/(storage|media|images?|img|assets|static|build)\//i.test(x.pathname)) return u;
       return BASE + x.pathname + x.search + x.hash;
     } catch { return u; }
   };
@@ -54,7 +55,7 @@ const StardimaCore = (() => {
     try { const u = new URL(url, BASE); if (!SD_HOST.test(u.hostname)) return null; p = u.pathname; } catch { return null; }
     let m;
     if ((m = p.match(/^\/tvshow\/([^/]+)\/play\/(\d+)\/?$/))) return { kind: 'episode', id: m[1], ep: m[2] };
-    if ((m = p.match(/^\/tvshow\/([^/]+)\/?$/))) return { kind: 'show', id: m[1] };
+    if ((m = p.match(/^\/tvshow\/([^/]+)(?:\/play)?\/?$/))) return { kind: 'show', id: m[1] };
     if ((m = p.match(/^\/movie\/([^/]+)\/?$/))) return { kind: 'movie', id: m[1] };
     if ((m = p.match(/^\/play\/([^/]+)\/?$/))) return { kind: 'play', id: m[1] };
     return null;
@@ -62,37 +63,36 @@ const StardimaCore = (() => {
 
   // ---------- Cards (rows on the home page, lists, search) ----------
 
-  /** The cards in a piece of a page: each title's link with its poster, name, line of facts and story. */
+  const attr = (tag, n) => unescape((String(tag).match(new RegExp('(?:^|\\s)' + n + '\\s*=\\s*"([^"]*)"', 'i')) || [])[1] || '');
+  const first = (s, re) => (String(s).match(re) || [])[1] || '';
+  // The card shapes the site uses: the grid and rows ("card", "card gem"), the top ten, the classics wall,
+  // "watched now" and "coming soon". Episode and review cards are left out.
+  const CARD = /^(card|t10|cl-c|now-c|soon-c)(\s|$)/;
+
+  /** The cards in a piece of a page: each title's link with its poster, name, year and language. */
   function cardsIn(html) {
     const out = [];
     const seen = new Set();
-    const re = /<a\s[^>]*href="((?:https?:\/\/[a-z0-9.-]+)?\/(?:tvshow|movie)\/[^"#?]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+    const re = /<a\s([^>]*)>([\s\S]*?)<\/a>/gi;
     let m;
-    while ((m = re.exec(html))) {
-      const inner = m[2];
-      const h3 = inner.match(/<h3[^>]*>([\s\S]*?)<\/h3>/i);
-      if (!h3) continue; // the small title link under a card repeats the card
-      const url = abs(m[1]);
+    while ((m = re.exec(String(html || '')))) {
+      const [, tag, inner] = m;
+      if (!CARD.test(attr(tag, 'class'))) continue;
+      const url = abs(attr(tag, 'href'));
       const r = route(url);
-      if (!r || seen.has(url)) continue;
+      if (!r || r.kind === 'episode' || seen.has(url)) continue;
+      const img = first(inner, /(<img\s[^>]*>)/i);
+      const title = text(first(inner, /<span class="card-title"[^>]*>([\s\S]*?)<\/span>/i) || first(inner, /<b(?:\s[^>]*)?dir="auto"[^>]*>([\s\S]*?)<\/b>/i)) || attr(img, 'alt') || attr(tag, 'title');
+      if (!title) continue;
       seen.add(url);
-      // The card's picture and its free / members-only mark stand just before its link.
-      const before = html.slice(Math.max(0, m.index - 1600), m.index);
-      const imgs = [...before.matchAll(/<img\s[^>]*src="([^"]+)"[^>]*alt="Poster for ([^"]*)"/gi)];
-      const img = imgs[imgs.length - 1];
-      const head = before.slice(before.lastIndexOf('</a>') + 1);
-      const spans = [...inner.matchAll(/<span[^>]*>([\s\S]*?)<\/span>/gi)].map((x) => text(x[1])).filter((x) => x && x !== '•');
-      const p = inner.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+      const facts = [...first(inner, /<span class="card-sub">([\s\S]*)$/i).matchAll(/<span>([\s\S]*?)<\/span>/gi)].map((x) => text(x[1])).filter(Boolean);
+      const src = attr(img, 'data-src') || attr(img, 'src');
+      // A wide picture (watched now, coming soon) stands as the backdrop: the card crops it.
+      const wide = /^(now-c|soon-c)/.test(attr(tag, 'class'));
       out.push({
-        kind: r.kind === 'movie' || r.kind === 'play' ? 'movie' : 'show',
-        id: r.id,
-        ep: r.ep || null,
-        url,
-        title: text(h3[1]),
-        poster: img ? abs(img[1]) : '',
-        facts: spans.slice(0, 3),
-        story: p ? story(p[1]) : '',
-        members: /title="محتوى حصري/.test(head),
+        kind: r.kind === 'show' ? 'show' : 'movie', id: r.id, ep: null, url, title,
+        poster: src && !wide ? abs(src) : '', backdrop: src && wide ? abs(src) : '',
+        year: facts.find((f) => /^\d{4}$/.test(f)) || '', facts, story: '', members: false,
       });
     }
     return out;
@@ -174,70 +174,52 @@ const StardimaCore = (() => {
   function home(html) {
     html = String(html || '');
     const hero = [];
-    const heroEnd = html.indexOf('<main');
-    const top = heroEnd > 0 ? html.slice(0, heroEnd) : '';
-    const slideRe = /background-image:\s*url\('([^']+)'\)[\s\S]*?<h2[^>]*>([\s\S]*?)<\/h2>([\s\S]*?)<a\s[^>]*href="([^"]+)"[^>]*>(?:(?!<\/a>)[\s\S]){0,600}?<span>[^<]*<\/span>\s*<\/a>/gi;
-    let m;
-    while ((m = slideRe.exec(top))) {
-      const r = route(abs(m[4]));
+    const slideRe = /<article class="slide\b[^"]*"[^>]*>([\s\S]*?)<\/article>/gi;
+    let m, end = 0;
+    while ((m = slideRe.exec(html))) {
+      end = slideRe.lastIndex;
+      const a = m[1];
+      const url = abs(first(a, /href="((?:https?:\/\/[a-z0-9.-]+)?\/(?:movie|tvshow)\/[^"\/#?]+)"/i));
+      const r = route(url);
       if (!r) continue;
-      const facts = [...m[3].matchAll(/<span[^>]*>([\s\S]*?)<\/span>/gi)].map((x) => text(x[1])).filter(Boolean);
-      const p = m[3].match(/<p[^>]*>([\s\S]*?)<\/p>/i);
-      const after = top.slice(slideRe.lastIndex, slideRe.lastIndex + 1500);
-      const poster = (after.match(/<img\s[^>]*src="([^"]+)"[^>]*alt="Poster for/i) || [])[1];
-      hero.push({ kind: r.kind === 'movie' ? 'movie' : 'show', id: r.id, url: abs(m[4]), title: text(m[2]), backdrop: abs(m[1]), poster: poster ? abs(poster) : '', year: facts.find((f) => /^\d{4}$/.test(f)) || '', facts, story: p ? story(p[1]) : '' });
+      const bg = first(a, /(<img class="slide-bg"[^>]*>)/i);
+      const facts = [...first(a, /<div class="slide-meta">([\s\S]*?)<\/div>/i).matchAll(/<span[^>]*>([\s\S]*?)<\/span>/gi)].map((x) => text(x[1])).filter(Boolean);
+      const year = first(a, /class="slide-kicker">[\s\S]*?(\d{4})\s*<\/p>/i);
+      hero.push({ kind: r.kind === 'show' ? 'show' : 'movie', id: r.id, url,
+        title: text(first(a, /<h[12][^>]*>([\s\S]*?)<\/h[12]>/i)), backdrop: abs(attr(bg, 'src')), poster: '', year,
+        facts: year ? [year, ...facts] : facts, story: story(first(a, /<p class="slide-desc">([\s\S]*?)<\/p>/i)) });
     }
-    const main = heroEnd > 0 ? html.slice(heroEnd) : html;
-    const heads = [...main.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>(?:\s*<h4[^>]*>([\s\S]*?)<\/h4>)?/gi)];
-    const rows = [];
-    heads.forEach((h, i) => {
-      const seg = main.slice(h.index, i + 1 < heads.length ? heads[i + 1].index : main.length);
-      const items = cardsIn(seg);
-      if (items.length) rows.push({ title: text(h[1]), sub: h[2] ? text(h[2]) : '', items });
-    });
-    if (!rows.length) {
-      // Cards that look different from the ones Sahra knows: any link to a title, row by row, else one row.
-      heads.forEach((h, i) => {
-        const seg = main.slice(h.index, i + 1 < heads.length ? heads[i + 1].index : main.length);
-        const items = cardsLoose(seg);
-        if (items.length) rows.push({ title: text(h[1]), sub: h[2] ? text(h[2]) : '', items });
-      });
-      if (!rows.length) { const items = cardsLoose(html); if (items.length) rows.push({ title: '', sub: '', items }); }
-    }
+    const main = html.slice(end || Math.max(0, html.indexOf('<main')));
+    const heads = [...main.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/gi)];
+    const each = (read) => heads.map((h, i) => ({ title: text(h[1]), sub: '', items: read(main.slice(h.index, i + 1 < heads.length ? heads[i + 1].index : main.length)) })).filter((r) => r.items.length);
+    let rows = each(cardsIn);
+    // Cards that look different from the ones Sahra knows: any link to a title, row by row, else one row.
+    if (!rows.length) rows = each(cardsLoose);
+    if (!rows.length) { const items = cardsLoose(html); if (items.length) rows.push({ title: '', sub: '', items }); }
     return { hero, rows };
   }
 
-  /** A card from the site's JSON lists (films, series, new, search). */
-  function fromJson(v) {
-    if (!v || typeof v !== 'object' || !v.url) return null;
-    const url = abs(v.url);
-    const r = route(url);
-    if (!r) return null;
-    const facts = [v.seasons_count, v.status_text, v.video_quality].map((x) => (x == null ? '' : String(x).trim())).filter(Boolean);
-    return {
-      kind: v.is_series || r.kind === 'show' || r.kind === 'episode' ? 'show' : 'movie',
-      id: r.id, ep: r.ep || null, url,
-      title: text(v.title || ''), poster: abs(v.poster_url || ''), backdrop: abs(v.background_url || ''),
-      year: v.year ? String(v.year) : '', facts, story: story(v.description || ''),
-      members: !!(v.is_premium || v.is_exclusive || v.is_vip),
-    };
+  /** A list page (films, series, new, search): { items, page, last }. */
+  function list(html) {
+    html = String(html || '');
+    let items = cardsIn(html);
+    if (!items.length) items = cardsLoose(first(html, /<div class="grid">([\s\S]*?)<\/main>/i));
+    const pager = first(html, /<nav class="pager"[^>]*>([\s\S]*?)<\/nav>/i);
+    const nums = [...pager.matchAll(/[?;]page=(\d+)/g)].map((x) => +x[1]);
+    const page = +first(pager, /class="pg on"[^>]*href="[^"]*[?;]page=(\d+)/i) || 1;
+    return { items, page, last: Math.max(page, ...nums) };
   }
 
-  /** A JSON list answer: { items, page, last }. */
-  function list(json) {
-    let d = json;
-    if (typeof d === 'string') {
-      try { d = JSON.parse(d); } catch {
-        // The list came back as a web page: its cards, read as on the home page.
-        const c = cardsIn(d);
-        return { items: c.length ? c : cardsLoose(d), page: 1, last: 1 };
-      }
-    }
-    // The search box's suggestions come as a plain array ({ title, url, image, year, quality }).
-    const raw = Array.isArray(d) ? d.map((v) => v && ({ ...v, poster_url: v.poster_url || v.image })) : Array.isArray(d?.videos) ? d.videos : [];
-    const items = raw.map(fromJson).filter(Boolean);
-    const p = d?.pagination || {};
-    return { items, page: +p.current_page || 1, last: +p.last_page || 1 };
+  /** The search box's suggestions ([{ name, url, poster, meta: "مسلسل • 1960 • مدبلج" }]) as cards. */
+  function suggestions(json) {
+    const d = parse(json);
+    return (Array.isArray(d) ? d : []).map((v) => {
+      const url = abs(v?.url || ''), r = v && !v.tag && route(url);
+      if (!r || !v.name) return null;
+      const facts = String(v.meta || '').split('•').map((x) => x.trim()).filter(Boolean);
+      return { kind: r.kind === 'show' ? 'show' : 'movie', id: r.id, ep: null, url, title: text(v.name), poster: v.poster ? abs(v.poster) : '',
+        year: facts.find((f) => /^\d{4}$/.test(f)) || '', facts, story: '', members: false };
+    }).filter(Boolean);
   }
 
   /** Search results as works only: an episode the site lists on its own becomes its series (one card each),
@@ -263,93 +245,81 @@ const StardimaCore = (() => {
 
   // ---------- A title's page ----------
 
-  /** A film's or series' page: { title, backdrop, poster, year, lang, rating, story, play, kind, id }. */
+  /** A film's or series' page: { title, backdrop, poster, year, lang, rating, story, play, kind, id, members,
+   *  seasons: [{ id, number }] }. A season's id is what its page is asked with: "<show>?season=2". */
   function details(html, url) {
     html = String(html || '');
-    const meta = (p) => unescape((html.match(new RegExp(`<meta\\s+property="${p}"\\s+content="([^"]*)"`, 'i')) || [])[1] || '');
-    const sec = (html.match(/<section[^>]*>([\s\S]*?)<\/section>/i) || [])[1] || '';
-    const h1 = (sec.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i) || [])[1];
-    const bg = (sec.match(/background-image:\s*url\('([^']+)'\)/i) || [])[1];
-    const p = (sec.match(/<p[^>]*>([\s\S]*?)<\/p>/i) || [])[1];
-    const metaBox = (sec.match(/<\/h1>([\s\S]*?)<p[\s>]/i) || [])[1] || '';
-    const bits = [...metaBox.matchAll(/<(?:div|span)[^>]*>([^<]+)<\/(?:div|span)>/gi)].map((x) => text(x[1])).filter(Boolean);
-    const year = bits.find((b) => /^\d{4}$/.test(b)) || '';
-    const rating = bits.find((b) => /^\d+(\.\d)?$/.test(b) && b !== year && +b <= 10) || '';
-    const lang = bits.find((b) => /مدبلج|مترجم|dub|sub/i.test(b)) || '';
-    const play = (sec.match(/<a\s[^>]*href="([^"]*\/play\/[^"]+)"/i) || [])[1];
+    const meta = (p) => unescape(first(html, new RegExp(`<meta\\s+property="${p}"\\s+content="([^"]*)"`, 'i')));
+    const facts = {};
+    for (const x of first(html, /<dl class="wk-facts">([\s\S]*?)<\/dl>/i).matchAll(/<dt>([\s\S]*?)<\/dt>\s*<dd[^>]*>([\s\S]*?)<\/dd>/gi)) facts[text(x[1])] = text(x[2]);
+    const h1 = first(html, /<h1[^>]*>([\s\S]*?)<\/h1>/i);
+    const bg = first(html, /<div class="wk-bg"[^>]*>\s*<img\s[^>]*?src="([^"]+)"/i);
+    const poster = first(html, /data-poster="([^"]+)"/i).replace('/t/p/w92/', '/t/p/w342/');
+    const play = first(first(html, /<div class="wk-actions">([\s\S]*?)<\/div>/i), /href="(\/(?:play\/[^"]+|tvshow\/[^"\/]+\/play(?:\/\d+)?))"/i);
     const r = route(url || meta('og:url')) || {};
+    const kind = r.kind === 'movie' || r.kind === 'play' ? 'movie' : 'show';
+    const id = r.id || '';
+    let seasons = [...html.matchAll(/<a class="sea-c[^"]*" href="\?season=(\d+)[^"]*"/gi)].map((x) => ({ id: `${id}?season=${x[1]}`, number: +x[1] }));
+    if (!seasons.length && /class="epc"/.test(html)) seasons = [{ id, number: 1 }];
     return {
-      kind: r.kind === 'movie' ? 'movie' : 'show', id: r.id || '',
+      kind, id,
       title: h1 ? text(h1) : meta('og:title').split('|')[0].trim(),
-      backdrop: bg ? abs(bg) : '', poster: abs(meta('og:image')), year, lang, rating,
-      story: p ? story(p) : story(meta('og:description')),
-      play: play ? abs(play) : abs(meta('og:video')),
+      backdrop: bg ? abs(bg) : '', poster: abs(poster || meta('og:image')),
+      year: facts['سنة الإصدار'] || '', lang: facts['اللغة'] || '',
+      rating: (first(html, /class="rate-chip" href="#reviews">[\s\S]*?<b>([\d.]+)<\/b>/i).match(/^(?!0(\.0)?$).*/) || [''])[0],
+      story: story(first(html, /<div class="wk-desc">\s*<p[^>]*>([\s\S]*?)<\/p>/i) || meta('og:description')),
+      play: play ? abs(play) : '', seasons,
+      members: !!facts['الوصول'] && !/مجاني/.test(facts['الوصول']),
     };
   }
 
-  /** A player page: { video: the video page's address, seasons: [{ id, name }], season, episode, number }. */
+  /** A player page: { video: the video page's address, season, number, title }. */
   function playPage(html) {
     html = String(html || '');
-    const frame = (html.match(/id="video-player-container"[\s\S]{0,400}?<iframe[^>]*\ssrc="([^"]*)"/i) || [])[1] || '';
     let ld = {};
-    const ldm = html.match(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/i);
-    if (ldm) { try { ld = JSON.parse(ldm[1]); } catch {} }
-    const seasons = [];
-    const seen = new Set();
-    for (const s of html.matchAll(/data-season-id="(\d+)"[^>]*data-season-number="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi)) {
-      if (seen.has(s[1])) continue;
-      seen.add(s[1]);
-      seasons.push({ id: s[1], name: text(s[3]) || text(s[2]) });
-    }
-    const list = html.match(/id="episodes-list-container"[^>]*data-initial-season-id="(\d*)"[^>]*data-initial-episode-id="(\d*)"/i);
-    const num = (html.match(/id="current-episode-number"[^>]*>\s*(\d+)/i) || [])[1];
+    try { ld = JSON.parse(first(html, /<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/i) || '{}'); } catch {}
+    const h1 = text(first(html, /<h1[^>]*>([\s\S]*?)<\/h1>/i));
     return {
-      video: unescape(frame) || ld.embedUrl || '',
-      seasons,
-      season: list ? list[1] : seasons[0]?.id || '',
-      episode: list ? list[2] : '',
-      number: num ? +num : ld.episodeNumber || null,
-      title: ld.name || '',
+      video: unescape(first(html, /<div class="player"[^>]*\sdata-src="([^"]+)"/i)),
+      season: +first(h1, /الموسم\s*(\d+)/) || 1,
+      number: +first(h1, /الحلقة\s*(\d+)/) || null,
+      title: ld.name || h1,
     };
   }
 
-  /** A season's answer: { series, episodes: [{ id, number, title, video, members }] }. */
-  function season(json) {
-    let d = json;
-    if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return { series: '', episodes: [] }; } }
-    const episodes = (Array.isArray(d?.episodes) ? d.episodes : []).map((e, i) => ({
-      id: String(e.id), number: +e.episode_number || i + 1, title: cleanEpisodeTitle(e.title), raw: String(e.title || ''),
-      video: e.watch_url || '', members: !!e.is_exclusive,
-    }));
-    return { series: d?.series_id ? String(d.series_id) : '', episodes };
-  }
-
-  /** "Wistoria - Wand And Sword - S01e02 - As Though Undaunted [1080P]" → "As Though Undaunted": the
-   *  episode's own name when the file name has one, '' when it is only the series and a number. */
-  function cleanEpisodeTitle(t) {
-    t = text(t || '');
-    const m = t.match(/S\d+\s*E\d+\s*[-–:]\s*(.+)$/i);
-    let name = m ? m[1] : '';
-    name = name.replace(/\[[^\]]*\]|\((?:1080|720|480)p?\)/gi, '').replace(/\s+/g, ' ').trim();
-    if (!name || /^(episode|ep|الحلقة|حلقة)?\s*\d+$/i.test(name)) return '';
-    return name;
+  /** One page of a season's episodes: { episodes: [{ id, number, title, video, members }], more: the next
+   *  page's address or '' }. */
+  function season(html, seasonId) {
+    html = String(html || '');
+    const episodes = [];
+    for (const m of html.matchAll(/<a class="epc[^"]*" href="\/tvshow\/[^"\/]+\/play\/(\d+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+      const raw = text(first(m[2], /<b class="epc-t"[^>]*>([\s\S]*?)<\/b>/i));
+      const n = raw.match(/^ح\s*(\d+)\s*(?:[-–:]\s*(.*))?$/);
+      const title = n ? n[2] || '' : raw;
+      episodes.push({ id: m[1], number: n ? +n[1] : episodes.length + 1, title: /^(episode|ep|الحلقة|حلقة)?\s*\d*$/i.test(title) ? '' : title,
+        raw, video: '', members: /للمشتركين|حصري/.test(m[2]) });
+    }
+    const next = unescape(first(html, /data-ep-more[^>]*>\s*<a[^>]*href="(\?[^"#]*from=\d+)/i));
+    const show = String(seasonId || '').split('?')[0];
+    return { episodes, more: next && show ? `${BASE}/tvshow/${show}${next}` : '' };
   }
 
   // ---------- The video page and its servers ----------
 
-  /** The video page's data (Inertia's data-page): { servers: [{ id, name, logo }], poster, hash }. */
+  /** The video page's server buttons: { servers: [{ id, name }], hash }. A server still being prepared
+   *  (disabled) is left out. */
   function videoPage(html) {
-    const dp = (String(html || '').match(/data-page="([^"]+)"/) || [])[1];
-    if (!dp) return { servers: [], poster: '', hash: '' };
-    let d = {};
-    try { d = JSON.parse(unescape(dp)); } catch { return { servers: [], poster: '', hash: '' }; }
-    const v = d?.props?.video || {};
-    const servers = (Array.isArray(v.servers) ? v.servers : [])
-      .filter((s) => s && s.id && (s.status == null || s.status === 'completed') && !s.is_vip)
-      .map((s) => ({ id: String(s.id), name: String(s.name || ''), logo: s.logo || '', type: s.type || 'iframe' }));
-    return { servers, poster: v.poster || '', hash: v.hashid || '' };
+    html = String(html || '');
+    const servers = [], seen = new Set();
+    for (const m of html.matchAll(/<button\s([^>]*data-srv="(\d+)"[^>]*)>([\s\S]*?)<\/button>/gi)) {
+      if (m[2] === '0' || /\sdisabled\b/.test(m[1]) || seen.has(m[2])) continue;
+      seen.add(m[2]);
+      servers.push({ id: m[2], name: text(m[3]) });
+    }
+    return { servers, hash: first(html, /data-hash="([^"]+)"/i) };
   }
-  const hashOf = (url) => (String(url || '').match(/hyperwatching\.com\/(?:watch|embed|download)\/([A-Za-z0-9]+)/) || [])[1] || '';
+  const hashOf = (url) => first(url, /hyperwatching\.com\/(?:p|watch|embed|download)\/([A-Za-z0-9]+)/);
+  const videoAddress = (hash) => `${VIDEO_HOST}/p/${hash}`;
   const serverUrlAddress = (hash, id) => `${VIDEO_HOST}/embed/${hash}/server/${id}/url`;
 
   /** A server's answer ({ watch_url }) → the server's own page, without wrappers in front of it
@@ -410,24 +380,17 @@ const StardimaCore = (() => {
   }
 
   /** A list page's filters (films, series): [{ name, title, options: [{ value, label }] }], read from the
-   *  page's own filter panel, so new categories show up by themselves. "all" is each group's first option. */
+   *  page's own <select> boxes, so new categories show up by themselves. "all" is each one's first option. */
   function filters(html) {
-    html = String(html || '');
     const out = [];
-    const heads = [...html.matchAll(/<h3[^>]*>\s*([^<]{1,40}?)\s*<\/h3>/gi)];
-    heads.forEach((h, i) => {
-      const seg = html.slice(h.index, i + 1 < heads.length ? heads[i + 1].index : h.index + 40000);
-      const opts = [...seg.matchAll(/<input\s[^>]*type="radio"[^>]*>\s*<label[^>]*>[\s\S]*?<\/label>/gi)].map((m) => {
-        const tag = m[0].slice(0, m[0].indexOf('>') + 1);
-        const at = (n) => (tag.match(new RegExp('\\b' + n + '="([^"]*)"', 'i')) || [])[1] || '';
-        return { name: at('name'), value: at('value'), label: text(m[0].slice(tag.length)) };
-      }).filter((o) => /^[a-z_]{2,20}$/i.test(o.name) && /^[a-z0-9_-]{1,60}$/i.test(o.value) && o.label);
-      if (!opts.length) return;
-      const name = opts[0].name;
-      if (out.some((g) => g.name === name)) return;
-      const options = opts.filter((o) => o.name === name).map(({ value, label }) => ({ value, label }));
-      if (options.length > 1) out.push({ name, title: text(h[1]), options });
-    });
+    for (const m of String(html || '').matchAll(/<label class="f"><span>([^<]*)<\/span>\s*<select name="([a-z_]{2,20})">([\s\S]*?)<\/select>/gi)) {
+      if (m[2] === 'media') continue; // the list itself already says films or series
+      const options = [...m[3].matchAll(/<option([^>]*)>([\s\S]*?)<\/option>/gi)].map((o) => {
+        const label = text(o[2]);
+        return { value: /value="/.test(o[1]) ? attr(o[1], 'value') || 'all' : label, label };
+      }).filter((o) => /^[a-z0-9_-]{1,60}$/i.test(o.value) && o.label);
+      if (options.length > 1) out.push({ name: m[2], title: text(m[1]), options });
+    }
     return out;
   }
 
@@ -440,7 +403,8 @@ const StardimaCore = (() => {
     return u.toString();
   };
   const searchAddress = (q, page = 1) => `${BASE}/search?query=${encodeURIComponent(String(q || '').trim())}${page > 1 ? '&page=' + page : ''}`;
-  const seasonAddress = (id) => `${BASE}/series/season/${id}?X-Requested-With=XMLHttpRequest`;
+  const suggestAddress = (q) => `${BASE}/api/suggest?q=${encodeURIComponent(String(q || '').trim())}`;
+  const seasonAddress = (id) => `${BASE}/tvshow/${id}`;
 
   // ---------- The cartoon songs (music.stardima.com) ----------
   const SONGS = 'https://music.stardima.com';
@@ -494,7 +458,7 @@ const StardimaCore = (() => {
     return list.filter((s) => { const hay = loose(s.title + ' ' + s.people.join(' ')); return words.every((w) => hay.includes(w)); });
   };
 
-  return { SONGS, songsAddress, playlistsAddress, songLyricsAddress, songPage, songs, playlists, songLyrics, findSongs, loose, BASE, VIDEO_HOST, route, cardsIn, cardsLoose, fromLinks, scan, filters, home, list, works, fromJson, details, playPage, season, cleanEpisodeTitle, videoPage, hashOf, serverUrlAddress, serverPage, unpack, mediaIn, orderServers, listAddress, searchAddress, seasonAddress, text, unescape };
+  return { SONGS, songsAddress, playlistsAddress, songLyricsAddress, songPage, songs, playlists, songLyrics, findSongs, loose, BASE, VIDEO_HOST, route, cardsIn, cardsLoose, fromLinks, scan, filters, home, list, suggestions, suggestAddress, works, details, playPage, season, videoPage, videoAddress, hashOf, serverUrlAddress, serverPage, unpack, mediaIn, orderServers, listAddress, searchAddress, seasonAddress, text, unescape };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = StardimaCore;

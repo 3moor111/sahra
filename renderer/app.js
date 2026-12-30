@@ -185,6 +185,8 @@ const App = {
     const s = (cls, ...kids) => el('span', { class: cls }, ...kids);
     const T = (a, e) => (ar ? a : e);
     const scenes = {
+      // Stardima's page: the empty places fill with posters again.
+      sdback: () => [s('ws-lt', T('ستارديما', 'Stardima')), ...[1, 2, 3, 4].map((k) => s('ws-slot ws-s' + k, s('ws-poster', '▶'))), s('ws-chip', '✓ ' + T('رجعت', 'Back'))],
       // No internet: Next passes the song that is not downloaded and lands on the one that is.
       offnext: () => [s('ws-off', T('مفيش نت', 'No internet')), ...[1, 2, 3].map((k) => s('ws-o ws-o' + k, k === 2 ? '✕' : '♪'))],
       // Sahra comes up on an older phone, and stays.

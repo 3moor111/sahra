@@ -31,7 +31,7 @@ const Stardima = {
     const res = await window.sahra.stardimaGet(url, { json, referer });
     if (res?.checked) throw new Error('site check');
     if (!res || res.status >= 400) throw new Error(`HTTP ${res?.status || 0}`);
-    if (!/\/(embed|watch)\//.test(url) && !/uqload|lulu|mixdrop|mxdrop|savefiles|hgcloud|streamhg|tnmr|mxcontent/.test(url)) this.cache.set(key, { at: Date.now(), res });
+    if (!/\/(embed|watch|p)\//.test(url) && !/uqload|lulu|mixdrop|mxdrop|savefiles|hgcloud|streamhg|tnmr|mxcontent/.test(url)) this.cache.set(key, { at: Date.now(), res });
     return res;
   },
   async text(url, opts) { return (await this.get(url, opts)).text; },
@@ -83,8 +83,8 @@ const Stardima = {
       const q = box.value.trim(), mine = ++seq;
       if (q.length < 2) return close();
       try {
-        const r = StardimaCore.list((await this.get(StardimaCore.searchAddress(q, 1), { json: true })).text);
-        if (mine === seq && document.activeElement === box) paint(q, StardimaCore.works(r.items));
+        const found = StardimaCore.suggestions((await this.get(StardimaCore.suggestAddress(q), { json: true })).text);
+        if (mine === seq && document.activeElement === box) paint(q, found);
       } catch { if (mine === seq) close(); }
     };
     box.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(ask, 300); });
@@ -336,7 +336,7 @@ const Stardima = {
     const chip = (g, o) => {
       const cur = f[g.name] || 'all';
       return el('button', { class: 'chip' + (cur === o.value ? ' active' : ''), type: 'button', 'aria-pressed': String(cur === o.value),
-        onclick: () => this.setFilter(g.name, o.value) }, o.value === 'all' ? t('sd.all') : o.label);
+        onclick: () => this.setFilter(g.name, o.value) }, o.value === 'all' && g.name !== 'sort' ? t('sd.all') : o.label);
     };
     const small = groups.filter((g) => g.options.length <= 8);
     const big = groups.filter((g) => g.options.length > 8);
@@ -486,7 +486,7 @@ const Stardima = {
     const title = d.title || item.title || '';
     const backdrop = d.backdrop || item.backdrop || '';
     const poster = d.poster || item.poster || '';
-    const info = { kind: d.kind, id: d.id, title, poster, backdrop, url: p.url, play: d.play, members: item.members };
+    const info = { kind: d.kind, id: d.id, title, poster, backdrop, url: p.url, play: d.play, members: d.members };
     const actions = el('div', { class: 'hero-actions sd-actions' });
     const head = el('section', { class: 'hero sd-title' },
       el('div', { class: 'hero-bg', style: backdrop ? `background-image:url("${backdrop.replace(/"/g, '%22')}")` : '' }),
@@ -497,7 +497,7 @@ const Stardima = {
           el('span', { class: 'badge' }, t(d.kind === 'movie' ? 'sd.movie' : 'sd.show')),
           d.year ? el('span', {}, d.year) : null, d.lang ? el('span', {}, d.lang) : null,
           d.rating ? el('span', { class: 'badge badge-gold' }, icon('i-star'), d.rating) : null,
-          item.members ? el('span', { class: 'badge badge-gold' }, t('sd.members')) : null),
+          d.members ? el('span', { class: 'badge badge-gold' }, t('sd.members')) : null),
         d.story ? el('p', { class: 'hero-plot sd-plot' }, d.story) : null,
         actions));
     const out = [head];
@@ -514,11 +514,8 @@ const Stardima = {
       this.checkOut(info, actions);
       return out;
     }
-    // A series: its seasons come from its player page, the episodes from each season's answer.
-    const pp = d.play ? StardimaCore.playPage(await this.text(d.play)) : { seasons: [] };
-    // A season's name on the site is often its file name ("Wistoria - Wand And Sword S01"): Sahra says "Season 1".
-    const seasons = (pp.seasons.length ? pp.seasons : pp.season ? [{ id: pp.season, name: '' }] : [])
-      .map((s, i) => ({ ...s, name: t('ep.season', { n: +((s.name.match(/(?:S|الموسم\s*)(\d+)\s*$/i) || [])[1] || i + 1) }) }));
+    // A series: its page lists its seasons; each season's page lists its episodes.
+    const seasons = this.seasonNames(d.seasons);
     if (!seasons.length) { actions.replaceChildren(this.notOut('show')); return out; }
     const saved = this.savedFor(p.url, d.id, 'show');
     const savedEp = saved && StardimaCore.route(saved.source?.url || '')?.ep;
@@ -557,6 +554,7 @@ const Stardima = {
     if (p.autoplay) { p.autoplay = false; setTimeout(() => actions.querySelector('.btn-white')?.click(), 0); }
     return out;
   },
+  seasonNames(list) { return (list || []).map((s) => ({ ...s, name: t('ep.season', { n: s.number }) })); },
   /** A title Stardima lists but hasn't put up yet: said on its page, in place of the buttons. */
   notOut(kind) {
     return el('div', { class: 'sd-notout', role: 'status' }, icon('i-history'),
@@ -569,13 +567,23 @@ const Stardima = {
       let none = !pp.video;
       if (!none) {
         const hash = StardimaCore.hashOf(pp.video);
-        const vp = hash ? StardimaCore.videoPage(await this.text(`${StardimaCore.VIDEO_HOST}/watch/${hash}`, { referer: StardimaCore.BASE + '/' })) : { servers: [] };
+        const vp = hash ? await this.videoServers(hash) : { servers: [] };
         none = !vp.servers.length;
       }
       if (none && actions.isConnected) actions.replaceChildren(this.notOut('movie'));
     } catch { /* the buttons stay; playing says what went wrong */ }
   },
-  async season(id) { return StardimaCore.season((await this.get(StardimaCore.seasonAddress(id), { json: true })).text); },
+  /** Every episode of a season: the site hands them out 24 at a time. */
+  async season(id) {
+    const episodes = [];
+    for (let url = StardimaCore.seasonAddress(id), n = 0; url && n < 60; n++) {
+      const page = StardimaCore.season(await this.text(url), id);
+      episodes.push(...page.episodes.filter((e) => !episodes.some((x) => x.id === e.id)));
+      url = page.more;
+    }
+    return { episodes };
+  },
+  async videoServers(hash) { return StardimaCore.videoPage(await this.text(StardimaCore.videoAddress(hash), { referer: StardimaCore.BASE + '/' })); },
   episodeCard(show, sid, list, i, savedEp) {
     const e = list[i];
     const now = String(savedEp || '') === e.id;
@@ -718,7 +726,9 @@ const Stardima = {
   },
   async resumeEpisode(show, saved) {
     const r = StardimaCore.route(saved.source.url);
-    const sid = saved.source.season || show.seasons[0]?.id;
+    // A season saved before the site was rebuilt has a number Sahra can't ask for: the episode's page says.
+    const sid = show.seasons.find((x) => x.id === saved.source.season)?.id;
+    if (!sid) return this.openUrl(saved.source.url, { resumeAt: saved.position });
     const s = await this.season(sid).catch(() => null);
     const i = s ? s.episodes.findIndex((e) => e.id === r.ep) : -1;
     if (i < 0) return this.openUrl(saved.source.url, { resumeAt: saved.position });
@@ -731,10 +741,9 @@ const Stardima = {
   async playVideo(videoUrl, info, at, nav) {
     const hash = StardimaCore.hashOf(videoUrl);
     if (!hash) throw new Error('no video: not out');
-    const vp = StardimaCore.videoPage(await this.text(`${StardimaCore.VIDEO_HOST}/watch/${hash}`, { referer: StardimaCore.BASE + '/' }));
+    const vp = await this.videoServers(hash);
     const servers = StardimaCore.orderServers(vp.servers);
     if (!servers.length) throw new Error('no servers: not out');
-    if (!info.image && vp.poster) info.image = vp.poster;
     const run = { hash, servers, info, nav, token: {} };
     this.playing = run;
     return this.tryServers(run, 0, at);
@@ -754,7 +763,7 @@ const Stardima = {
   },
   /** One server: its page → the video file inside it, checked that it answers. { url, kind, referer } or null. */
   async resolve(hash, server) {
-    const j = await this.text(StardimaCore.serverUrlAddress(hash, server.id), { json: true, referer: `${StardimaCore.VIDEO_HOST}/watch/${hash}` });
+    const j = await this.text(StardimaCore.serverUrlAddress(hash, server.id), { json: true, referer: StardimaCore.videoAddress(hash) });
     const pageUrl = StardimaCore.serverPage(j);
     if (!pageUrl) return null;
     const pg = await this.get(pageUrl, { referer: `${StardimaCore.VIDEO_HOST}/` });
@@ -913,14 +922,14 @@ const Stardima = {
   async saveVideo(videoUrl, info) {
     const hash = StardimaCore.hashOf(videoUrl);
     if (!hash) throw new Error('no video');
-    const vp = StardimaCore.videoPage(await this.text(`${StardimaCore.VIDEO_HOST}/watch/${hash}`, { referer: StardimaCore.BASE + '/' }));
+    const vp = await this.videoServers(hash);
     const servers = StardimaCore.orderServers(vp.servers);
     const order = this.savePrefer ? [...servers.filter((s) => s.name.toLowerCase() === this.savePrefer), ...servers.filter((s) => s.name.toLowerCase() !== this.savePrefer)] : servers;
     for (const s of order) {
       const m = await this.resolve(hash, s).catch(() => null);
       if (!m) continue;
       await window.sahra.mediaPrepare({ url: m.url, referer: m.referer, domain: true });
-      const j = await window.sahra.stardimaDownloads.start({ url: m.url, hls: m.kind === 'hls', referer: m.referer, name: info.title, image: info.image || vp.poster || '', page: info.page });
+      const j = await window.sahra.stardimaDownloads.start({ url: m.url, hls: m.kind === 'hls', referer: m.referer, name: info.title, image: info.image || '', page: info.page });
       this.dlUpdate(j);
       toast(t('sd.saveStarted', { name: info.title }), 5000);
       return j;
@@ -1012,12 +1021,13 @@ const Stardima = {
         const showUrl = `${StardimaCore.BASE}/tvshow/${r.id}`;
         const d = StardimaCore.details(await this.text(showUrl), showUrl);
         const pp = StardimaCore.playPage(await this.text(url));
-        const seasons = pp.seasons.length ? pp.seasons : [{ id: pp.season, name: '' }];
+        const seasons = this.seasonNames(d.seasons);
+        const sid = (seasons.find((x) => x.number === pp.season) || seasons[0])?.id;
         const show = { info: { kind: 'show', id: r.id, title: d.title, poster: d.poster, backdrop: d.backdrop, url: showUrl, play: d.play }, seasons };
-        const s = await this.season(pp.season);
+        const s = sid ? await this.season(sid) : { episodes: [] };
         const i = s.episodes.findIndex((e) => e.id === r.ep);
         if (i < 0) await this.playVideo(pp.video, { title: d.title, image: d.poster, page: url }, at);
-        else await this.playEpisode(show, pp.season, s.episodes, i, at);
+        else await this.playEpisode(show, sid, s.episodes, i, at);
       }
     } catch (e) { this.failed(e); }
     this.busy(false);

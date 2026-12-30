@@ -10,6 +10,11 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.6.2': {
+      items: [
+        { a: 'home', s: 'sdback', ar: ['ستارديما رجعت تشتغل', 'موقع ستارديما اتغير، فالأفلام والمسلسلات مكنتش بتظهر. دلوقتي رجعت، وقايمتك زي ما هي.'], en: ['Stardima works again', 'The Stardima site changed, so films and series stopped showing. They are back, and your list is as it was.'] },
+      ],
+    },
     '1.6.1': {
       items: [
         { a: 'music', s: 'carlist', ar: ['العربية بتشغّل الأغنية اللي دوست عليها', 'في أندرويد أوتو، لو القايمة اتغيرت كانت ممكن تشتغل أغنية تانية. دلوقتي بتشتغل اللي قدامك.'], en: ['The car plays the song you tap', 'In Android Auto, a changed list could start another song. Now it plays the one you see.'] },
