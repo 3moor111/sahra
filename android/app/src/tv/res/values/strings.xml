@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- Sahra TV's name (replaces the phone app's name only in the TV builds). -->
+<resources>
+    <string name="app_name">Sahra TV</string>
+    <string name="title_activity_main">Sahra TV</string>
+</resources>

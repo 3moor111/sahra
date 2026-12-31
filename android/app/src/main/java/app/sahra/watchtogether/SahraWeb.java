@@ -11,6 +11,7 @@ import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -79,7 +80,7 @@ public class SahraWeb extends Plugin {
     // Ready sites (Any link > Ready sites, popup-policy.js READY_SITES): { the site's own pages, its players and file hosts }.
     private final java.util.List<Pattern[]> readySites = new java.util.ArrayList<>();
 
-    /** A whole file as text. Not InputStream.readAllBytes(): Android has it only since 13, and on an older one the
+    /** A whole file as text. Not InputStream.readAllBytes(): Android has it only since 13, and on an older TV the
      *  missing method is an Error, not an Exception, so it closed the app as it started. */
     private static String readText(java.io.InputStream in) throws java.io.IOException {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
@@ -88,8 +89,42 @@ public class SahraWeb extends Plugin {
         return out.toString("UTF-8");
     }
 
+    /** The view that hands keys to the site: Android wraps it in a plain frame, and keys given to the frame go nowhere. */
+    private static View inside(View v) {
+        while (v instanceof ViewGroup && ((ViewGroup) v).getChildCount() > 0 && ((ViewGroup) v).getChildAt(0) instanceof ViewGroup) v = ((ViewGroup) v).getChildAt(0);
+        return v;
+    }
+
+    private static java.lang.ref.WeakReference<SahraWeb> self = new java.lang.ref.WeakReference<>(null);
+
+    /** Sahra TV, a YouTube video in full screen: OK pauses and plays, left and right move ten seconds. Done here because
+     *  the keys do not reach YouTube's page while its picture is in a view of its own. Back is not taken. */
+    static boolean fullKey(KeyEvent e) {
+        SahraWeb me = self.get();
+        if (me == null || me.fullView == null || me.fullId == null) return false;
+        Site w = me.views.get(me.fullId);
+        String h = w == null || w.url == null ? null : Uri.parse(w.url).getHost();
+        if (h == null || !YT.matcher(h).find()) return false;
+        String js;
+        switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER: case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                js = "if (v.paused) v.play(); else v.pause();"; break;
+            case KeyEvent.KEYCODE_MEDIA_PLAY: js = "v.play();"; break;
+            case KeyEvent.KEYCODE_MEDIA_PAUSE: js = "v.pause();"; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_MEDIA_REWIND: js = "if (!ad) v.currentTime = Math.max(0, v.currentTime - 10);"; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: js = "if (!ad) v.currentTime += 10;"; break;
+            default: return false;
+        }
+        boolean moves = js.startsWith("if (!ad)");
+        // A held OK is one press; a held arrow goes on, a step at a time.
+        if (e.getAction() == KeyEvent.ACTION_DOWN && (e.getRepeatCount() == 0 || (moves && e.getRepeatCount() % 6 == 0)))
+            w.evaluateJavascript("(() => { const v = document.querySelector('#movie_player video, video'), ad = !!document.querySelector('.ad-showing'); if (v) { " + js + " } })()", null);
+        return true;
+    }
+
     @Override
     public void load() {
+        self = new java.lang.ref.WeakReference<>(this);
         try (java.io.InputStream in = getContext().getAssets().open("public/webview-inject.js")) {
             script = readText(in);
         } catch (Exception e) { script = ""; }
@@ -207,9 +242,22 @@ public class SahraWeb extends Plugin {
         final Set<String> mediaHosts = ConcurrentHashMap.newKeySet(), found = ConcurrentHashMap.newKeySet();
         Site(Context c, String id) { super(c); this.id = id; }
 
+        // Sahra TV only: the page a Back left, and when. A site that sends you straight back where you were
+        // (a sign-in page that redirects) would otherwise keep every Back inside it.
+        String backFrom = "";
+        long backAt = 0;
+
         @Override
         public boolean dispatchKeyEvent(KeyEvent ev) {
             if (ev.getKeyCode() == KeyEvent.KEYCODE_BACK && canGoBack()) {
+                if (MainActivity.isTvApp(getContext())) {
+                    String now = getUrl() == null ? "" : getUrl();
+                    // Back again within a few seconds on the same page it just left: the site bounced it, so this
+                    // Back goes to Sahra (it leaves the site) instead of looping inside the site.
+                    if (now.equals(backFrom) && android.os.SystemClock.uptimeMillis() - backAt < 6000) return super.dispatchKeyEvent(ev);
+                    if (ev.getAction() == KeyEvent.ACTION_UP) { backFrom = now; backAt = android.os.SystemClock.uptimeMillis(); goBack(); }
+                    return true;
+                }
                 if (ev.getAction() == KeyEvent.ACTION_UP) goBack();
                 return true;
             }
@@ -305,6 +353,11 @@ public class SahraWeb extends Plugin {
             boolean early = !script.isEmpty() && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
             if (early) WebViewCompat.addDocumentStartJavaScript(w, script, Collections.singleton("*"));
             w.setWebViewClient(new WebViewClient() {
+                @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+                    if (!MainActivity.isTvApp(getContext())) return super.onRenderProcessGone(v, d);
+                    lost(id, d);
+                    return true;
+                }
                 @Override public void onPageStarted(WebView v, String u, Bitmap f) {
                     w.url = u;
                     w.found.clear();
@@ -365,6 +418,7 @@ public class SahraWeb extends Plugin {
                     fullView = view; fullDone = done; fullId = id;
                     view.setBackgroundColor(0xFF000000);
                     ((ViewGroup) getActivity().getWindow().getDecorView()).addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                    if (MainActivity.isTv(getContext())) { View in = inside(view); in.setFocusable(true); in.requestFocus(); } // a remote's keys go to what has the focus
                     emit(id, "enter-html-full-screen", null);
                     // YouTube on a phone: a wide video turns the screen on its side, as in YouTube's own app.
                     String h = w.url == null ? null : Uri.parse(w.url).getHost();
@@ -387,6 +441,11 @@ public class SahraWeb extends Plugin {
                 @Override public boolean onCreateWindow(WebView v, boolean dialog, boolean user, Message msg) {
                     WebView probe = new WebView(getContext());
                     probe.setWebViewClient(new WebViewClient() {
+                        @Override public boolean onRenderProcessGone(WebView p, RenderProcessGoneDetail d) {
+                            if (!MainActivity.isTvApp(getContext())) return super.onRenderProcessGone(p, d);
+                            p.destroy();
+                            return true;
+                        }
                         @Override public boolean shouldOverrideUrlLoading(WebView p, WebResourceRequest r) {
                             Uri to = r.getUrl();
                             Uri from = Uri.parse(w.url == null ? "" : w.url);
@@ -429,6 +488,33 @@ public class SahraWeb extends Plugin {
         });
     }
 
+    /** Sahra TV: Android closed the process that draws web pages (a TV box short of memory does this). Without an
+     *  answer here Android closes the whole app. The dead view is taken away and the page is told, so the person
+     *  gets a message and the remote back. */
+    private void lost(String id, RenderProcessGoneDetail d) {
+        Diag.log("website view " + (d.didCrash() ? "crashed" : "closed by Android to free memory"));
+        if (id != null && id.equals(fullId)) leaveFull();
+        Site w = views.remove(id);
+        if (w == null) return;
+        layer().removeView(w);
+        w.destroy();
+        WebView page = getBridge() == null ? null : getBridge().getWebView();
+        if (page != null) page.requestFocus();
+        JSObject x = new JSObject();
+        x.put("crashed", d.didCrash());
+        emit(id, "render-process-gone", x);
+    }
+
+    /** The activity is made again (Sahra TV after its page was lost): the old website views go with it. */
+    @Override
+    protected void handleOnDestroy() {
+        if (getContext() != null && MainActivity.isTvApp(getContext())) {
+            for (Site w : new java.util.ArrayList<>(views.values())) { if (layer != null) layer.removeView(w); w.destroy(); }
+            views.clear();
+        }
+        super.handleOnDestroy();
+    }
+
     /** Where the page's element is (CSS pixels of Sahra's page) and whether it shows. */
     private void leaveFull() {
         if (fullView == null) return;
@@ -458,6 +544,7 @@ public class SahraWeb extends Plugin {
         double x = call.getDouble("x", 0d), y = call.getDouble("y", 0d), wd = call.getDouble("w", 0d), ht = call.getDouble("h", 0d);
         boolean visible = Boolean.TRUE.equals(call.getBoolean("visible", false));
         boolean focus = Boolean.TRUE.equals(call.getBoolean("focus", false));
+        boolean leave = Boolean.TRUE.equals(call.getBoolean("leave", false));
         getActivity().runOnUiThread(() -> {
             Site w = views.get(id);
             if (w == null) { call.resolve(); return; }
@@ -477,9 +564,16 @@ public class SahraWeb extends Plugin {
             // spills over the wide one. Zoom back out to the page's own fit once the new size is laid out.
             if (oldW > 1 && Math.abs(oldW - lp.width) > 8) w.postDelayed(() -> { for (int i = 0; i < 30 && w.zoomOut(); i++) { } }, 300);
             boolean show = visible && wd > 2 && ht > 2;
+            // Asked before hiding: a view that is hidden loses the focus at once, and Android (from 9) then gives it
+            // to nobody. The remote's next presses went nowhere until something else took the focus.
+            boolean had = w.hasFocus();
             w.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
-            if (show && focus && !w.hasFocus()) w.requestFocus();
-            if (!show && w.hasFocus()) page.requestFocus();
+            // In full screen the picture and the keys are the full view's; the site's own view is an empty shell meanwhile,
+            // and OK pressed on it did nothing.
+            View keys = fullView != null && id != null && id.equals(fullId) ? inside(fullView) : w;
+            if (show && focus && !keys.hasFocus()) keys.requestFocus();
+            // leave: on a TV, a YouTube video beside its own page of buttons: the remote belongs to the page.
+            if (had && (!show || (leave && fullView == null))) page.requestFocus();
             call.resolve();
         });
     }
@@ -532,8 +626,9 @@ public class SahraWeb extends Plugin {
         getActivity().runOnUiThread(() -> {
             Site w = views.remove(id);
             if (w != null) {
-                if (w.hasFocus()) getBridge().getWebView().requestFocus();
+                boolean had = w.hasFocus();
                 layer().removeView(w);
+                if (had) getBridge().getWebView().requestFocus();
                 w.stopLoading();
                 w.loadUrl("about:blank");
                 w.destroy();

@@ -2,6 +2,23 @@
  * a streaming-app style IPTV screen (hero, rows, detail pages), and the other option screens. */
 const MEDIA_EXT = /\.(mp4|m4v|webm|mkv|mov|m3u8|ts|mp3|aac)(\?|$)/i;
 const GRID_MAX = 300;
+// Sahra TV (the separate Android TV app: mobile/tv/tv.js marks the page before this file runs). A TV box has
+// little memory and weak graphics, so there posters load only as they come near the screen, and a long list
+// is drawn a few rows at a time as focus moves down it. The phone and desktop apps keep drawing as before.
+const TV_LIGHT = typeof document !== 'undefined' && document.documentElement.classList.contains('tvapp') && !document.documentElement.classList.contains('tvlight-off');
+const GRID_CHUNK = TV_LIGHT ? 36 : GRID_MAX;
+const LazyArt = (() => {
+  let io = null;
+  const show = (n) => { if (n.dataset.bg) { n.style.backgroundImage = `url("${n.dataset.bg}")`; delete n.dataset.bg; } };
+  return {
+    /** A poster whose picture is in data-bg: shown once it is within a screen of being seen. */
+    watch(n) {
+      if (typeof IntersectionObserver === 'undefined') return show(n);
+      io ||= new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); show(e.target); } }, { rootMargin: '720px 1280px' });
+      io.observe(n);
+    },
+  };
+})();
 /** Streaming platforms: each opens in the in-app web view with the viewer's own account.
  *  `ar` marks platforms with a mainly Arabic catalogue; b1/b2 tint the tile, the mark is the site's own icon. */
 const PLATFORMS = [
@@ -185,10 +202,20 @@ const App = {
     const s = (cls, ...kids) => el('span', { class: cls }, ...kids);
     const T = (a, e) => (ar ? a : e);
     const scenes = {
+      // Three screens, one Sahra: they light up together.
+      onesahra: () => [1, 2, 3].map((k) => s('ws-d ws-d' + k, '☾')),
+      // A sign-in box, the button, and the message that answers it.
+      signsay: () => [s('ws-box', 'name@mail'), s('ws-go', T('دخول', 'Sign in')), s('ws-say', T('اكتب اسم مستخدم', 'Type a username'))],
+      // The update card: its bar fills, the ✕ stays inside.
+      updfit: () => [s('ws-card', s('ws-ct', T('إصدار جديد', 'New version')), s('ws-pr'), s('ws-cx', '✕'))],
       // Stardima's page: the empty places fill with posters again.
       sdback: () => [s('ws-lt', T('ستارديما', 'Stardima')), ...[1, 2, 3, 4].map((k) => s('ws-slot ws-s' + k, s('ws-poster', '▶'))), s('ws-chip', '✓ ' + T('رجعت', 'Back'))],
       // No internet: Next passes the song that is not downloaded and lands on the one that is.
       offnext: () => [s('ws-off', T('مفيش نت', 'No internet')), ...[1, 2, 3].map((k) => s('ws-o ws-o' + k, k === 2 ? '✕' : '♪'))],
+      // The TV start screen: the main cards move up above Continue watching.
+      tvhome: () => [s('ws-tv', s('ws-cont', s('ws-v1'), s('ws-v2'), s('ws-v3')), s('ws-cards', ...[1, 2, 3, 4, 5, 6].map((k) => s('ws-cd ws-c' + k))))],
+      // The remote moves along the buttons: the chosen one fills and grows.
+      tvfocus: () => [s('ws-btns', ...[1, 2, 3].map((k) => s('ws-b ws-b' + k, s('ws-bl')))), s('ws-ok', 'OK')],
       // Sahra comes up on an older phone, and stays.
       opensold: () => [s('ws-phone', s('ws-moon'), s('ws-app', s('ws-ap1'), s('ws-ap2'), s('ws-ap3'))), s('ws-ver', T('أندرويد 12', 'Android 12'))],
       // Music's own page: a mix in a big picture, and rows of covers under it.
@@ -427,6 +454,7 @@ const App = {
     Account.onSignedOut = (id) => { this._savedPulled = null; this.savedSync().signedOut(id); this.renderSavedLinks(); };
     MusicUI.bindAccount();
     UserDocs.start();
+    this.startPlaylistSync();
     UserDocs.on('music_history', () => { if (typeof CarLib !== 'undefined') CarLib.schedule(); });
     SyncCore.every('history', () => Account.refreshHistory());
     SyncCore.every('savedLinks', () => { if (Account.user?.id) this.savedSync().poll().then((changed) => { if (changed) this.renderSavedLinks(); }); });
@@ -1467,6 +1495,12 @@ const App = {
   // ---------- Sign in ----------
   bindAuth() {
     let mode = 'signin';
+    const authProblem = (user, pass) => {
+      const u = user.trim();
+      if (u.includes('@')) return 'auth.badEmail';
+      if (!/^[A-Za-z0-9_.]{3,20}$/.test(u)) return 'auth.badUser';
+      return pass.length < 6 ? 'auth.badPass' : '';
+    };
     $$('[data-auth]').forEach((b) => b.addEventListener('click', () => {
       mode = b.dataset.auth;
       $$('[data-auth]').forEach((x) => x.classList.toggle('active', x === b));
@@ -1480,6 +1514,9 @@ const App = {
       e.preventDefault();
       const msg = $('#authMsg');
       if (!Account.configured) { msg.className = 'form-msg err'; msg.textContent = 'Online accounts are not set up yet. Continue without an account for now.'; return; }
+      // Said in words here: Android's web view shows no bubble for a box that breaks its rule, so the button did nothing.
+      const bad = authProblem($('#authUser').value, $('#authPass').value);
+      if (bad) { msg.className = 'form-msg err'; msg.textContent = t(bad); return; }
       msg.className = 'form-msg';
       msg.textContent = mode === 'signup' ? 'Creating your account…' : 'Signing in…';
       $('#authSubmit').disabled = true;
@@ -1536,6 +1573,7 @@ const App = {
     const showQr = (on) => {
       qrStop?.(); qrStop = null;
       $('#authQrBox').classList.toggle('hidden', !on);
+      $('#authQrBox').closest('.auth').classList.toggle('with-qr', on); // for web views without :has() (tv/tv.css)
       for (const n of [$('#authQr'), $('.auth .auth-quick'), $('.auth .auth-or'), $('.auth .seg'), $('#authForm')]) n?.classList.toggle('hidden', on);
       if (on) { $('#forgotForm').classList.add('hidden'); qrStop = QrLogin.show($('#authQrInner'), () => { showQr(false); this.go('menu', { replace: true }); }); $('#authQrBack').focus(); }
     };
@@ -1586,6 +1624,16 @@ const App = {
     });
   },
 
+  /** Each drawing of the IPTV page counts one up; an answer that comes back for an older one is dropped.
+   *  Without this, Movies that answered slowly were drawn into Live TV when the person had moved on. */
+  tvDraw() { const run = (this.tvRun = (this.tvRun || 0) + 1); return () => this.tvRun === run; },
+
+  /** The playlist did not answer: say so where its rows would be, with a button to ask again. */
+  tvFailed(message, again) {
+    return el('div', { class: 'empty tv-failed' }, el('p', { class: 'err' }, message && !/^(HTTP \d|Failed to fetch|Network|timeout|The (operation|user) )/i.test(message) ? message : t('iptv.noAnswer')),
+      el('button', { class: 'btn btn-primary', type: 'button', onclick: again }, t('iptv.again')));
+  },
+
   setTab(tab) {
     this.tab = tab;
     $('#tvSearch').placeholder = t({ live: 'search.live', movies: 'search.movies', series: 'search.series' }[tab] || 'search.all');
@@ -1602,6 +1650,7 @@ const App = {
   /** Trending tab: this week's films and series on TMDB, in Arabic or English, as poster grids.
    *  A tap opens the playlist's own title when it has it, otherwise TMDB's info and where to watch. */
   renderTrending() {
+    this.tvDraw();
     const body = $('#tvBody');
     body.className = 'tv-body browse-mode';
     body.innerHTML = '';
@@ -1628,6 +1677,7 @@ const App = {
   },
 
   tvEmpty() {
+    this.tvDraw();
     const body = $('#tvBody');
     body.className = 'tv-body';
     body.innerHTML = '';
@@ -1645,13 +1695,14 @@ const App = {
   },
 
   async renderHome() {
+    const live = this.tvDraw();
     const body = $('#tvBody');
     body.className = 'tv-body';
     body.innerHTML = '';
-    const hero = el('section', { class: 'hero' }, el('div', { class: 'hero-bg' }));
+    const hero = el('section', { class: 'hero waiting' }, el('div', { class: 'hero-bg' }));
     const rows = el('div', { class: 'rows' });
     body.append(hero, rows);
-    const plan = [['live', 'Live now'], ['movies', 'Movies'], ['series', 'Series'], ['movies', 'More movies', 1]];
+    const plan = [['live', t('iptv.liveNow')], ['movies', t('nav.movies')], ['series', t('nav.series')], ['movies', t('iptv.moreMovies'), 1]];
     const history = HistoryCore.visible(Account.history, 'iptv').filter((h) => h.source?.host === hostOf(this.iptv.acc.server || ''));
     if (history.length) rows.append(this.historyRow(history));
     // Trending has its own tab now (renderTrending), so Home is the playlist's own rows.
@@ -1664,15 +1715,22 @@ const App = {
     for (const s of slots) {
       try {
         const found = await this.goodCategories(s.kind, s.offset + 1);
+        if (!live()) return;
         const pick = found[s.offset];
         if (!pick) { s.row.remove(); continue; }
         const { cat, items } = pick;
         if (!featured && s.kind !== 'live') { featured = items.find((i) => i.logo) || items[0]; this.renderHero(hero, featured); }
         s.row.replaceWith(this.row(`${s.title} · ${cat.name}`, items.slice(0, 40), s.kind, () => this.renderBrowse(s.kind, cat.id)));
         Ratings.scan(rows);
-      } catch (e) { s.row.replaceWith(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); }
+      } catch (e) {
+        if (!live()) return;
+        // The first list did not answer: the others would each wait out the same timeout. Say it once, with a way to try again.
+        if (s === slots[0]) { hero.remove(); body.classList.add('browse-mode'); rows.replaceWith(this.tvFailed(e.message, () => this.setTab('home'))); return; }
+        s.row.replaceWith(el('p', { class: 'err', style: 'padding:0 48px' }, e.message));
+      }
     }
     if (!featured) this.renderHero(hero, null);
+    if (!rows.children.length) rows.append(el('div', { class: 'empty' }, t('iptv.nothing')));
   },
 
   /** Start screen backdrop: a film from the playlist, blurred like the IPTV banner. */
@@ -1699,30 +1757,42 @@ const App = {
     // Names providers use for notice boards rather than real content.
     const NOTICE = /offer|review|contact|support|telegram|announce|notice|scam|info|whatsapp|renew|عرض|عروض|آراء|اراء|تواصل|تعليمات|إعلان|اعلان|هام|تيلجرام|تلجرام|جدول|دعم|تجديد/i;
     const cats = (await this.iptv.categories(kind)).slice(1).filter((c) => !NOTICE.test(c.name));
-    for (const cat of cats.slice(found.done || 0, 16)) {
-      found.done = (found.done || 0) + 1;
-      const items = await this.iptv.items(kind, cat.id).catch(() => []);
+    // Read once each. One that did not answer is asked again next time: counted as read, a moment without a
+    // connection left Home empty until Sahra was opened again.
+    const read = found.read || (found.read = new Set());
+    let failed = null;
+    for (const cat of cats.slice(0, 16)) {
+      if (read.has(cat.id)) continue;
+      let items;
+      try { items = await this.iptv.items(kind, cat.id); } catch (e) { if (failed) break; failed = e; continue; }
+      if (read.has(cat.id)) continue; // read meanwhile by another screen
+      read.add(cat.id);
       if (items.length >= 8) found.push({ cat, items });
+      else if (items.length && items.length > (found.small?.items.length || 0)) found.small = { cat, items };
       if (found.length >= want) break;
     }
+    // A small playlist, with no category of 8 or more: its fullest one, not an empty screen.
+    if (!found.length && found.small) return [found.small];
+    if (!found.length && failed) throw failed;
     return found;
   },
 
   async renderHero(hero, item) {
-    if (!item) { hero.remove(); $('.rows').style.marginTop = '90px'; return; }
+    if (!item) { const rows = hero.nextElementSibling; hero.remove(); if (rows) rows.style.marginTop = '90px'; return; }
     const info = item.kind === 'series' ? (await this.iptv.seriesInfo(item.id).catch(() => ({ info: {} }))).info : await this.iptv.vodInfo(item.id).catch(() => ({}));
     const backdrop = (Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path) || '';
     const bg = hero.querySelector('.hero-bg');
     bg.style.backgroundImage = `url("${(backdrop || item.logo || '').replace(/"/g, '%22')}")`;
     if (!backdrop) { bg.classList.add('blurred'); if (item.logo) hero.append(el('div', { class: 'hero-poster', style: `background-image:url("${item.logo.replace(/"/g, '%22')}")` })); }
     const meta = this.metaLine(info, item);
+    hero.classList.remove('waiting');
     hero.append(el('div', { class: 'hero-text' },
       el('h2', { class: 'hero-title' }, info.name || item.name),
       meta,
       info.plot || info.description ? el('p', { class: 'hero-plot' }, info.plot || info.description) : null,
       el('div', { class: 'hero-actions' },
-        el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => (item.kind === 'series' ? this.openDetail(item) : this.playIptv(item)) }, icon('i-play'), item.kind === 'series' ? 'Episodes' : 'Play'),
-        el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: () => this.openDetail(item) }, icon('i-info'), 'More info'))));
+        el('button', { class: 'btn btn-white btn-lg', type: 'button', onclick: () => (item.kind === 'series' ? this.openDetail(item) : this.playIptv(item)) }, icon('i-play'), item.kind === 'series' ? t('iptv.episodes') : t('detail.play')),
+        el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: () => this.openDetail(item) }, icon('i-info'), t('iptv.moreInfo')))));
     Ratings.scan(hero);
   },
 
@@ -1738,7 +1808,7 @@ const App = {
       }, icon('i-star'), rating ? rating.toFixed(1) : '')
       : null;
     return el('div', { class: 'meta' },
-      el('span', { class: 'kind' }, item.kind === 'series' ? 'Series' : 'Film'),
+      el('span', { class: 'kind' }, item.kind === 'series' ? t('iptv.kindSeries') : t('iptv.kindFilm')),
       badge,
       year ? el('span', {}, year) : null,
       info.duration ? el('span', {}, fmtRuntime(info.duration)) : null,
@@ -1794,9 +1864,10 @@ const App = {
     d.innerHTML = '';
     d.classList.remove('hidden');
     d.append(el('div', { class: 'loading-block', style: 'position:relative;z-index:2' }, this.spinner()));
+    const run = this.detailRun;
     let match = null;
     try { match = await this.findInPlaylist(tm.kind, tm); } catch { match = null; }
-    if (!d.querySelector('.loading-block')) return; // user closed it / opened something else meanwhile
+    if (run !== this.detailRun) return; // user closed it / opened something else meanwhile
     if (match) return this.openDetail(match);
     this.openTrendingInfo(tm);
   },
@@ -1813,7 +1884,7 @@ const App = {
     d.innerHTML = '';
     d.append(
       el('div', { class: 'detail-bg' + (backdrop ? '' : ' blurred'), style: `background-image:url("${(backdrop || poster).replace(/"/g, '%22')}")` }),
-      el('button', { class: 'back back-glass', type: 'button', 'aria-label': 'Back', onclick: () => this.closeDetail() }, icon('i-back')),
+      el('button', { class: 'back back-glass', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.closeDetail() }, icon('i-back')),
       el('div', { class: 'detail-inner' },
         el('div', { class: 'detail-info' },
           el('h2', { class: 'detail-title' }, tm.title),
@@ -1899,15 +1970,32 @@ const App = {
         ...(rating ? {} : { style: 'display:none' }),
       }, rating ? rating.toFixed(1) : '')
       : null;
+    const art = el('div', { class: 'poster-img', style: img && !TV_LIGHT ? `background-image:url("${img}")` : '' },
+      img ? null : item.name,
+      badge,
+      el('span', { class: 'poster-play' }, el('span', {}, icon('i-play'))));
+    if (img && TV_LIGHT) { art.dataset.bg = img; LazyArt.watch(art); }
     return el('button', { class: 'poster-card', type: 'button', title: item.name, style: `--i:${i}`, onclick: () => (item.trending ? this.openTrending(item) : this.openDetail(item)) },
-      el('div', { class: 'poster-img', style: img ? `background-image:url("${img}")` : '' },
-        img ? null : item.name,
-        badge,
-        el('span', { class: 'poster-play' }, el('span', {}, icon('i-play')))),
+      art,
       el('span', { class: 'poster-name' }, item.name));
   },
 
+  /** Sahra TV: the rest of a long list, a few rows at a time, as its last poster comes near the screen. */
+  growGrid(grid, items, scope) {
+    if (typeof IntersectionObserver === 'undefined') { grid.append(...items.slice(grid.children.length).map((it, i) => this.tile(it, grid.children.length + i))); return; }
+    const io = new IntersectionObserver((es) => {
+      if (!es.some((e) => e.isIntersecting) || !grid.isConnected) { if (!grid.isConnected) io.disconnect(); return; }
+      io.disconnect();
+      const from = grid.children.length;
+      grid.append(...items.slice(from, from + GRID_CHUNK).map((it, i) => this.tile(it, from + i)));
+      Ratings.scan(scope);
+      if (grid.children.length < items.length) io.observe(grid.lastElementChild);
+    }, { rootMargin: '720px 0px' });
+    io.observe(grid.lastElementChild);
+  },
+
   async renderBrowse(kind, catId) {
+    const live = this.tvDraw();
     this.tab = kind;
     $('#tvSearch').placeholder = t({ live: 'search.live', movies: 'search.movies', series: 'search.series' }[kind] || 'search.all');
     $$('#tvTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === kind));
@@ -1926,8 +2014,12 @@ const App = {
     // below can never mistake it for the grid placeholder.
     // (Trending moved to its own tab: renderTrending.)
     let cats;
-    try { cats = await this.iptv.categories(kind); } catch (e) { body.append(el('p', { class: 'err', style: 'padding:0 48px' }, e.message)); return; }
+    const failed = (e, again) => body.querySelector('.grid, .skel-row, .empty')?.replaceWith(this.tvFailed(e && e.message, again));
+    try { cats = await this.iptv.categories(kind); } catch (e) { if (live()) failed(e, () => this.renderBrowse(kind, catId)); return; }
+    if (!live()) return;
+    let asked = 0;
     const open = async (id) => {
+      const mineRun = ++asked; // another category chosen while this one loads: this answer is dropped
       $$('.chip', chips).forEach((c) => c.classList.toggle('active', c.dataset.id === id));
       const old = body.querySelector('.grid, .skel-row, .empty');
       old && old.replaceWith(this.skeletonRow(kind));
@@ -1941,11 +2033,14 @@ const App = {
         Ratings.scan(body);
         return;
       }
-      const items = await this.iptv.items(kind, id).catch(() => []);
+      let items;
+      try { items = await this.iptv.items(kind, id); } catch (e) { if (live() && mineRun === asked) { count.textContent = ''; failed(e, () => open(id)); } return; }
+      if (!live() || mineRun !== asked) return;
       count.textContent = t(kind === 'live' ? 'browse.channels' : 'browse.titles', { n: items.length }) + (items.length > GRID_MAX ? ' · ' + t('browse.showing', { n: GRID_MAX }) : '');
-      const g = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') }, items.slice(0, GRID_MAX).map((it, i) => this.tile(it, i)));
+      const g = el('div', { class: 'grid' + (kind === 'live' ? ' channels' : '') }, items.slice(0, GRID_CHUNK).map((it, i) => this.tile(it, i)));
       body.querySelector('.skel-row')?.replaceWith(g);
       Ratings.scan(body);
+      if (items.length > GRID_CHUNK) this.growGrid(g, items.slice(0, GRID_MAX), body);
     };
     if (kind === 'movies' || kind === 'series') {
       chips.append(
@@ -1955,12 +2050,17 @@ const App = {
     }
     for (const c of cats) chips.append(el('button', { class: 'chip', type: 'button', 'data-id': c.id, onclick: () => open(c.id) }, c.name));
     if (!catId && (kind === 'movies' || kind === 'series')) catId = this.continueItems(kind).length ? '__cw' : this.myList().some((x) => x.kind === kind) ? '__ml' : null;
-    if (!catId) catId = ((await this.goodCategories(kind, 1))[0]?.cat || cats[1] || cats[0]).id;
+    if (!catId) {
+      const best = await this.goodCategories(kind, 1).catch(() => []);
+      if (!live() || asked) return; // moved on, or a category was already chosen
+      catId = (best[0]?.cat || cats[1] || cats[0]).id;
+    }
     open(catId);
     setTimeout(() => chips.querySelector('.chip.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }), 50);
   },
 
   async search(q) {
+    const live = this.tvDraw();
     const body = $('#tvBody');
     body.className = 'tv-body browse-mode';
     body.innerHTML = '';
@@ -1973,8 +2073,8 @@ const App = {
       const hits = all.filter((i) => (i.name || '').toLowerCase().includes(ql)).slice(0, 40);
       if (hits.length) out.push(this.row(`${t('nav.' + kind)} · ${hits.length}`, hits, kind, () => this.renderBrowse(kind)));
     }
-    if ($('#tvSearch').value.trim() !== q) return;
-    body.querySelector('.skel-row').remove();
+    if (!live() || $('#tvSearch').value.trim() !== q) return;
+    body.querySelector('.skel-row')?.remove();
     const global = kinds.length > 1 && Ratings.tmdbReady();
     if (!out.length) body.append(el('div', { class: global ? 'muted where-none' : 'empty' }, t('search.noPlaylist', { q })));
     else body.append(el('div', { class: 'rows', style: 'margin-top:0' }, out));
@@ -2043,10 +2143,12 @@ const App = {
     d.append(el('div', { class: 'loading-block', style: 'position:relative;z-index:2' }, this.spinner()));
     const isSeries = item.kind === 'series' && !item.m3uItem;
     let info = {}, seasons = {};
+    const run = this.detailRun;
     try {
       if (isSeries) ({ info, seasons } = await this.iptv.seriesInfo(item.id));
       else info = await this.iptv.vodInfo(item.id);
     } catch (e) { info = {}; }
+    if (run !== this.detailRun) return; // closed, or another title opened, while this one was loading
     const backdrop = (Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path) || '';
     const poster = info.cover || info.movie_image || item.logo || '';
     const lbYear = (info.releasedate || info.releaseDate || info.release_date || '').toString().slice(0, 4) || null;
@@ -2072,25 +2174,25 @@ const App = {
     d.innerHTML = '';
     d.append(
       el('div', { class: 'detail-bg' + (backdrop ? '' : ' blurred'), style: `background-image:url("${(backdrop || poster).replace(/"/g, '%22')}")` }),
-      el('button', { class: 'back back-glass', type: 'button', 'aria-label': 'Back', onclick: () => this.closeDetail() }, icon('i-back')),
+      el('button', { class: 'back back-glass', type: 'button', 'aria-label': t('yt.back'), onclick: () => this.closeDetail() }, icon('i-back')),
       el('div', { class: 'detail-inner' },
         el('div', { class: 'detail-info' },
           el('h2', { class: 'detail-title' }, info.name || item.name),
           this.metaLine(info, item),
-          chipList('Genres', info.genre),
-          chipList('Cast', info.cast || info.actors),
-          chipList('Director', info.director),
+          chipList(t('iptv.genres'), info.genre),
+          chipList(t('iptv.cast'), info.cast || info.actors),
+          chipList(t('iptv.director'), info.director),
           info.plot || info.description ? el('p', { class: 'detail-plot' }, info.plot || info.description) : null,
           el('div', { class: 'detail-actions' },
             resumeBtn,
             el('button', { class: 'btn ' + (resumeBtn ? 'btn-glass' : 'btn-white') + ' btn-lg', type: 'button', onclick: () => { const it = playItem || firstEp(); it && this.playIptv(it, { fromStart: !!resumeBtn }); } }, icon('i-play'), resumeBtn ? t('detail.fromStart') : isSeries ? t('detail.playEp1') : t('detail.play')),
-            Room.inRoom ? null : el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => { if (await this.ensureRoom()) { const it = playItem || firstEp(); it && this.playIptv(it); } } }, icon('i-users'), 'Watch together'),
+            Room.inRoom ? null : el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => { if (await this.ensureRoom()) { const it = playItem || firstEp(); it && this.playIptv(it); } } }, icon('i-users'), t('opt.together')),
             this.myListButton(item),
             // Films only — Letterboxd has no series. Direct film page when the
             // slug verifies, Letterboxd film search otherwise (never an unverified slug).
             item.kind === 'movies' ? el('button', { class: 'btn btn-glass btn-lg', type: 'button', onclick: async () => Ratings.openLetterboxd(info.name || item.name, lbYear) }, icon('i-star'), t('lb.rate')) : null)),
         isSeries ? this.episodePanel(item, info, seasons, savedEp) : el('aside', { class: 'side-panel side-movie glass' }, el('div', { class: 'sp-movie' }, el('div', { class: 'sp-poster', style: poster ? `background-image:url("${poster.replace(/"/g, '%22')}")` : '' }),
-          el('p', { class: 'muted small' }, 'Plays from your IPTV playlist. In a room, family without the playlist get your picture streamed to them.')))));
+          el('p', { class: 'muted small' }, t('iptv.sideNote'))))));
     Ratings.scan(d);
   },
 
@@ -2104,6 +2206,7 @@ const App = {
 
   /** The details page, kept from closing if it was on its way out. */
   detailEl() {
+    this.detailRun = (this.detailRun || 0) + 1; // a late answer for the title opened before is dropped
     clearTimeout(this._detailT);
     const d = $('#detail');
     d.classList.remove('leaving');
@@ -2114,6 +2217,7 @@ const App = {
   closeDetail() {
     const d = $('#detail');
     if (d.classList.contains('hidden') || d.classList.contains('leaving')) return;
+    this.detailRun = (this.detailRun || 0) + 1;
     const done = () => { d.classList.remove('leaving'); d.classList.add('hidden'); d.innerHTML = ''; };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
     d.classList.add('leaving');
@@ -2297,7 +2401,7 @@ const App = {
     if (ready) {
       this.renderReady();
       if (!settings.get().readySeen) settings.set({ readySeen: true });
-    } else if (!document.documentElement.classList.contains('touch')) setTimeout(() => $('#linkInput').focus(), 80);
+    } else if (!/\b(touch|tvapp)\b/.test(document.documentElement.className)) setTimeout(() => $('#linkInput').focus(), 80);
     this.markReadyNew();
   },
 
@@ -3012,6 +3116,63 @@ const App = {
     }, 1000);
   },
 
+  // ---------- Playlists on every device of the account (user-docs.js, kind "playlists") ----------
+  // The device keeps its own playlists (window.sahra.saveAccounts); this list on the account is the shared copy.
+  // An account marked synced came from (or went to) the account: if the shared list no longer has it, it was
+  // removed on another device. One not marked yet was added here while signed out: it is sent up, not removed.
+  startPlaylistSync() {
+    const doc = UserDocs.list('playlists');
+    const key = (a) => UserDocs.providerKey(a);
+    this.pushPlaylists = () => {
+      if (!Account.user?.id) return;
+      const now = Date.now();
+      this.accounts.forEach((a, i) => { a.synced = true; a.at = Number(a.at) || now - i; });
+      doc.save({ items: this.accounts });
+      window.sahra.saveAccounts(this.accounts).catch?.(() => {});
+    };
+    this.applyPlaylists = async () => {
+      if (!Account.user?.id) return;
+      const items = doc.items();
+      const byKey = new Map(this.accounts.map((a) => [key(a), a]));
+      const shared = new Set(items.map((x) => x.k));
+      const next = items.map((x) => {
+        const a = byKey.get(x.k);
+        const o = { type: x.type, name: x.name, server: x.server, username: x.username, password: x.password, m3u: x.m3u, at: x.at, synced: true };
+        return a ? { ...a, ...o } : { id: crypto.randomUUID(), ...o };
+      });
+      const localOnly = this.accounts.filter((a) => !a.synced && !shared.has(key(a)));
+      next.push(...localOnly);
+      const sig = (l) => JSON.stringify(l.map((a) => [a.id, a.type, a.name, a.server, a.username, a.password, a.m3u]));
+      const changed = sig(next) !== sig(this.accounts);
+      this.accounts = next;
+      if (changed) {
+        await window.sahra.saveAccounts(this.accounts);
+        const active = localStorage.getItem('sahra.active');
+        if (!this.iptv || !this.accounts.some((a) => a.id === this.iptv.acc.id)) await this.activate(this.accounts.some((a) => a.id === active) ? active : this.accounts[0]?.id);
+        else this.activate(this.iptv.acc.id); // the picker lists the playlists again
+        this.renderAccounts();
+      }
+      if (localOnly.length) this.pushPlaylists();
+    };
+    UserDocs.on('playlists', () => this.applyPlaylists());
+    let who = Account.user?.id || null;
+    Account.on(() => {
+      const id = Account.user?.id || null;
+      if (id === who) return;
+      who = id;
+      // Signed out: the playlists stay on this device, as its own again (the next account signed in gets them).
+      if (!id) { for (const a of this.accounts) delete a.synced; window.sahra.saveAccounts(this.accounts); return; }
+      // Signed in: once the account's list has come down, this device's own playlists join it.
+      setTimeout(() => { if (Account.user?.id === id) this.applyPlaylists(); }, 5000);
+    });
+    // This device's playlists join the shared list (the first time, or after a sign-out), and what the
+    // account already has comes down once the first pull answers.
+    if (Account.user?.id) {
+      if (this.accounts.some((a) => !a.synced)) this.applyPlaylists();
+      else if (doc.items().length) this.applyPlaylists();
+    }
+  },
+
   // ---------- Playlists ----------
   bindPlaylists() {
     let type = 'xtream';
@@ -3029,14 +3190,15 @@ const App = {
       const acc = { id: crypto.randomUUID(), type, name: String(f.get('name')).trim(), server, username: String(f.get('username') || '').trim(), password: String(f.get('password') || ''), m3u: String(f.get('m3u') || '').trim() };
       const msg = $('#accountMsg');
       msg.className = 'form-msg';
-      if (type === 'xtream' && !(acc.server && acc.username && acc.password)) { msg.className = 'form-msg err'; return (msg.textContent = 'Fill in the server, username and password.'); }
-      if (type === 'm3u' && !acc.m3u) { msg.className = 'form-msg err'; return (msg.textContent = 'Paste the M3U link.'); }
-      msg.textContent = 'Checking the login…';
+      if (type === 'xtream' && !(acc.server && acc.username && acc.password)) { msg.className = 'form-msg err'; return (msg.textContent = t('iptv.fillAll')); }
+      if (type === 'm3u' && !acc.m3u) { msg.className = 'form-msg err'; return (msg.textContent = t('iptv.pasteM3u')); }
+      msg.textContent = t('iptv.checking');
       try { await new IPTV(acc).login(); } catch (err) { msg.className = 'form-msg err'; msg.textContent = err.message; return; }
       this.accounts.push(acc);
       await window.sahra.saveAccounts(this.accounts);
+      this.pushPlaylists?.();
       e.target.reset();
-      msg.textContent = 'Playlist added.';
+      msg.textContent = t('iptv.added');
       await this.activate(acc.id);
       this.renderAccounts();
     });
@@ -3057,6 +3219,7 @@ const App = {
           if (!confirm(t('pl.removeQ', { n: a.name }))) return;
           this.accounts = this.accounts.filter((x) => x !== a);
           await window.sahra.saveAccounts(this.accounts);
+          this.pushPlaylists?.();
           await this.activate(localStorage.getItem('sahra.active'));
           this.renderAccounts();
         } }, icon('i-x'))));

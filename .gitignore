@@ -6,3 +6,12 @@ preview/*.png
 .impeccable/mocks/
 mobile/www/
 renderer/oauth.js
+
+# Sahra TV: copied by mobile/tv/build-tv.js
+android/app/src/tv/assets/
+
+# Results of the TV tests
+tests/tv/out/
+
+# The test APK handed over by the audit branch
+out-tv/

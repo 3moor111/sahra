@@ -10,6 +10,13 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.7.0': {
+      items: [
+        { a: 'together', s: 'onesahra', ar: ['سهرة TV بقت مع الباقي', 'تطبيق التلفزيون بقى بينزل مع الموبايل والكمبيوتر في نفس الإصدار، وأي جديد بيوصله معاهم.'], en: ['Sahra TV comes with the rest', 'The TV app now ships in the same release as the phone and computer apps, so it gets every change with them.'] },
+        { a: 'smooth', s: 'signsay', ar: ['الدخول بيقولك إيه الغلط', 'لو كتبت إيميل أو مسافة في اسم المستخدم، الزرار كان مش بيعمل حاجة. دلوقتي بتظهر رسالة بالمطلوب.'], en: ['Sign-in says what is wrong', 'An email or a space in the username made the button do nothing. Now a message says what is needed.'] },
+        { a: 'smooth', s: 'updfit', ar: ['بطاقة التحديث مظبوطة', 'على ويندوز وماك، الكلام وزرار الإغلاق بقوا جوه البطاقة.'], en: ['The update card fits', 'On Windows and Mac, its words and close button now stay inside the card.'] },
+      ],
+    },
     '1.6.2': {
       items: [
         { a: 'home', s: 'sdback', ar: ['ستارديما رجعت تشتغل', 'موقع ستارديما اتغير، فالأفلام والمسلسلات مكنتش بتظهر. دلوقتي رجعت، وقايمتك زي ما هي.'], en: ['Stardima works again', 'The Stardima site changed, so films and series stopped showing. They are back, and your list is as it was.'] },
@@ -20,6 +27,8 @@ const WhatsNew = (() => {
         { a: 'music', s: 'carlist', ar: ['العربية بتشغّل الأغنية اللي دوست عليها', 'في أندرويد أوتو، لو القايمة اتغيرت كانت ممكن تشتغل أغنية تانية. دلوقتي بتشتغل اللي قدامك.'], en: ['The car plays the song you tap', 'In Android Auto, a changed list could start another song. Now it plays the one you see.'] },
         { a: 'music', s: 'carfull', ar: ['القوايم الطويلة بتفتح أسرع في العربية', 'قايمة فيها ألف أغنية بقت تفتح على طول، والبحث بالصوت بيقول لو ملقاش حاجة.'], en: ['Long lists open faster in the car', 'A list of a thousand songs now opens at once, and voice search says when it finds nothing.'] },
         { a: 'music', s: 'offnext', ar: ['التالي من غير نت مش بيقطع', 'من غير إنترنت، «التالي» بيروح لأغنية متحملة، ولو مفيش بيكمّل اللي شغال.'], en: ['Next keeps playing offline', 'With no internet, Next goes to a downloaded song, or keeps the current one playing.'] },
+        { a: 'home', s: 'tvhome', ar: ['سهرة TV: الأقسام قدامك على طول', 'أقسام سهرة الأساسية بقت فوق «متابعة المشاهدة»، زي الموبايل والكمبيوتر.'], en: ['Sahra TV: the main sections come first', 'The main sections are now above Continue watching, as on the phone and computer.'] },
+        { a: 'tiles', s: 'tvfocus', ar: ['سهرة TV: اختيار أوضح بالريموت', 'بدل الإطار الأصفر، اللي واقف عليه بيتملي ويكبر، والصور حواليها خط أبيض رفيع.'], en: ['Sahra TV: a clearer remote selection', 'Instead of the yellow frame, what you are on fills and grows, and pictures get a thin white line.'] },
       ],
     },
     '1.6.0': {

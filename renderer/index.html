@@ -166,8 +166,8 @@
             <button class="tab active" data-auth="signin" type="button" data-i18n="auth.signin">Sign in</button>
             <button class="tab" data-auth="signup" type="button" data-i18n="auth.signup">Create account</button>
           </div>
-          <form id="authForm" class="form glass">
-            <label class="field"><span data-i18n="auth.username">Username</span><input id="authUser" class="input" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]+" /></label>
+          <form id="authForm" class="form glass" novalidate>
+            <label class="field"><span data-i18n="auth.username">Username</span><input id="authUser" class="input" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]+" /></label>
             <label class="field signup-only hidden"><span data-i18n="auth.display">Name shown to others</span><input id="authName" class="input" maxlength="32" /></label>
             <label class="field"><span data-i18n="auth.password">Password</span><input id="authPass" class="input" type="password" autocomplete="current-password" required minlength="6" /></label>
             <button class="btn btn-primary btn-block btn-lg" type="submit" id="authSubmit" data-i18n="auth.signin">Sign in</button>

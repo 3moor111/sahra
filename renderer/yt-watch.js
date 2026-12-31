@@ -150,7 +150,7 @@ const YTWatch = {
     const tip = (k) => ({ title: t(k), 'aria-label': t(k) });
     return el('div', { class: 'ytw-ctl' },
       el('button', { class: 'ytw-chip ytw-theater', type: 'button', ...tip('ytw.theater'), 'aria-pressed': String(this.theater), onclick: (e) => { this.theater = !this.theater; this.screen().classList.toggle('yt-theater', this.theater); e.currentTarget.setAttribute('aria-pressed', String(this.theater)); } }, icon('i-tv'), el('span', {}, t('ytw.theater'))),
-      el('button', { class: 'ytw-chip', type: 'button', ...tip('ytw.full'), onclick: () => this.fullScreen() }, icon('i-expand'), el('span', {}, t('ytw.full'))),
+      el('button', { class: 'ytw-chip tv-full', type: 'button', ...tip('ytw.full'), onclick: () => this.fullScreen() }, icon('i-expand'), el('span', {}, t('ytw.full'))),
       el('button', { class: 'ytw-chip ytw-speed', type: 'button', onclick: (e) => this.speedMenu(e.currentTarget) }, icon('i-sliders'), el('span', {}, t('ytw.speed') + ' ' + this.rateLabel(this.info?.rate || 1))),
       el('button', { class: 'ytw-chip ytw-quality', type: 'button', onclick: (e) => this.qualityMenu(e.currentTarget) }, icon('i-settings'), el('span', {}, t('ytw.quality'))),
       el('button', { class: 'ytw-chip ytw-cc', type: 'button', onclick: (e) => this.ccMenu(e.currentTarget) }, icon('i-translate'), el('span', {}, t('ytw.captions'))));
@@ -182,6 +182,7 @@ const YTWatch = {
     // The player's own full screen button, pressed as the person's own press so the page may go full screen.
     const code = "(() => { const b = document.querySelector('.ytp-fullscreen-button'); if (b) { b.click(); return 1; } const p = document.getElementById('movie_player'); if (p && p.requestFullscreen) { p.requestFullscreen(); return 1; } return 0; })()";
     try { await v.executeJavaScript(code, true); } catch {}
+    // On a TV, OK and the arrows in full screen: SahraWeb.fullKey.
   },
   menu(anchor, title, items) {
     this.closeMenus();

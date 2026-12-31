@@ -1354,7 +1354,11 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .song-rank { color: var(--muted); font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 
 /* Update card: progress while the new version downloads */
-.update-text { display: grid; gap: 2px; min-width: min(220px, 100%); overflow-wrap: anywhere; }
+/* A plain length, not min(220px, 100%): the percentage counts as nothing while the card measures itself, so the
+   card came out too narrow and the close button hung outside it. Phones drop this minimum (rule above). */
+.update-text { display: grid; gap: 2px; min-width: 220px; overflow-wrap: anywhere; }
+.update-card > button { flex: none; }
+.update-card .update-bar { margin-bottom: 0; }
 .update-bar { display: block; height: 4px; margin-top: 6px; border-radius: 4px; overflow: hidden; background: rgb(var(--fg-rgb) / .14); }
 .update-bar i { display: block; height: 100%; background: var(--red); border-radius: inherit; transition: width 400ms var(--ease); }
 
@@ -3709,3 +3713,43 @@ html:not(.touch) #s-mycima .row-arrow.on:hover { opacity: 1; }
 .ws-offnext .ws-o3 { inset-inline-start: calc(50% + 27px); animation: ws-onext 4.4s ease-in-out infinite; }
 @keyframes ws-onow { 0%, 40% { background: var(--red); transform: scale(1.15); } 50%, 92% { background: rgb(128 128 128 / .35); transform: none; } 100% { background: var(--red); transform: scale(1.15); } }
 @keyframes ws-onext { 0%, 40% { background: rgb(128 128 128 / .35); transform: none; } 50%, 92% { background: var(--red); transform: scale(1.15); } 100% { background: rgb(128 128 128 / .35); transform: none; } }
+/* IPTV: the playlist did not answer (app.js tvFailed) */
+.tv-failed { display: grid; justify-items: center; gap: 16px; padding: 48px 24px; text-align: center; }
+.tv-failed .err { margin: 0; max-width: 60ch; }
+
+/* What's new 1.6.1: Sahra TV */
+.ws-tvhome .ws-tv { top: 5px; inset-inline: 22%; height: 68px; border-radius: 7px; border: 2px solid rgb(var(--fg-rgb) / .35); overflow: hidden; }
+.ws-tvhome .ws-cards { inset-inline: 5px; top: 5px; height: 26px; animation: ws-tvup 4.4s var(--ease) infinite; }
+.ws-tvhome .ws-cont { inset-inline: 5px; top: 36px; height: 20px; animation: ws-tvdown 4.4s var(--ease) infinite; }
+.ws-tvhome .ws-cd { top: 0; width: calc((100% - 15px) / 6); height: 100%; border-radius: 3px; background: linear-gradient(160deg, #e0322a, #7a1410); }
+.ws-tvhome .ws-c2, .ws-tvhome .ws-c5 { background: linear-gradient(160deg, #3c8de0, #173a63); } .ws-tvhome .ws-c3, .ws-tvhome .ws-c6 { background: linear-gradient(160deg, #8a4fff, #3b1d73); }
+.ws-tvhome .ws-c1 { inset-inline-start: 0; } .ws-tvhome .ws-c2 { inset-inline-start: calc((100% - 15px) / 6 + 3px); } .ws-tvhome .ws-c3 { inset-inline-start: calc((100% - 15px) / 3 + 6px); }
+.ws-tvhome .ws-c4 { inset-inline-start: calc((100% - 15px) / 2 + 9px); } .ws-tvhome .ws-c5 { inset-inline-start: calc((100% - 15px) * 2 / 3 + 12px); } .ws-tvhome .ws-c6 { inset-inline-start: calc((100% - 15px) * 5 / 6 + 15px); }
+.ws-tvhome .ws-cont > span { top: 0; width: 31%; height: 100%; border-radius: 3px; background: rgb(var(--fg-rgb) / .18); }
+.ws-tvhome .ws-v1 { inset-inline-start: 0; } .ws-tvhome .ws-v2 { inset-inline-start: 34.5%; } .ws-tvhome .ws-v3 { inset-inline-start: 69%; }
+@keyframes ws-tvup { 0%, 20% { transform: translateY(31px); } 40%, 92% { transform: none; } 100% { transform: translateY(31px); } }
+@keyframes ws-tvdown { 0%, 20% { transform: translateY(-31px); } 40%, 92% { transform: none; } 100% { transform: translateY(-31px); } }
+.ws-tvfocus .ws-btns { top: 20px; inset-inline: 16%; height: 22px; }
+.ws-tvfocus .ws-b { top: 0; width: 28%; height: 100%; border-radius: 7px; background: rgb(var(--fg-rgb) / .14); animation: ws-tvpick 4.5s var(--ease) infinite; }
+.ws-tvfocus .ws-b1 { inset-inline-start: 0; } .ws-tvfocus .ws-b2 { inset-inline-start: 36%; animation-delay: 1.5s; } .ws-tvfocus .ws-b3 { inset-inline-start: 72%; animation-delay: 3s; }
+.ws-tvfocus .ws-bl { top: 9px; inset-inline: 22%; height: 4px; border-radius: 2px; background: rgb(128 128 128 / .9); }
+.ws-tvfocus .ws-ok { bottom: 7px; left: 50%; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; border: 1px solid rgb(var(--fg-rgb) / .45); text-align: center; line-height: 20px; font-weight: 700; }
+@keyframes ws-tvpick { 0%, 30% { background: var(--text); transform: scale(1.14); } 34%, 96% { background: rgb(var(--fg-rgb) / .14); transform: none; } 100% { background: var(--text); transform: scale(1.14); } }
+
+/* What's new 1.7.0 */
+.ws-scene.ws-onesahra .ws-d { bottom: 18px; border: 2px solid rgb(var(--fg-rgb) / .4); border-radius: 5px; text-align: center; color: #fff; animation: ws-one 4.2s ease-in-out infinite; }
+.ws-onesahra .ws-d1 { inset-inline-start: calc(50% - 68px); width: 20px; height: 34px; line-height: 30px; }
+.ws-onesahra .ws-d2 { inset-inline-start: calc(50% - 40px); width: 40px; height: 30px; line-height: 26px; }
+.ws-onesahra .ws-d3 { inset-inline-start: calc(50% + 8px); width: 62px; height: 40px; line-height: 36px; }
+@keyframes ws-one { 0%, 30% { background: rgb(128 128 128 / .3); } 45%, 85% { background: var(--red); } 100% { background: rgb(128 128 128 / .3); } }
+.ws-signsay .ws-box, .ws-signsay .ws-go { inset-inline: 24%; height: 17px; line-height: 17px; border-radius: 5px; text-align: center; font-size: 8px; }
+.ws-signsay .ws-box { top: 7px; background: rgb(var(--fg-rgb) / .14); }
+.ws-signsay .ws-go { top: 29px; background: var(--red); color: #fff; animation: ws-press 4.4s ease-in-out infinite; }
+.ws-signsay .ws-say { bottom: 7px; inset-inline: 0; text-align: center; font-size: 8px; font-weight: 700; color: var(--red); animation: ws-said 4.4s ease-in-out infinite; }
+@keyframes ws-press { 0%, 25%, 40%, 100% { transform: none; } 32% { transform: scale(.9); } }
+@keyframes ws-said { 0%, 35% { opacity: 0; } 48%, 92% { opacity: 1; } 100% { opacity: 0; } }
+.ws-updfit .ws-card { top: 18px; inset-inline: 18%; height: 42px; border-radius: 10px; border: 1px solid rgb(var(--fg-rgb) / .3); }
+.ws-updfit .ws-ct { top: 8px; inset-inline-start: 10px; font-size: 8px; font-weight: 700; }
+.ws-updfit .ws-pr { bottom: 9px; inset-inline-start: 10px; height: 4px; border-radius: 3px; background: var(--red); animation: ws-fillup 4s linear infinite; }
+.ws-updfit .ws-cx { top: 13px; inset-inline-end: 8px; font-size: 10px; }
+@keyframes ws-fillup { 0% { width: 6%; } 100% { width: 66%; } }

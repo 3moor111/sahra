@@ -1,0 +1,23 @@
+/* ---------- Light on a TV box's graphics ----------
+ * TV boxes have far weaker graphics than phones. tv.js makes the app take its calmer "less motion" path
+ * (no cross-fade between screens, a short opening). Here: no background blur behind panels, and the
+ * entrance animations (cards rising, screens zooming, the drifting cover behind Now playing) become
+ * nothing. The same animation names are declared again, empty: the last declaration wins and the page
+ * keeps working as before, only without the motion. Spinners and the small live indicators keep moving. */
+html.tvapp *, html.tvapp *::before, html.tvapp *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+@keyframes screen-in {} @keyframes card-in {} @keyframes item-in {} @keyframes hero-zoom {} @keyframes logo-in {}
+@keyframes set-in {} @keyframes tab-in {} @keyframes cw-switch-in {} @keyframes party-in {} @keyframes chat-toast-in {}
+@keyframes np-drift {} @keyframes np-bg-in {} @keyframes np-cover-open {} @keyframes np-rise {} @keyframes np-panel-in {}
+@keyframes wnRise {} @keyframes wnSlideNext {} @keyframes wnSlidePrev {} @keyframes appReveal {}
+@keyframes vt-in {} @keyframes vt-out {} @keyframes detail-out { to { opacity: 0; } }
+/* The opening: the mark and the name simply appear, a moment, then the app (any key skips it). */
+html.tvapp .intro .intro-logo, html.tvapp .intro .i-teeth, html.tvapp .intro .i-star, html.tvapp .intro .intro-glow { animation: none; }
+html.tvapp .intro .intro-word { animation: tvIntroWord .25s .15s forwards; }
+@keyframes tvIntroWord { from { opacity: 0; } to { opacity: 1; } }
+html.tvapp .intro.out .intro-logo, html.tvapp .intro.out .intro-word { transition: none; }
+/* Moving the highlight: its shadow, border and colours change at once. Faded, each press made the TV's processor draw
+ * the old and the new card again for every frame of a quarter of a second (measured with tests/tv/page-tests.js). */
+html.tvapp :is(button, a, label, input, select, [tabindex]), html.tvapp :is(.poster-img, .channel-img, .cw-img, .sg-img, .poster-play, .poster-play span) { transition-property: transform, opacity !important; }
+/* The player's loading circle turned, unseen, for the whole film: the TV drew over the video on every frame.
+ * Taken out, not only made clear: the emulators' web views went on showing it over a playing film. */
+html.tvapp .vp:not(.buffering) .vp-spinner { display: none; }

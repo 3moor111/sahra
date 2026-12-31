@@ -654,6 +654,10 @@ const Music = {
     if (!show || this.here?.key === key) return;
     try { show(); } catch {}
   },
+  /** Nothing came: say it, with a way to ask again (a remote has nothing else to press there). */
+  failed(view) {
+    return el('div', { class: 'empty tv-failed' }, el('p', {}, t('music.loadError')), el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.renderView(view) }, t('iptv.again')));
+  },
   goBack(fallback = 'home') { if (!this.back()) { this.goingBack = true; this.renderView(fallback); } },
 
   bind() {
@@ -798,7 +802,7 @@ const Music = {
       if (rows.isConnected) return;
       body.innerHTML = '';
       if (typeof Offline !== 'undefined' && Offline.count()) { Offline.renderView(body.appendChild(el('div', { class: 'music-lib-view' })), { offlineNote: true }); return; }
-      body.append(el('div', { class: 'empty' }, t('music.loadError')));
+      body.append(this.failed(this.view));
       return;
     }
     if (navigator.onLine) MusicHome.save(localStorage, who, data);
@@ -921,7 +925,7 @@ const Music = {
       if (c.artists.length) { shown = true; rows.append(this.shelf(t('music.topArtists'), c.artists)); }
       if (!c.top.length && !c.playlists.length && !c.artists.length) rows.append(el('p', { class: 'music-note' }, t('music.exploreEmpty')));
     } else rows.append(el('p', { class: 'music-note' }, t('music.exploreEmpty')));
-    if (!shown && rel.status === 'rejected' && ch.status === 'rejected') { box.innerHTML = ''; box.append(el('div', { class: 'empty' }, t('music.loadError'))); }
+    if (!shown && rel.status === 'rejected' && ch.status === 'rejected') { box.innerHTML = ''; box.append(this.failed('explore')); }
   },
 
   /** Library: Sahra's own library (liked songs, playlists, albums, artists; on every device through

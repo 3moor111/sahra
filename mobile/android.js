@@ -5,8 +5,12 @@
 (() => {
   if (!/SahraAndroid/.test(navigator.userAgent)) return;
   const TV = /SahraTV/.test(navigator.userAgent);
+  // Sahra TV, the separate Android TV app: its own screens and remote handling come from tv/tv.js and
+  // tv/tv.css, which only the TV app carries (android/app/src/tv). The phone app never has them.
+  const TVAPP = /SahraTVApp/.test(navigator.userAgent);
   const root = document.documentElement;
   root.classList.add('android', TV ? 'tv' : 'touch');
+  if (TVAPP && document.readyState === 'loading') document.write('<link rel="stylesheet" href="tv/tv.css" /><script src="tv/tv.js"></script>');
   const P = () => (window.Capacitor && window.Capacitor.Plugins) || {};
   const GH = 'https://api.github.com/repos/3moor111/sahra/releases/latest';
   const AUTH_REDIRECT = 'app.sahra.watchtogether://auth/callback';
@@ -54,9 +58,11 @@
     if (upd.state === 'downloading' || upd.state === 'ready') return { ...upd };
     setUpd({ state: 'checking' });
     try {
-      const rel = await withTimeout(20000, (signal) => fetch(GH, { signal }).then((r) => r.json()));
+      let rel = await withTimeout(20000, (signal) => fetch(GH, { signal }).then((r) => r.json()));
+      const isTv = (a) => /-tv\.apk$/i.test(a.name);
+      // One release holds both apps: Sahra TV takes the "-tv.apk", the phone app the other one.
       const next = String(rel.tag_name || '').replace(/^v/, '');
-      updAsset = (rel.assets || []).find((a) => /\.apk$/i.test(a.name));
+      updAsset = (rel.assets || []).find((a) => (TVAPP ? /-tv\.apk$/i.test(a.name) : /\.apk$/i.test(a.name) && !/-tv\.apk$/i.test(a.name)));
       if (!next || !newer(next, VERSION) || !updAsset) setUpd({ state: 'latest' });
       else {
         setUpd({ state: 'downloading', next, percent: 0 });
@@ -262,7 +268,7 @@
       }
       // The browser's own User-Agent (as Sahra's website views send it, without "; wv"): YouTube's site answers a
       // signed-in request from the browser that signed in, and Android's bare "Dalvik" one is not a browser.
-      const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TV)\b/g, '');
+      const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TVApp|TV)\b/g, '');
       const ask = (who, lang, country) => nativeHttp({
         url: `https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/', 'User-Agent': ua, ...(who || {}) },
@@ -292,7 +298,7 @@
       try { const a = await P().SahraWeb.ytAuth({ origin }); if (a && a.authorization) auth = { Cookie: a.cookie, Authorization: a.authorization, 'X-Origin': origin, 'X-Goog-AuthUser': '0' }; } catch {}
       if (!auth) return { ok: false, why: 'signed-out' };
       const pref = new URLSearchParams((/(?:^|;\s*)PREF=([^;]*)/.exec(auth.Cookie || '') || [])[1] || '');
-      const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TV)\b/g, '');
+      const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TVApp|TV)\b/g, '');
       try {
         const r = await core.ytPlayed({ videoId, where: music ? 'music' : 'video', auth, ua, hl: pref.get('hl') || navigator.language || 'en', gl: pref.get('gl') || 'US', place });
         if (!r.ok) window.sahra.diag('yt history', music ? 'music' : 'video', r.why);
@@ -406,7 +412,7 @@
     stardimaGet: async (url, { json, referer } = {}) => {
       const u = new URL(url);
       if (u.protocol !== 'https:' || !/(^|\.)(stardima\.com|hyperwatching\.com|uqload\.[a-z]{2,4}|lulustream\.com|luluvdo\.com|luplaylu\.com|tnmr\.org|cdn-tnmr\.org|mixdrop\.[a-z]{2,4}|mxdrop\.[a-z]{2,4}|mxcontent\.net|savefiles\.com|hgcloud\.to|streamhg\.[a-z]{2,4})$/i.test(u.hostname)) throw new Error('not a Stardima address');
-      const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TV)\b/g, '');
+      const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TVApp|TV)\b/g, '');
       const headers = { 'User-Agent': ua, 'Accept-Language': 'ar,en;q=0.8', Accept: json ? 'application/json, text/plain, */*' : 'text/html,application/xhtml+xml,*/*;q=0.8' };
       if (json) headers['X-Requested-With'] = 'XMLHttpRequest';
       if (referer && /^https:\/\//.test(referer)) headers.Referer = referer;
@@ -417,7 +423,7 @@
     mycimaGet: async (url, { referer } = {}) => {
       const u = new URL(url);
       if (u.protocol !== 'https:' || !/(^|\.)(mycima\.cc|liiivideo\.com|visitmycityfor365days\.cc|mixdrop\.[a-z]{2,4}|mxdrop\.[a-z]{2,4}|mxcontent\.net)$/i.test(u.hostname)) throw new Error('not a MyCima address');
-      const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TV)\b/g, '');
+      const ua = navigator.userAgent.replace('; wv)', ')').replace(/ Version\/[\d.]+/, '').replace(/ Sahra(Android|TVApp|TV)\b/g, '');
       const headers = { 'User-Agent': ua, 'Accept-Language': 'ar,en;q=0.8', Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
       if (referer && /^https:\/\//.test(referer)) headers.Referer = referer;
       const r = await P().CapacitorHttp.request({ url: u.toString(), method: 'GET', headers, responseType: 'text', connectTimeout: 20000, readTimeout: 25000 });
@@ -427,7 +433,8 @@
       await P().SahraNative.mediaPrepare(info);
       for (const h of lastMediaHosts) await P().SahraNative.mediaPrepare({ url: 'https://' + h + '/', referer: info.referer || info.url });
     },
-    openExternal: (url) => P().SahraNative.openExternal({ url }),
+    // A TV has no browser to hand the address to (the button did nothing): show it as a code for a phone instead.
+    openExternal: (url) => (TVAPP && window.SahraTV ? window.SahraTV.showLink(url) : P().SahraNative.openExternal({ url })),
     // Music in the background: Android keeps Sahra running while a song is loaded and shows it with its
     // controls in the notification shade, on the lock screen and on headphones (MusicService.java).
     music: {
@@ -449,6 +456,9 @@
       return r?.opened || null;
     },
     platform: async () => 'android',
+    // Sahra TV: Android closed the page (little memory) or it crashed, and MainActivity opened it again: app.js carries on
+    // with what was playing.
+    recovered: async () => { try { return !!(TVAPP && window.SahraTVHost && window.SahraTVHost.takeRestart()); } catch { return false; } },
     // Home screen widgets (SahraWidgets.java): the page sends what "Continue watching" shows, and hears a widget
     // tap that opened Sahra (or brought it to the front). A tap from before the page listened waits for it.
     widget: {
@@ -595,9 +605,12 @@
     constructor() { super(); this._id = 'w' + (++seq) + '_' + Date.now().toString(36); this._url = ''; }
     connectedCallback() {
       if (this._made) return;
+      this._url = this.getAttribute('src') || 'about:blank';
+      this._create();
+    }
+    _create() {
       this._made = true;
       views.set(this._id, this);
-      this._url = this.getAttribute('src') || 'about:blank';
       P().SahraWeb.create({ id: this._id, url: this._url, referer: this.getAttribute('httpreferrer') || undefined, desktop: this.hasAttribute('data-desktop') }).then(() => { this._key = ''; place(); });
     }
     disconnectedCallback() {
@@ -608,7 +621,10 @@
         P().SahraWeb.destroy({ id: this._id });
       });
     }
-    loadURL(url, opts) { this._url = url; return P().SahraWeb.loadURL({ id: this._id, url, referer: opts && opts.httpReferrer }); }
+    // Its page is gone (Sahra TV: Android closed the process that draws it): the native view went with it, and the
+    // next address opens in a new one.
+    _lost() { this._made = false; views.delete(this._id); this._id = 'w' + (++seq) + '_' + Date.now().toString(36); }
+    loadURL(url, opts) { this._url = url; if (!this._made && this.isConnected) { this._create(); return Promise.resolve(); } return P().SahraWeb.loadURL({ id: this._id, url, referer: opts && opts.httpReferrer }); }
     getURL() { return this._url; }
     // Back and forward inside an extra tab (player.js): the pages it went through in this view. The main
     // website view keeps its own trail in player.js.
@@ -643,11 +659,16 @@
       if (shown && drawer && !drawer.classList.contains('hidden') && drawer.checkVisibility()) shown = false;
       // The list of videos found on the page opens over it too.
       if (shown && document.querySelector('.found-menu')) shown = false;
-      const focus = TV && shown && !!v.closest('#s-player.web-mode');
-      const key = [r.left, r.top, r.width, r.height, shown, focus].map((n) => (typeof n === 'number' ? Math.round(n) : n)).join(',');
+      const inPlayer = TV && shown && !!v.closest('#s-player.web-mode');
+      // A YouTube video has its page of buttons beside it: the remote is for them until the video fills the screen.
+      const beside = inPlayer && !!v.closest('#s-player.yt-watch:not(.site-full)');
+      const focus = inPlayer && !beside, leave = beside;
+      const key = [r.left, r.top, r.width, r.height, shown, focus, leave].map((n) => (typeof n === 'number' ? Math.round(n) : n)).join(',');
       if (key === v._key) continue;
       v._key = key;
-      P().SahraWeb.setBounds({ id: v._id, x: r.left, y: r.top, w: r.width, h: r.height, visible: shown, focus });
+      // Sahra TV draws on a 1280x720 canvas that the web view scales to the screen: native views need screen units.
+      const k = TVAPP ? (window.visualViewport?.scale || 1) : 1;
+      P().SahraWeb.setBounds({ id: v._id, x: r.left * k, y: r.top * k, w: r.width * k, h: r.height * k, visible: shown, focus, leave });
     }
   }
   setInterval(place, 150);
@@ -693,6 +714,7 @@
       if (d.url) v._url = d.url;
       if (d.type === 'did-navigate') v._came = true;
       if (d.url && (d.type === 'did-navigate' || d.type === 'did-navigate-in-page')) v._noteNav(d.url);
+      if (d.type === 'render-process-gone') v._lost();
       const ev = new Event(d.type);
       Object.assign(ev, { channel: d.channel, args: d.args || [], url: d.url, isMainFrame: d.isMainFrame !== false });
       v.dispatchEvent(ev);
@@ -712,6 +734,8 @@
       // A website's fullscreen video: Back leaves fullscreen first, as in Chrome.
       const full = await p.SahraWeb?.exitFullscreen?.().catch(() => null);
       if (full?.left) return;
+      // Sahra TV: menus, dialogs and the player's controls close first (tv/tv.js).
+      if (TVAPP && window.SahraTV?.back?.()) return;
       const screenName = document.getElementById('app')?.dataset.screen;
       const drawerOpen = !document.getElementById('roomDrawer')?.classList.contains('hidden');
       const openMenu = document.querySelector('.vp .vp-menu:not(.hidden)');
@@ -749,7 +773,14 @@
       'iptv.emptyS': 'عنوان السيرفر واسم المستخدم وكلمة المرور، أو رابط M3U. يبقى على هذا الجهاز.',
       'file.drop': 'اختر فيديو', 'file.or': 'اضغط لاختيار فيديو من هذا الجهاز. يعمل MP4 و WebM ومعظم ملفات MKV.',
     };
+    if (TVAPP) { // a remote has no tap
+      en['file.or'] = 'Press OK to pick one from this device. MP4, WebM and most MKV files work.';
+      ar['file.or'] = 'اضغط OK لاختيار فيديو من هذا الجهاز. يعمل MP4 و WebM ومعظم ملفات MKV.';
+    }
     Object.assign(dict.en || (dict.en = {}), en);
+    // The page may have noted its computer words already (applyI18n): they came back at the next language change.
+    // eslint-disable-next-line no-undef
+    if (typeof EN_FROM_HTML !== 'undefined') Object.assign(EN_FROM_HTML, en);
     Object.assign(dict.ar || (dict.ar = {}), ar);
     const keys = Object.keys(en).map((k) => `[data-i18n="${k}"]`).join(', ');
     for (const n of document.querySelectorAll(keys)) {
@@ -809,7 +840,8 @@
   }
 
   // ---------- TV remote: arrows move between things on screen, OK presses, the player gets its own keys ----------
-  if (TV) {
+  // (Sahra TV, the separate TV app, has its own remote handling in tv/tv.js instead of this.)
+  if (TV && !TVAPP) {
     const FOCUSABLE = 'button:not([disabled]), a[href], input:not([type=hidden]):not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"]), label.tick, label.switch';
     const activeScreen = () => document.querySelector('.screen.active');
     const visible = (n) => n.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true }) && n.getClientRects().length;
