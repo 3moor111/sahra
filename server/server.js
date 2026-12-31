@@ -150,7 +150,8 @@ const escAttr = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)
 function guestPage(req, code) {
   const html = webFile('index.html');
   if (!html) return null;
-  const host = /^[\w.-]+(:\d+)?$/.test(req.headers.host || '') ? req.headers.host : 'sahra-rooms.onrender.com';
+  const asked = viaProxy(req.headers) ? PROXY_HOST : req.headers.host || '';
+  const host = /^[\w.-]+(:\d+)?$/.test(asked) ? asked : PROXY_HOST;
   const proto = req.headers['x-forwarded-proto'] === 'https' || !/^(localhost|127\.|\[::1\])/.test(host) ? 'https' : 'http';
   // Link previews (WhatsApp, Telegram) read these tags without running the page.
   return html.toString('utf8').replaceAll('__CODE__', escAttr(code)).replaceAll('__ORIGIN__', escAttr(`${proto}://${host}`));
@@ -217,9 +218,14 @@ const send = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)
 function broadcast(room, msg, exceptId) {
   for (const [id, m] of room.members) if (id !== exceptId) send(m.ws, msg);
 }
+// Sahra's own Cloudflare Worker (worker/) stands in front for networks that cannot reach Render. Both marks are set
+// by Cloudflare itself: every Worker's request comes from this one address, and cf-worker names whose Worker it is.
+const PROXY_HOST = 'sahra-rooms.omarworks83.workers.dev';
+const viaProxy = (h) => h['cf-connecting-ip'] === '2a06:98c0:3600::103' && h['cf-worker'] === 'omarworks83.workers.dev';
 // Who is knocking: Render sits behind Cloudflare, which puts the visitor's address in cf-connecting-ip.
 function clientIp(req) {
   const h = req.headers || {};
+  if (viaProxy(h) && h['x-sahra-ip']) return String(h['x-sahra-ip']).slice(0, 64);
   const v = h['cf-connecting-ip'] || h['true-client-ip'] || String(h['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || '';
   return String(v).slice(0, 64);
 }

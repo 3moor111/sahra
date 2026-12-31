@@ -26,7 +26,7 @@ test('codeFrom refuses anything that is not a Sahra TV code', () => {
 });
 
 test('payload and pretty', () => {
-  assert.strictEqual(Q.payload('ABCD2345'), 'https://sahra-rooms.onrender.com/tv/ABCD2345');
+  assert.strictEqual(Q.payload('ABCD2345'), 'https://sahra-rooms.omarworks83.workers.dev/tv/ABCD2345');
   assert.strictEqual(Q.codeFrom(Q.payload('ABCD2345')), 'ABCD2345');
   assert.strictEqual(Q.pretty('ABCD2345'), 'ABCD-2345');
   assert.strictEqual(Q.pretty(''), '');
@@ -57,7 +57,7 @@ test('the QR code shown on the TV scans back to the same code', { skip: !qrcode 
   }
   const read = jsQR(px, size, size);
   assert.ok(read, 'the camera reader found a QR code');
-  assert.strictEqual(read.data, 'https://sahra-rooms.onrender.com/tv/' + code);
+  assert.strictEqual(read.data, 'https://sahra-rooms.omarworks83.workers.dev/tv/' + code);
   assert.strictEqual(Q.codeFrom(read.data), code);
 });
 

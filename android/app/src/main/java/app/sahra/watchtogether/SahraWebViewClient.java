@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  */
 public class SahraWebViewClient extends BridgeWebViewClient {
     private static final Pattern PASS = Pattern.compile(
-        "(^|\\.)(localhost|127\\.0\\.0\\.1|supabase\\.co|supabase\\.in|onrender\\.com|youtube\\.com|youtube-nocookie\\.com|youtu\\.be|ytimg\\.com|ggpht\\.com|"
+        "(^|\\.)(localhost|127\\.0\\.0\\.1|supabase\\.co|supabase\\.in|onrender\\.com|sahra-rooms\\.omarworks83\\.workers\\.dev|youtube\\.com|youtube-nocookie\\.com|youtu\\.be|ytimg\\.com|ggpht\\.com|"
         + "googlevideo\\.com|google\\.com|googleapis\\.com|gstatic\\.com|googleusercontent\\.com|lrclib\\.net|github\\.com|githubusercontent\\.com|"
         + "fonts\\.googleapis\\.com|cdnjs\\.cloudflare\\.com|jsdelivr\\.net|unpkg\\.com)$");
 

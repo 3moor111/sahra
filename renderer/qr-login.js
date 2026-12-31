@@ -26,7 +26,7 @@ const QrLogin = (() => {
   }
   // A web address, so any phone's camera can open it (web/tv.html on the room server): no app needed on the phone.
   // Sahra's own scanner reads the code out of it too.
-  const payload = (code) => 'https://sahra-rooms.onrender.com/tv/' + code;
+  const payload = (code) => 'https://sahra-rooms.omarworks83.workers.dev/tv/' + code;
   const pretty = (code) => (code ? code.slice(0, 4) + '-' + code.slice(4) : '');
 
   /** The QR code as rows of true (dark) / false, from qrcode-generator. */
@@ -123,7 +123,7 @@ const QrLogin = (() => {
       timer = setTimeout(poll, POLL_MS);
     }
     // The page the code opens is on the room server, which may be asleep: wake it before the phone gets there.
-    if (typeof fetch === 'function') fetch('https://sahra-rooms.onrender.com/', { mode: 'no-cors' }).catch(() => {});
+    if (typeof fetch === 'function') fetch('https://sahra-rooms.omarworks83.workers.dev/', { mode: 'no-cors' }).catch(() => {});
     fresh();
     return stop;
   }

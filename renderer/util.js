@@ -34,14 +34,16 @@ function toast(msg, ms = 2600, action) {
   toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
 }
 
-const DEFAULT_SERVER = 'wss://sahra-rooms.onrender.com';
+const DEFAULT_SERVER = 'wss://sahra-rooms.omarworks83.workers.dev';
+// The address up to 1.6: some networks cannot reach it, so a saved copy of it moves to the new one.
+const OLD_SERVER = 'wss://sahra-rooms.onrender.com';
 const USER_COLORS = ['#E0322A', '#E8B931', '#3CCF7A', '#5B8DEF', '#A66CFF', '#FF7A45', '#EC4899'];
 
 const settings = {
   get() {
     let s = {};
     try { s = JSON.parse(localStorage.getItem('sahra.settings') || '{}'); } catch {}
-    return { name: 'Guest', server: DEFAULT_SERVER, turn: '', liveFmt: 'm3u8', lang: 'en', color: USER_COLORS[0], ratingsEnabled: true, ratingsCard: 'imdb', tmdbApiKey: '', omdbApiKey: '', ...s };
+    return { name: 'Guest', server: DEFAULT_SERVER, turn: '', liveFmt: 'm3u8', lang: 'en', color: USER_COLORS[0], ratingsEnabled: true, ratingsCard: 'imdb', tmdbApiKey: '', omdbApiKey: '', ...s, ...(s.server === OLD_SERVER ? { server: DEFAULT_SERVER } : {}) };
   },
   set(patch) {
     const s = { ...this.get(), ...patch };

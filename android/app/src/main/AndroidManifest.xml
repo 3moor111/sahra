@@ -49,7 +49,7 @@
                 <data android:scheme="app.sahra.watchtogether" android:host="auth" />
             </intent-filter>
 
-            <!-- Room links: sahra://room/CODE, and https://sahra-rooms.onrender.com/r/CODE opened straight in Sahra
+            <!-- Room links: sahra://room/CODE, and https://sahra-rooms.omarworks83.workers.dev/r/CODE (or the old onrender.com one) opened straight in Sahra
                  (the room server lists this app at /.well-known/assetlinks.json) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -68,6 +68,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="sahra-rooms.omarworks83.workers.dev" android:pathPrefix="/r/" />
                 <data android:scheme="https" android:host="sahra-rooms.onrender.com" android:pathPrefix="/r/" />
             </intent-filter>
 

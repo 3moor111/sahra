@@ -743,3 +743,25 @@ describe('sign in a TV page', () => {
     for (const f of ['tv.js', 'tv.css', 'vendor/supabase.js']) assert.equal((await fetch(`http://localhost:${srv.port}/web/${f}`)).status, 200, f);
   });
 });
+
+describe('behind the Cloudflare worker', () => {
+  let srv;
+  before(async () => { srv = await startServer({ MAX_CONNECTIONS_PER_IP: '1' }); });
+  after(() => srv.stop());
+  const open = (headers) => new Promise((resolve) => {
+    const ws = new WebSocket('ws://127.0.0.1:' + srv.port, { headers });
+    ws.once('message', (m) => resolve({ ws, type: JSON.parse(m).type }));
+  });
+  const proxied = (ip) => ({ 'cf-connecting-ip': '2a06:98c0:3600::103', 'cf-worker': 'omarworks83.workers.dev', 'x-sahra-ip': ip });
+  test('visitors keep their own address', async () => {
+    const a = await open(proxied('1.1.1.1')), b = await open(proxied('2.2.2.2'));
+    assert.deepEqual([a.type, b.type], ['hello', 'hello']);
+    for (const c of [a, b]) c.ws.close();
+  });
+  test('nobody else may name an address', async () => {
+    const fake = (ip) => ({ ...proxied(ip), 'cf-connecting-ip': '7.7.7.7' });
+    const a = await open(fake('3.3.3.3')), b = await open(fake('4.4.4.4'));
+    assert.deepEqual([a.type, b.type], ['hello', 'error']);
+    for (const c of [a, b]) c.ws.close();
+  });
+});
