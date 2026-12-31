@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f6f3ed" />
+  <meta name="robots" content="noindex" />
+  <title>Sahra TV · سهرة</title>
+  <link rel="icon" href="/web/icon.png" />
+  <link rel="stylesheet" href="/web/tv.css" />
+  <script src="/web/vendor/supabase.js" defer></script>
+  <script src="/web/tv.js" defer></script>
+</head>
+<body>
+  <main>
+    <button id="lang" class="link lang" type="button">English</button>
+    <h1><img src="/web/icon.png" alt="" /><span dir="ltr">Sahra <b lang="ar">سهرة</b></span></h1>
+
+    <section id="vCode" hidden>
+      <p class="muted" data-t="codeLead"></p>
+      <form id="codeForm" class="stack" novalidate>
+        <label><span data-t="code"></span><input id="codeInput" dir="ltr" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-2345" /></label>
+        <button class="btn" type="submit" data-t="next"></button>
+      </form>
+    </section>
+
+    <section id="vSign" hidden>
+      <p class="muted" data-t="lead"></p>
+      <button id="google" class="btn plain" type="button"><i>G</i><span data-t="google"></span></button>
+      <p class="or" data-t="or"></p>
+      <div class="seg"><button type="button" data-mode="signin" class="on" data-t="signin"></button><button type="button" data-mode="signup" data-t="signup"></button></div>
+      <form id="form" class="stack" novalidate>
+        <label><span data-t="user"></span><input id="user" dir="ltr" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" /></label>
+        <label id="nameRow" hidden><span data-t="name"></span><input id="name" maxlength="32" autocomplete="nickname" /></label>
+        <label><span data-t="pass"></span><input id="pass" dir="ltr" type="password" autocomplete="current-password" /></label>
+        <button id="submit" class="btn" type="submit"></button>
+      </form>
+    </section>
+
+    <section id="vConfirm" hidden>
+      <div class="box">
+        <h2 data-t="confirmQ"></h2>
+        <p class="muted"><span data-t="as"></span> <b id="who"></b></p>
+        <p class="code" id="code" dir="ltr"></p>
+        <button id="approve" class="btn" type="button" data-t="approve"></button>
+        <button id="other" class="link" type="button" data-t="other"></button>
+      </div>
+      <p class="muted" data-t="warn"></p>
+    </section>
+
+    <section id="vDone" hidden>
+      <div class="ok">✓</div>
+      <h2 data-t="done"></h2>
+      <p class="muted" data-t="close"></p>
+    </section>
+
+    <p id="msg" role="alert"></p>
+  </main>
+</body>
+</html>

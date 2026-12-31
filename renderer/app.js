@@ -204,6 +204,8 @@ const App = {
     const scenes = {
       // Three screens, one Sahra: they light up together.
       onesahra: () => [1, 2, 3].map((k) => s('ws-d ws-d' + k, '☾')),
+      // The TV's code, a phone that reads it, and the tick on the TV.
+      tvqr: () => [s('ws-tvb', s('ws-qr')), s('ws-ph', s('ws-line')), s('ws-yes', '✓')],
       // A sign-in box, the button, and the message that answers it.
       signsay: () => [s('ws-box', 'name@mail'), s('ws-go', T('دخول', 'Sign in')), s('ws-say', T('اكتب اسم مستخدم', 'Type a username'))],
       // The update card: its bar fills, the ✕ stays inside.

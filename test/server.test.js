@@ -730,3 +730,16 @@ describe('watch vote: reconnects and limits', () => {
     for (const x of [a, b]) x.close();
   });
 });
+
+describe('sign in a TV page', () => {
+  let srv;
+  before(async () => { srv = await startServer(); });
+  after(() => srv.stop());
+  test('the TV QR address serves the page and its files', async () => {
+    const res = await fetch(`http://localhost:${srv.port}/tv/ABCD2345`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-security-policy'), /default-src 'self'; connect-src https:\/\/[\w-]+\.supabase\.co/);
+    assert.match(await res.text(), /<script src="\/web\/tv\.js"/);
+    for (const f of ['tv.js', 'tv.css', 'vendor/supabase.js']) assert.equal((await fetch(`http://localhost:${srv.port}/web/${f}`)).status, 200, f);
+  });
+});

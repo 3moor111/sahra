@@ -13,6 +13,7 @@ const WhatsNew = (() => {
     '1.7.0': {
       items: [
         { a: 'together', s: 'onesahra', ar: ['سهرة TV بقت مع الباقي', 'تطبيق التلفزيون بقى بينزل مع الموبايل والكمبيوتر في نفس الإصدار، وأي جديد بيوصله معاهم.'], en: ['Sahra TV comes with the rest', 'The TV app now ships in the same release as the phone and computer apps, so it gets every change with them.'] },
+        { a: 'together', s: 'tvqr', ar: ['ادخل على التلفزيون من أي موبايل', 'صوّر الكود اللي على التلفزيون بكاميرا أي موبايل، حتى الآيفون، وادخل بجوجل أو باسم مستخدم أو اعمل حساب جديد.'], en: ['Sign in on the TV from any phone', 'Scan the code on the TV with any phone camera, iPhone too, then use Google, a username, or make a new account.'] },
         { a: 'smooth', s: 'signsay', ar: ['الدخول بيقولك إيه الغلط', 'لو كتبت إيميل أو مسافة في اسم المستخدم، الزرار كان مش بيعمل حاجة. دلوقتي بتظهر رسالة بالمطلوب.'], en: ['Sign-in says what is wrong', 'An email or a space in the username made the button do nothing. Now a message says what is needed.'] },
         { a: 'smooth', s: 'updfit', ar: ['بطاقة التحديث مظبوطة', 'على ويندوز وماك، الكلام وزرار الإغلاق بقوا جوه البطاقة.'], en: ['The update card fits', 'On Windows and Mac, its words and close button now stay inside the card.'] },
       ],

@@ -1,0 +1,34 @@
+/* Sahra: sign in a TV from any phone's browser (web/tv.html). */
+@font-face { font-family: "Readex Pro"; font-weight: 400; font-display: swap; src: url(/web/fonts/readex-pro-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: "Readex Pro"; font-weight: 600; font-display: swap; src: url(/web/fonts/readex-pro-latin-600-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: "Readex Pro"; font-weight: 400; font-display: swap; src: url(/web/fonts/readex-pro-arabic-400-normal.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: "Readex Pro"; font-weight: 600; font-display: swap; src: url(/web/fonts/readex-pro-arabic-600-normal.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFC; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { font-family: "Readex Pro", "Segoe UI", Tahoma, sans-serif; background: #f6f3ed; color: #1e1a16; min-height: 100dvh; display: flex; justify-content: center; }
+main { width: min(380px, 100%); padding: 18px 18px 40px; text-align: center; display: flex; flex-direction: column; gap: 12px; }
+section, .stack { display: flex; flex-direction: column; gap: 12px; }
+h1 { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 28px; }
+h1 img { width: 56px; height: 56px; border-radius: 14px; }
+h1 b { color: #a8740d; }
+h2 { font-size: 19px; }
+.muted { color: #6b645c; font-size: 14px; line-height: 1.7; }
+.btn { font: 600 16px/1.2 inherit; font-family: inherit; border: 1px solid transparent; border-radius: 12px; padding: 14px; background: #d52d25; color: #fff; cursor: pointer; }
+.btn:disabled { opacity: .6; }
+.btn.plain { background: #fff; color: #1e1a16; border-color: #e6e1d8; display: flex; gap: 8px; justify-content: center; }
+.btn.plain i { font-style: normal; font-weight: 800; color: #4285f4; }
+.or { display: flex; align-items: center; gap: 8px; color: #6b645c; font-size: 12px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: #e6e1d8; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; background: #ece8e1; border-radius: 12px; padding: 3px; }
+.seg button { font: inherit; font-size: 14px; border: 0; background: none; color: inherit; padding: 9px; border-radius: 9px; cursor: pointer; }
+.seg button.on { background: #fff; font-weight: 600; }
+label { display: grid; gap: 5px; text-align: start; font-size: 13px; color: #6b645c; }
+input { font: inherit; font-size: 16px; color: #1e1a16; border: 1px solid #e6e1d8; background: #fff; border-radius: 10px; padding: 12px; width: 100%; }
+input[dir="ltr"] { text-align: left; }
+.box { background: #fff; border: 1px solid #e6e1d8; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.code { font: 24px Consolas, monospace; letter-spacing: 3px; }
+.link { font: inherit; font-size: 13px; background: none; border: 0; color: #6b645c; text-decoration: underline; cursor: pointer; padding: 6px; }
+.lang { align-self: flex-end; }
+.ok { width: 80px; height: 80px; border-radius: 50%; background: #2f9e62; color: #fff; font-size: 42px; display: grid; place-items: center; margin: 60px auto 4px; }
+#msg { font-size: 14px; color: #b3261e; line-height: 1.7; }
+#msg.info { color: #6b645c; }

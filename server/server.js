@@ -144,6 +144,8 @@ function webFile(name) {
 const GUEST_CSP = "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com https://www.youtube-nocookie.com; "
   + "img-src * data: blob:; media-src * data: blob:; connect-src * ws: wss: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; worker-src 'self' blob:; "
   + "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+// The TV sign-in page takes a password: its own scripts only, and it talks to Supabase alone.
+const TV_CSP = "default-src 'self'; connect-src https://erqqgeuiyqtvuynozrvn.supabase.co; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const escAttr = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 function guestPage(req, code) {
   const html = webFile('index.html');
@@ -175,6 +177,15 @@ const server = http.createServer((req, res) => {
     const page = guestPage(req, (room[1] || '').toUpperCase());
     if (page) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-security-policy': GUEST_CSP,
+        'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(), microphone=(), geolocation=()' });
+      return res.end(req.method === 'HEAD' ? undefined : page);
+    }
+  }
+  // Sign in a TV from any phone's browser (web/tv.html): the TV's QR code is https://<server>/tv/<CODE>.
+  if (/^\/tv(?:\/[A-Za-z0-9-]{0,16})?\/?$/.test(path)) {
+    const page = webFile('tv.html');
+    if (page) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-security-policy': TV_CSP,
         'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(), microphone=(), geolocation=()' });
       return res.end(req.method === 'HEAD' ? undefined : page);
     }
