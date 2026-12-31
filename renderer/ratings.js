@@ -230,6 +230,25 @@ const Ratings = (() => {
     return { imdb: rating, votes: null, source: 'cinemeta', imdbId: best.id, name: best.name || null };
   }
 
+  /** The wide scene of a title (Metahub's, no key), or ''. Cinemeta names titles in English, so the hit of an
+   *  Arabic search can't be compared by name: it counts when the year agrees, or when it is the only one. */
+  async function wideArt(kind, name, year) {
+    const type = kind === 'series' ? 'series' : 'movie';
+    const cleaned = cleanTitle(name);
+    const qYear = year || cleaned.year;
+    let title = cleaned.title;
+    // A name written in both scripts ('7 Dogs - الكلاب السبعة مترجم'): the Latin one is the one to search.
+    if (/[a-z]{2}/i.test(title)) title = title.replace(/[\u0600-\u06ff]+/g, ' ').replace(/^[\s\-–—|:·]+|[\s\-–—|:·]+$/g, '').replace(/\s+/g, ' ');
+    if (!title) return '';
+    const json = await httpJson(`${API}/catalog/${type}/top/search=${encodeURIComponent(title)}.json`);
+    const metas = (json && json.metas) || [];
+    let best = pickBest(title, qYear, metas);
+    if (!best && /[\u0600-\u06ff]/.test(title)) {
+      best = qYear ? metas.find((m) => String(m.releaseInfo || '').startsWith(qYear)) : metas.length === 1 ? metas[0] : null;
+    }
+    return best && /^tt\d+$/.test(best.id) ? `https://images.metahub.space/background/medium/${best.id}/img` : '';
+  }
+
   /* ---------- TMDB lookup (optional key; what makes Arabic titles match) ---------- */
 
   /** { title, latin, year, tmdbId } — latin prefers the original title when it is Latin-script. */
@@ -858,7 +877,7 @@ const Ratings = (() => {
     letterboxdSlug, letterboxdCandidates, verifyLetterboxd,
     formatVotes, tmdbKey, omdbKey, tmdbReady, tmdbUrl, tmdbJson, proxyBase,
     fetchTrending, trendingUrl, trendingLang, setTrendingLang, tmdbImage,
-    normalizeTrending, matchPlaylistItem, altTitles, genreNames, findTitle, recommendations, interleave,
+    normalizeTrending, matchPlaylistItem, altTitles, genreNames, findTitle, wideArt, recommendations, interleave,
     discover, imdbFor, rankSuggestions,
     trendCacheKey, trendCacheGet, trendCacheSet, TREND_TTL_MS,
     cleanTitle, normalizeTitle, scoreMatch, pickBest,

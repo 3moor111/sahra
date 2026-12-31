@@ -210,6 +210,7 @@ const App = {
       signsay: () => [s('ws-box', 'name@mail'), s('ws-go', T('دخول', 'Sign in')), s('ws-say', T('اكتب اسم مستخدم', 'Type a username'))],
       // The update card: its bar fills, the ✕ stays inside.
       updfit: () => [s('ws-card', s('ws-ct', T('إصدار جديد', 'New version')), s('ws-pr'), s('ws-cx', '✕'))],
+      wideart: () => [s('ws-old'), s('ws-new', s('ws-go', '▶'), s('ws-pr'))],
       // Stardima's page: the empty places fill with posters again.
       sdback: () => [s('ws-lt', T('ستارديما', 'Stardima')), ...[1, 2, 3, 4].map((k) => s('ws-slot ws-s' + k, s('ws-poster', '▶'))), s('ws-chip', '✓ ' + T('رجعت', 'Back'))],
       // No internet: Next passes the song that is not downloaded and lands on the one that is.
@@ -1153,12 +1154,16 @@ const App = {
         const info = s.streamType === 'movies' ? await this.iptv.vodInfo(s.streamId) : s.seriesId ? (await this.iptv.seriesInfo(s.seriesId)).info : null;
         const bd = info && (Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path);
         if (bd && /^https?:/i.test(bd)) url = bd;
-      } catch { /* the provider may not have it; TMDB next */ }
+      } catch { /* the provider may not have it; Cinemeta next */ }
     }
     if (!url) {
       const seed = HistoryCore.suggestSeeds([h], 1)[0];
-      const hit = seed ? await Ratings.findTitle(seed.kind, seed.title).catch(() => null) : null;
-      url = hit?.backdrop || '';
+      if (seed) {
+        // Cinemeta first: it needs no server of ours, which may be asleep or out of reach.
+        const year = seed.kind === 'series' ? '' : Ratings.cleanTitle(s.title || h.title).year;
+        url = await Ratings.wideArt(seed.kind, seed.title, year).catch(() => '');
+        if (!url) url = (await Ratings.findTitle(seed.kind, seed.title).catch(() => null))?.backdrop || '';
+      }
     }
     if (url || ours) this.artCache.set(key, url); // without the playlist yet, ask again once it's there
     return url;
@@ -1316,11 +1321,13 @@ const App = {
       const img = h.source?.image || h.source?.art || '';
       const name = HistoryCore.displayTitle(h, lang);
       const item = el('div', { class: 'cw-item', style: `--i:${i}` });
+      const art = el('span', { class: 'cw-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' },
+        img ? null : el('span', { class: 'ph' }, shortLabel(name)),
+        el('span', { class: 'cw-play', 'aria-hidden': 'true' }, icon('i-play')),
+        pct ? el('i', { class: 'cw-bar' }, el('i', { style: `width:${pct}%` })) : null);
+      this.fitCardArt(art, h, img);
       item.append(el('button', { class: 'cw-card', type: 'button', title: name, onclick: () => this.resume(h) },
-        el('span', { class: 'cw-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' },
-          img ? null : el('span', { class: 'ph' }, shortLabel(name)),
-          el('span', { class: 'cw-play', 'aria-hidden': 'true' }, icon('i-play')),
-          pct ? el('i', { class: 'cw-bar' }, el('i', { style: `width:${pct}%` })) : null),
+        art,
         el('span', { class: 'cw-text' }, el('b', {}, name), el('small', {}, this.sourceLabel(h)))),
       el('button', { class: 'cw-remove', type: 'button', title: t('cw.remove'), 'aria-label': `${t('cw.remove')}: ${name}`, onclick: () => this.removeRecent(h, item) }, icon('i-x')));
       return item;
@@ -1338,6 +1345,55 @@ const App = {
         this.renderSideRecent();
       }, 120);
     }, { passive: true });
+  },
+
+  /** Continue watching cards are wide and posters are tall. An IPTV title gets its wide scene instead (kept
+   *  for the next start); a poster with none is shown whole over a blurred copy of itself. */
+  fitCardArt(box, h, img) {
+    const css = (url) => `url("${url.replace(/"/g, '%22')}")`;
+    const load = (url) => new Promise((done) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => done(null); i.src = url; });
+    if (!this.cwArt) { try { this.cwArt = JSON.parse(localStorage.getItem('sahra.cwArt')) || {}; } catch { this.cwArt = {}; } }
+    const key = HistoryCore.groupKey(h);
+    const keep = () => { try { localStorage.setItem('sahra.cwArt', JSON.stringify(this.cwArt)); } catch {} };
+    let wide = false;
+    const showWide = (url) => {
+      wide = true;
+      box.classList.remove('poster');
+      box.querySelectorAll('.cw-blur, .cw-poster').forEach((x) => x.remove());
+      box.querySelector('.ph')?.remove();
+      box.style.backgroundImage = css(url);
+    };
+    const showPoster = async () => {
+      const pic = img ? await load(img) : null;
+      if (wide || !pic || pic.naturalWidth >= pic.naturalHeight * 1.2) return;
+      box.classList.add('poster');
+      box.style.backgroundImage = '';
+      box.prepend(el('span', { class: 'cw-blur', style: `background-image:${css(img)}` }), el('span', { class: 'cw-poster', style: `background-image:${css(img)}` }));
+    };
+    const find = () => {
+      showPoster();
+      // One title at a time: the row can hold many, and each asks the playlist or TMDB.
+      this.cwArtQueue = (this.cwArtQueue || Promise.resolve()).then(async () => {
+        const url = await this.featureBackdrop(h);
+        if (!url || !(await load(url))) return;
+        this.cwArt[key] = url;
+        keep();
+        showWide(url);
+      }).catch(() => {});
+    };
+    const saved = h.kind === 'iptv' && this.cwArt[key];
+    if (!saved) return find();
+    showWide(saved);
+    load(saved).then((pic) => {
+      if (pic) return;
+      // The saved address stopped working: back to the poster, and ask again.
+      delete this.cwArt[key];
+      this.artCache?.delete(key);
+      keep();
+      wide = false;
+      box.style.backgroundImage = img ? css(img) : '';
+      find();
+    });
   },
 
   async removeRecent(h, item) {
