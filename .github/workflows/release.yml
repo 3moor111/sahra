@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           v="v$(node -p "require('./package.json').version")"
-          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --title "Sahra ${v#v}" --notes "Windows: Sahra-Setup-${v#v}.exe · Mac: the .dmg for your Mac (arm64 = Apple silicon, x64 = Intel) · Android phones and tablets: Sahra-${v#v}-android.apk · Android TV: Sahra-${v#v}-tv.apk." --target "$GITHUB_SHA"
+          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --draft --title "Sahra ${v#v}" --notes "Windows: Sahra-Setup-${v#v}.exe · Mac: the .dmg for your Mac (arm64 = Apple silicon, x64 = Intel) · Android phones and tablets: Sahra-${v#v}-android.apk · Android TV: Sahra-${v#v}-tv.apk." --target "$GITHUB_SHA"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
