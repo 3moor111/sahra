@@ -245,13 +245,15 @@ class Device {
         const a = f && f !== document.body ? f.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
         const b = t.getBoundingClientRect();
         return { done: false, dx: (b.left + b.width / 2) - (a.left + a.width / 2), dy: (b.top + b.height / 2) - (a.top + a.height / 2),
-          ov: Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top), at: f ? (f.id || f.className || f.tagName) + '@' + Math.round(a.left) + ',' + Math.round(a.top) : '' };
+          ov: Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top), slack: Math.min(8, Math.min(a.height || 99, b.height) * 0.25), at: f ? (f.id || f.className || f.tagName) + '@' + Math.round(a.left) + ',' + Math.round(a.top) : '' };
       })()`);
       if (s.missing) throw new Error(`Nothing on screen matches ${sel}`);
       if (s.done) return i;
       if (s.at === last) { if (++stuck >= 2) throw new Error(`Focus is stuck at ${s.at} on the way to ${sel}`); } else stuck = 0;
       last = s.at;
-      const key = Math.abs(s.dy) > 6 && s.ov <= 0 ? (s.dy > 0 ? 'DOWN' : 'UP') : (s.dx > 0 ? 'RIGHT' : 'LEFT');
+      // The focused thing grows a little (tv.css), so a row right above or below can overlap it by a few pixels:
+      // that is still the next row, as for the TV script's own Up and Down.
+      const key = Math.abs(s.dy) > 6 && s.ov <= s.slack ? (s.dy > 0 ? 'DOWN' : 'UP') : (s.dx > 0 ? 'RIGHT' : 'LEFT');
       await this.key(key, { gap });
     }
     throw new Error(`Could not reach ${sel} in ${max} presses`);
