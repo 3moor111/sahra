@@ -10,6 +10,14 @@ const WhatsNew = (() => {
 
   // Each change is a card: a small animation (a) that shows it, then a title and one sentence, per language.
   const NOTES = {
+    '1.7.1': {
+      items: [
+        { a: 'smooth', s: 'bigfilm', ar: ['الأفلام الكبيرة بتشتغل على أندرويد', 'أفلام IPTV الأكبر من 2 جيجا كانت بتفضل سودا أو ترجع من الأول. دلوقتي بتفتح وبتكمّل من مكانها، والقنوات والشعارات أسرع.'], en: ['Big films play on Android', 'IPTV films over 2 GB stayed black or started over. Now they open and go on from where they were, and channels and logos load faster.'] },
+        { a: 'smooth', s: 'wsfull', ar: ['ملء الشاشة في WATCH IT', 'على أندرويد، بقى فيه زرار ملء الشاشة جوه مشغّل WATCH IT، فشريط سهرة بيختفي من فوق الفيديو.'], en: ['Full screen on WATCH IT', "On Android, WATCH IT's player now has a full-screen button, so Sahra's bar leaves the video."] },
+        { a: 'resume', s: 'wideart', ar: ['صور عريضة في IPTV وستارديما', '«أكمل المشاهدة» جوه IPTV وستارديما بقت بنفس الصور العريضة الكاملة اللي في الرئيسية.'], en: ['Wide pictures in IPTV and Stardima', 'Continue watching inside IPTV and Stardima now shows the same whole wide pictures as Home.'] },
+        { a: 'home', s: 'forpicks', ar: ['أغنية وفيديو ليك في الرئيسية', 'بدل المغني والترند، البانر بقى بيرشح أغنية وفيديو من اللي بتسمعه وبتتفرج عليه.'], en: ['A song and a video for you', 'In place of the singer and the trend, the banner now suggests a song and a video from what you play and watch.'] },
+      ],
+    },
     '1.7.0': {
       items: [
         { a: 'together', s: 'onesahra', ar: ['سهرة TV بقت مع الباقي', 'تطبيق التلفزيون بقى بينزل مع الموبايل والكمبيوتر في نفس الإصدار، وأي جديد بيوصله معاهم.'], en: ['Sahra TV comes with the rest', 'The TV app now ships in the same release as the phone and computer apps, so it gets every change with them.'] },

@@ -12,6 +12,8 @@ import java.util.Map;
  * stopped with an error and the song went quiet. Now the stream asks the server again for the rest, from the
  * very byte where it stopped (a Range request), and the player never sees the drop unless the network stays
  * gone for a long while.
+ * Songs only: for a film the web view's own player asks again for the rest, and does it better (an IPTV server's
+ * redirected address is good for one connection, so asking it again here was refused until the picture froze).
  */
 final class ResumingStream extends InputStream {
     /** Tries for one drop before the error reaches the player (which then tries again in its own way). */
@@ -36,7 +38,7 @@ final class ResumingStream extends InputStream {
             if (c.getContentEncoding() != null) return body; // unpacked here: byte positions would not match
             String type = c.getContentType() == null ? "" : c.getContentType().toLowerCase();
             String host = new URL(url).getHost();
-            boolean media = type.startsWith("audio/") || type.startsWith("video/") || (host != null && host.endsWith(".googlevideo.com"));
+            boolean media = type.startsWith("audio/") || (host != null && host.endsWith(".googlevideo.com"));
             if (!media) return body;
             long start, end;
             if (code == 206) {

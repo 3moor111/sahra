@@ -45,3 +45,10 @@ test('due: moves on only after the gap', () => {
   assert.equal(B.due(t0, t0 + B.GAP), true);
   assert.equal(B.due(0, t0), true);
 });
+
+test('favorites: channels watched twice or more, most watched first, one video each', () => {
+  const watched = ['Ko', 'ko', 'Ko', 'Sky', 'Sky', 'Once', ''];
+  const videos = [{ channel: 'Sky', id: 1 }, { channel: 'Once', id: 2 }, { channel: 'Ko', id: 3 }, { channel: 'Ko', id: 4 }, { id: 5 }];
+  assert.deepEqual(B.favorites(watched, videos).map((v) => v.id), [3, 1]);
+  assert.deepEqual(B.favorites([], videos), []);
+});

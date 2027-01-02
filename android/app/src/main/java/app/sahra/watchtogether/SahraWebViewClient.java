@@ -38,6 +38,20 @@ public class SahraWebViewClient extends BridgeWebViewClient {
         return "VISIONOS".equals(c) || "IOS_PRODUCER".equals(c);
     }
 
+    /**
+     * Pictures (channel logos, posters) need no CORS header, so the web view loads them itself. It answers only a
+     * few intercepted requests at a time and each one holds its place until the server replies: a screen of logos
+     * from a dead server kept the video behind them waiting for a long time. Pictures of a site that wants its own
+     * page as Referer still come through MediaProxy.
+     */
+    private static boolean isPlainPicture(WebResourceRequest req, String host) {
+        if (MediaProxy.referers.containsKey(host)) return false;
+        for (java.util.Map.Entry<String, String> h : req.getRequestHeaders().entrySet()) {
+            if ("accept".equalsIgnoreCase(h.getKey())) return h.getValue() != null && h.getValue().trim().toLowerCase().startsWith("image/");
+        }
+        return false;
+    }
+
     @Override
     public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
         Uri u = req.getUrl();
@@ -48,7 +62,8 @@ public class SahraWebViewClient extends BridgeWebViewClient {
             return OfflineStore.serve(view.getContext(), path, req.getRequestHeaders());
         }
         if (host != null && ("http".equals(scheme) || "https".equals(scheme))
-            && "GET".equalsIgnoreCase(req.getMethod()) && !req.isForMainFrame() && (!PASS.matcher(host).find() || isAudioOnlyStream(u))) {
+            && "GET".equalsIgnoreCase(req.getMethod()) && !req.isForMainFrame() && (!PASS.matcher(host).find() || isAudioOnlyStream(u))
+            && !isPlainPicture(req, host)) {
             WebResourceResponse r = MediaProxy.fetch(u.toString(), req.getRequestHeaders());
             if (r != null) return r;
         }

@@ -1203,6 +1203,11 @@ body.revealing .app { animation: appReveal .55s ease both; }
 .cw-blur, .cw-poster { position: absolute; inset: 0; background: center / cover no-repeat; }
 .cw-blur { filter: blur(14px) brightness(.55); transform: scale(1.25); }
 .cw-poster { background-size: contain; }
+/* The same pictures on the Continue watching cards of the IPTV and Stardima screens. */
+.channel-img.art { background-position: center; background-size: cover; }
+.poster-card.sd-cont { width: 236px; }
+.grid .poster-card.sd-cont { width: auto; }
+.sd-cont .poster-img { aspect-ratio: 16/9; padding: 0; }
 .cw-play { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity var(--fast); }
 .cw-play .ic { width: 44px; height: 44px; padding: 11px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; backdrop-filter: blur(6px); }
 .cw-card:hover .cw-img, .cw-card:focus-visible .cw-img { transform: scale(1.04); box-shadow: 0 18px 40px -18px rgba(0,0,0,.7); }
@@ -3770,3 +3775,19 @@ html:not(.touch) #s-mycima .row-arrow.on:hover { opacity: 1; }
 .ws-tvqr .ws-line { inset-inline: 4px; height: 2px; background: var(--red); animation: ws-tvscan 4.4s ease-in-out infinite; }
 .ws-tvqr .ws-yes { top: 26px; inset-inline-start: calc(14% + 30px); width: 24px; height: 24px; line-height: 24px; border-radius: 50%; text-align: center; font-size: 13px; color: #fff; background: #2f9e62; animation: ws-said 4.4s ease-in-out infinite; }
 @keyframes ws-tvscan { 0% { top: 8px; } 25% { top: 40px; } 50%, 100% { top: 8px; } }
+
+/* What's new 1.7.1 */
+.ws-bigfilm .ws-film { top: 9px; inset-inline: 22%; height: 58px; border-radius: 9px; background: linear-gradient(150deg, var(--gold), var(--red)); }
+.ws-bigfilm .ws-go { top: 17px; inset-inline: 0; text-align: center; font-size: 15px; color: #fff; }
+.ws-bigfilm .ws-gb { top: 5px; inset-inline-end: 6px; font-size: 7px; font-weight: 700; color: #fff; direction: ltr; }
+.ws-bigfilm .ws-pr { bottom: 7px; inset-inline-start: 8px; height: 4px; border-radius: 3px; background: #fff; animation: ws-goon 4.4s linear infinite; }
+@keyframes ws-goon { 0% { width: 8px; } 30%, 50% { width: 34px; } 100% { width: calc(100% - 16px); } }
+.ws-wsfull .ws-scr { top: 8px; inset-inline: 18%; height: 60px; border-radius: 9px; overflow: hidden; background: #111; }
+.ws-wsfull .ws-top { top: 0; inset-inline: 0; height: 14px; padding: 3px 7px; font-weight: 700; color: #fff; background: rgb(255 255 255 / .18); animation: ws-baraway 4.4s ease-in-out infinite; }
+.ws-wsfull .ws-go { top: 24px; inset-inline: 0; text-align: center; font-size: 14px; color: #fff; }
+.ws-wsfull .ws-fs { bottom: 4px; inset-inline-end: 7px; font-size: 11px; color: var(--gold); animation: ws-press 4.4s ease-in-out infinite; }
+@keyframes ws-baraway { 0%, 32% { transform: none; } 45%, 90% { transform: translateY(-100%); } 100% { transform: none; } }
+.ws-forpicks .ws-pick { top: 10px; inset-inline: 16%; height: 56px; border-radius: 10px; color: #fff; background: linear-gradient(150deg, var(--gold), var(--red)); }
+.ws-forpicks .ws-vid { background: linear-gradient(150deg, var(--red), #3a1c5a); animation: ws-wideold 4.4s ease-in-out infinite; }
+.ws-forpicks .ws-go { top: 10px; inset-inline: 0; text-align: center; font-size: 17px; }
+.ws-forpicks .ws-pt { bottom: 8px; inset-inline: 0; text-align: center; font-weight: 700; font-size: 8px; }

@@ -33,7 +33,22 @@ const BannerTurns = (() => {
     return !(changedAt > 0) || now - changedAt >= gap;
   }
 
-  return { GAP, MAX, start, choose, due };
+  /** Videos from the channels the person comes back to: only channels met twice or more in what they watched
+   *  and liked (one video watched once says little), most watched first, one video from each.
+   *  watched: the channel name of each of those; videos: candidates, newest or best first. */
+  function favorites(watched, videos) {
+    const name = (s) => String(s || '').trim().toLowerCase();
+    const count = new Map();
+    for (const c of watched || []) if (name(c)) count.set(name(c), (count.get(name(c)) || 0) + 1);
+    const best = new Map();
+    for (const v of videos || []) {
+      const c = name(v.channel);
+      if (count.get(c) >= 2 && !best.has(c)) best.set(c, v);
+    }
+    return [...best.keys()].sort((a, b) => count.get(b) - count.get(a)).map((c) => best.get(c));
+  }
+
+  return { GAP, MAX, start, choose, due, favorites };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = BannerTurns;

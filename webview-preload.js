@@ -211,6 +211,33 @@ function sahraWatchitDetails() {
     const to = instead(hashOf(e.oldURL), hashOf(e.newURL));
     if (to && PLAY.test(location.hash)) go(to, true);
   });
+  // WATCH IT's player has no full-screen button. The player already fills its page, so the whole page goes
+  // full screen (its title, skip buttons and lists stay with it) and Sahra's bar steps aside.
+  if (!window.SahraHost) return; // Android only: Windows and Mac have no such problem
+  let full = false; // full screen asked for here
+  setInterval(() => {
+    const pip = document.querySelector('.vjs-control-bar .vjs-picture-in-picture-control');
+    if (!pip) { // the player was closed
+      if (full && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      full = false;
+      return;
+    }
+    if (pip.parentElement.querySelector('.sahra-full')) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'vjs-control vjs-button sahra-full';
+    b.title = 'Full screen';
+    b.setAttribute('aria-label', 'Full screen');
+    b.style.cssText = 'display:flex;align-items:center;justify-content:center;cursor:pointer';
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="55%" height="55%" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>';
+    b.onclick = (e) => {
+      e.stopPropagation();
+      if (document.fullscreenElement) return document.exitFullscreen().catch(() => {});
+      full = true;
+      document.documentElement.requestFullscreen().catch(() => { full = false; });
+    };
+    pip.after(b);
+  }, 1000);
 }
 // ---- watchit details end ----
 if (/(^|\.)watchit\.com$/i.test(location.hostname)) {

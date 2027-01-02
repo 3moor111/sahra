@@ -633,7 +633,7 @@ const Stardima = {
     const rows = this.continueRows();
     const head = el('div', { class: 'browse-head' }, el('h2', {}, t('rs.continue')));
     if (!rows.length) return [head, el('div', { class: 'empty' }, el('b', {}, t('rs.contEmptyT')), el('span', {}, t('rs.contEmptyS')))];
-    const g = el('div', { class: 'grid sd-grid' }, rows.map((h, i) => {
+    const g = el('div', { class: 'grid channels sd-grid' }, rows.map((h, i) => {
       const card = this.continueCard(h, i);
       card.append(el('span', { class: 'sd-card-x', role: 'button', tabindex: '0', title: t('cw.remove'), 'aria-label': t('cw.remove') + ': ' + h.title,
         onclick: async (e) => { e.stopPropagation(); await ReadySite.removeContinue(h); this.render(); },
@@ -673,11 +673,13 @@ const Stardima = {
       const done = HistoryCore.watchedTo(h.position, h.duration);
       const img = s.image || s.page?.image || '';
       const sub = s.number ? t('ep.episode', { n: s.number }) : fmtTime(h.position);
+      const art = el('div', { class: 'poster-img', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' },
+        img ? null : el('span', { class: 'sd-noimg' }, h.title),
+        el('span', { class: 'poster-play' }, el('span', {}, icon('i-play'))),
+        pct && !done ? el('i', { class: 'sd-prog sd-prog-card' }, el('i', { style: `width:${pct}%` })) : null);
+      App.fitCardArt(art, h, img);
       return el('button', { class: 'poster-card sd-card sd-cont', type: 'button', title: h.title, style: `--i:${i}`, onclick: () => this.openFromHistory(h) },
-        el('div', { class: 'poster-img' },
-          img ? el('img', { class: 'sd-pic', src: img, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onerror: (e) => e.target.remove() }) : el('span', { class: 'sd-noimg' }, h.title),
-          el('span', { class: 'poster-play' }, el('span', {}, icon('i-play'))),
-          pct && !done ? el('i', { class: 'sd-prog sd-prog-card' }, el('i', { style: `width:${pct}%` })) : null),
+        art,
         el('span', { class: 'poster-name' }, String(h.title).split(' · ')[0]),
         el('small', { class: 'sd-fact' }, done ? t('ep.watched') : sub));
     }

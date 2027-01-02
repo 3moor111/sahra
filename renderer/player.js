@@ -159,7 +159,9 @@ class MediaAdapter {
     this.tries++;
     // Back to the last second that played, unless the viewer (or the room) had just moved elsewhere: then
     // there. And a paused video stays paused (the room may have paused it as the error came).
-    const now = v.currentTime || 0, good = this.lastGood || now;
+    // While a reopened video has not reached its place yet, the element says 0: a second failure then used to
+    // start the film from the beginning.
+    const now = v.currentTime || this.restoreAt || 0, good = this.lastGood || now;
     let at = Math.max(0, Math.abs(now - good) > 3 ? now : good - 2);
     // A bad spot in the film (the picture or sound there cannot be read): opening it again at the same second fails
     // again until the tries are used up. The second time at one spot, carry on just after it, a little further each time.
@@ -175,23 +177,34 @@ class MediaAdapter {
     this.reloading = true;
     clearTimeout(this.stallWatch);
     console.info('[player] reopening the video after', why, 'at', Math.round(at));
+    try { window.sahra?.diag?.('film reopened', why, 'try', this.tries, 'at', Math.round(at), v.error ? `code ${v.error.code} ${v.error.message || ''}` : ''); } catch {}
     if (this.hls) {
       this.hls.stopLoad();
       this.hls.startLoad(at);
       v.currentTime = at;
       if (resume) v.play().catch(() => {});
     } else {
-      v.src = this.url;
-      v.load();
-      v.addEventListener('loadedmetadata', () => { v.currentTime = at; if (resume) v.play().catch(() => {}); }, { once: true });
+      this.reopen(at, resume, this.tries > 1 ? 2000 * (this.tries - 1) : 0);
     }
     setTimeout(() => { this.reloading = false; }, 15000);
     return true;
   }
 
+  /** Load the same address again and go to a second in it. */
+  reopen(at, resume, wait) {
+    const v = this.video;
+    this.restoreAt = at;
+    if (this.onMeta) v.removeEventListener('loadedmetadata', this.onMeta); // left by a try that never loaded
+    this.onMeta = () => { this.onMeta = null; this.restoreAt = undefined; if (at > 0) v.currentTime = at; if (resume) v.play().catch(() => {}); };
+    v.addEventListener('loadedmetadata', this.onMeta, { once: true });
+    // The first try at once; the next ones after a wait, so a provider that is away for a moment gets time to return.
+    const open = () => { if (!v.isConnected) return; v.src = this.url; v.load(); };
+    if (wait) setTimeout(open, wait); else open();
+  }
+
   state() {
     const v = this.video;
-    return { time: v.currentTime, paused: v.paused, rate: v.playbackRate, live: this.live || !Number.isFinite(v.duration),
+    return { time: v.currentTime || this.restoreAt || 0, paused: v.paused, rate: v.playbackRate, live: this.live || !Number.isFinite(v.duration),
       waiting: !v.paused && v.readyState < 3 && !v.ended };
   }
 

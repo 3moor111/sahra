@@ -16,6 +16,6 @@ test('no Java call that older Android lacks (it closed the app at launch on Andr
 });
 
 test('every 206 answer goes through RangeBody (without it a film or saved song stood still after a jump)', () => {
-  assert.match(fs.readFileSync(path.join(DIR, 'MediaProxy.java'), 'utf8'), /if \(code == 206\) \{[\s\S]{0,250}new RangeBody\(/);
+  assert.match(fs.readFileSync(path.join(DIR, 'MediaProxy.java'), 'utf8'), /if \(code == 206[^)]*\) \{[\s\S]{0,250}new RangeBody\(/);
   assert.match(fs.readFileSync(path.join(DIR, 'OfflineStore.java'), 'utf8'), /206, "Partial Content", h, new RangeBody\(/);
 });

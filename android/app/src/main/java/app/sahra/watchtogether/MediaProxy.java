@@ -3,6 +3,7 @@ package app.sahra.watchtogether;
 import android.webkit.WebResourceResponse;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -34,7 +35,7 @@ final class MediaProxy {
                     c.disconnect();
                     continue;
                 }
-                return toResponse(c, code, at, reqHeaders);
+                return toResponse(c, code, url, at, reqHeaders);
             }
             return error(508, "Too many redirects");
         } catch (IOException e) {
@@ -95,7 +96,7 @@ final class MediaProxy {
         return m.find() ? new long[] { Long.parseLong(m.group(1)), Long.parseLong(m.group(2)) } : null;
     }
 
-    private static WebResourceResponse toResponse(HttpURLConnection c, int code, String at, Map<String, String> reqHeaders) throws IOException {
+    private static WebResourceResponse toResponse(HttpURLConnection c, int code, String askedUrl, String at, Map<String, String> reqHeaders) throws IOException {
         Map<String, String> headers = new HashMap<>();
         boolean hasAcao = false;
         for (Map.Entry<String, List<String>> e : c.getHeaderFields().entrySet()) {
@@ -118,15 +119,35 @@ final class MediaProxy {
         InputStream body;
         try { body = c.getInputStream(); } catch (IOException e) { body = c.getErrorStream(); }
         if (body == null) body = new ByteArrayInputStream(new byte[0]);
-        else if (code == 200 || code == 206) body = ResumingStream.wrap(body, c, code, at, reqHeaders);
-        if (code == 206) {
-            long[] got = gotRange(c.getHeaderField("Content-Range")), asked = askedRange(reqHeaders);
+        else if (code == 200 && !at.equals(askedUrl) && HlsPlaylist.is(askedUrl, at, type)) {
+            // Redirected: the pieces belong to the server the list came from, not to the address the page knows.
+            String list = HlsPlaylist.absolute(new String(readAll(body), StandardCharsets.UTF_8), at);
+            c.disconnect();
+            body = new ByteArrayInputStream(list.getBytes(StandardCharsets.UTF_8));
+            enc = "utf-8";
+            java.util.Iterator<String> names = headers.keySet().iterator();
+            while (names.hasNext()) if (names.next().equalsIgnoreCase("content-length")) names.remove();
+        }
+        else if (code == 200 || code == 206) body = ResumingStream.wrap(body, c, code, askedUrl, reqHeaders);
+        long[] asked = askedRange(reqHeaders);
+        // Also a server that ignores ranges and sends the whole file (200): the web view would skip the asked bytes
+        // there too, and the player, told it gets the file from its start, could not read it.
+        if (code == 206 || code == 200 && asked != null) {
+            long[] got = gotRange(c.getHeaderField("Content-Range"));
             body = new RangeBody(body, got != null ? got[0] : asked != null ? asked[0] : 0);
         }
         String reason = c.getResponseMessage();
         if (reason == null || reason.trim().isEmpty()) reason = code < 400 ? "OK" : "Error";
         if (code < 100 || code > 599 || (code >= 300 && code < 400)) code = 502;
         return new WebResourceResponse(mime, enc, code, reason, headers, body);
+    }
+
+    /** The whole body (InputStream.readAllBytes is missing before Android 13). */
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        try { for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n); } finally { in.close(); }
+        return out.toByteArray();
     }
 
     private static WebResourceResponse error(int code, String reason) {

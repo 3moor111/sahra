@@ -210,6 +210,12 @@ const App = {
       signsay: () => [s('ws-box', 'name@mail'), s('ws-go', T('دخول', 'Sign in')), s('ws-say', T('اكتب اسم مستخدم', 'Type a username'))],
       // The update card: its bar fills, the ✕ stays inside.
       updfit: () => [s('ws-card', s('ws-ct', T('إصدار جديد', 'New version')), s('ws-pr'), s('ws-cx', '✕'))],
+      // A film that stopped goes on: the bar runs past the place where it broke.
+      bigfilm: () => [s('ws-film', s('ws-go', '▶'), s('ws-gb', '4 GB'), s('ws-pr'))],
+      // WATCH IT: the full-screen button is pressed and Sahra's bar leaves the picture.
+      wsfull: () => [s('ws-scr', s('ws-top', 'WATCH IT'), s('ws-go', '▶'), s('ws-fs', '⛶'))],
+      // The banner's two picks take turns: a song, then a video.
+      forpicks: () => [s('ws-pick ws-song', s('ws-go', '♪'), s('ws-pt', T('أغنية ليك', 'A song for you'))), s('ws-pick ws-vid', s('ws-go', '▶'), s('ws-pt', T('فيديو ليك', 'A video for you')))],
       wideart: () => [s('ws-old'), s('ws-new', s('ws-go', '▶'), s('ws-pr'))],
       // Stardima's page: the empty places fill with posters again.
       sdback: () => [s('ws-lt', T('ستارديما', 'Stardima')), ...[1, 2, 3, 4].map((k) => s('ws-slot ws-s' + k, s('ws-poster', '▶'))), s('ws-chip', '✓ ' + T('رجعت', 'Back'))],
@@ -751,8 +757,8 @@ const App = {
   },
 
   /** Start screen hero: slides that take turns. The first is the last thing watched (with Continue),
-   *  then picks of different kinds: a trending film, a trending series, one of the most played singers
-   *  in Egypt and a trending video. With nothing watched yet the picks alone take turns; with nothing
+   *  then picks of different kinds: a trending film, a trending series, a song and a video
+   *  picked for this person. With nothing watched yet the picks alone take turns; with nothing
    *  at all (no connection), the greeting stays as the headline. */
   renderHomeFeature() {
     const lang = settings.get().lang;
@@ -848,81 +854,95 @@ const App = {
       if (list.length > 1) slide.rotate = () => { if (BannerTurns.due(slide.changedAt, Date.now())) set(++slide.turn); };
       return slide;
     };
-    const ytmPicks = async () => {
-      if (typeof YTM === 'undefined') return [];
+    // A song and a video picked for this person from what they play and watch (it used to be the most played
+    // singer in Egypt and the top chart video). With nothing played yet, the chart's stand in.
+    let chartsAsk = null;
+    const chartsOnce = () => (chartsAsk ||= (async () => {
+      if (typeof YTM === 'undefined') return null;
       let charts = await YTM.charts('EG').catch(() => null);
-      if (!charts?.artists?.length && !charts?.top?.length) charts = await YTM.charts().catch(() => null);
+      if (!charts?.top?.length) charts = await YTM.charts().catch(() => null);
       if (charts?.top?.length) Home.chartArts = charts.top.map((x) => Home.midArt(x.art)).filter(Boolean);
-      const out = [];
-      // The trending singer changes: the slide takes the next of the top singers each time it comes round, and
-      // each opening of the app starts one further on. (It used to be the first singer only, every time.)
-      const artists = (charts?.artists || []).slice(0, 6);
-      if (artists.length) {
-        let turn = 0;
-        try { turn = (parseInt(localStorage.getItem('sahra.singerTurn'), 10) || 0) % artists.length; localStorage.setItem('sahra.singerTurn', String(turn + 1)); } catch {}
-        const order = artists.map((_, i) => artists[(turn + i) % artists.length]);
-        const singers = (await Promise.all(order.map(async (top) => {
-          const d = await YTM.detail(top.browseId).catch(() => null);
-          const all = (d?.songs || []).filter((x) => x.videoId);
-          return all.length ? { top, d, all } : null;
-        }))).filter(Boolean);
-        if (singers.length) {
-          const slide = { id: 'singer', media: true, by: t('home.pickSinger'), turn: 0 };
-          const set = (k) => {
-            const { top, d, all } = singers[k % singers.length];
-            const play = (i) => Music.play(all, i, { keep: true });
-            Object.assign(slide, {
-              title: d.title || top.title,
-              extra: () => el('div', { class: 'home-songs' }, all.slice(0, 4).map((x, i) => el('button', { class: 'home-song', type: 'button', onclick: () => play(i), onpointerdown: () => AudioStreams?.warm?.(x.videoId) },
-                el('span', { class: 'home-song-art', style: x.art ? `background-image:url("${x.art.replace(/"/g, '%22')}")` : '' }), el('span', { class: 'home-song-t' }, x.title)))),
-              button: { label: t('home.listen'), run: () => play(0) },
-              pic: async () => {
-                // The singer's own picture, else the smaller copy of it, else the chart's, else a song cover:
-                // the top never stays empty because one picture didn't load.
-                const got = await Home.firstSize([Home.bigArt(d.art), d.art, Home.bigArt(top.art), top.art, ...all.slice(0, 3).map((x) => Home.bigArt(x.art))]);
-                // The singer framed in front of a moving wall of his songs and the most played songs in Egypt.
-                const tiles = Home.uniq([...all.map((x) => Home.midArt(x.art)), ...(Home.chartArts || [])]);
-                if (!got) return tiles.length >= 3 ? { url: tiles[0], mode: 'wall', tiles, ar: '1 / 1' } : null;
-                const { url, w, h } = got;
-                if (tiles.length >= 3 && w < h * 1.3) return { url, mode: 'wall', tiles, ar: `${w} / ${h}` };
-                return { url, mode: w >= h * 1.3 ? 'wide' : 'side' };
-              },
-            });
-          };
-          set(0);
-          if (singers.length > 1) slide.rotate = () => set(++slide.turn);
-          out.push(slide);
-        }
-      }
-      const singer = (out[0]?.title || '').toLowerCase();
-      // The trending video takes turns like the film and the series: each opening starts on the next of the
-      // top videos, and the slide moves on when it comes round again once a while has passed. It used to be the
-      // first chart video every time, so the same video stayed on the banner.
-      const vids = (charts?.top || []).filter((x) => x.videoId && !(x.artist || '').toLowerCase().includes(singer || '\u0000')).slice(0, BannerTurns.MAX);
-      if (vids.length) {
-        const slide = { id: 'video', media: true, turn: 0, changedAt: 0 };
-        const set = (k) => {
-          const v = vids[k % vids.length];
-          slide.changedAt = Date.now();
-          Object.assign(slide, {
-            title: v.title, by: t('home.pickVideo') + (v.artist ? ' · ' + v.artist : ''),
-            button: { label: t('home.play'), run: () => YouTube.play({ videoId: v.videoId, title: v.title, thumb: v.art }) },
-            pic: async () => {
-              for (const q of ['maxresdefault', 'sddefault', 'hqdefault']) {
-                const url = `https://i.ytimg.com/vi/${encodeURIComponent(v.videoId)}/${q}.jpg`;
-                const sz = await Home.size(url);
-                if (sz && sz.w > 130) return { url, mode: 'wide' };
-              }
-              return null;
-            },
-          });
+      return charts;
+    })());
+    // The picks take turns, like the film and the series: each opening starts one further on, and the slide
+    // moves on when it comes round again once a while has passed.
+    const turns = (slide, key, list, fill) => {
+      const set = (k) => { slide.changedAt = Date.now(); Object.assign(slide, fill(k % list.length)); };
+      slide.turn = BannerTurns.start(localStorage, key, list.length);
+      set(slide.turn);
+      if (list.length > 1) slide.rotate = () => { if (BannerTurns.due(slide.changedAt, Date.now())) set(++slide.turn); };
+      return slide;
+    };
+    const songPick = async () => {
+      if (typeof YTM === 'undefined') return null;
+      const charts = await chartsOnce();
+      // The radios of the songs played most and liked, without what was just played.
+      const radios = await Promise.all(Music.mixSeeds().slice(0, 3).map((x) => YTM.queue({ videoId: x.videoId }).catch(() => [])));
+      let list = MusicHome.picks(radios, { played: Music.history().slice(0, 40), disliked: (x) => MusicUI.isDisliked(x) });
+      if (!list.length) list = (charts?.top || []).filter((x) => x.videoId);
+      if (!list.length) return null;
+      return turns({ id: 'song', media: true, turn: 0, changedAt: 0 }, 'sahra.songTurn', list.slice(0, BannerTurns.MAX), (i) => {
+        const s = list[i];
+        const play = (k) => Music.play(list, k, { keep: true });
+        return {
+          title: s.title, by: t('home.pickSong') + (s.artist ? ' · ' + s.artist : ''),
+          extra: () => el('div', { class: 'home-songs' }, list.slice(i + 1, i + 5).map((x, k) => el('button', { class: 'home-song', type: 'button', onclick: () => play(i + 1 + k), onpointerdown: () => AudioStreams?.warm?.(x.videoId) },
+            el('span', { class: 'home-song-art', style: x.art ? `background-image:url("${x.art.replace(/"/g, '%22')}")` : '' }), el('span', { class: 'home-song-t' }, x.title)))),
+          button: { label: t('home.listen'), run: () => play(i) },
+          pic: async () => {
+            const got = await Home.firstSize([Home.bigArt(s.art), s.art]);
+            // The song's picture framed in front of a moving wall of the other picks.
+            const tiles = Home.uniq([...list.map((x) => Home.midArt(x.art)), ...(Home.chartArts || [])]);
+            if (!got) return tiles.length >= 3 ? { url: tiles[0], mode: 'wall', tiles, ar: '1 / 1' } : null;
+            const { url, w, h } = got;
+            if (tiles.length >= 3 && w < h * 1.3) return { url, mode: 'wall', tiles, ar: `${w} / ${h}` };
+            return { url, mode: w >= h * 1.3 ? 'wide' : 'side' };
+          },
         };
-        slide.turn = BannerTurns.start(localStorage, 'sahra.trendTurn.video', vids.length);
-        set(slide.turn);
-        if (vids.length > 1) slide.rotate = () => { if (BannerTurns.due(slide.changedAt, Date.now())) set(++slide.turn); };
-        out.push(slide);
-      }
-      return out;
+      });
+    };
+    const videoPick = async () => {
+      if (typeof YouTube === 'undefined') return null;
+      await YouTube.loadStatus().catch(() => null);
+      // The same suggestions as the YouTube home: the account's own, else made from what was watched here.
+      const fy = await YouTube.forYou().catch(() => null);
+      const seen = new Set(YouTube.ytHistory().map((h) => h.source.yt));
+      const fresh = (l) => (l || []).filter((v) => v.videoId && !v.watched && !seen.has(v.videoId));
+      // First the channels they come back to (their subscriptions' new videos, then the suggestions).
+      const signedIn = YouTube.status?.signedIn;
+      const [subs, liked] = signedIn ? await Promise.all([YouTube.feed().catch(() => []), YouTube.liked().catch(() => [])]) : [[], []];
+      // Much of the history (what came from YouTube) has no channel name: ask once for the latest ones, and keep it.
+      let known = {};
+      try { known = JSON.parse(localStorage.getItem('sahra.ytChannels') || '{}') || {}; } catch {}
+      const channels = await Promise.all(YouTube.ytHistory().slice(0, 30).map(async (h) => {
+        const id = h.source.yt;
+        if (h.source.channel || known[id]) return h.source.channel || known[id];
+        const j = await YouTube.webCached('next:' + id, 30 * 60000, 'next', { videoId: id }).catch(() => null);
+        const got = j ? YTParse.watch(j).channel?.name || '' : '';
+        if (got) known[id] = got;
+        return got;
+      }));
+      try { localStorage.setItem('sahra.ytChannels', JSON.stringify(Object.fromEntries(Object.entries(known).slice(-200)))); } catch {}
+      const watched = [...channels, ...liked.map((v) => v.channel)];
+      let vids = BannerTurns.favorites(watched, fresh([...subs, ...(fy?.list || [])]));
+      if (!vids.length) vids = fresh(fy?.list);
+      if (!vids.length) vids = ((await chartsOnce())?.top || []).filter((x) => x.videoId);
+      if (!vids.length) return null;
+      return turns({ id: 'video', media: true, turn: 0, changedAt: 0 }, 'sahra.videoTurn', vids.slice(0, BannerTurns.MAX), (i) => {
+        const v = vids[i], who = v.channel || v.artist || '';
+        return {
+          title: v.title, by: t('home.pickVideo') + (who ? ' · ' + who : ''),
+          button: { label: t('home.play'), run: () => YouTube.play({ videoId: v.videoId, title: v.title, thumb: v.thumb || v.art }) },
+          pic: async () => {
+            for (const q of ['maxresdefault', 'sddefault', 'hqdefault']) {
+              const url = `https://i.ytimg.com/vi/${encodeURIComponent(v.videoId)}/${q}.jpg`;
+              const sz = await Home.size(url);
+              if (sz && sz.w > 130) return { url, mode: 'wide' };
+            }
+            return null;
+          },
+        };
+      });
     };
     // Each pick joins the slides the moment it arrives, so the dots show within seconds and never wait for
     // the slowest source. A later refresh swaps the whole set at once, so slides never move under the viewer.
@@ -944,7 +964,8 @@ const App = {
       await Promise.all([
         tmdbPick('movies').catch(() => null).then(add),
         tmdbPick('series').catch(() => null).then(add),
-        ytmPicks().catch(() => []).then(add),
+        songPick().catch(() => null).then(add),
+        videoPick().catch(() => null).then(add),
       ]);
       this.picks = fresh;
       // A film or a series that didn't come is asked for again on the next visit after five minutes, not thirty.
@@ -1347,8 +1368,8 @@ const App = {
     }, { passive: true });
   },
 
-  /** Continue watching cards are wide and posters are tall. An IPTV title gets its wide scene instead (kept
-   *  for the next start); a poster with none is shown whole over a blurred copy of itself. */
+  /** Continue watching cards are wide and posters are tall. A title gets its wide scene instead (kept for
+   *  the next start); a poster with none is shown whole over a blurred copy of itself. */
   fitCardArt(box, h, img) {
     const css = (url) => `url("${url.replace(/"/g, '%22')}")`;
     const load = (url) => new Promise((done) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => done(null); i.src = url; });
@@ -1365,23 +1386,26 @@ const App = {
     };
     const showPoster = async () => {
       const pic = img ? await load(img) : null;
-      if (wide || !pic || pic.naturalWidth >= pic.naturalHeight * 1.2) return;
+      if (wide || !pic || pic.naturalWidth >= pic.naturalHeight * 1.2) return false;
       box.classList.add('poster');
       box.style.backgroundImage = '';
       box.prepend(el('span', { class: 'cw-blur', style: `background-image:${css(img)}` }), el('span', { class: 'cw-poster', style: `background-image:${css(img)}` }));
+      return true;
     };
-    const find = () => {
-      showPoster();
-      // One title at a time: the row can hold many, and each asks the playlist or TMDB.
+    const find = async () => {
+      const tall = await showPoster();
+      // Outside IPTV only a tall poster needs a scene: video pictures are wide already.
+      if (h.kind !== 'iptv' && !tall) return;
+      // One title at a time: a row can hold many, and each asks the playlist or a title database.
       this.cwArtQueue = (this.cwArtQueue || Promise.resolve()).then(async () => {
-        const url = await this.featureBackdrop(h);
+        const url = await (h.kind === 'iptv' ? this.featureBackdrop(h) : this.posterBackdrop(h));
         if (!url || !(await load(url))) return;
         this.cwArt[key] = url;
         keep();
         showWide(url);
       }).catch(() => {});
     };
-    const saved = h.kind === 'iptv' && this.cwArt[key];
+    const saved = this.cwArt[key];
     if (!saved) return find();
     showWide(saved);
     load(saved).then((pic) => {
@@ -1394,6 +1418,15 @@ const App = {
       box.style.backgroundImage = img ? css(img) : '';
       find();
     });
+  },
+
+  /** A wide scene for a film or series watched on a site (Stardima, a pasted link), or ''. */
+  async posterBackdrop(h) {
+    const url = h.source?.url || '';
+    if (/youtu\.?be|tiktok|instagram|facebook/i.test(url)) return '';
+    const name = String(h.title || '').split(' · ')[0];
+    const kind = String(h.title || '').includes(' · ') || /\/(tvshow|series)\//i.test(url) ? 'series' : 'movies';
+    return (await Ratings.wideArt(kind, name).catch(() => '')) || (await Ratings.findTitle(kind, name).catch(() => null))?.backdrop || '';
   },
 
   async removeRecent(h, item) {
@@ -1966,12 +1999,13 @@ const App = {
   historyCard(h, i) {
     const pct = h.duration ? Math.min(100, (h.position / h.duration) * 100) : 0;
     const name = HistoryCore.displayTitle(h, settings.get().lang);
+    const img = h.source?.image || h.source?.art || '';
+    const art = el('div', { class: 'channel-img art', style: img ? `background-image:url("${img.replace(/"/g, '%22')}")` : '' },
+      img ? null : el('span', { class: 'ph' }, shortLabel(name)),
+      pct ? el('i', { style: `position:absolute;inset:auto 0 0 0;height:4px;background:linear-gradient(90deg,var(--red) ${pct}%,rgba(255,255,255,.2) ${pct}%)` }) : null);
+    this.fitCardArt(art, h, img);
     return el('button', { class: 'channel-card', type: 'button', title: name, style: `--i:${i}`, onclick: () => this.resume(h) },
-      el('div', { class: 'channel-img' }, h.source?.image
-        ? el('img', { class: 'cover', src: h.source.image, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(el('span', { class: 'ph' }, shortLabel(name))) })
-        : el('span', { class: 'ph' }, shortLabel(name)),
-        pct ? el('i', { style: `position:absolute;inset:auto 0 0 0;height:4px;background:linear-gradient(90deg,var(--red) ${pct}%,rgba(255,255,255,.2) ${pct}%)` }) : null),
-      el('span', { class: 'channel-name' }, name));
+      art, el('span', { class: 'channel-name' }, name));
   },
 
   /** Films (or series episodes) from this playlist that were started and not finished. */
